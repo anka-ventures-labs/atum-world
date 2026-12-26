@@ -47,6 +47,16 @@ func looks(kerb: Node3D, name_: String) -> Dictionary:
 	return count
 
 
+# Whether something that is drawn stands between the two, and shows them its front.
+func _walls(kerb: Node3D, from: Vector3, to: Vector3) -> bool:
+	for node in kerb.get_children():
+		var at: PackedVector3Array = node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for i in range(0, at.size(), 3):
+			if at[i].distance_squared_to(from) > 60.0 or (at[i + 2] - at[i]).cross(at[i + 1] - at[i]).dot(to - from) >= 0.0: continue
+			if Geometry3D.segment_intersects_triangle(from, to + (to - from).normalized() * 0.05, at[i], at[i + 1], at[i + 2]) != null: return true
+	return false
+
+
 func highway() -> void:
 	var kerb := Kerb.new()
 	root.add_child(kerb)
@@ -84,6 +94,25 @@ func highway() -> void:
 			check(along > 1039.9 and along < 1050.1 if dye[i].g < 0.2 else along > 1099.9 and along < 1110.1, "paint at %.1f" % along)
 			dyed["red" if dye[i].g < 0.2 else "yellow"] = dye[i].a
 	check(dyed.size() == 2 and absf(dyed.red - 0.7) < 0.01 and dyed.yellow == 1.0, "paint: %s" % dyed)
+	# One cannot look into it at an end, whether it comes down there or not: under every edge of the last cross-section there is a wall.
+	kerb.setup({"line": bend(), "first": 1000.0, "sides": {"left": {"at": 7.0, "runs": [[1010.0, 1060.0]], "drops": [[1009.0, 1010.6]]}, "right": {"at": 7.0, "runs": [[1010.0, 1060.0]], "drops": [[1059.4, 1061.0]]}}})
+	kerb.draw()
+	looks(kerb, "ends")
+	for side in [1.0, -1.0]:
+		for end in [[1010.0, 1.0], [1060.0, -1.0]]:
+			for k in 60:
+				var out: float = -0.58 + k * 0.053
+				var on: Vector2 = kerb.at(end[0] + end[1] * 0.02, side * (7.0 + out))
+				var before: Vector2 = kerb.at(end[0] - end[1] * 0.3, side * (7.0 + out))
+				var top: float = kerb.height(on.x, on.y)
+				if out > 0.0 and out < 0.06: continue
+				check(_walls(kerb, Vector3(before.x, top - 0.012, before.y), Vector3(on.x, top - 0.012, on.y)), "one looks into the end at %.0f, %.2f out" % [end[0], side * out])
+	# Bumps on a narrow pavement do not make it broader.
+	kerb.setup({"line": bend(), "first": 1000.0, "style": {"walk": 0.5}, "sides": {"left": {"at": 7.0, "drops": [[1030.0, 1031.5, "domes"]]}}})
+	kerb.draw()
+	check(is_nan(h.call(1030.7, 7.0 + 0.1905 + 0.5 + 0.03)) and not is_nan(h.call(1030.7, 7.0 + 0.1905 + 0.5 - 0.03)) and looks(kerb, "narrow").has(Kerb.BUMPS), "a narrow pavement grows at a crossing")
+	kerb.setup({"line": bend(), "first": 1000.0, "sides": {"left": {"at": 7.0}}})
+	kerb.draw()
 	# Read again nothing is left of the first.
 	var before := kerb.get_child_count()
 	kerb.draw()

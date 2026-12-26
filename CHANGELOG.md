@@ -1059,3 +1059,6 @@ also about an echo right between two cells. A wood is filled to its end, however
 - `tools/streets/kerbs.py` reads both off an aerial photograph: a person marks the runs on straightened sheets, the tool finds their ends, measures the paint against the freshest on that road and names what it cannot find.
 - `tests/anka_kerb.gd`: a highway's kerb on a bend and a low granite edge without a gutter. `tests/kerbs.py`: two invented roads. `tests/invented_road.py` holds what draws those, for this test and for `tests/worn.py`.
 - Stays out: which kerbs a real road has. `town.gd` keeps its own pavements, whose corners this does not do.
+
+Review correction. The end of a run is closed along its real section, with the gutter, the slope of the face and the ramp of a lowered end, where a straight board stood out over the gutter. Bumps end with a narrow pavement. The paint reader compares colours
+at the same spot, takes no neighbour of another colour for the run it was asked about, ends a run at a gap of more than 0.35 m and says so where two marks lie over each other.

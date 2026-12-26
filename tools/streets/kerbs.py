@@ -27,6 +27,8 @@ from tools.streets import worn
 
 # How a colour is told from grey: light in some bands against the others.
 TELL = {"red": ((0,), (1, 2)), "yellow": ((0, 1), (2,)), "blue": ((2,), (0, 1)), "green": ((1,), (0, 2))}
+OTHER = 1.25        # times as much of another colour as of its own: then it is the other's paint
+GAP = 0.35          # metres without paint that still belong to one run. Behind a longer one another begins
 LEAST = 0.035       # of that, over what lies beside it. Less is no paint
 REACH = 1.2         # metres to either side of the kerb in which its line is looked for: a real one wanders
 BESIDE = 0.35       # metres from it, where the gutter and the pavement are
@@ -42,29 +44,46 @@ def strip(colour, side, kerb, step, wide, reach=REACH):
 
 
 def told(piece, dye, step):
-    """How much more of a colour the kerb has than what lies to either side of it, by the pixel along the road."""
-    more, less = TELL[dye]
+    """How much more of a colour the kerb has than what lies to either side of it, by the pixel along the road. Nothing where it is rather another colour: yellow is redder than grey too."""
     light = np.log(piece + 4)
-    tint = light[..., list(more)].mean(-1) - light[..., list(less)].mean(-1)
-    tint = ndimage.gaussian_filter(tint, (0.05 / step, 0.3 / step))
     beside = max(1, round(BESIDE / step))
-    ridge = np.full_like(tint, -1)
-    ridge[beside:-beside] = tint[beside:-beside] - np.maximum(tint[2 * beside:], tint[:-2 * beside])
-    return ridge.max(0)
+
+    def ridge(name):
+        more, less = TELL[name]
+        tint = light[..., list(more)].mean(-1) - light[..., list(less)].mean(-1)
+        tint = ndimage.gaussian_filter(tint, (0.05 / step, 0.3 / step))
+        out = np.full_like(tint, -1)
+        out[beside:-beside] = tint[beside:-beside] - np.maximum(tint[2 * beside:], tint[:-2 * beside])
+        return out
+    own = ridge(dye)
+    # At the place where it is strongest: something of another colour may well lie beside it.
+    row, column = own.argmax(0), np.arange(own.shape[1])
+    own, rival = own[row, column], np.max([ridge(name)[row, column] for name in TELL if name != dye], 0)
+    return np.where(rival > OTHER * own, 0, own)
 
 
 def ends(strength, a, b, step, reach=1.5):
-    """Where a run begins and ends: the outermost places near those named at which it is half as strong as in its middle."""
-    lo, hi = max(0, round((a - reach) / step)), min(len(strength), round((b + reach) / step))
-    inner = strength[max(0, round(a / step)):max(round(a / step) + 1, round(b / step))]
+    """Where the run that was marked begins and ends: from inside the mark outwards for as long as it is half as strong as in its middle. A neighbour behind a gap stays out."""
+    n = len(strength)
+    at = lambda s: min(max(round(s / step), 0), n - 1)
+    inner = strength[at(a):max(at(a) + 1, at(b))]
     level = float(np.median(inner))
     if level < LEAST: return None
-    row = ndimage.uniform_filter1d(strength[lo:hi], max(1, round(0.3 / step)))
     # The filter that finds the line has made its ends softer, and half is where the edge was.
-    on = np.flatnonzero(row > level / 2)
-    near = lambda at: on[np.abs(on * step + lo * step - at).argmin()] * step + lo * step
-    first, last = [k for k in on if abs(k * step + lo * step - a) <= reach], [k for k in on if abs(k * step + lo * step - b) <= reach]
-    return (min(first) * step + lo * step if first else near(a)), ((max(last) + 1) * step + lo * step if last else near(b)), level
+    on = ndimage.uniform_filter1d(strength, max(1, round(0.3 / step))) > level / 2
+    within = np.flatnonzero(on[at(a):at(b) + 1]) + at(a)
+    if not len(within): return None
+
+    def outwards(k, way, last):
+        off = 0
+        edge = k
+        while 0 <= k + way < n and (last - k) * way > 0:
+            k += way
+            off = 0 if on[k] else off + 1
+            if off * step > GAP: break
+            if on[k]: edge = k
+        return edge
+    return outwards(within[0], -1, at(a - reach)) * step, (outwards(within[-1], 1, at(b + reach)) + 1) * step, level
 
 
 def measured(colour, plan, step, wide):
@@ -91,7 +110,14 @@ def measured(colour, plan, step, wide):
         whole = float(np.percentile([run[4] for run in some], 90))
         for side, _, a, b, level in some:
             out[side]["paint"].append({"from": round(zero + a, 2), "to": round(zero + b, 2), "colour": dye, "left": round(min(1.0, level / whole), 2)})
-    for side in out: out[side]["paint"].sort(key=lambda run: run["from"])
+    for side in out:
+        out[side]["paint"].sort(key=lambda run: run["from"])
+        # Two that touch meet in the middle of what both were given.
+        for one, next_ in zip(out[side]["paint"], out[side]["paint"][1:]):
+            both = one["to"] - next_["from"]
+            if both <= 0: continue
+            if both > 0.5: lost.append(f"{side} between {one['colour']} and {next_['colour']} at {next_['from']:g}: the marks lie {both:.1f} m over each other")
+            one["to"] = next_["from"] = round(one["to"] - both / 2, 2)
     return out, lost
 
 
@@ -142,7 +168,7 @@ def main():
     if "--look" in sys.argv[3:]: look(colour, plan, step, wide, folder)
     sides, lost = measured(colour, plan, step, wide)
     (folder / "kerbs.json").write_text(json.dumps({"sides": sides}, indent=1))
-    for one in lost: print("No such colour there:", one)
+    for one in lost: print("Look again:", one)
     print(", ".join(f"{side}: {len(row['paint'])} painted runs, {sum(r['to'] - r['from'] for r in row['paint']):.0f} m, {len(row.get('drops', []))} lowered" for side, row in sides.items()))
 
 

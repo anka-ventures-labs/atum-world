@@ -17,7 +17,7 @@ def srgb(light):
 
 
 def photographed(file, line, frame, step, draw, width):
-    """A picture of the ground, north up, with the road that `draw(s, off)` says: light and warmth by the metre. Grass beyond."""
+    """A picture of the ground, north up, with the road that `draw(s, off)` says: light and warmth by the metre, and how much green there is between them. Grass beyond."""
     (lon, lat), (fx, fz), (east, north) = frame["at"], frame["is"], frame["metres"]
     line = LineString(line)
     x0, z0, x1, z1 = line.bounds
@@ -29,9 +29,10 @@ def photographed(file, line, frame, step, draw, width):
     d = np.c_[x.ravel(), z.ravel()] - at[near]
     along_ = (s[near] + (d * way[near]).sum(1)).reshape(x.shape)
     off = (d * left_of(way[near])).sum(1).reshape(x.shape)
-    light, warm = draw(along_, off)
+    light, warm, *green = draw(along_, off)
+    green = green[0] if green else 0
     grass = np.abs(off) > width
-    rgb = np.stack([light * np.exp(warm / 2), light, light * np.exp(-warm / 2)], -1)
+    rgb = np.stack([light * np.exp(warm / 2), light * np.exp(green), light * np.exp(-warm / 2)], -1)
     rgb[grass] = np.array([0.1, 0.16, 0.05])
     rgb = np.clip(np.rint(srgb(rgb)), 1, 255).astype("u1")
     with rasterio.open(file, "w", driver="GTiff", width=x.shape[1], height=x.shape[0], count=3, dtype="uint8", crs="EPSG:4326", transform=from_origin(lon + (x0 - fx) / east, lat - (z0 - fz) / north, step / east, step / north)) as d:
