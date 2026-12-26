@@ -17,6 +17,7 @@ real place. Scrub, too fine for that, becomes a map of how high it stands, and p
   falls    a file of falls.py. No plant stands in the water, nor where it lands and runs off
   beaches  true: what the map calls a beach has no scrub and no floor of a wood, though crowns may hang over it. false
   bare     [[x, z, metres], ...]: round places where no plant stands, though the laser says so. It takes a pole for a tree, and a tree may be gone
+  hedges   a houses.json of tools/houses/massing.py with `hedges`. What stands in one and is no more than a metre higher is that hedge and no row of trees
   galleries  files of streets/gallery.py. No plant stands on such a roof or in what is below it, which a laser takes for a wood
   fill     metres that plants stand high where the photograph is as green as `lush` (0.3) and the laser saw none: it does not tell a knee-high plant from the ground. 0 for none
   from     the height at which a plant is a tree, 3 metres
@@ -165,6 +166,19 @@ def sound(high, step):
     return np.where(spike, np.minimum(high, broad), high)
 
 
+def hedged(hedges, x, z, tall):
+    """Which tops belong to a hedge: over it or half a metre beside, and hardly higher."""
+    out = np.zeros(len(x), bool)
+    for one in hedges:
+        line, wide, high = (np.array(one[k], float) for k in ("line", "wide", "high"))
+        near = np.flatnonzero((x > line[:, 0].min() - 5) & (x < line[:, 0].max() + 5) & (z > line[:, 1].min() - 5) & (z < line[:, 1].max() + 5))
+        if not len(near): continue
+        far = np.hypot(x[near, None] - line[:, 0], z[near, None] - line[:, 1])
+        i = far.argmin(1)
+        out[near] |= (far.min(1) < wide[i] / 2 + 0.75) & (tall[near] < high[i] + 1.0)
+    return out
+
+
 def open_ground(tone, bare, step):
     """The colour of bare ground, carried on to where there is none: from close by if it can be, else from further away."""
     out = np.broadcast_to(tone[bare].mean(0) if bare.any() else tone.mean((0, 1)), tone.shape).copy()
@@ -290,6 +304,7 @@ def growth(plan):
     # A crown beside a bare spot may have its middle in it.
     clear = np.ones(len(at), bool)
     for bx, bz, far in bare: clear &= np.hypot(x0 + at[:, 1] * step - bx, z0 + at[:, 0] * step - bz) >= far
+    if plan.get("hedges"): clear &= ~hedged(json.loads(Path(plan["hedges"]).read_text()).get("hedges", []), x0 + at[:, 1] * step, z0 + at[:, 0] * step, tall)
     at, broad, tall = at[clear], broad[clear], tall[clear]
     shore = ndimage.distance_transform_edt(y > water) * step
     kinds, trees = [k["kind"] for k in plan["trees"]], np.zeros((0, 6), "f4")

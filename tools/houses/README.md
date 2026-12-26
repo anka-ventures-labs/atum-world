@@ -19,8 +19,10 @@ Each file says at its top what goes in and what comes out. 120 houses of a beach
    within 0.7 m of its roofs. `gone` for houses that were torn down since, `new` for those the map has not got, `keep` for a real tower.
 3. **What the game already has.** Where a pier, a path or a house of your own stands, `open` keeps the survey away. `clear` keeps the pavement free. If your road is wider than
    the real one the houses in the way step back, and `moved` says how far. Up to a metre nobody sees. More means that the road is wrong.
-4. **`tones.py`**. The picture and the points may be years apart: a house younger than the photograph gets no colour from it.
-5. **`dress.py`**. Its styles are those of [tools/fronts](../fronts/README.md) and a few words more, listed at its top. Pick the style by what was measured: height, roof, colour,
+4. **`edges`**: walls and hedges along the street, by [bounds.py](bounds.py). Give it a photograph with infrared, made ready like that for [growth.py](../landscape/growth.py), or it misses every clipped hedge: a laser takes one for a roof. Lay lines and
+   outlines over the photograph before drawing any. `planting/hedges.gd` draws the hedges, `dress.py` the walls.
+5. **`tones.py`**. The picture and the points may be years apart: a house younger than the photograph gets no colour from it.
+6. **`dress.py`**. Its styles are those of [tools/fronts](../fronts/README.md) and a few words more, listed at its top. Pick the style by what was measured: height, roof, colour,
    size. `named` is for the houses that you have seen in a photograph you may use.
 
 ## Houses that stand alone, each on ground of its own
@@ -67,7 +69,8 @@ guesses in the manner of the place.** Say so where the game says where things co
 - Boxes along the walls of the house. A skewed one becomes a few boxes, and so does a round one that is not `scattered.py`'s.
 - A tree over a roof hides it. Such a house keeps the height that was seen around the tree, and one that is all under leaves is left out. What the laser finds on no map must show more roof than
   leaves, or it is a tree: of 17 such finds in Malibu ten were.
-- A hedge thinner than about 1.5 m reads as a wall: the laser cannot tell. `edges` carry `green` from how much of the light went through.
+- A hedge under 0.75 m of breadth reads as a wall, and a wall that a hedge has grown over is not drawn there. Walls that run away from the street, between two yards, are not looked for.
+- A pergola with a vine on it is a hedge.
 - The ground is the street's level. On a steep hillside use `scattered.py`.
 - `scattered.py` puts the floor of a house on one level. One built in steps down a slope stands on a high foot, and there are no piles, stairs or terraces.
 

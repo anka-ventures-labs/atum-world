@@ -1062,3 +1062,21 @@ also about an echo right between two cells. A wood is filled to its end, however
 
 Review correction. The end of a run is closed along its real section, with the gutter, the slope of the face and the ramp of a lowered end, where a straight board stood out over the gutter. Bumps end with a narrow pavement. The paint reader compares colours
 at the same spot, takes no neighbour of another colour for the run it was asked about, leaves out what lies behind a gap of more than 0.35 m and mostly beyond the mark, and says so where two marks lie over each other or one within another.
+
+## Hedges and front walls · 27 December 2026
+
+- `tools/houses/bounds.py` follows walls and hedges along a street, out of the points of a laser survey and a photograph that knows green. A wall is one from end to end, with steps in its top, also where a hedge has grown over it for a while. A hedge has its breadth and height every half metre and its colour. What is
+  lower than a tree but round, a car behind a wall, and a garage that no map has are neither. `massing.py` asks it wherever a plan has `edges`.
+  **`edges` holds walls only now, and `hedges` the hedges.** Before, both came in pieces of a few metres that were cut wherever a height changed: along Malibu's beach 158 pieces, of which 98 were green boards and many of those the rim of a tree. `massing.edges()` and the style word `edges.hedge` are gone. Ask for `colour`, or clipped hedges
+  are missed.
+- `planting/hedges.gd` draws them: a body with leaves drawn on it, twigs that break its faces near by, shade, a tone from the photograph. A short one is round. It wears the page of a plant of form `hedge` from `tools/planting/grow.py`, which now also works for a book of nothing but hedges and writes down how long a twig is.
+- `planting/leaf.gdshader` takes `whole`, for one long body that changes its form where it is near and not all at once. Nothing else looks different.
+- `tools/houses/dress.py` gives no garage to a house with a hedge or a wall across its way out, up to nine metres before it, and no door within three.
+- `tools/landscape/growth.py` takes `hedges`: tops that stand in one of those are no trees.
+- `tests/bounds.py`, a coast road and a village lane. `tests/anka_hedges.gd`.
+- Stays out: which hedges a place has, of which kind they are, and what a walker bumps into.
+
+## Reversing camera · 27 December 2026
+
+- `vehicles/rear_camera.gd`, from Wanderlust: the picture behind a car for its screen, eighteen times a second and only in reverse, mirrored, with lines on the ground that turn with the wheels. For any car: lens, breadth of the way and distance to the rear axle are numbers. `tests/anka_vehicle.gd` checks the lines against the world for a saloon and a high van.
+- Costs what one more view of 480 x 320 costs. Lines lie on flat ground. The gear and what is in the way stay with the game.

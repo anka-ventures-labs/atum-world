@@ -71,7 +71,7 @@ the general part here with the place that needs it. Say so in a pull request fir
 
 | Need | Where it works today | What must change on the way |
 | --- | --- | --- |
-| Parking in a bay with the rear camera, turning round in a narrow road, battery and charging | `godot/malibu/motor.gd`, `parking.gd`, `road.gd`, `game.gd` | Bays are written into the one road |
+| Parking by itself in a bay, turning round in a narrow road, battery and charging (the reversing camera is `vehicles/rear_camera.gd` here) | `godot/malibu/motor.gd`, `road.gd`, `game.gd` | Bays are written into the one road |
 | Ground under shoes baked from any drawn mesh, such as rocks or a pier | `godot/footing.gd` | Rows along one road. `streets/footing.gd` reads a grid, `walking/plant.gd` sets the shoes |
 | People: bodies, clothes, captured clips, sitting, buying, getting in and out | `godot/people.mjs`, `boarding.mjs`, `godot/malibu/people.gd` | Seats and counters are written in the code. The bake needs Node |
 | Plants and trees as shapes, café and pier props | `src/assets/trees/`, `godot/malibu/flora.gd`, `waterfront.gd` | Cut for one coast. Scanned plants are a `tools/polyhaven.py` away |
@@ -244,6 +244,16 @@ Palms, street trees and hedges make a place as much as its houses do, and a lase
 5. Lay the found trees over the photograph as circles before building anything. Then look from the pavement: whether one stands in a wall, over a lane, in the air on a slope, and whether they are as bright as the scrub beside them.
 
 It cannot tell a narrow tree under eight metres and less than two metres broad from nothing. What was felled or planted since the flight is as it was then.
+
+### Walls and hedges before the houses
+
+At the pavement a passer-by sees these more than the house behind. They are long things with a few gaps, and read as pieces they look like stage scenery that somebody forgot.
+
+1. A laser gives their height and breadth, an infrared photograph tells leaves from a wall. A clipped hedge is as dense as a roof, so the laser alone misses it.
+2. [`tools/houses/bounds.py`](tools/houses/README.md), as `edges` in the plan of `massing.py`. Draw what it found over the photograph and over the heights, a hundred metres a row, before anything goes into the game. All mistakes were plain there within minutes: the rim of a crown, the face of a garage, a car behind a wall.
+3. Let the trees know the hedges (`hedges` in `growth.py`), or a clipped row six metres high comes back as five oaks.
+4. `planting/hedges.gd` for the leaves, `dress.py` for the walls, and something that stops a walker for both.
+5. Which plant it is no survey says. Say that it is a guess.
 
 ### The width of a road
 
