@@ -234,6 +234,9 @@ def main(work):
     single = dict(id="hedged", at=[0.0, 0.0], yaw=0.0, parts=[part([-5, -5, 5, 5], "flat", 3.0)])
     count = lambda hedges, styles=STYLES: (dress({"houses": [single], "edges": [], "hedges": hedges}, styles, work / "houses-d"), len(json.loads((work / "houses-d/doors.json").read_text())))[1]
     assert count([]) == 2 and count([{"line": [[-6, 6.5], [6, 6.5]], "wide": [0.8, 0.8], "high": [1.8, 1.8]}]) == 0, "a door behind a hedge"
+    found = lambda z: count([{"line": [[-6, z], [6, z]], "wide": [0.8, 0.8], "high": [1.8, 1.8]}])
+    assert found(12.0) == 1, "a hedge seven metres before a house takes its garage and leaves its door"
+    assert found(20.0) == 2, "a hedge across the street takes nothing"
     deep = {**STYLES, "styles": {**STYLES["styles"], "house": {**STYLES["styles"]["house"], "foot": 3.0}}}
     count([], deep)
     lowest = np.fromfile(work / "houses-d/records.bin", "<f4").reshape(-1, FIELDS)

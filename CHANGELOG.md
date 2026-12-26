@@ -1071,6 +1071,7 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
   are missed.
 - `planting/hedges.gd` draws them: a body with leaves drawn on it, twigs that break its faces near by, shade, a tone from the photograph. A short one is round. It wears the page of a plant of form `hedge` from `tools/planting/grow.py`, which now also works for a book of nothing but hedges and writes down how long a twig is.
 - `planting/leaf.gdshader` takes `whole`, for one long body that changes its form where it is near and not all at once. Nothing else looks different.
+- `tools/houses/dress.py` gives no garage to a house with a hedge or a wall across its way out, up to nine metres before it, and no door within three.
 - `tools/landscape/growth.py` takes `hedges`: tops that stand in one of those are no trees.
 - `tests/bounds.py`, a coast road and a village lane. `tests/anka_hedges.gd`.
 - Stays out: which hedges a place has, of which kind they are, and what a walker bumps into.

@@ -19,7 +19,6 @@ const DEFAULTS := {
 	# Twigs on a square metre, and the longest piece that is hidden or shown at once.
 	"twigs": 13.0, "piece": 9.0,
 }
-const AROUND := 12           # panes from foot to foot
 const DEEP := 0.86           # the dark body near by, as a share of the whole
 const FACE := Rect2(0.004, 0.004, 0.992, 0.492)      # where the page of a hedge has leaf over leaf, a metre by half a metre
 const FOOT := 0.3            # metres that it goes on below the ground, for slopes
@@ -156,6 +155,10 @@ func _rings(line: PackedVector3Array, wide: PackedFloat32Array, high: PackedFloa
 	var long := along[-1]
 	var n := maxi(2, roundi(long / 0.5))
 	var out := {"at": [], "way": [], "half": [], "high": [], "end": [], "long": long, "round": clampf(1.0 - (long - 1.6) / 2.6, 0.0, 1.0)}
+	# Panes from foot to foot, each about as high as the picture of leaves, or a high hedge would have long ones.
+	var around := 0.0
+	for i in line.size(): around = maxf(around, 2.0 * high[i] + wide[i])
+	out["around"] = clampi(2 * roundi(around / 1.1), 8, 48)
 	var k := 0
 	for i in n + 1:
 		var s := long * i / n
@@ -202,6 +205,7 @@ func _body(rings: Dictionary, a: int, b: int, share: float, middle: Vector3) -> 
 	var told := PackedColorArray()
 	var each := PackedInt32Array()
 	var last: int = rings.at.size() - 1
+	var around: int = rings.around
 	var corner := func(i: int, t: float, u: float, v: float, n: Vector3) -> void:
 		var one := _skin(rings, i, t, share)
 		at.append(one[0] - middle)
@@ -212,22 +216,22 @@ func _body(rings: Dictionary, a: int, b: int, share: float, middle: Vector3) -> 
 	for i in range(a, b):
 		# The picture is a metre long. Every second pane has its other half.
 		var u := 0.5 * (i % 2)
-		for k in AROUND:
+		for k in around:
 			var v0 := 1.0 if k % 2 == 0 else 0.0
 			var n := at.size()
-			corner.call(i, float(k) / AROUND, u, v0, Vector3.ZERO)
-			corner.call(i + 1, float(k) / AROUND, u + 0.5, v0, Vector3.ZERO)
-			corner.call(i + 1, float(k + 1) / AROUND, u + 0.5, 1.0 - v0, Vector3.ZERO)
-			corner.call(i, float(k + 1) / AROUND, u, 1.0 - v0, Vector3.ZERO)
+			corner.call(i, float(k) / around, u, v0, Vector3.ZERO)
+			corner.call(i + 1, float(k) / around, u + 0.5, v0, Vector3.ZERO)
+			corner.call(i + 1, float(k + 1) / around, u + 0.5, 1.0 - v0, Vector3.ZERO)
+			corner.call(i, float(k + 1) / around, u, 1.0 - v0, Vector3.ZERO)
 			each.append_array([n, n + 1, n + 2, n, n + 2, n + 3])
 	for i in [0, last]:
 		if i < a or i > b or (i == last and b != last): continue
 		var way: Vector3 = rings.way[i] * (-1.0 if i == 0 else 1.0)
 		var first := at.size()
-		for k in AROUND + 1:
-			var c := cos(PI * k / AROUND)
-			corner.call(i, float(k) / AROUND, 0.5 + 0.5 * c, 1.0 - sin(PI * k / AROUND), way + Vector3(0, 0.2, 0))
-		for k in range(1, AROUND): each.append_array([first, first + k, first + k + 1])
+		for k in around + 1:
+			var c := cos(PI * k / around)
+			corner.call(i, float(k) / around, 0.5 + 0.5 * c, 1.0 - sin(PI * k / around), way + Vector3(0, 0.2, 0))
+		for k in range(1, around): each.append_array([first, first + k, first + k + 1])
 	data[Mesh.ARRAY_VERTEX] = at
 	data[Mesh.ARRAY_NORMAL] = facing
 	data[Mesh.ARRAY_TEX_UV] = uv

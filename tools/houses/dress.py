@@ -165,11 +165,12 @@ class Walls(Bake):
     most, spent, high, inside, edges, base, soil, blank = {}, {}, 99.0, False, None, 0.0, 0.0, "blind"
 
     def strip(self, section, name, palette, at, y, along, width, height, floors, seed, deep=0.0):
-        # Nobody has a door behind a hedge. The hedge was seen, the door was not.
+        # Nobody has a door behind a hedge, nor a garage that cars would leave through one. The hedge was seen, the door was not.
         if y < 0.5 + self.base and name in self.styles.get("room", {}) and self.edges is not None:
             along, middle = np.asarray(along), np.asarray(at) + np.asarray(along) * width / 2
             out, half = np.array([-along[1], along[0]]), along * max(width / 2 - 0.4, 0.2)
-            if len(self.edges.query(Polygon([middle - half + out * 0.1, middle + half + out * 0.1, middle + half + out * 3, middle - half + out * 3]), "intersects")): name = self.blank
+            far = 9.0 if width > 2.0 else 3.0
+            if len(self.edges.query(Polygon([middle - half + out * 0.1, middle + half + out * 0.1, middle + half + out * far, middle - half + out * far]), "intersects")): name = self.blank
         super().strip(section, name, palette, at, y, along, width, height, floors, seed, deep)
 
     def fitting(self, name, wide):
