@@ -573,6 +573,7 @@ func step(dt: float, others := []) -> void:
 	for v in vehicles:
 		if v.loose and not v.away: seen.append_array(_round(v.loose.pose, _half(v), v.loose.velocity))
 	for v in vehicles:
+		if v.loose.has("flying") and not v.away: continue
 		if v.loose and not v.away: _stray(v, dt)
 		else: _drive(v, dt, seen)
 
@@ -828,7 +829,7 @@ func send_off(v: Dictionary) -> void:
 func touched(at: Transform3D, half: Vector2, except := {}) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for v in vehicles:
-		if v.away or is_same(v, except): continue
+		if v.away or v.loose.has("flying") or is_same(v, except): continue
 		var there := pose(v)
 		if Vector2(there.origin.x - at.origin.x, there.origin.z - at.origin.z).length() > half.length() + _half(v).length(): continue
 		if Contact.overlap(at, flat(there), half, _half(v)).depth > 0.0: found.append(v)
@@ -864,10 +865,69 @@ func _set_loose(v: Dictionary, at: Transform3D) -> void:
 		"loose": {"pose": flat(at), "velocity": Vector3.ZERO, "spin": 0.0, "rest": 0.0, "back": null, "tries": 0, "held": 0.0, "lane": -1}}, true)
 
 
+## A collision between traffic cars. The patch is in road coordinates.
+signal secondary(a: Dictionary, b: Dictionary, hit: Dictionary, result: Dictionary)
+
+
+## Kick a traffic vehicle without moving its centre. The change in velocity
+## is in world coordinates and the change in spin is in radians per second.
+func shunt(v: Dictionary, delta_velocity: Vector3, delta_spin: float) -> void:
+	var at := flat(pose(v))
+	var velocity: Vector3 = v.loose.velocity if v.loose else -at.basis.z * v.v
+	var spin: float = v.loose.spin if v.loose else 0.0
+	struck_car(v, at, velocity + delta_velocity * Vector3(1, 0, 1), spin + delta_spin, -1.0, v.kind.get("mass", 1650.0))
+
+
+func struck_car(v: Dictionary, at: Transform3D, velocity: Vector3, spin: float, left: float, mass: float) -> void:
+	if not v.loose: _set_loose(v, at)
+	v.loose.merge({"pose": at, "velocity": velocity, "spin": spin, "rest": 0.0,
+		"back": null, "remaining": left, "mass": mass}, true)
+	v.brake = true
+	v.blink = 2
+	v.v = 0.0
+
+
+func _after_hit(v: Dictionary, dt: float) -> void:
+	var out: Dictionary = v.loose
+	if out.remaining >= 0.0:
+		dt = minf(dt, out.remaining)
+		out.remaining = -1.0
+	var half := _half(v)
+	var next := Contact.advance(out.pose, out.velocity, out.spin, dt)
+	for other in touched(next, half, v):
+		var body := flat(pose(other))
+		var going: Vector3 = other.loose.velocity if other.loose else -body.basis.z * other.v
+		var spin: float = other.loose.spin if other.loose else 0.0
+		var hit := Contact.meet(out.pose, next, half, body, body, _half(other))
+		if not hit: continue
+		var mass: float = other.loose.get("mass", other.kind.get("mass", 1650.0))
+		var result := Contact.exchange(hit, out.velocity, out.spin, out.mass, half, going, spin, mass, _half(other), 0.16)
+		if not result: continue
+		var left: float = dt * (1.0 - hit.fraction)
+		struck_car(other, body, result.vb, result.wb, left, mass)
+		out.velocity = result.va
+		out.spin = result.wa
+		next = Contact.advance(hit.a, result.va, result.wa, left)
+		if result.closing > 1.0: secondary.emit(v, other, hit, result)
+		break
+	if _solid_free(next, half):
+		out.pose = next
+		var sliding := Contact.scrub(out.pose, out.velocity, out.spin, v.kind.axles, half, dt, 4.6)
+		out.velocity = sliding.velocity
+		out.spin = sliding.spin
+	else:
+		out.velocity = Vector3.ZERO
+		out.spin = 0.0
+	out.rest = 0.0
+
+
 # Out of its lane: rolling, standing, thinking, and on its way back.
 func _stray(v: Dictionary, dt: float) -> void:
 	var out: Dictionary = v.loose
 	var half := _half(v)
+	if out.has("mass") and (out.velocity.length() > 0.05 or absf(out.spin) > 0.025):
+		_after_hit(v, dt)
+		return
 	if out.velocity.length() > 0.05:
 		if out.velocity.length() > 0.5:
 			# What it rolls into is pushed along in turn, but never the one that began it.
@@ -879,6 +939,8 @@ func _stray(v: Dictionary, dt: float) -> void:
 		v.v = 0.0
 		return
 	out.velocity = Vector3.ZERO
+	out.spin = 0.0
+	if net.lanes.is_empty(): return
 	out.rest += dt
 	# `wait`: seconds more, for a wreck. It is over once.
 	if out.rest < REST + out.get("wait", 0.0): return

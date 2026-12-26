@@ -35,6 +35,22 @@ A thing hears of bullets, blades and cars by itself, as [blow.gd](../blow.gd) sa
 Give breakables a **layer of their own**, `layer` and `mask`, and tell it `lands.walls`. A brick wall has hundreds of shapes, and a blast that looks for people looks at each of them. Ask who is hurt before
 the wall is blown up, or the wall gives no cover: `lands.gd` does.
 
+## Overhangs
+
+Set `wall.bending = true` on a Breakable, or set `ruins.bending = true` before opening bays. After a support is lost the remaining joints bear both the weight and the bending moment from the displaced load. The most overloaded joint group yields each physics tick. A released section starts turning around its last support before Jolt takes over. With this option off, the default, only weight counts.
+
+This is an estimate. It uses the area and spacing of contact patches, the existing estimated joint capacity, and a brief assumed 0.12 s yield interval. It does not model elastic flex, steel reinforcement or connections across separate Breakables. A single pass on an intact 648-brick wall took about 15–16 ms by weight and 16–20 ms with bending in four alternating headless cloud runs. These times vary with load. The check runs after a change in support, then again if more joints break. `godot --headless --script tests/anka_bending.gd` checks long, short, mirrored and rotated spans and two beams failing on successive ticks.
+
+## Masonry fragments and splinters
+
+Set `fragmentation = true` before adding a nearby wall or crate. Town wall bays do this automatically. On a hard blow at least 250 J, cut the nearest parts at 55% of the usual spacing, with a ceiling of 12 pieces each or the lower value in `most`. Joint damage reduces the remaining load capacity. Combine this option with `bending` for progressive loss of support. A loose wooden prop can also break when a moving body strikes it, even when no direct strike was reported. The energy estimate uses the change in velocity and the material's safe drop allowance. Jolt has applied the impulse already. A large unsupported section of brick, concrete or plaster can then split along the mortar. At most one seam per object opens per physics tick, with at least 45 ms between a section coming free and its next split. The pieces inherit the velocity of that point on the rotating section.
+
+These are gameplay estimates. The fracture work comes from the remaining strength of actual joints across a sloping cut. Available energy is estimated as the weight times 8% of the span, up to 20 cm of movement. The separate whole-house collapse in `streets/ruins.gd` keeps the 320-piece budget and can spend up to 11 pieces on a single slab. It releases upper slabs after lower ones, with an estimated delay of 90 ms per storey up to 350 ms.
+
+`chips.gd` adds a burst of 12 to 48 short-lived visual chips. There are at most ten bursts across the scene tree. They sample one floor height and may pass through other scenery. Only the larger fragments have physics bodies. On the Linux cloud machine, the initial synchronous blast call alone for the 258-block test wall took 17–35 ms with regular cuts and 13–49 ms with detail and the eight-piece ceiling. Load varied, and subsequent body construction and rendering cost extra. Synchronously cutting six panes with a 484-part building produced a 250–390 ms hitch. Leave `threaded` enabled during play. No target hardware measurements yet.
+
+Run `godot --headless --fixed-fps 60 --script tests/anka_fragments.gd` for paired masonry and wood impacts, mass accounting, chip cleanup and delayed floor release.
+
 ## Needs
 
 **Jolt**: set `physics/3d/physics_engine` to `"Jolt Physics"`, which Godot sets by itself in projects made with 4.6 or later. With the older
@@ -70,6 +86,6 @@ in 40 pieces it left 2 % or less of a 10 cm tile, 12 to 31 % of a bottle-sized b
 - Be worn down where nothing gave: a slab forgets every shot that did not crack it.
 - Shapes other than boxes. `cells.gd` cuts any convex solid, but nothing builds a breakable from a drawn model yet.
 - Give half a cover: a blast looks at the nearest place and the middle of a lump, no more.
-- Lean: weight is counted, levers are not, so a long arm holds as well as a short one, and a wall falls straight down and does not topple first.
+- Sag while joints are still intact.
 - Laminated and tempered glass, bent metal, bullets that go on through what they broke, and pieces kept in a saved game.
 - Hurt anybody. The game listens for that.

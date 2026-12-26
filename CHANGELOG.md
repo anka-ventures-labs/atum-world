@@ -984,3 +984,37 @@ From Mirasa's homes, where a flat with hidden light showed what baked rooms lack
 - A review held this back. A wing took the name of another house and pushed it out, half of an outline that touches itself was lost without a word, and a guessed roof could be steeper than `roofs` allows. The first two stop now and say which house it is. A second look found the same roof too steep over a round house, and lines of two points that nobody named. Each has its test.
 - `tests/lone_houses.py`: the wooded hill once more without a map, a tower with a shaft and one of boughs, an inn that bends, turned and drawn backwards, four outlines that do not, a steep gable in a country without, and walls of five lengths.
 - Stays out: the outlines, the rules of which house looks like what, and what had to go from the older game to make room.
+## Vehicle impacts and destruction experiments
+
+- Street cars in hard mode exchange momentum and spin at first contact. The same collision can move loose traffic into a third car. A centred 14 m/s rear hit with a 5 cm gap now produces zero sideways displacement on the first 60 Hz tick, previously 40 cm.
+- Added an optional Jolt chassis, independent door release, vehicle blast impulse, bending supports, impact effects and synthesized sounds. An upright drop and a light fragment have regression tests. Automatic transitions between lane and free-body motion remain open.
+- The [impact lab](tools/impact/README.md) records matched collisions and three free-body experiments. Capture and target-device limitations are listed there.
+- Into Atum World go the reusable vehicle, street, breaking, weapons and audio changes, their tests and the capture tools.
+
+## Street damage, breakable windows and structural failure
+
+- A town with Solid and Wrecks hands severe impacts to Jolt, with automatic recovery on upright landing and rescue for a stranded car. The starter joins these systems and Ruins, saves dents and structural damage and enables spatial crash sounds when a bank is present.
+- The shell folds over a short interval, the suspension compresses and a side load can tear free a front door. A barrier hit spreads over its contact footprint. Repeated repair and despawn have their own tests.
+- Fracture can split wood on contact with moving props and divide unsupported masonry along weaker joints. The town releases upper slabs progressively. Direct hits on registered windows crack the glass before releasing physical shards. A held sheet continues blocking a ray across every crack. A six-window check bounds worker completions to one sheet per physics tick.
+- The [impact lab](tools/impact/README.md) records seven more shots in two reels. It includes synchronous capture and a worker timing check. Large simultaneous fractures can still hitch. Individual pane damage, loose doors and debris are outside the saved state.
+- Into Atum World go these engine changes, the starter wiring, generated-town checks and reproducible review scenes.
+
+## Mercado collision and destruction block
+
+- FreeChassis tracks impacts by target, sweeps mirrors against other vehicles and scenery, and accounts for steering and grip loss from wheel displacement. Detached panel names can be saved. Roadside lamps, signs, bins and fences have breakaway mounts with saved debris poses.
+- Added a [playable test street](tools/impact/README.md) with a two-storey market, six panes, stock, an impulse-triggered drum and a central bay that can lose support. The lab tests controlled approaches and settled saves, including a five-minute run. The two cameras record the same simulation. The starter and existing towns retain their layouts.
+- Into Atum World go the shared vehicle and roadside changes, fixtures, tests, recorder and example scene. The fictional street and its gameplay settings stay in the lab.
+
+## Crash Lab 4.0
+
+- Added [six playable collision trials](tools/impact/README.md) and a chaptered recorder. A second view inside the shop is accepted only when its recorded state matches the street run through the replay.
+- Cars can lose a latch before a hinge, drag a torn bumper, burst a tyre and drive on a displaced suspension. A higher contact limit on breakable streets preserves the next heavy collision through loose glass. The street handoff prepares the player's damage meshes while joining the ride.
+- The market can shed smaller masonry, lose fixtures on one side, expose steel and break the rear lining behind displaced cases. The revised Mercado layout uses a separate save name. Heat, directional shielding, a secondary drum, tyre marks and reduced debris settings are exercised in the lab.
+- Into Atum World go the shared vehicle response, street preparation, silent recording option, playable examples and tests. The fictional sites, trial drivers, blast settings and camera cues stay in the lab.
+
+## Crash Lab 5.0
+
+- Added a seventh trial with a second powered approach to the same post, a live version switch, driver camera and local save slot. The [comparison recorder](tools/impact/README.md#reproduce-the-comparison) checks the timing of alternate camera takes.
+- Nearby cars can use damage-shaped contacts, reduced wheel and drive response, a detachable wheel and load transferred through trapped objects. New tests probe the contact geometry and verify repair, mass and saved damage.
+- Added a restrained driver pose, earlier pedestrian reactions, separate pier fatigue, folding shades and breakable sign panels. The shop can retain cracked windows, damaged supports and a bounded scatter of fragments after reload.
+- Into Atum World go the opt-in vehicle behavior, playable examples, recorder and tests. The market layout, estimated loads, response timings and scripted driver inputs stay in the lab.
