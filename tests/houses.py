@@ -17,6 +17,7 @@ sys.path.insert(0, str(HERE))
 from tools.fronts.bake import FIELDS
 from tools.houses import massing, tones
 from tools.houses.dress import Walls, dress, exposed
+from tools.houses.bounds import bounds
 from tools.houses.massing import top_at
 
 STYLES = {
@@ -36,7 +37,7 @@ STYLES = {
                   "zones": [{"floors": 1, "rows": {"street": {"repeat": [["garage", 5.0], ["door", 1.6]], "plain": "wall", "least": 0.7}, "front": {"repeat": [["window", 2.6]], "plain": "wall"}, "side": {"repeat": [["window", 2.6]], "plain": "wall"}, "party": "wall"}},
                             {"rows": {"front": {"repeat": [["window", 2.6]], "plain": "wall"}, "party": "wall"}}]},
         "tiled": {"like": "house", "over": 0.4}},
-    "edges": {"wall": {"kinds": ["fence"], "palettes": ["white"]}, "hedge": {"kinds": ["fence"], "palettes": ["red"], "share": 0.8}}}
+    "edges": {"wall": {"kinds": ["fence"], "palettes": ["white"]}}}
 
 
 def scan(line, houses, dice, rise=0.0, trees=(), walls=(), dense=14):
@@ -156,8 +157,7 @@ def main(work):
     assert low and all(p["yard"][0] < 2.2 for p in low), "the garage has no yard"
     # Every front looks at the street, which lies at smaller z.
     for h in said["houses"]: assert (np.array([0, 1]) @ massing.basis(h["yaw"]))[1] < -0.99, h["id"]
-    kinds = {(e["green"], round(e["high"])) for e in said["edges"]}
-    assert (False, 2) in kinds and any(green for green, _ in kinds), kinds
+    assert any(round(e["high"]) == 2 for e in said["edges"]) and len(said["hedges"]) == 1, (said["edges"], said["hedges"])
     # The roof of clay in a photograph, with a chimney's shadow across it.
     photo = np.full((400, 1300, 3), 90, "u1")
     photo[:, 510:650] = (200, 120, 90)
@@ -218,23 +218,22 @@ def main(work):
     # The two sides of a street are two rows, each with its own wall. On a bend nothing of a house comes nearer than was asked for. And there may be nothing at all.
     way = np.arange(0, 40, 0.1)
     x, z = (np.concatenate(v) for v in zip(*[(way, np.full(len(way), far)) for far in (4.0, 4.1, -4.0, -4.1)]))
-    none = (np.zeros(0), np.zeros(0), np.zeros(0))
-    two = massing.edges({"line": [[0, 0], [40, 0]], "edges": {"within": [2, 6]}}, [], x, z, np.full(len(x), 1.8), none)
+    two, _ = bounds({"within": [2, 6]}, [[0, 0], [40, 0]], [], x, z, np.full(len(x), 1.8), np.zeros(len(x), bool), work)
     assert sorted(round(np.sign(one["from"][1])) for one in two) == [-1, 1] and all(abs(one["from"][0] - one["to"][0]) > 30 for one in two), two
     bend, wide = LineString([(-10, 0), (0, 4), (10, 0)]), dict(id="wide", at=[0.0, 9.0], yaw=0.0, parts=[part([-8, -3, 8, 3], "flat", 5.0)])
-    (moved,), _ = massing.fitted({"clear": 4.0}, bend, [wide], [])
+    (moved,), _, _ = massing.fitted({"clear": 4.0}, bend, [wide], [], [])
     assert bend.distance(Polygon(massing.corners(moved, moved["parts"][0]))) > 3.98 and moved["moved"] > 1.0, moved
     # In a corner of two streets it is kept from both, and where there is no room it is not built.
     corner, near = LineString([(-40, 0), (0, 0), (0, 40)]), dict(id="corner", at=[-12.0, 5.0], yaw=0.0, parts=[part([-8.5, -2, 8.5, 2], "flat", 5.0)])
-    (moved,), _ = massing.fitted({"clear": 4.0}, corner, [near], [])
+    (moved,), _, _ = massing.fitted({"clear": 4.0}, corner, [near], [], [])
     assert corner.distance(Polygon(massing.corners(moved, moved["parts"][0]))) > 3.98 and moved["moved"] < 2.0, moved
-    assert massing.fitted({"clear": 4.0}, LineString([(-40, 0), (0, 0), (0, 10), (-40, 10)]), [near], []) == ([], []), "a house where there is no room"
+    assert massing.fitted({"clear": 4.0}, LineString([(-40, 0), (0, 0), (0, 10), (-40, 10)]), [near], [], []) == ([], [], []), "a house where there is no room"
     assert dress({"houses": [], "edges": []}, STYLES, work / "houses-none")["records"] == 0
 
     # A door behind a hedge that was seen is no door, and a wall beside falling ground goes down as far as asked.
     single = dict(id="hedged", at=[0.0, 0.0], yaw=0.0, parts=[part([-5, -5, 5, 5], "flat", 3.0)])
-    count = lambda edges, styles=STYLES: (dress({"houses": [single], "edges": edges}, styles, work / "houses-d"), len(json.loads((work / "houses-d/doors.json").read_text())))[1]
-    assert count([]) == 2 and count([{"from": [-6, 6.5], "to": [6, 6.5], "high": 1.8, "green": True}]) == 0, "a door behind a hedge"
+    count = lambda hedges, styles=STYLES: (dress({"houses": [single], "edges": [], "hedges": hedges}, styles, work / "houses-d"), len(json.loads((work / "houses-d/doors.json").read_text())))[1]
+    assert count([]) == 2 and count([{"line": [[-6, 6.5], [6, 6.5]], "wide": [0.8, 0.8], "high": [1.8, 1.8]}]) == 0, "a door behind a hedge"
     deep = {**STYLES, "styles": {**STYLES["styles"], "house": {**STYLES["styles"]["house"], "foot": 3.0}}}
     count([], deep)
     lowest = np.fromfile(work / "houses-d/records.bin", "<f4").reshape(-1, FIELDS)

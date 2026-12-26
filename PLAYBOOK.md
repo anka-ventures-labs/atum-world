@@ -245,6 +245,16 @@ Palms, street trees and hedges make a place as much as its houses do, and a lase
 
 It cannot tell a narrow tree under eight metres and less than two metres broad from nothing. What was felled or planted since the flight is as it was then.
 
+### Walls and hedges before the houses
+
+At the pavement a passer-by sees these more than the house behind. They are long things with a few gaps, and read as pieces they look like stage scenery that somebody forgot.
+
+1. A laser gives their height and breadth, an infrared photograph tells leaves from a wall. A clipped hedge is as dense as a roof, so the laser alone misses it.
+2. [`tools/houses/bounds.py`](tools/houses/README.md), as `edges` in the plan of `massing.py`. Draw what it found over the photograph and over the heights, a hundred metres a row, before anything goes into the game. All mistakes were plain there within minutes: the rim of a crown, the face of a garage, a car behind a wall.
+3. Let the trees know the hedges (`hedges` in `growth.py`), or a clipped row six metres high comes back as five oaks.
+4. `planting/hedges.gd` for the leaves, `dress.py` for the walls, and something that stops a walker for both.
+5. Which plant it is no survey says. Say that it is a guess.
+
 ### The width of a road
 
 Measure it on an aerial photograph before building what stands beside it: `tools/measuring/along.py` pulls the road straight, and lines, lanes, kerbs, arrows and crossings can be read off with a ruler.

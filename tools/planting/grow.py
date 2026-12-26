@@ -560,7 +560,7 @@ def one(name, sheet, folder, out):
         if flat: pictures.append(afar(plant, page, sheet.get("bark_tone", [0.42, 0.38, 0.32])))
         row["variants"].append({"mesh": f"{name}_{k}.glb.bin", "far": len(pictures) - 1 if flat else -1, "side": round(plant.side, 3), "height": round(plant.height, 2), "reach": plant.reach,
                                 "triangles": [sum(m.triangles for m in part.values()) for part in (plant.near, plant.mid)]})
-    row.update(leaf=f"{name}.leaf.bin", bark=sheet.get("bark"), bark_tone=sheet.get("bark_tone", [0.42, 0.38, 0.32]), form=sheet["form"])
+    row.update(leaf=f"{name}.leaf.bin", bark=sheet.get("bark"), bark_tone=sheet.get("bark_tone", [0.42, 0.38, 0.32]), form=sheet["form"], **({"twig": sheet["twig"]} if "twig" in sheet else {}))
     if "bark_scan" in sheet:
         # Plants with the same bark share it.
         file = f"{sheet.get('bark') or name}.bark.bin"
@@ -582,7 +582,8 @@ def main(sheets, folder, out, only=None):
             rows[name] = row
             print(name, [v["triangles"] for v in row["variants"]], flush=True)
     across = 2
-    down = math.ceil(len(pictures) / across)
+    # Nothing but hedges have no picture, and an empty file is none either.
+    down = max(1, math.ceil(len(pictures) / across))
     whole = np.zeros((2, down * CELL, across * 3 * CELL, 4), np.float32)
     for k, views in enumerate(pictures):
         for i, pair in enumerate(views):
