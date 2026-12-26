@@ -71,7 +71,7 @@ the general part here with the place that needs it. Say so in a pull request fir
 
 | Need | Where it works today | What must change on the way |
 | --- | --- | --- |
-| Parking in a bay with the rear camera, turning round in a narrow road, battery and charging | `godot/malibu/motor.gd`, `parking.gd`, `road.gd`, `game.gd` | Bays are written into the one road |
+| Parking by itself in a bay, turning round in a narrow road, battery and charging (the reversing camera is `vehicles/rear_camera.gd` here) | `godot/malibu/motor.gd`, `road.gd`, `game.gd` | Bays are written into the one road |
 | Ground under shoes baked from any drawn mesh, such as rocks or a pier | `godot/footing.gd` | Rows along one road. `streets/footing.gd` reads a grid, `walking/plant.gd` sets the shoes |
 | People: bodies, clothes, captured clips, sitting, buying, getting in and out | `godot/people.mjs`, `boarding.mjs`, `godot/malibu/people.gd` | Seats and counters are written in the code. The bake needs Node |
 | Plants and trees as shapes, café and pier props | `src/assets/trees/`, `godot/malibu/flora.gd`, `waterfront.gd` | Cut for one coast. Scanned plants are a `tools/polyhaven.py` away |

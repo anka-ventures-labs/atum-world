@@ -1075,3 +1075,8 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 - `tools/landscape/growth.py` takes `hedges`: tops that stand in one of those are no trees.
 - `tests/bounds.py`, a coast road and a village lane. `tests/anka_hedges.gd`.
 - Stays out: which hedges a place has, of which kind they are, and what a walker bumps into.
+
+## Reversing camera · 27 December 2026
+
+- `vehicles/rear_camera.gd`, from Wanderlust: the picture behind a car for its screen, eighteen times a second and only in reverse, mirrored, with lines on the ground that turn with the wheels. For any car: lens, breadth of the way and distance to the rear axle are numbers. `tests/anka_vehicle.gd` checks the lines against the world for a saloon and a high van.
+- Costs what one more view of 480 x 320 costs. Lines lie on flat ground. The gear and what is in the way stay with the game.
