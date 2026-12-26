@@ -36,6 +36,7 @@ func _ready() -> void:
 	if mode in ["shop","fuel","crossing"]:
 		shop=Shop.new()
 		shop.progressive=generation5
+		if living: shop.urban=true
 		add_child(shop)
 		shop.fracture.connect(fracture)
 		shop.fell.connect(func(p): record("collapse",p))
@@ -66,17 +67,7 @@ func _ready() -> void:
 			person("f01",Vector3(4.1,.02,1.88))
 			traffic=vehicle("33526b",Vector3(-22,0.,6.),-PI*.5,10.)
 		"fuel":
-			player=vehicle("41596d",Vector3(-1.8,0.,28.),0.,18.5)
-			drum.position=Vector3(-1.8,.575,1.25)
-			add_child(drum)
-			drum.ruptured.connect(detonate)
-			second=preload("drum.gd").new()
-			second.position=Vector3(-5.7,.575,1.18)
-			second.freeze=true
-			add_child(second)
-			heat.register(second,"drum")
-			person("f01",Vector3(4.53,.02,1.73))
-			person("m01",Vector3(-8.65,.02,2.2))
+			_fuel_scene()
 		"queue":
 			player=vehicle(RED,Vector3(.41,0.,43.0),0.,32.)
 			vehicle("33546a",Vector3(.05,0,27.3),0.,21.,VOLVO,2040.)
@@ -86,6 +77,19 @@ func _ready() -> void:
 	for shell in cars:
 		heat.register(shell,"vehicle")
 	if generation5: reactions.attach(player)
+
+func _fuel_scene() -> void:
+	player=vehicle("41596d",Vector3(-1.8,0.,28.),0.,18.5)
+	drum.position=Vector3(-1.8,.575,1.25)
+	add_child(drum)
+	drum.ruptured.connect(detonate)
+	second=preload("drum.gd").new()
+	second.position=Vector3(-5.7,.575,1.18)
+	second.freeze=true
+	add_child(second)
+	heat.register(second,"drum")
+	person("f01",Vector3(4.53,.02,1.73))
+	person("m01",Vector3(-8.65,.02,2.2))
 
 func detonate(at:Vector3) -> void:
 	if spent: return
@@ -192,10 +196,12 @@ func respond(dt:float) -> void:
 		var steer:=float(evasive[car][1])*(.14 if since<.78 else -.065 if since<1.06 else 0.)
 		car.steering=move_toward(car.steering,steer,.85*dt)
 
+func pilot(_dt:float) -> void:
+	if impacted.has(player) or clock>3.2: player.brake=.91
+
 func step(dt:float,camera:Camera3D) -> void:
 	clock+=dt
-	if driving:
-		if impacted.has(player) or clock>3.2: player.brake=.91
+	if driving: pilot(dt)
 	else: drive(dt)
 	if traffic and traffic.position.x>18.: traffic.brake=1.
 	respond(dt)

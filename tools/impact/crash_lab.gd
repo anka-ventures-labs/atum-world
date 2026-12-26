@@ -125,7 +125,7 @@ func notice(text:String) -> void:
 
 func load_damage() -> void:
 	var saved:=Aftermath.read()
-	if saved.is_empty():
+	if saved.is_empty() or saved.mode not in MODES:
 		notice("No saved scene")
 		return
 	which=MODES.find(saved.mode)

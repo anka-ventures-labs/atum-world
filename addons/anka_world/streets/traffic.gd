@@ -39,6 +39,9 @@ const TRIES := 4
 var net: Network
 var vehicles: Array[Dictionary] = []
 var clock := 0.0
+## Treat stopped loose cars as immediate lane obstructions when joined to a living street.
+var watch_wrecks := false
+var _stopped: Array[Dictionary] = []
 var _frame := 0
 ## Whether nobody would see something appear there.
 var unseen := func(_at: Vector3) -> bool: return true
@@ -570,12 +573,19 @@ func step(dt: float, others := []) -> void:
 	# Whoever drives sees a long body as three round ones. Out of their lanes, vehicles are such bodies too.
 	var seen := others.filter(func(o): return not o.has("pose"))
 	for o in _bodies: seen.append_array(_round(o.pose, o.half, o.get("velocity", Vector3.ZERO)))
+	_stopped.clear()
 	for v in vehicles:
-		if v.loose and not v.away: seen.append_array(_round(v.loose.pose, _half(v), v.loose.velocity))
+		if v.loose and not v.away:
+			var samples := _round(v.loose.pose, _half(v), v.loose.velocity)
+			if watch_wrecks and not v.loose.has("flying") and v.loose.velocity.length_squared() < .25:
+				_stopped.append(v)
+				for sample in samples: sample.blocked = true
+			seen.append_array(samples)
 	for v in vehicles:
 		if v.loose.has("flying") and not v.away: continue
 		if v.loose and not v.away: _stray(v, dt)
 		else: _drive(v, dt, seen)
+	_stopped.clear()
 
 
 static func _half(v: Dictionary) -> Vector2:
@@ -627,7 +637,12 @@ func _judge(v: Dictionary, dt: float, others: Array) -> float:
 	elif not _leaves(v): push = minf(push, _follow(v, want, maxf(ends - k.length * 0.5, 0.0), 0.0))
 	for o in others:
 		var gap := _reach(v, o, far)
-		if gap < INF: push = minf(push, _follow(v, want, gap, maxf(o.get("velocity", Vector3.ZERO).dot(net.way(v.lane, v.s)), 0.0)))
+		if gap < INF:
+			push = minf(push, _follow(v, want, gap, maxf(o.get("velocity", Vector3.ZERO).dot(net.way(v.lane, v.s)), 0.0)))
+			# Give a stopped wreck another half second of clearance. A car
+			# already too close must still be able to hit it.
+			if watch_wrecks and o.get("blocked", false):
+				push = minf(push, _follow(v, want, maxf(0., gap - v.v*.5), 0.))
 	return maxf(push, -HARD)
 
 
@@ -643,6 +658,14 @@ func _drive(v: Dictionary, dt: float, others: Array) -> void:
 		v.push = _judge(v, v.unseen, others)
 		v.unseen = 0.0
 	var push: float = v.push
+	if watch_wrecks and v.has("drive_limit"):
+		# Reduced drive applies to propulsion only. Keep normal braking.
+		var drag: float = v.drive_limit.drag
+		if push > 0.: push *= v.drive_limit.power
+		if v.v > v.drive_limit.top or v.drive_limit.dead: push = minf(push, -k.brake)
+		# A driver can use more than the lane model's gentle pull to
+		# overcome a rubbing tyre when setting off.
+		push -= minf(drag, push * .5) if push > 0. else drag
 	var lead: Dictionary = v.lead
 	var want: float = net.pace(v.lane, v.s) * k.pace
 	# Still half beside its lane.
@@ -661,6 +684,7 @@ func _drive(v: Dictionary, dt: float, others: Array) -> void:
 	if lead.gap < INF:
 		went = minf(went, maxf(lead.gap - 0.15, 0.0))
 		lead.gap -= went
+	if _stopped and went > 0. and _blocked(v, went, dt): return
 	v.s += went
 	v.twist *= exp(-went * 0.35)
 	v.ease = v.ease.move_toward(Vector3.ZERO, minf(1.5, v.v * 0.5) * dt)
@@ -685,6 +709,34 @@ func _drive(v: Dictionary, dt: float, others: Array) -> void:
 			v.tail.resize(i)
 			break
 		behind += net.length(v.tail[i])
+
+
+# Lane drivers normally steer clear of loose cars. When braking distance
+# runs out, a stopped wreck has the same swept contact and effective mass
+# as the cars already knocked out of the queue.
+func _blocked(v: Dictionary, went: float, dt: float) -> bool:
+	var centre := net.point(v.lane, v.s)
+	for other in _stopped:
+		if other.away or not other.loose or other.loose.has("flying") or other.loose.velocity.length_squared() > .25: continue
+		var b: Transform3D = other.loose.pose
+		var radius: float = went + _half(v).length() + _half(other).length() + absf(v.side)
+		if Vector2(centre.x - b.origin.x, centre.z - b.origin.z).length_squared() > radius*radius: continue
+		if absf(pose(other).origin.y - pose(v).origin.y) > 1.8: continue
+		var a := flat(pose(v))
+		var velocity: Vector3 = -a.basis.z * (went / dt)
+		var hit := Contact.meet(a, Contact.advance(a, velocity, 0., dt), _half(v), b, b, _half(other))
+		if not hit: continue
+		var mass: float = v.kind.get("mass", 1650.)
+		var target: float = other.loose.get("mass", other.kind.get("mass", 1650.))
+		var result := Contact.exchange(hit, velocity, 0., mass, _half(v), other.loose.velocity,
+			other.loose.spin, target, _half(other), .16)
+		if not result: continue
+		var left: float = dt * (1. - hit.fraction)
+		struck_car(v, Contact.advance(hit.a, result.va, result.wa, left), result.va, result.wa, -1., mass)
+		struck_car(other, b, result.vb, result.wb, left, target)
+		if result.closing > 1.: secondary.emit(v, other, hit, result)
+		return true
+	return false
 
 
 # Takes another turn than the one it waited for.
@@ -733,6 +785,7 @@ func _again(v: Dictionary, out := false) -> void:
 	choose(v)
 	if not _on.has(id): _on[id] = []
 	_on[id].append(v)
+	v.erase("drive_limit")
 	turned_up.emit(v)
 
 
@@ -942,6 +995,8 @@ func _stray(v: Dictionary, dt: float) -> void:
 	out.spin = 0.0
 	if net.lanes.is_empty(): return
 	out.rest += dt
+	# Let Wrecks handle towing. WayBack otherwise drives even a dead car.
+	if watch_wrecks and v.has("drive_limit") and v.drive_limit.dead: return
 	# `wait`: seconds more, for a wreck. It is over once.
 	if out.rest < REST + out.get("wait", 0.0): return
 	if out.get("wait", 0.0) > 0.0: out.wait = 0.0

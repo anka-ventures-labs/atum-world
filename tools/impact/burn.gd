@@ -6,6 +6,8 @@ const LAST_FLAME := 12.
 const STEP := .067
 var _born := 0.
 var _index := 0
+var sparse := false
+var dim := false
 
 func _ready() -> void:
 	_rng.seed = 313
@@ -27,11 +29,11 @@ func tick(dt: float) -> void:
 	while _born <= clock and _born < LAST_FLAME:
 		var power := _heat(_born)
 		var start := _radial() * _rng.randf_range(.02, .245) * power
-		for i in 2:
+		for i in (1 if sparse else 2):
 			var v := _radial() * .72 + Vector3.UP * _rng.randf_range(.75, 3.6)
 			_cloud(SOOT, start, v * power, _rng.randf_range(.43, .75) * power,
 					_born, .35 + .45 * power, _rng.randf_range(.7, .98), .97 * power)
-		if _index % 2 == 0:
+		if _index % (4 if sparse else 2) == 0:
 			var loft := Vector3.UP * (1.8 + 2.2 * power) + _radial() * .84
 			_cloud(SOOT, start + Vector3.UP * .53 * power, loft,
 					_rng.randf_range(.8, 1.18), _born, _rng.randf_range(3., 4.5),
@@ -39,7 +41,7 @@ func tick(dt: float) -> void:
 		_index += 1
 		_born += STEP
 	var level := _heat(clock)
-	_light.visible = level > .01
+	_light.visible = not dim and level > .01
 	_light.position.y = .25 + level * .44
 	_light.light_energy = level * (3.1 + .44 * sin(22. * clock) + .42 * sin(37. * clock))
 	var camera := get_viewport().get_camera_3d()

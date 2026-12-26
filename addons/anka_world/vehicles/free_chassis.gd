@@ -6,9 +6,10 @@ extends RigidBody3D
 ## hull proportions and centre height are estimates for passenger vehicles.
 const ContactSkin := preload("contact_skin.gd")
 var skin: ContactSkin
+const Tyres := preload("tyres.gd")
 const Mechanical := preload("mechanical.gd")
 const Car := preload("car.gd")
-const Fascia := preload("fascia.gd")
+const Fascia := preload("torn_cover.gd")
 const Released := preload("released.gd")
 const Pane := preload("../breaking/pane.gd")
 const Blow := preload("../blow.gd")
@@ -16,7 +17,9 @@ signal collision(at: Vector3, speed: float, energy: float)
 signal panel_lost(key: String, panel: RigidBody3D)
 var car: Car
 var adaptive := false # set before take() for persistent mechanical damage
+var dynamics6 := false # per-axle drive and loaded tyre response, set with adaptive before take()
 var mechanics: Mechanical
+var tyres: Tyres
 var road_mask := 1
 var breakable_mask := 0 # opt in to bumper sweeps against Breakable layers
 var brake := 0.0
@@ -85,6 +88,9 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 	if adaptive:
 		mechanics = Mechanical.new()
 		mechanics.setup(self)
+		if dynamics6:
+			tyres = Tyres.new()
+			tyres.setup(self, -car.global_basis.z.dot(velocity))
 	car.put(-car.global_basis.z.dot(velocity))
 	global_transform = car.global_transform
 	linear_velocity = velocity
@@ -98,7 +104,9 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 	if adaptive and car.wreck:
 		skin = ContactSkin.new()
 		skin.bind(lower, upper, car.wreck)
-	if latch_failure: prepare_panels(car)
+	if latch_failure:
+		prepare_panels(car)
+		if dynamics6: Fascia.warm(car)
 
 
 ## Prepare the shared mesh splits before the first physics handoff.
@@ -117,12 +125,21 @@ func restore_mechanical(data: Dictionary) -> void:
 	if mechanics: mechanics.restore(self, data)
 
 
+## Call just before handing the car to another controller if the body
+## will be freed later. A queued exit must not change the new tyre state.
+func retire_mechanics() -> void:
+	if mechanics: mechanics.reset(self)
+	if tyres: tyres.clear()
+	mechanics = null
+	tyres = null
+
+
 # Streets retires the free body when a car returns to the lane solver.
 # The car can outlive this controller. Restore its unsplit cover and rest
 # angle while retaining the persistent crush grid and any detached parts.
 func _exit_tree() -> void:
 	if not is_instance_valid(car) or car.is_queued_for_deletion(): return
-	if mechanics: mechanics.reset(self)
+	retire_mechanics()
 	if dangling.is_empty() and not _bumper_cover.side: return
 	_reset_panels()
 	if is_instance_valid(car._model): car._place(0.)
@@ -151,13 +168,17 @@ func panels() -> Array:
 	for key in car._lost_mirrors: missing.append(key.replace("door", "mirror"))
 	missing.append_array(car._repairs.keys())
 	for key in dangling: missing.append(key.replace("door", "hinge"))
-	if _bumper_cover.side: missing.append("bumper-fr" if _bumper_cover.side > 0. else "bumper-fl")
+	if _bumper_cover.missing: missing.append("bumper-free")
+	elif _bumper_cover.side: missing.append("bumper-fr" if _bumper_cover.side > 0. else "bumper-fl")
 	return missing
 
 
 func restore_panels(missing: Array) -> void:
 	_reset_panels()
 	car._repair_doors()
+	if dynamics6 and "bumper-free" in missing:
+		_bumper_cover.tear(car, 1., 0.)
+		_bumper_cover.hide_cover()
 	for key in ["door-fl", "door-fr"]:
 		if key.replace("door", "mirror") in missing:
 			var loose := Released.mirror(car, key, Vector3.ZERO, Vector3.UP)
@@ -205,6 +226,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	query.exclude = [get_rid()]
 	query.collision_mask = road_mask
 	grounded = 0
+	if tyres: tyres.begin(wheels)
 	for key in wheels:
 		var wheel: Dictionary = wheels[key]
 		if mechanics and mechanics.loose.has(key):
@@ -231,11 +253,17 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var damper := 4.2 if wheel.failed else 12.5
 		if mechanics: damper *= 1. - .60 * wear
 		var load := mass * .25 * clampf(9.81 + 100.*x - damper*v.dot(n),0.,48.)
+		if tyres:
+			load = tyres.normal_load(wheel, wheels, mass*.25, x, v.dot(n), wear)
+			wheel.normal = t.basis.transposed() * n
 		if load<=0.: continue
 		grounded += 1
 		var angle := Car.Wreck.alignment(shift, mount.x)
 		var jam := absf(angle.y) / .25
 		var steer := steering * (1. - .75 * jam) if mount.z < 0. else 0.
+		if tyres and mount.z < 0.:
+			var tangent := tan(steering)
+			steer = atan2(tangent, 1. + wheel.at.x*tangent/car.axle) * (1. - .75 * jam)
 		if mechanics:
 			var bias := -signf(mount.x) * .24 * wear
 			wheel.deflect = bias - steer * wear
@@ -244,6 +272,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var side := fwd.cross(n)
 		var grip := load * friction * (.54 if flat else 1.) * (1. - .45 * jam)
 		var along := v.dot(fwd)
+		if tyres:
+			grip *= 1. - .62 * wear
+			var resistance := (.085 if flat else .017) + .10 * jam + .10 * wear
+			var request := 0. if wheel.failed else drive_force*.25*mechanics.connected(key)
+			var force := tyres.contact(wheel,Vector2(along,v.dot(side)),request,brake,resistance,grip,mass*.25,state.step)
+			state.apply_force(n*load + fwd*force.x + side*force.y, arm)
+			continue
 		var braking := clampf(along*mass*.25/state.step,-load,load)
 		var drag := (.16 if flat else .017) + brake + .24 * jam
 		var drive := 0. if wheel.failed else drive_force * .25
@@ -412,15 +447,18 @@ func _physics_process(dt:float) -> void:
 	car.speed = -global_basis.z.dot(linear_velocity)
 	car.wheel_angle = steering
 	# Jolt already supplies pitch and roll. Only add the wheel compression.
+	if tyres: tyres.place(car, wheels, dt)
 	car._place(dt, false)
 	for key in wheels:
 		for part in [key, key.replace("wheel","hub")]:
 			for mesh in car.body.parts.get(part,[]):
 				mesh.position.y += wheels[key].travel
+				if tyres and not (car.wreck and car.wreck.flat.has(key)): mesh.position.y -= wheels[key].squash
 				if mechanics and wheels[key].has("deflect"):
 					var hub: Vector3 = mesh.transform * wheels[key].at
 					var angle := Basis(Vector3.UP, wheels[key].deflect)
 					mesh.transform = Transform3D(angle, hub - angle * hub) * mesh.transform
+		if tyres: tyres.footprint(key, wheels[key], car.wreck != null and car.wreck.flat.has(key))
 
 
 # A torn latch lets the door swing on its hinge. A second hard hit
@@ -430,6 +468,7 @@ func _latch(point: Vector3, delta: Vector3) -> bool:
 	var key := "door-fr" if point.x > 0. else "door-fl"
 	var forward := point.z < -1.35 and delta.z > 3.4
 	if forward and car.wreck.depth[0] > .27:
+		if dynamics6: _bumper_cover.shed(self, delta)
 		_bumper_cover.tear(car, 1. if point.x >= 0. else -1., delta.z)
 	if not car.body.parts.has(key): return false
 	var lateral := absf(delta.x)

@@ -175,6 +175,7 @@ func go(to: Vector3) -> bool:
 	if ends.is_empty(): return false
 	goal = to
 	me = traffic.add_loose(kind, pose, maxf(drive.speed, 0.0), ends[0].lane, ends[0].s)
+	if worn.has("power"): me.drive_limit = worn
 	# Whether any lane near it leads there is known at once.
 	if not _aim():
 		release()
@@ -219,6 +220,8 @@ func step(dt: float, pedal := 0.0, wheel := 0.0, hand := false, wet := 0.0) -> v
 			if _dead > HELD + 1.0 and _dead < TOLD:
 				_dead = TOLD
 				stuck.emit()
+		# Damage reduces propulsion in either gear, never pedal braking.
+		if pedal * drive.speed >= 0. and worn.has("power"): pedal *= worn.power
 		wheel = clampf(wheel + worn.pull * clampf(absf(drive.speed) * 0.2, 0.0, 1.0), -1.0, 1.0) if not me else wheel
 		drive.speed = move_toward(drive.speed, 0.0, worn.drag * dt)
 	if me:
@@ -243,6 +246,8 @@ func _ride_along(dt: float) -> void:
 	var was := pose
 	pose = Traffic.flat(traffic.pose(me))
 	if worn: me.v = minf(me.v, worn.top)
+	if worn.has("power"): me.drive_limit = worn
+	else: me.erase("drive_limit")
 	drive.speed = me.v
 	drive.heading = pose.basis.get_euler().y
 	drive.slide = 0.0

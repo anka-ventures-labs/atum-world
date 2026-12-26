@@ -117,6 +117,14 @@ def render(data):
 
     # A sustained action can send one event per tick. Space repeated
     # sound onsets per type and side while accepting simultaneous cars.
+    # The 6.0 wheel reports ongoing rim contact after the first pressure
+    # loss. Keep just one burst and use wheel revolutions for later thumps.
+    if "flat" in frames[0]:
+        flat = np.interp(t + start_time, [f["t"] for f in frames], [f["flat"] for f in frames])
+        turns = np.cumsum(speed * (flat > .5)) / (SR * 2.2)  # estimated rolling circumference
+        for i in np.flatnonzero(np.diff(np.floor(turns)) > 0):
+            place("hollow", i/SR, .21*min(1., speed[i]/8), -.25, .76)
+    burst_played = False
     previous = {}
     interval = {"skid":.48, "scrape":.32, "short":.093, "leak":1.6, "tyre":.05, "smoke":1.5}
     for event in events:
@@ -135,6 +143,9 @@ def render(data):
                 place("scrape", at, .95*level, pan, .73 + .41*travel)
                 place("panel", at+.06, .22*level, pan, 1.17)
             elif name == "tyre":
+                if "flat" in frames[0] and burst_played:
+                    continue
+                burst_played = True
                 place(name, at, .98*level, pan)
                 place("contact", at+.13, .23*level, pan, .73)
             elif name == "short":

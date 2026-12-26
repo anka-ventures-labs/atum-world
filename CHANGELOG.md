@@ -1018,3 +1018,10 @@ From Mirasa's homes, where a flat with hidden light showed what baked rooms lack
 - Nearby cars can use damage-shaped contacts, reduced wheel and drive response, a detachable wheel and load transferred through trapped objects. New tests probe the contact geometry and verify repair, mass and saved damage.
 - Added a restrained driver pose, earlier pedestrian reactions, separate pier fatigue, folding shades and breakable sign panels. The shop can retain cracked windows, damaged supports and a bounded scatter of fragments after reload.
 - Into Atum World go the opt-in vehicle behavior, playable examples, recorder and tests. The market layout, estimated loads, response timings and scripted driver inputs stay in the lab.
+
+## Mercado 6.0
+
+- Connected a glancing collision, shop entry, powered reverse and return in one [playable street](tools/impact/README.md#mercado-60). Two braking controls show how different inputs change the damage.
+- Added tyre load and slip, separate axle losses, a detachable front cover and optional damage retention between lane traffic and free bodies. Drivers can brake for a wreck or hit it when there is too little room.
+- Added load-sensitive glass remnants, buckled cold cases, cumulative vehicle damage to shop piers, heat transfer through stock and a separate settled save. The shared fracture solver skips redundant cuts while preserving cell geometry.
+- Into Atum World go the opt-in vehicle and street behavior, faster cuts, tests and review tools. The junction, shop layout, damage thresholds and driver inputs stay in the example.

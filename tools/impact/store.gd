@@ -4,6 +4,9 @@ extends Node3D
 ## Assumes a horizontal road at the sill. Front faces local +Z.
 const Breakable := preload("res://addons/anka_world/breaking/breakable.gd")
 const Pane := preload("res://addons/anka_world/breaking/pane.gd")
+const EdgePane := preload("edge_pane.gd")
+const UrbanFront := preload("urban_front.gd")
+const CAR_LIMIT := 1.85e5 # estimated J of normal work to sever one course
 const MASK := 1|2|4|8|16
 const JADE := "104843"
 const INK := "192d31"
@@ -36,13 +39,18 @@ var _pressure_side := 1.
 
 ## Enable before entering the tree. All resistance values below are lab estimates.
 var progressive := false
+var urban := false
 var stress := Vector2.ZERO
 var folds := Vector2.ZERO
 var shades: Array[RigidBody3D] = []
 var boards: Array[RigidBody3D] = []
 var _debris := {}
+var _doors:Array[Node3D]=[]
+var _buckle:=Vector2.ZERO
+var _vibration:=Vector2.ZERO
 
 func _ready() -> void:
+	if urban: progressive=true
 	preload("shop_dust.gd").prepare()
 	_casing.collision_layer=8
 	_casing.collision_mask=MASK
@@ -164,7 +172,7 @@ func _shell() -> void:
 	_word(self,Vector3(-1.2,5.36,-3.045),"SOL",.27,STONE)
 
 func _pane(x: float, bottom: float, width: float, high: float, z: float) -> Pane:
-	var g:=Pane.new(Vector2(width,high),341+panes.size())
+	var g:Pane=EdgePane.new(Vector2(width,high),341+panes.size()) if urban and width>4. else Pane.new(Vector2(width,high),341+panes.size())
 	g.position=Vector3(x,bottom,z)
 	g.most=12
 	g.layer=4
@@ -207,7 +215,7 @@ func _face() -> void:
 		_pane(s*4.29,4.19,1.65,1.56,-.079)
 	_pane(0.,4.17,3.72,1.56,-.11)
 	var glass:=_pane(0.,.025,4.76,2.94,-.053)
-	glass.most=21
+	glass.most=40 if urban else 21
 	# The driving line needs a clear opening at contact. Pane spreads
 	# cuts in the side bays over several ticks on its worker queue.
 	glass.threaded=false
@@ -228,7 +236,8 @@ func _part(at: Vector3, size: Vector3) -> Dictionary:
 	return {"place":Transform3D(Basis.IDENTITY,at),"size":size}
 
 func _structure(parts: Array) -> Breakable:
-	var face:=Breakable.new("brick",parts,4125)
+	var face:Breakable=UrbanFront.new("brick",parts,4125) if urban else Breakable.new("brick",parts,4125)
+	if urban: face.bearing_hit=_bearing_hit
 	face.fixed=func(p): return p.y<.006
 	face.fragmentation=true
 	face.bending=true
@@ -242,6 +251,20 @@ func _structure(parts: Array) -> Breakable:
 	face.inside=_mat("c39166")
 	add_child(face)
 	return face
+
+func _bearing_hit(index:int,at:Vector3,energy:float) -> bool:
+	if stress[index]>=1.: return true
+	var work:=energy/CAR_LIMIT
+	if work<.04: return false
+	stress[index]=minf(1.,stress[index]+work)
+	wall.skin.set_shader_parameter("fatigue",stress)
+	_broke(at,"brick",energy*.03,0)
+	if stress[index]<1.: return false
+	var side:=index*2-1
+	# Open the actual course struck. The bending graph handles the span.
+	var height:=clampi(int(to_local(at).y*2.),0,5)*.5+.25
+	wall.loosen(func(b): return b.get_center().x*side>2.3 and absf(b.get_center().y-height)<.24)
+	return true
 
 func _body(at: Vector3, size: Vector3, tint: String, weight: float, held: bool) -> RigidBody3D:
 	var body:=RigidBody3D.new()
@@ -298,6 +321,14 @@ func _broke(at: Vector3, kind: String, energy: float, pieces: int) -> void:
 
 func _physics_process(dt:float) -> void:
 	_dust_time-=dt
+	# Damped hinge response about the remaining bracket. Yield, angular
+	# travel and decay are visual estimates, driven by actual case work.
+	for i in _doors.size():
+		if _vibration[i]<=0.: continue
+		_vibration[i]=maxf(0.,_vibration[i]-dt)
+		var elapsed:=1.6-_vibration[i]
+		var recoil:=exp(-3.7*elapsed)*cos(15.*elapsed) if _vibration[i]>0. else 0.
+		_doors[i].rotation.x=-_buckle[i]*(1.-recoil)
 	# The cold cases can ram the concrete lining even if they keep the
 	# bonnet itself from touching it. Use kinetic energy at the rear stop.
 	for i in _displays.size():
@@ -315,6 +346,9 @@ func _physics_process(dt:float) -> void:
 		var point:=to_global(Vector3(shelf.position.x,.8,-6.62))
 		var work:=.5*shelf.mass*speed*speed
 		rear.strike(point,-normal,work,.49)
+		if urban and work>1350.:
+			_buckle[i]=clampf(.22+work/38000.,.22,.63)
+			_vibration[i]=1.6
 		# A case can punch a narrow hole where it strikes the lining.
 		# Do not assume that a fractured tile has detached from its bed.
 		if work>1350.:
@@ -334,6 +368,9 @@ func _physics_process(dt:float) -> void:
 			for t in _trim: t.freeze=false
 			for i in fixtures.size():
 				_release(i,global_basis.z*_pressure_side,1.7)
+			if urban:
+				# Loss of the header tears out the remaining glazing bead.
+				panes[0].lose_frame()
 			if not panes[5].shattered and panes[5]._late.is_empty(): panes[5].loosen(func(_box): return true)
 			fell.emit(to_global(Vector3(0,3.,0)))
 	if _wave: _carry()
@@ -343,7 +380,13 @@ func blast(at:Vector3,radius:float,energy:float,attenuation:=Callable()) -> void
 	_pressure_side=1. if to_local(at).z<-.18 else -1.
 	_wave={"at":at,"radius":radius,"energy":energy,"scale":attenuation,"age":0}
 	for pane in panes:
-		if pane.shattered: continue
+		if pane.shattered:
+			if pane is EdgePane:
+				for b in pane.stands():
+					var edge:Vector3=pane.to_global(b.get_center())
+					var incident:=_pressure(energy,radius,edge-at)*_exposure(attenuation,edge)
+					if incident>25000.: pane.dislodge(edge,.08,(edge-at).normalized()*sqrt(incident)*.06,incident*.001)
+			continue
 		# A small explosion can still catch a side of a wide sheet.
 		var span:Vector3=pane.parts[0].size
 		var local:Vector3=pane.to_local(at)
@@ -403,6 +446,9 @@ func state() -> Dictionary:
 	for body in _loose: saved.items.append([body.transform,body.freeze])
 	if progressive:
 		saved.cracks={}
+		if urban:
+			saved.buckle=_buckle
+			if panes[0].shattered: saved.sash=panes[0].remnant()
 		for i in panes.size():
 			var pane:Pane=panes[i]
 			if saved.glass[i]==1:
@@ -429,6 +475,9 @@ func restore(data: Dictionary) -> void:
 	_restoring=true
 	if progressive:
 		stress=data.get("stress",Vector2.ZERO)
+		if urban:
+			_buckle=data.get("buckle",Vector2.ZERO)
+			for i in _doors.size(): _doors[i].rotation.x=-_buckle[i]
 		wall.skin.set_shader_parameter("fatigue",stress)
 		var angles:Vector2=data.get("folds",Vector2.ZERO)
 		for i in shades.size(): _fold(i,angles[i])
@@ -436,6 +485,9 @@ func restore(data: Dictionary) -> void:
 	for i in mini(data.glass.size(),panes.size()):
 		var glass:Pane=panes[i]
 		if data.glass[i]==2:
+			if glass is EdgePane and data.get("sash",{}):
+				glass.restore_remnant(data.sash)
+				continue
 			glass.shattered=true
 			glass.cracked=true
 			for body in glass.chunks: body.free()
@@ -456,6 +508,9 @@ func restore(data: Dictionary) -> void:
 	if data.has("pushed"): _pushed.assign(data.pushed)
 	_pressure_side=data.get("side",1.)
 	if collapsed: _tear()
+	elif urban and (stress.x>=1. or stress.y>=1.):
+		_monitor=true
+		wall._weigh_all()
 	_restoring=false
 
 func _restore_wall(fabric: Breakable, records: Array) -> void:
@@ -489,7 +544,19 @@ func _backroom() -> void:
 		var bin:=_body(Vector3(x,.63,-5.73),Vector3(1.46,1.24,.63),"203b40",123.,false)
 		_displays.append(bin)
 		_mesh(bin,Vector3(0,.46,.324),Vector3(1.37,.22,.03),RED)
-		_mesh(bin,Vector3(0,-.11,.324),Vector3(1.36,.83,.032),"566d69")
+		if urban:
+			# Light metal skin over the rigid case. These local hinges are
+			# visual. The case carries the mass and all contact impulses.
+			var door:=Node3D.new()
+			bin.add_child(door)
+			door.position=Vector3(0,.305,.324)
+			_doors.append(door)
+			_mesh(door,Vector3(0,-.415,0),Vector3(1.36,.83,.032),"566d69")
+			_mesh(door,Vector3(0,-.07,.04),Vector3(1.05,.045,.048),"abc3bc")
+			for j in 4:
+				_mesh(door,Vector3(0,-.60-j*.052,.019),Vector3(.98,.021,.009),INK)
+				_mesh(bin,Vector3(0,-.105-j*.103,.313),Vector3(1.1,.034,.019),"91a3aa")
+		else: _mesh(bin,Vector3(0,-.11,.324),Vector3(1.36,.83,.032),"566d69")
 		_word(bin,Vector3(0,.46,.35),"ICE",.146,STONE)
 		for i in 4:
 			var box:=_body(Vector3(x-.513+i*.343,1.475,-5.73),Vector3(.317,.43,.37),[GOLD,JADE,RED,STONE][i],2.6,false)

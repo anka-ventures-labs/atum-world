@@ -2,6 +2,56 @@
 
 The four earlier review reels use the Model Y in `assets/cars/model_y`. Each shot runs for four seconds followed by a half-speed replay, except for the six-second building shot and its eight-second replay. The yard, paint, cameras, lighting, speeds and blast settings are test inputs. The yard has no traffic AI routes or save data. The sound mix is original synthesized Foley, shared across the comparison and added offline. The game's optional spatial sounds have a separate test.
 
+## Mercado 6.0
+
+Run `godot --rendering-method gl_compatibility --path . tools/impact/living.tscn` with Godot 4.7.2 and Jolt. The separate playable project opens on this scene. Let it run for 18 seconds. The driver operates the pedals and steering from the car's current speed, heading and location. Take over at any point. The road, traffic, display cases, people, fire and debris keep running through the whole drive.
+
+| Key | Action |
+| --- | --- |
+| 0 | Start a fresh 120 km/h drive |
+| 1 / 2 | Apply full braking from 100 or 120 km/h |
+| W / S, A / D | Accelerate or reverse, steer |
+| Space, J | Brake, sound the horn |
+| R | Start at rest in manual control |
+| C | Cycle chase, street cameras, overhead and shop |
+| I / B | Inspect damage or watch the driver |
+| T / L | Slow motion or reduce effects |
+| F5 / F9 | Save or restore the settled scene |
+| H, F2, Esc | Controls, hide the display, exit |
+| Tab | Switch to or from Crash Lab 5.0, starting a fresh instance |
+
+### What changes the outcome
+
+The car starts 58 m from the shop. At 100 km/h with full brakes its origin stopped 16.5 m short in the recorded run. At 120 km/h the nose broke the window and the car stopped before the cold case. The opening drive brakes later. In the filmed take it clipped a car at 1.13 s, broke the first pane at 1.92 s, damaged the front left tyre and came to rest with its origin 3.82 m inside. The dashboard shows the fraction of drive available through the surviving wheel mounts and axles. With 74% left the car reversed 41.82 m, then drove back under power.
+
+The displaced cold case loaded a concrete lining. Breaking that section with sufficient work triggered a short at 2.53 s. The wiring and fuel locations are authored. Heat builds up across the packaging, bin and drums with distance and shielding. The first drum ruptured at 10.63 s. The shop lost support at 10.77 s and the second drum burst at 11.43 s. The shop has six panes. Only the large entrance retains individual shards on the frame. A second hit, wheel pressure or frame loss can release them. Repeated vehicle impacts can also break a support without any fire. The rotated shop test loads one pier to 52%, saves and reloads, then severs it on the second hit.
+
+Each restart runs new contacts. A different glancing hit, shelf orientation or loose fragment can change the trajectory, keep the case intact or trap the car. The driver can rock the car using the pedals and steering. After two unsuccessful attempts it gives control back. Use **R** if the car is pinned or disabled. The body uses rigid contact shapes and a deforming skin. The cooling cabinet carries the mass of its moving cover. The bay can collapse locally. The surrounding buildings remain fixed. This fictional fixture uses the [Mercado sources](#cost-scope-and-sources) and existing car and character packs. Its loads, delays, tyre constants and cause of ignition are gameplay estimates. No matching crash footage or measured vehicle telemetry was available for calibration.
+
+The demo uses four full chassis, a local junction controller and three pedestrians. Two approaching cars judge stopping distance and a closing gap. Walkers check visibility against solid walls, can react again after reaching cover and can stumble at low speed. The [street module](../../addons/anka_world/streets/README.md) separately supports damage through transitions between lane driving and free Jolt bodies. Set `wrecks.living = true` before `wrecks.join(ride)` to opt into that behavior in a map. See [vehicles](../../addons/anka_world/vehicles/README.md) for the per-wheel model and [breaking](../../addons/anka_world/breaking/README.md) for the exact clipping comparisons.
+
+**F5** writes one local slot in `user://mercado-6.save`. The older lab has its own file. Save after the scene settles. **F9** returns the cars at rest in manual control with damage, remaining glass, support fatigue, displaced props, marks and spent drums. Loose debris has a budget. Fire, heat, moving ragdolls, loose panel motion and ongoing reactions expire. People return standing. A mid-crash save can settle differently.
+
+### Repeat the measurements
+
+```sh
+godot --headless --fixed-fps 60 --path . --script tests/anka_living6.gd
+godot --headless --fixed-fps 60 --path . --script tools/impact/living_proof.gd
+godot --headless --fixed-fps 60 --path . --script tools/impact/living_proof.gd -- low
+tools/impact/living_capture.sh ../mercado-review
+```
+
+The capture requires a display, FFmpeg, Python 3, Pillow, NumPy, SciPy, Liberation Sans and DejaVu Sans Mono. Use an empty folder. Four fresh 30 fps captures sample a 60 Hz simulation. The chase take is continuous. The alternate take uses six cameras. The editor checks position, time, speed and damage agreement before pairing views. Replays repeat source frames and stretch the event-based sound. The braking comparison uses the right-hand run for audio. The files in `videos/` use recorded physics events and synthesized Foley. The live project uses the impact kit and the [everyday sound bank](../../assets/sounds/everyday/CREDITS.md).
+
+Two passes per effects setting in full, reduced, reduced, full order on four shared Linux CPUs gave these intervals between physics callbacks in milliseconds. Each run covered 18 simulation seconds. Measurements include scheduling delays and exclude startup, display capture, live sound and GPU rendering.
+
+| Effects | Median | 95th percentile | 99th percentile | Slowest interval |
+| --- | ---: | ---: | ---: | ---: |
+| Full | 4.65–6.46 | 9.89–17.67 | 15.14–32.48 | 53.28–148.13 |
+| Reduced | 4.89–5.04 | 10.43–10.67 | 16.38–19.84 | 29.20–107.33 |
+
+The 60 Hz budget is 16.67 ms. Both settings saw stalls. This run cannot establish a sustained rendered frame rate. Reducing effects thins the smoke and light work along with the existing debris budgets. Contact resolution and heat propagation continue.
+
 ## Crash Lab 5.0
 
 Run `godot --rendering-method gl_compatibility --path . tools/impact/crash_lab.tscn` in Godot 4.7.2. Each key starts a fresh experiment. Speeds are initial conditions. Rolling resistance and braking change the speed before contact.

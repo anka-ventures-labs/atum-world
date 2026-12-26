@@ -1,0 +1,93 @@
+extends Control
+## Dashboard painted in viewport pixels. The clean camera remains available with F2.
+const VIEWS:=["Chase","Street cameras","Overhead","Market","Passenger","Damage"]
+const BASE:=Color("0a151fe4")
+const WHITE:=Color("fcf9ed")
+const MUTED:=Color("b4c7d1")
+const MINT:=Color("74e4ca")
+const GOLD:=Color("ffc472")
+const RED:=Color("ff846f")
+var run
+var cam
+var guide:=false
+var text:=""
+var until:=0.
+var regular:=ThemeDB.fallback_font
+
+func bind(scene,rig) -> void:
+	run=scene
+	cam=rig
+	text=""
+	until=0.
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	queue_redraw()
+
+func notice(line:String) -> void:
+	text=line
+	until=run.clock+1.8
+
+func panel(x:float,y:float,w:float,h:float,c:=BASE) -> void:
+	draw_rect(Rect2(x,y,w,h),c)
+
+func label(x:float,y:float,caption:String,px:=15,tone:=WHITE) -> void:
+	draw_string(regular,Vector2(x,y),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px,tone)
+
+func _draw() -> void:
+	if not is_instance_valid(run): return
+	var factor:=clampf(minf(size.x/1100.,size.y/620.),.48,1.36)
+	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*factor)
+	var extent:=size/factor
+	var car=run.player
+	var speed:float=car.linear_velocity.length()*3.6
+	var power:float=car.mechanics.power
+	var tyres:int=car.car.wreck.flat.size()
+	var y:=extent.y-104.
+	var automatic:bool=run.driving
+	var gear:="R" if car.linear_velocity.dot(car.global_basis.z)>.14 else ("P" if speed<.5 else "D")
+	var signal_color:=MINT if power>.92 else GOLD if power>.3 else RED
+	panel(24,22,260,44)
+	panel(24,22,5,44,MINT)
+	label(44,50,"ATUM    /    MERCADO",18)
+	label(238,50,"6.0",16,MINT)
+	if run.clock<until:
+		panel(24,73,260,35)
+		label(43,97,text,15,GOLD)
+	if Engine.time_scale<.9:
+		panel(extent.x-165.,22,141,36)
+		label(extent.x-151.,46,"SLOW   × 0.35",15,GOLD)
+	panel(24,y,338,80)
+	panel(24,y,5,80,signal_color)
+	label(43,y+53,"%03d"%roundi(speed),40)
+	label(128,y+34,"km/h",14,MUTED)
+	label(131,y+58,gear,17,signal_color)
+	label(190,y+26,"DRIVE      %3d%%"%roundi(power*100.),15,signal_color)
+	panel(190,y+34,148,4,Color("566471"))
+	panel(190,y+34,148*power,4,signal_color)
+	var condition:="TYRES OK"
+	if tyres: condition="FLAT TYRE   × %d"%tyres
+	if car.mechanics.loose: condition="WHEEL LOST"
+	label(190,y+63,condition,14,GOLD if tyres or car.mechanics.loose else MUTED)
+	panel(24,y-32,200,28)
+	var mode:="BRAKE" if automatic and run.brake_trial else ("DEMO" if automatic else "MANUAL")
+	label(39,y-12,mode+"    /    "+VIEWS[cam.view].to_upper(),13)
+	if not guide:
+		var help:="WASD   Take control     R   From rest     H   Controls" if automatic else "Space   Brake     0   Demo     H   Controls"
+		var w:=regular.get_string_size(help,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+32.
+		panel(extent.x-24.-w,y+40,w,40)
+		label(extent.x-8.-w,y+66,help)
+		return
+	var lines:=[
+		["W  /  S","Accelerate or reverse"],["A  /  D","Steer"],["Space  /  J","Brake or sound horn"],
+		["R  /  0","From rest or replay demo"],["1  /  2","Brake from 100 or 120 km/h"],
+		["C","Chase, street, overhead, shop"],
+		["B  /  I","Passenger or damage view"],["T  /  L","Slow motion or reduce effects"],
+		["F5  /  F9","Save or restore damage"],["Tab","Switch to or from Crash Lab 5"],
+		["F2  /  Esc","Hide display or quit"]]
+	var x:=extent.x-442.
+	panel(x,73,418,420)
+	label(x+22,111,"STREET CONTROLS",18,MINT)
+	label(x+309,111,"H  Close",15,MUTED)
+	for i in lines.size():
+		label(x+22,150+i*31,lines[i][0],15,GOLD)
+		label(x+143,150+i*31,lines[i][1],15)

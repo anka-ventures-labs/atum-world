@@ -13,8 +13,8 @@ const MAX_MARKS := 20
 const MAX_SITES := 36
 const REACH := 3.4
 const SHIELD := 8
-const IGNITION := {"bin":.43,"fence":.52,"vehicle":1.20,"drum":.92}
-const POINT := {"bin":Vector3(0,.37,0),"fence":Vector3(0,.29,0),
+const IGNITION := {"stock":.32,"bin":.43,"fence":.52,"vehicle":1.20,"drum":.92}
+const POINT := {"stock":Vector3(0,.88,0),"bin":Vector3(0,.37,0),"fence":Vector3(0,.29,0),
 	"vehicle":Vector3(0,.78,-1.56),"drum":Vector3.ZERO}
 signal kindled(at:Vector3)
 signal detonation(at:Vector3)
@@ -35,6 +35,9 @@ var _fires: Array[Site] = []
 var _marks: Array[MeshInstance3D] = []
 var _left := 0.
 var _warm := false
+var scaled := false
+var reduced := false
+var observer := Vector3.ZERO
 var _breeze := Vector3(.61,0.,-.17)
 var _specks := MultiMesh.new()
 
@@ -181,7 +184,12 @@ func tick(dt:float) -> void:
 				if by.length_squared()>.00000001:
 					for cloud in plume._puffs: cloud.start+=by
 				plume.global_position=origin
-			site.sparks.set_shader_parameter("seconds",site.age)
+			if scaled:
+				var distant:=observer.distance_squared_to(plume.global_position)>(400. if reduced else 900.)
+				plume.sparse=distant or reduced
+				site.sparks.set_shader_parameter("seconds",site.age)
+				plume.dim=distant
+			else: site.sparks.set_shader_parameter("seconds",site.age)
 			plume.tick(dt)
 			if not plume.finished: continue
 			plume.queue_free()

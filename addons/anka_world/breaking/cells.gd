@@ -56,14 +56,23 @@ static func cut(planes: Array[Plane], sites: PackedVector3Array, grain := Basis.
 		if left.is_empty() and at.size() > 1: continue
 		left.sort()
 		var solid := whole
+		var site := at[i]
+		var reach := -1.0
 		for pair in left:
-			var reach := 0.0
-			for f in solid:
-				for p in f[0]: reach = maxf(reach, p.distance_squared_to(at[i]))
+			if reach < 0.0:
+				reach = 0.0
+				for f in solid:
+					for p in f[0]: reach = maxf(reach, p.distance_squared_to(site))
 			if pair[0] > 4.0 * reach: break # nobody farther away can cut it
 			if pair[0] < near * near: continue
-			var n := (at[pair[1]] - at[i]).normalized()
-			solid = _clip(solid, n, n.dot((at[i] + at[pair[1]]) * 0.5), pair[1], near)
+			var next := at[pair[1]]
+			var n := (next - site).normalized()
+			var d := n.dot((site + next) * 0.5)
+			# Densely sampled cuts encounter many planes that miss. Keep the
+			# radius while the solid stays unchanged. Small cuts rarely benefit.
+			if at.size() >= 12 and not _crosses(solid, n, d): continue
+			solid = _clip(solid, n, d, pair[1], near)
+			reach = -1.0
 			if solid.is_empty(): break
 		var piece := _finish(solid, grain)
 		if not piece: continue
@@ -72,6 +81,16 @@ static func cut(planes: Array[Plane], sites: PackedVector3Array, grain := Basis.
 	for piece in made:
 		for f in piece.faces: f.to = place.get(f.to, -1)
 	return made
+
+
+# A convex cell lies wholly on the kept side when all its vertices do.
+# Use the exact plane here. _clip still handles every near-tolerance case
+# on the rejected side in the original face order.
+static func _crosses(solid: Array, n: Vector3, d: float) -> bool:
+	for f in solid:
+		for p in f[0]:
+			if n.dot(p) > d: return true
+	return false
 
 
 # A solid is a list of [points, what lies behind].

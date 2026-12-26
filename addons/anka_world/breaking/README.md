@@ -51,6 +51,24 @@ These are gameplay estimates. The fracture work comes from the remaining strengt
 
 Run `godot --headless --fixed-fps 60 --script tests/anka_fragments.gd` for paired masonry and wood impacts, mass accounting, chip cleanup and delayed floor release.
 
+## Eliminating unnecessary cuts
+
+For 12 or more sites, `Cells.cut` checks each candidate bisector against the vertices of the current convex cell. If every vertex lies on the kept side, clipping cannot remove any point. The next candidate can reuse the same maximum squared radius. Any actual clip invalidates that bound. The face order, tie order, tolerance and neighbour remapping are unchanged. The threshold of 12 is a performance estimate. Small cuts still use the original clipping loop.
+
+Run `godot --headless --fixed-fps 60 --script tests/anka_cut6.gd` for ordered comparisons against clipping every bisector. The test covers radial window glass, solid three-dimensional blocks, local bursts, elongated grain and equally spaced sites. It compares vertex lists, face adjacency, areas, normals, centroids and volume exactly. `tests/anka_breaking.gd` also checks coincident sites, wedges, total skin area and closed pieces.
+
+In a separate timing check on the shared four-core Linux cloud machine, Godot 4.7.2 ran each input before and after the change, alternating order each pair. Ordered geometry matched in all 200 pairs. The table shows elapsed milliseconds for the geometry call alone, excluding mesh assembly, creation of physics bodies, rendering and subsequent contacts.
+
+| Pattern, 40 seeds each | Median before → after | 90th percentile before → after |
+| --- | ---: | ---: |
+| Star, 4.76 × 2.94 × 0.006 m glass | 16.41 → 12.84 | 24.84 → 15.55 |
+| Even, 0.42 × 1.10 × 0.64 m block | 20.75 → 17.84 | 33.76 → 23.02 |
+| Grain, same block | 4.68 → 4.29 | 5.14 → 4.94 |
+| Burst, same block | 17.82 → 14.92 | 42.18 → 26.97 |
+| Six sites, same block | 0.90 → 0.88 | 1.21 → 1.49 |
+
+These measurements used seeds 346 through 385, 0.16 m target spacing and a ceiling of 40 sites except for the six-site control. The star added distant sites as in `Pane`. Timings include scheduling noise. A bisector that intersects the solid still costs a full clip, plus a vertex scan. Dense synchronous glass failure can still exceed a 60 Hz frame budget.
+
 ## Needs
 
 **Jolt**: set `physics/3d/physics_engine` to `"Jolt Physics"`, which Godot sets by itself in projects made with 4.6 or later. With the older

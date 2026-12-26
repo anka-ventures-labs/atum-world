@@ -128,8 +128,16 @@ A car resting upright on the street for 0.35 s returns to the road simulation wi
 
 `tests/anka_street_flight.gd` exercises a small blast, a missing road, automatic landing, a rollover, a rescue and a two-car handoff on an invented street. Pass `-- /path/to/town_right` to exercise a generated street instead. With a warm wreck on Linux, the launch and damage call took typically 5–20 ms with one 51 ms outlier in shared headless runs across right-driving, left-driving and elevated streets. This can hitch. GPU and target-device costs remain unmeasured. See also the [impact lab](../../../tools/impact/README.md).
 
-From about 40 km/h into a wall it is dead: `ride.stuck`
-says so after 3.6 s, again whenever somebody gets in, and `ride.rescue()` gives a whole one. `wreck.mortal = false` for a game in which it limps on. A dead one of the traffic stands with its hazard lights on, in everybody's way: for `wrecks.wait` seconds and until nobody looks, at most four times as long.
+**Persistent driving damage (6.0, optional).** Set `wrecks.living = true` **before** `wrecks.join(ride)`. Keep the solid road and the tick order above. The same launch thresholds now switch on the deforming collision hull, independent axle damage and loaded tyres in `FreeChassis`. A severe road impact damages the drivetrain at its original contact patch, including when a shunted car immediately runs into a third vehicle.
+
+The lane solver resumes when the car rests upright on at least three wheels. It uses the surviving drive fraction for acceleration, with steering pull, drag and a speed cap for wheel damage. A car missing one wheel can limp at up to 6 m/s. A car missing two or with no drive stays disabled. Hinges and a tethered front cover rest on the road and resume swinging on the next launch. Detached wheels keep rolling. Detached doors, mirrors and the supported front cover stay missing, though their loose parts leave with the free body.
+
+`wrecks.state()` includes the player's running gear. Restore with `wrecks.restore(saved, ride.folder)` after joining the ride with the same model. A loaded car and loose wheels start at rest. The wheel bodies reappear when restoring with the car in the scene tree. Older saves still load. Ordinary traffic keeps damage only until it leaves. `ride.rescue()` repairs the player car.
+
+This option also enables `ride.traffic.watch_wrecks`. Approaching drivers allow another half second of braking distance for a loose traffic car moving below 0.5 m/s. If stopping is impossible they exchange momentum at first contact. They still follow their lanes. In `tests/anka_street6.gd` a driver approaching at 17 m/s brakes clear at 34 m and strikes the obstruction at 11 m. The same generated towns as above also work with this test. Three shared Linux headless runs took 18–45 ms for a warm launch and damage call. That timing includes scheduling delays and can exceed a frame.
+
+**Ordinary road damage.** With the default settings a wall impact at about 40 km/h disables the car. `ride.stuck`
+says so after 3.6 s, again whenever somebody gets in, and `ride.rescue()` gives a whole one. Set `wreck.mortal = false` to let it limp on. A disabled traffic car stands with its hazard lights on for `wrecks.wait` seconds and until nobody looks, at most four times as long.
 Lane traffic tries to avoid a crash. Loose traffic can cause a secondary impact. House walls are asked at a few places only, so how square a car meets them is known to some 15 degrees.
 
 **Houses.** Nothing is made until something hits. Then a stretch of wall, about 4 m of one storey, is cut out of what is drawn and of what stops a body, and blocks take its place, with a bare room behind:

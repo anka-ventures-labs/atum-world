@@ -9,6 +9,7 @@ const PEOPLE := "res://assets/walkers/rocketbox/"
 const Street := preload("block_set.gd")
 const Shop := preload("store.gd")
 var generation5 := false
+var living := false
 var street: Street
 var shop: Shop
 var drum := preload("drum.gd").new()
@@ -90,6 +91,9 @@ func vehicle(tint:String,p:Vector3,yaw:float,speed:float,model:=MODEL,kg:=1980.)
 	car.rotation.y=yaw
 	var shell:=Chassis.new()
 	shell.adaptive=generation5
+	if living:
+		shell.dynamics6=true
+		car.wreck.mortal=false
 	shell.breakable_mask=4
 	shell.collision_layer=2
 	shell.collision_mask=31
@@ -236,6 +240,15 @@ func meet(shell:Chassis,person_body:Body) -> void:
 	var way:=forward.normalized()
 	if (point-hull.global_position).dot(way)<0.: return
 	var speed:=forward.length()
+	if living and speed>=.9 and speed<=3. and person_body.state==Body.STANDS:
+		if clock-float(person_body.get_meta("last_shove",-1.))<.65: return
+		person_body.set_meta("last_shove",clock)
+		var nudge:=minf(speed*person_body.mass()*.82,145.)
+		person_body.hit(point,way,nudge)
+		shell.apply_impulse(-way*nudge,point-shell.position)
+		record("contact",point,.45)
+		alert(point)
+		return
 	if person_body.state==Body.STANDS and speed>3.:
 		var impulse:=way*person_body.mass()*minf(5.,speed*.76)
 		person_body.fall(impulse)

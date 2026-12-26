@@ -5,9 +5,10 @@ const FILE := "user://crash-lab-5.save"
 const FORMAT := 0x41543501 # AT5, layout revision 1
 const LIMIT := 8*1024*1024
 const Drive := preload("return_drive.gd")
-const MODES := preload("trial.gd").TYPES+["return"]
+const MODES := preload("trial.gd").TYPES+["return","living"]
 
 static func _mode(run) -> String:
+	if run.living: return "living"
 	return "return" if run is Drive else run.mode
 
 static func save(run,mode:String,path:=FILE) -> bool:
@@ -16,7 +17,8 @@ static func save(run,mode:String,path:=FILE) -> bool:
 	var data:={"mode":mode,"cars":[],"fixtures":[],"people":[],"shop":{},
 		"spent":run.spent,"secondary":run.secondary,"drum":Transform3D.IDENTITY,
 		"sites":[],"burns":[],"marks":run.residue.tracks,"used":run.residue.used}
-	if mode=="fuel" and not run.spent: data.drum=run.drum.transform
+	if run.mode=="fuel" and not run.spent: data.drum=run.drum.transform
+	if run.living: data.incident=run.incident_state()
 	if run.shop: data.shop=run.shop.state()
 	for shell in run.cars:
 		var drive:Dictionary=shell.mechanical_state()
@@ -32,7 +34,12 @@ static func save(run,mode:String,path:=FILE) -> bool:
 			broken.linear.fill(Vector3.ZERO)
 			broken.angular.fill(Vector3.ZERO)
 		data.fixtures.append(broken)
-	for body in run.crowd: data.people.append(body.who.position)
+	for body in run.crowd:
+		var pose:Vector3=body.who.position
+		if run.living and body.state==run.Body.LIES:
+			pose=body.ragdoll.bones.Hips.global_position
+			pose.y=.1
+		data.people.append(pose)
 	for site in run.heat._sites: data.sites.append(site.used)
 	for patch in run.heat._marks: data.burns.append([patch.transform,patch.mesh.size])
 	var bytes:=var_to_bytes(data)
@@ -112,6 +119,7 @@ static func restore(run,data:Dictionary) -> bool:
 		shell.restore_mechanical(row.drive)
 		shell.skin.update()
 		if shell.car.wreck.depth[0]>.255: run.residue.leaks[shell]=-10.
+	if run.living: run.restore_incident(data.get("incident",{}))
 	run.reactions._previous=Vector3.ZERO
 	run.residue.used=data.used
 	for i in data.marks.size(): run.residue.set_mark(i,data.marks[i])

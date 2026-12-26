@@ -9,19 +9,61 @@ var loose := {} # wheel id -> world-space RigidBody3D
 var damage := {} # estimated wear of that wheel's suspension and axle, 0..1
 var power := 1. # available fraction of drive force
 var _drive := 0.
+# 6.0, independent drive units. Values are cumulative strain, before
+# the common power bus loss (_drive) and the individual corner losses.
+var _axles := Vector2.ZERO
+var _split := false
+var axle_power := Vector2.ONE
+var _available := {}
 var _pending := {}
 var _base_mass := 0.
 
 func setup(shell) -> void:
 	_base_mass = shell.mass
+	_split = shell.dynamics6
 	for key in shell.wheels: damage[key] = 0.
+	if _split: _refresh(shell)
+
+
+# A connected drive unit can only send torque to surviving wheels.
+# A disabled hub doesn't redirect its requested quarter to the others.
+func _refresh(shell) -> void:
+	var bus := 1. - smoothstep(.035, 1., _drive)
+	for i in 2: axle_power[i] = bus * (1. - smoothstep(.02, 1., _axles[i]))
+	power = 0.
+	for key in shell.wheels:
+		var w: Dictionary = shell.wheels[key]
+		var enabled: bool = not (w.failed or loose.has(key) or _pending.has(key) or damage[key] > .68)
+		var scale: float = axle_power[0 if w.at.z < 0. else 1.] * (1. - damage[key]) if enabled else 0.
+		_available[key] = scale
+		power += .25 * scale
+
+
+func connected(key: String) -> float:
+	return _available[key]
+
 
 
 # Account once per impact, never per manifold point or resting contact.
 func impact(shell, point: Vector3, normal: Vector3, work: float) -> void:
 	if work < 4000. or absf(normal.y) > .8: return
 	var hard := maxf(0., work - 4000.)
-	if normal.z > .45 and point.z < -.6:
+	if _split:
+		# Work near an end loads the struck axle first. A severe intrusion
+		# can disable the common supply even if the other axle is intact.
+		# Resistances and thresholds are gameplay estimates.
+		var end := 0 if point.z < 0. else 1
+		var inward := -signf(point.z) * normal.z
+		var through := 1. - smoothstep(.65, 1.4, absf(point.x))
+		if inward > .35 and absf(point.z) > .6:
+			var strain := hard * inward * (.55 + .45 * through) / DRIVE_WORK
+			_axles[end] += strain * 1.83
+			_drive += strain * .63
+		elif absf(normal.x) > .65:
+			var at_axle := smoothstep(.5, 1.25, absf(point.z))
+			_axles[end] += .33 * hard * at_axle / DRIVE_WORK
+			_drive += .44 * hard * (1. - at_axle) / DRIVE_WORK
+	elif normal.z > .45 and point.z < -.6:
 		var centre := 1. - smoothstep(.18, 1.05, absf(point.x))
 		_drive += hard * normal.z * (.34 + .66 * centre) / DRIVE_WORK
 		power = 1. - smoothstep(.035, 1., _drive)
@@ -44,6 +86,7 @@ func impact(shell, point: Vector3, normal: Vector3, work: float) -> void:
 		damage[key] = minf(1., maxf(damage[key] + local, strain))
 		if damage[key] >= 1.:
 			_pending[key] = shell._before + shell._spin.cross(shell.global_basis * (at - shell.center_of_mass))
+	if _split: _refresh(shell)
 
 
 func step(shell) -> void:
@@ -57,6 +100,7 @@ func step(shell) -> void:
 		var by: Vector3 = shell.car.wreck.wheel(key) if shell.car.wreck else Vector3.ZERO
 		var centre: Vector3 = w.center + by + Vector3.UP * (.055 * damage[key] + (.057 if w.failed else 0.))
 		if w.stop.position != centre: w.stop.position = centre
+	if _split: _refresh(shell)
 
 
 func _release(shell, key: String, carried: Vector3, restoring := false) -> RigidBody3D:
@@ -121,15 +165,26 @@ func state() -> Dictionary:
 			out[key] = [wheel.global_transform, wheel.linear_velocity, wheel.angular_velocity]
 	# A caller can save from the collision signal, one physics step
 	# before it is safe to spawn the released wheel.
-	return {"drive":_drive, "damage":damage.duplicate(), "pending":_pending.duplicate(), "loose":out}
+	var snapshot := {"drive":_drive, "damage":damage.duplicate(), "pending":_pending.duplicate(), "loose":out}
+	if _split: snapshot.axles = _axles
+	return snapshot
 
 
 func restore(shell, data: Dictionary) -> void:
 	reset(shell)
 	_drive = data.get("drive", 0.)
+	_axles = data.get("axles", Vector2.ZERO)
 	power = 1. - smoothstep(.035, 1., _drive)
 	for key in damage:
 		damage[key] = data.get("damage", {}).get(key, 0.)
+		if _split:
+			# The restored car can be parked even if take() launched it at speed.
+			# A handoff can also read power before the first suspension tick.
+			var w: Dictionary = shell.wheels[key]
+			w.tread = -shell.global_basis.z.dot(shell.linear_velocity)
+			w.slip = 0.
+			var wreck = shell.car.wreck
+			w.failed = damage[key] > .68 or (wreck != null and wreck.wheel(key).length() >= wreck.FAILURE)
 		if data.get("pending", {}).has(key): _pending[key] = data.pending[key]
 		if not data.get("loose", {}).has(key): continue
 		var row: Array = data.loose[key]
@@ -137,6 +192,7 @@ func restore(shell, data: Dictionary) -> void:
 		wheel.global_transform = row[0]
 		wheel.linear_velocity = row[1]
 		wheel.angular_velocity = row[2]
+	if _split: _refresh(shell)
 
 
 func reset(shell) -> void:
@@ -153,4 +209,6 @@ func reset(shell) -> void:
 	_pending.clear()
 	shell.mass = _base_mass
 	_drive = 0.
+	_axles = Vector2.ZERO
 	power = 1.
+	if _split: _refresh(shell)

@@ -14,6 +14,8 @@ var _body_speed := Vector2.ZERO
 var _head_speed := Vector2.ZERO
 var _previous := Vector3.ZERO
 var _pending := {}
+var sight := false
+var hidden := 0
 var _pose: Skeleton3D
 var _shirt: ShaderMaterial
 var _eyes := Vector3.ZERO
@@ -125,6 +127,9 @@ func tick(run,dt:float) -> void:
 	if dt<=0.: return
 	if is_instance_valid(_pose): _occupant(run.player,dt)
 	for walker in run.crowd:
+		if sight and walker.state==Body.STANDS and run.alerted.has(walker):
+			var remaining:Vector3=run.alerted[walker]-walker.who.position
+			if remaining.slide(Vector3.UP).length()<.35: run.alerted.erase(walker)
 		if walker.state!=Body.STANDS or run.alerted.has(walker):
 			_pending.erase(walker)
 			continue
@@ -144,6 +149,13 @@ func tick(run,dt:float) -> void:
 			var side:=heading.cross(Vector3.UP)
 			var gap:=side.dot(offset)
 			if absf(gap)>1.45+minf(2.55,speed*.1): continue
+			if sight:
+				# Building shells occlude the driver. Traffic and loose glass
+				# have their own layers and do not act as solid walls.
+				var look:=PhysicsRayQueryParameters3D.create(origin+Vector3.UP*1.5,car.position+Vector3.UP,8)
+				if not run.get_world_3d().direct_space_state.intersect_ray(look).is_empty():
+					hidden+=1
+					continue
 			minimum=time
 			clearance=absf(gap)
 			flee=side*(-1. if gap<0. else 1.)
