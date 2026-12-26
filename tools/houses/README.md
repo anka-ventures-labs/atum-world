@@ -69,7 +69,7 @@ guesses in the manner of the place.** Say so where the game says where things co
 - Boxes along the walls of the house. A skewed one becomes a few boxes, and so does a round one that is not `scattered.py`'s.
 - A tree over a roof hides it. Such a house keeps the height that was seen around the tree, and one that is all under leaves is left out. What the laser finds on no map must show more roof than
   leaves, or it is a tree: of 17 such finds in Malibu ten were.
-- A hedge under 0.75 m of breadth reads as a wall, and the wall behind a hedge is carried on from where it was seen last. Walls that run away from the street, between two yards, are not looked for.
+- A hedge under 0.75 m of breadth reads as a wall, and a wall that a hedge has grown over is not drawn there. Walls that run away from the street, between two yards, are not looked for.
 - A pergola with a vine on it is a hedge.
 - The ground is the street's level. On a steep hillside use `scattered.py`.
 - `scattered.py` puts the floor of a house on one level. One built in steps down a slope stands on a high foot, and there are no piles, stairs or terraces.

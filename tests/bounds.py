@@ -1,6 +1,6 @@
 # Walls and hedges along two unlike streets, invented and scanned as a laser would: python3 tests/bounds.py WORK
 #
-#   coast    a road that bends, its yards to the right: a wall that steps up, goes on behind a clipped hedge and stops at a drive; a hedge seven metres high; a row of round trees; a garage
+#   coast    a road that bends, its yards to the right: a wall that steps up, goes on after a clipped hedge that has grown over it and stops at a drive; a hedge seven metres high; a row of round trees; a garage
 #            that no map has; a car behind the wall; a shrub. A photograph says what is green
 #   village  a lane on the other half of the earth, its yards on both sides, no photograph: loose bushes that send pulses back twice, and a fence askew
 import json
@@ -89,10 +89,11 @@ def coast(work):
     assert len({e["run"] for e in edges}) == 1, edges
     ends = [reach(scan.way, [e["from"], e["to"]]) for e in edges]
     assert abs(min(e[0] for e in ends) - 20) < 1.2 and abs(max(e[1] for e in ends) - 96) < 1.2 and all(abs(e[2] - 15.4) < 0.15 for e in ends), ends
-    assert all(np.hypot(*np.subtract(a["to"], b["from"])) < 0.6 for a, b in zip(edges, edges[1:])), "a wall with a hole"
+    holes = [(reach(scan.way, [a["to"]])[0], reach(scan.way, [b["from"]])[0]) for a, b in zip(edges, edges[1:])]
+    assert sum(b - a > 0.8 for a, b in holes) == 1 and all(b - a < 0.8 or (abs(a - 50) < 1.6 and abs(b - 78) < 1.6) for a, b in holes), ("a wall with a hole, or one that shows through a hedge", holes)
     for e, (a, b, _) in zip(edges, ends):
         if b < 31.5: assert abs(e["high"] - 1.2) < 0.15, e
-        if a > 33: assert abs(e["high"] - 1.8) < 0.15, ("behind the hedge as well", e)
+        if a > 33: assert abs(e["high"] - 1.8) < 0.15, ("as high as before the hedge", e)
     # Both hedges and the shrub. No tree, no garage, no car, no house.
     seen = sorted(reach(scan.way, h["line"]) for h in hedges)
     assert len(seen) == 3, seen

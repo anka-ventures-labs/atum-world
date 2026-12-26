@@ -186,7 +186,7 @@ func _skin(rings: Dictionary, i: int, t: float, share: float) -> Array:
 	var at: Vector3 = rings.at[i]
 	var end: float = rings.end[i]
 	# Uneven by some centimetres, the same wherever the world begins.
-	var lump := 0.05 * (sin(at.x * 2.3 + at.z * 1.1 + t * 7.0) + sin(at.z * 2.9 - at.x * 0.7 - t * 11.0))
+	var lump := 0.045 * (sin(at.x * 2.3 + at.z * 1.1 + t * 7.0) + sin(at.z * 2.9 - at.x * 0.7 - t * 11.0) + 1.4 * sin(at.x * 0.61 - at.z * 0.83 + t * 4.0))
 	var half: float = (rings.half[i] + lump) * share * lerpf(0.55, 1.0, end)
 	var high: float = (rings.high[i] * lerpf(0.72 - 0.35 * rings.round, 1.0, end) + lump) * lerpf(1.0, share, 0.5)
 	var out: Vector3 = (across * signf(c) * pow(absf(c), hard - 1.0) / half + Vector3.UP * pow(s, hard - 1.0) / high).normalized()

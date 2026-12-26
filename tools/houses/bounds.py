@@ -1,7 +1,8 @@
 """Walls and hedges along a street, out of the points of a laser survey: massing.py asks for them where its plan has `edges`.
 
 What stands at the edge of a yard is one long thing with a few gaps, and a passer-by sees more of it than of the house. So it is followed along the street, not
-collected piece by piece: a wall is thin and keeps its line, a hedge is broad and green. Where a hedge hides a wall that goes on at both of its ends, the wall goes on behind it.
+collected piece by piece: a wall is thin and keeps its line, a hedge is broad and green. A wall that goes on
+after a hedge has grown over it is the same wall, as high as before, and is left out where it cannot be seen.
 
   edges     {"within": [from, to], "high": [0.6, 7.0], "open": [[from, to], ...], "colour": "seen.png", "area": {"at": [x, z]}, "pixel": 1, "green": 0.3}
             `within` metres from the street, but none in the stretches named in `open`. `high` least and most: what is higher is a tree or a house.
@@ -29,7 +30,8 @@ WALL = 3.2              # a wall is no higher
 ALIKE = 0.3             # metres that a wall may leave its line or change its height by and still be the same piece
 BEHIND = 40.0           # metres of hedge that a wall may go on behind
 TREE = 3.2              # what is higher and not longer than high is a tree
-CLIPPED = 4.0           # and what is higher than this has to be level as well
+CLIPPED = 4.0           # and what is higher than this has to be nearly level as well,
+UNEVEN = 0.45           # to so many metres
 
 
 class Along:
@@ -142,8 +144,8 @@ def hedges(mask, top, tall, first):
             # The low rim of a crown, or a small tree that stands alone: neither is a hedge, and whoever plants the trees has both.
             long, high = len(piece) * STEP, np.median(piece[:, 3])
             if high > TREE and (long < 1.3 * high or (long < 2.5 * high and piece[:, 4].mean() > 0.4)): continue
-            # Several crowns in a row go up and down. What somebody clips is level.
-            if high > CLIPPED and np.std(piece[:, 3] - ndimage.uniform_filter1d(piece[:, 3], 13, mode="nearest")) > 0.35: continue
+            # Several crowns in a row go up and down. A hedge is nearly level, clipped or not.
+            if high > CLIPPED and np.std(piece[:, 3] - ndimage.uniform_filter1d(piece[:, 3], 13, mode="nearest")) > UNEVEN: continue
             soft = piece[:, :4].copy()
             if len(piece) > 4: soft[:, 1:] = ndimage.uniform_filter1d(ndimage.median_filter(piece[:, 1:4], (3, 1), mode="nearest"), 3, axis=0, mode="nearest")
             out.append(soft)
@@ -257,6 +259,8 @@ def bounds(said, line, houses, x, z, high, later, here):
         hits = lambda a, b, away: ((ss > a) & (ss < b) & (np.abs(uu - away) < 0.25) & (hh > SEEN) & (hh < WALL + 0.3)).sum()
         for run, (i, away, up) in enumerate(joined(found, leaves, hits)):
             up, keep = np.where(shut[i], np.nan, up), len(edges)
+            # Where leaves stand around it nobody sees it, and two things in one place flicker.
+            up = np.where(hidden[i] & (face[i] < away + 0.15), np.nan, up)
             for a, b in follow(up, ALIKE):
                 if np.median(up[a:b + 1]) < least: continue
                 at = way.place(way.s[i[a:b + 1]] + STEP * np.linspace(0, 1, b + 1 - a), side * away[a:b + 1])

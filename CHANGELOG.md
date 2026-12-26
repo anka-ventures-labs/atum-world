@@ -1065,7 +1065,7 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 
 ## Hedges and front walls · 27 December 2026
 
-- `tools/houses/bounds.py` follows walls and hedges along a street, out of the points of a laser survey and a photograph that knows green. A wall is one from end to end, with steps in its top, and goes on behind a hedge that hides it. A hedge has its breadth and height every half metre and its colour. What is
+- `tools/houses/bounds.py` follows walls and hedges along a street, out of the points of a laser survey and a photograph that knows green. A wall is one from end to end, with steps in its top, also where a hedge has grown over it for a while. A hedge has its breadth and height every half metre and its colour. What is
   lower than a tree but round, a car behind a wall, and a garage that no map has are neither. `massing.py` asks it wherever a plan has `edges`.
   **`edges` holds walls only now, and `hedges` the hedges.** Before, both came in pieces of a few metres that were cut wherever a height changed: along Malibu's beach 158 pieces, of which 98 were green boards and many of those the rim of a tree. `massing.edges()` and the style word `edges.hedge` are gone. Ask for `colour`, or clipped hedges
   are missed.
