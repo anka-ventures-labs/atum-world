@@ -11,6 +11,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from invented_road import grain, photographed  # noqa: E402
+from tools.streets.kerbs import ends, measured  # noqa: E402
 
 # Along the road, on which side, how much paint is left.
 # Beside each other: red and yellow without a gap, two reds with one of 0.95 m, and yellow that somebody took for red.
@@ -48,6 +49,16 @@ def run(plan, folder, *more):
     assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout + done.stderr, json.loads((folder / "out/kerbs.json").read_text())["sides"]
 
+
+# A mark that reaches over a gap into the next run, on either side, and one with a leaf in its middle.
+line = np.zeros(400)
+for a, b in ((10, 15), (15.7, 21), (30, 33), (33.6, 36)): line[round(a * 10):round(b * 10)] = 1.0
+for mark, real in (((10.2, 15.9), (10, 15)), ((14.8, 20.5), (15.7, 21)), ((30.2, 35.8), (30, 36))):
+    got = ends(line, *mark, 0.1)
+    assert abs(got[0] - real[0]) < 0.25 and abs(got[1] - real[1]) < 0.25, f"{mark} is read as {got} and not {real}"
+# One within another, both given by hand: named, and nothing runs backwards.
+sides, lost = measured(np.full((400, 400, 3), 90.0), {"kerb": 12.6, "sides": {"left": {"paint": {"red": [[10, 16.5, 1]], "yellow": [[15, 15.4, 1], [16.3, 18, 1]]}}}}, 0.1, 18)
+assert [(run["from"], run["to"]) for run in sides["left"]["paint"]] == [(10, 16.4), (16.4, 18)] and len(lost) == 1 and "within" in lost[0], (sides, lost)
 
 with tempfile.TemporaryDirectory() as spare:
     work = Path(spare)

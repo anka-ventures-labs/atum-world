@@ -1061,4 +1061,4 @@ also about an echo right between two cells. A wood is filled to its end, however
 - Stays out: which kerbs a real road has. `town.gd` keeps its own pavements, whose corners this does not do.
 
 Review correction. The end of a run is closed along its real section, with the gutter, the slope of the face and the ramp of a lowered end, where a straight board stood out over the gutter. Bumps end with a narrow pavement. The paint reader compares colours
-at the same spot, takes no neighbour of another colour for the run it was asked about, ends a run at a gap of more than 0.35 m and says so where two marks lie over each other.
+at the same spot, takes no neighbour of another colour for the run it was asked about, leaves out what lies behind a gap of more than 0.35 m and mostly beyond the mark, and says so where two marks lie over each other or one within another.

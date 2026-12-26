@@ -63,27 +63,20 @@ def told(piece, dye, step):
 
 
 def ends(strength, a, b, step, reach=1.5):
-    """Where the run that was marked begins and ends: from inside the mark outwards for as long as it is half as strong as in its middle. A neighbour behind a gap stays out."""
+    """Where the run that was marked begins and ends, up to `reach` metres off the mark: as long as it is half as strong as in its middle. A neighbour behind a gap stays out, also if the mark's end touches it."""
     n = len(strength)
     at = lambda s: min(max(round(s / step), 0), n - 1)
-    inner = strength[at(a):max(at(a) + 1, at(b))]
-    level = float(np.median(inner))
+    level = float(np.median(strength[at(a):max(at(a) + 1, at(b))]))
     if level < LEAST: return None
     # The filter that finds the line has made its ends softer, and half is where the edge was.
-    on = ndimage.uniform_filter1d(strength, max(1, round(0.3 / step))) > level / 2
-    within = np.flatnonzero(on[at(a):at(b) + 1]) + at(a)
-    if not len(within): return None
-
-    def outwards(k, way, last):
-        off = 0
-        edge = k
-        while 0 <= k + way < n and (last - k) * way > 0:
-            k += way
-            off = 0 if on[k] else off + 1
-            if off * step > GAP: break
-            if on[k]: edge = k
-        return edge
-    return outwards(within[0], -1, at(a - reach)) * step, (outwards(within[-1], 1, at(b + reach)) + 1) * step, level
+    on = np.flatnonzero((ndimage.uniform_filter1d(strength, max(1, round(0.3 / step))) > level / 2)[at(a - reach):at(b + reach) + 1]) + at(a - reach)
+    if not len(on): return None
+    pieces = [(piece[0], piece[-1] + 1) for piece in np.split(on, np.flatnonzero(np.diff(on) * step > GAP + step) + 1)]
+    inside = [min(q, at(b) + 1) - max(p, at(a)) for p, q in pieces]
+    if max(inside) <= 0: return None
+    # What lies mostly beyond the mark, and further than an eye errs, is somebody else. A hole within the mark is a shadow or a leaf: whoever marked it saw one run.
+    own = [piece for piece, in_ in zip(pieces, inside) if in_ > 0 and piece[1] - piece[0] - in_ < max(in_, 1 / step)] or [pieces[int(np.argmax(inside))]]
+    return own[0][0] * step, own[-1][1] * step, level
 
 
 def measured(colour, plan, step, wide):
@@ -112,12 +105,17 @@ def measured(colour, plan, step, wide):
             out[side]["paint"].append({"from": round(zero + a, 2), "to": round(zero + b, 2), "colour": dye, "left": round(min(1.0, level / whole), 2)})
     for side in out:
         out[side]["paint"].sort(key=lambda run: run["from"])
-        # Two that touch meet in the middle of what both were given.
-        for one, next_ in zip(out[side]["paint"], out[side]["paint"][1:]):
-            both = one["to"] - next_["from"]
-            if both <= 0: continue
-            if both > 0.5: lost.append(f"{side} between {one['colour']} and {next_['colour']} at {next_['from']:g}: the marks lie {both:.1f} m over each other")
-            one["to"] = next_["from"] = round(one["to"] - both / 2, 2)
+        # Two that touch meet in the middle of what both were given, and one that lies within another is a mistake.
+        kept = []
+        for run in out[side]["paint"]:
+            both = kept[-1]["to"] - run["from"] if kept else 0
+            if both > 0 and run["to"] <= kept[-1]["to"]:
+                lost.append(f"{side} {run['colour']} at {run['from']:g} lies within {kept[-1]['colour']}")
+                continue
+            if both > 0.5: lost.append(f"{side} between {kept[-1]['colour']} and {run['colour']} at {run['from']:g}: the marks lie {both:.1f} m over each other")
+            if both > 0: kept[-1]["to"] = run["from"] = round(kept[-1]["to"] - both / 2, 2)
+            kept.append(run)
+        out[side]["paint"] = kept
     return out, lost
 
 
