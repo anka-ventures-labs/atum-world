@@ -61,6 +61,7 @@ func highway() -> void:
 	for side in [1.0, -1.0]:
 		check(absf(h.call(1015.0, side * 7.1) - (0.1524 - 0.0508)) < 0.002, "the kerb is %.3f high" % h.call(1015.0, side * 7.1))
 		check(is_nan(h.call(1015.0, side * 6.3)) and absf(h.call(1015.0, side * 6.99) + 0.05) < 0.002 and is_nan(h.call(1015.0, side * 9.8)), "there is a pavement on the road")
+	check(absf(h.call(1015.0, 7.01) - 0.1016) < 0.002, "one stands on the face, at %.3f" % h.call(1015.0, 7.01))
 	check(absf(h.call(1033.0, 7.05) - (0.0127 - 0.0508 + 0.0012)) < 0.003, "the lowered kerb is %.3f high" % h.call(1033.0, 7.05))
 	check(absf(h.call(1033.0, 7.54) - (0.0127 - 0.0508 + 0.05)) < 0.004, "the ramp is %.3f high half a metre in" % h.call(1033.0, 7.54))
 	check(absf(h.call(1033.0, 9.2) - h.call(1015.0, 9.2)) < 0.003, "the ramp does not reach the pavement")

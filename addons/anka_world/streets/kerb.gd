@@ -220,8 +220,8 @@ func _lay(row: Dictionary, sign_: float, from: float, to: float, soil: PackedVec
 		piece.quad(foot, edge, ends, 0.0, edge[0].y + style.dip, dye, SIDE, near, sign_)
 		piece.quad(edge, crown, ends, edge[0].y + style.dip, edge[0].y + style.dip + 0.02, dye, SIDE, near, sign_, true)
 		_soil(soil, road, foot)
-		_soil(soil, foot, edge)
-		_soil(soil, edge, crown)
+		# Nobody stands on the face: a shoe that comes to it steps up.
+		_soil(soil, [over.call(0.0, 0), over.call(0.0, 1)], crown)
 		var last: Array = crown
 		var at_: float = style.batter + style.round
 		for out in outs:
