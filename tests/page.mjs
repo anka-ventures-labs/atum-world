@@ -46,7 +46,7 @@ function browser(parallel, refuses = 'BAD') {
     shaderSource(s, text) { s.text = text; card.sent.push(text) }
     compileShader(s) { s.ok = !s.text.includes('BAD') && !s.text.includes(refuses); card.compiled++ }
     getShaderParameter(s, what) { assert.equal(what, 1); return s.ok }
-    getShaderInfoLog(s) { return s.ok ? '' : 'bad' }
+    getShaderInfoLog(s) { return s.ok ? '' : `bad: ${s.text.match(/#define F .*/)}` }
     deleteShader() {}
     createProgram() { return { with: [] } }
     attachShader(p, s) { p.with.push(s) }
@@ -117,7 +117,7 @@ for (const parallel of [true, false]) {
   // Not on the list: made the old way out of one that is known and one that is not. A broken one is found where Godot looks for it.
   assert.ok(make(gl, vertex(1), fragment(9)).linked)
   assert.equal(atumAhead.missed, 2)
-  assert.equal(make(gl, vertex(1), fragment('BAD')), 'bad')
+  assert.equal(make(gl, vertex(1), fragment('BAD')), 'bad: #define F BAD')
   assert.equal(JSON.parse(atumAhead.list()).programs.length, 7)
 
   // Wanted before their turn: the one that is being made is waited for, the one that is not yet begun is made at once, and neither is made twice.
@@ -150,12 +150,12 @@ for (const parallel of [true, false]) {
   // As Godot would send it: before the page mends it.
   on3.shaderSource(s3, fragment(3))
   on3.compileShader(s3)
-  assert.ok(bad && !on3.getShaderParameter(s3, on3.COMPILE_STATUS) && on3.getShaderInfoLog(s3) === 'bad', 'a broken shader is called sound')
+  assert.ok(bad && !on3.getShaderParameter(s3, on3.COMPILE_STATUS) && on3.getShaderInfoLog(s3) === 'bad: #define F 3', 'a broken shader is called sound')
   // And before anybody has tried it, its program says so.
   const untried = browser(parallel, '#define F 3'), at = untried.canvas
   untried.scene.atumAhead.begin(at, JSON.stringify({ ...plan, first: 0, programs: [...Array(12).fill(plan.programs[0]), ...plan.programs] }))
   const broken = make(at.getContext('webgl2', how), vertex(3), fragment(3))
-  assert.ok(!at.gl.getProgramParameter(broken, at.gl.LINK_STATUS) && at.gl.getProgramInfoLog(broken) === 'bad', 'a broken program is called sound')
+  assert.ok(!at.gl.getProgramParameter(broken, at.gl.LINK_STATUS) && at.gl.getProgramInfoLog(broken) === 'bad\nbad: #define F 3', 'a broken program is called sound')
   // Linked again, a program answers for itself: with a broken part it is broken.
   const twice = make(on3, vertex(1), fragment(1))
   assert.ok(twice.ahead)
@@ -178,6 +178,12 @@ for (const parallel of [true, false]) {
   fourth.canvas.getContext('webgl2', how).lost = true
   fourth.scene.atumAhead.begin(fourth.canvas, list)
   await fourth.scene.atumAhead.ready
+  // The list that such a run would write is still whole, and one that is cut short does not hold the next visit.
+  const after = JSON.parse(fourth.scene.atumAhead.list())
+  assert.deepEqual([after.first, after.programs.length], [4, 5])
+  const fifth = browser(parallel)
+  fifth.scene.atumAhead.begin(fifth.canvas, JSON.stringify({ ...plan, programs: plan.programs.slice(0, 2) }))
+  await fifth.scene.atumAhead.ready
 }
 console.log('PASS page')
 process.exit()

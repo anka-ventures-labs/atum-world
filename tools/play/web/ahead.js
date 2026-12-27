@@ -10,7 +10,7 @@
 // drive from the beginning: Safari takes a tenth of a second for each one that comes too late, and the game stands still for that long.
 (() => {
   const gl = WebGL2RenderingContext.prototype
-  const { attachShader, compileShader, createProgram, createShader, deleteProgram, deleteShader, detachShader, getExtension, getProgramParameter, getShaderInfoLog, getShaderParameter, linkProgram, shaderSource, transformFeedbackVaryings } = gl
+  const { attachShader, compileShader, createProgram, createShader, deleteProgram, deleteShader, detachShader, getExtension, getProgramInfoLog, getProgramParameter, getShaderInfoLog, getShaderParameter, linkProgram, shaderSource, transformFeedbackVaryings } = gl
   const open = HTMLCanvasElement.prototype.getContext
   const TOGETHER = 24, LATER = 10
 
@@ -47,6 +47,7 @@
   }
   const keep = (key, row) => { if (listed.has(key)) listed.get(key).push(row); else listed.set(key, [row]) }
   const named = (vertex, fragment, varyings, mode) => `${vertex} ${fragment} ${varyings?.length ? `${varyings} ${mode}` : ''}`
+  const nameIn = ([v, f, varyings, mode]) => named(shaders[v][2], shaders[f][2], varyings, mode)
   const nameOf = (program) => {
     const [vertex, fragment] = [35633, 35632].map((kind) => program.parts?.find((s) => s.kind === kind)?.key)
     return named(vertex, fragment, program.varyings, program.mode)
@@ -77,14 +78,20 @@
       return it
     }
     plan.shaders.forEach((one) => { shaders.push(one); if (one[2]) expected.add(one[2]) })
-    told.all = plan.first ?? plan.programs.length
+    told.all = Math.min(plan.first ?? plan.programs.length, plan.programs.length)
     for (const row of plan.programs.slice(0, plan.first ?? 0)) early.add(row)
     given ??= plan.context
     waiting.push(...plan.programs)
     let finish
     told.ready = new Promise((then) => { finish = then })
     home = on
-    const forget = () => { home = null; made.clear(); expected.clear(); waiting.length = under.length = 0; finish() }
+    const forget = () => {
+      home = null
+      // What nobody makes any more stays on the list all the same.
+      for (const row of waiting) { programs.push(row); keep(nameIn(row), row) }
+      made.clear(); expected.clear(); waiting.length = under.length = 0
+      finish()
+    }
     canvas.addEventListener('webglcontextlost', forget)
     let ended = 0
     drop = (parts) => {
@@ -152,7 +159,7 @@
       settle(under.splice(at, 1)[0])
       return made.get(key)?.shift()
     }
-    const next = waiting.findIndex(([v, f, varyings, mode]) => named(shaders[v][2], shaders[f][2], varyings, mode) === key)
+    const next = waiting.findIndex((row) => nameIn(row) === key)
     if (next >= 0) {
       told.hurried++
       const [row] = waiting.splice(next, 1)
@@ -169,7 +176,8 @@
     const key = nameOf(program), ahead = this === home ? hand(key) : undefined, parts = program.parts ?? []
     if (ahead) { told.taken++; program.ahead = ahead }
     else {
-      for (const s of parts) if (s.late) now(this, s)
+      program.untried = parts.filter((s) => s.late)
+      for (const s of program.untried) now(this, s)
       linkProgram.call(this, program)
     }
     // Godot makes some twice, one for each of two materials that came out the same.
@@ -187,9 +195,15 @@
     // Its words are on the list now, and can be read from there.
     for (const s of parts) if (known.has(s.key)) s.words = undefined
   }
+  // What was not said when Godot asked about a shader is said here, if the program fails for it.
+  gl.getProgramInfoLog = function (program) {
+    const words = [getProgramInfoLog.call(this, program?.ahead ?? program)]
+    for (const s of program?.untried ?? []) if (!getShaderParameter.call(this, s, this.COMPILE_STATUS)) words.push(getShaderInfoLog.call(this, s))
+    return words.filter(Boolean).join('\n')
+  }
   gl.deleteProgram = function (program) { if (program?.ahead) deleteProgram.call(this, program.ahead); deleteProgram.call(this, program) }
   // Whatever Godot asks of its own program it asks of the one that was made ahead.
-  for (const name of ['getActiveAttrib', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getProgramInfoLog',
+  for (const name of ['getActiveAttrib', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 
     'getProgramParameter', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'getUniformLocation', 'uniformBlockBinding', 'useProgram', 'validateProgram']) {
     const was = gl[name]
     gl[name] = function (program, a, b) { return was.call(this, program?.ahead ?? program, a, b) }
