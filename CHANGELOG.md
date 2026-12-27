@@ -1,5 +1,17 @@
 # Change log
 
+## What stands beside a street, and is hard · 28 December 2026
+
+- `tools/kerbside/street.py`: `python3 -m tools.kerbside.street PLAN.json TOWN OUT` builds everything that stands beside the streets of a town from one plan of places: wooden poles with their cross-arms, the wires between them, lamps, stop signs, bus stops, bins, hydrants, and flat skewed bridges overhead with columns, beams, barriers, sound walls and paved banks. One mesh for each square of the town, all paint in one surface. New in `things.py`: `stop_sign`, `bus_stop`, `bin_`. `mesh.write` takes meshes without a picture layout.
+- `kerbside/street.gd` shows it and tells the ground what is hard. `kerbside/wire.gdshader` draws a wire at least a point and a half broad and thinner by fading, so that it neither breaks into dashes nor turns into a rope far off.
+- `streets/footing.gd`: `add_posts` for trunks, posts and columns, `add_boxes` for what has four sides. Both become walls of the ground, of which only those within a few metres are ever asked: 17,500 of them cost a car nothing. One may drive under a wall that hangs overhead.
+- `streets/driver.gd`: the first narrow thing that a car meets takes its speed at once, as a house does. Before, a car kept two thirds of it past a trunk.
+- `streets/lot_cars.gd`: `still` cars are walls too, for hundreds along a road, and a car without a whole model stays a light copy instead of asking for one. Whole ones that nobody is near are kept and painted anew for the next (`Car.repaint`), instead of being put together while somebody drives by. `cast` ends their shadows some way off and draws them with a tenth of the triangles, by `Distant.CAST`.
+- `display/rehearsal.gd`: `Rehearsal.of(things, eye)` shows one of each kind of what is below a node behind a curtain, so that its shaders are made before it comes near. `LotCars.rehearse` and `Street.rehearse` use it. `distant.gd`: `other(folder, how)` makes the plain copy ahead.
+- `planting/hedges.gd`: a noted hedge grows a third of a piece in each frame. One of sixty metres at once had held a browser up for a tenth of a second.
+- `streets/signal_cycle.gd`: lights that change by the clock where nobody drives but the player.
+- `tests/anka_standing.gd` drives and walks into all of it in two towns, `tests/kerb_street.py` builds streets for them, one flat and driven on the left, one on hills.
+
 ## The rest of a folder can follow its first part · 28 December 2026
 
 `Later.bring()` took a folder that was there for whole. With `proof`, a file in it, a page can carry the light copy of a car from the start and fetch the whole car for the street where one walks beside it. The browser test covers it.
