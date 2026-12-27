@@ -584,6 +584,7 @@ func coming() -> void:
 	later.cancel("res://data/never.bin")
 	expect(later.waiting() == 0 and not cancelled_called[0], "Later.cancel did not drop request")
 	# Nobody there at all.
+	expect(later.silent() == 0.0, "Silent, though nothing is wanted")
 	var tries := later.failed
 	server.stop()
 	expect(not later.trouble(), "Trouble without any")
@@ -593,4 +594,7 @@ func coming() -> void:
 		while later.failed <= tries + i and Time.get_ticks_msec() - since < 15000: await process_frame
 		for row in later._wait.values(): row.not_before = 0
 	expect(later.trouble() and later.waiting() == 1, "Three failures are not called trouble")
+	expect(later.silent() > 0.0, "No line, and nobody is told")
+	later._hear()
+	expect(later.silent() == 0.0, "Something came, and it is still called silent")
 	later.queue_free()

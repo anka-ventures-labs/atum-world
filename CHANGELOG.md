@@ -1,5 +1,9 @@
 # Change log
 
+## A download that has no line can be told early · 28 December 2026
+
+`onward/later.gd` tries again for ever, which is right for what lies far off and wrong for somebody who waits behind a dark curtain. `silent()` gives the seconds in which nothing at all came although something failed. A slow line is never silent. The browser test covers it.
+
 ## People are let go with their place · 28 December 2026
 
 People at the wheel and people who stand about were kept in memory for the whole game. They now go when nobody of that folder is left, about 56 MB for a café in a browser. A fleet keeps whoever drove one of its cars for as long as it exists, so that traffic that comes and goes reads nobody twice. `tests/anka_car.gd` holds both.
