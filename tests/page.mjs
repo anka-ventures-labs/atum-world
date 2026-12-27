@@ -57,6 +57,7 @@ function browser(parallel, refuses = 'BAD') {
     getProgramParameter(p, what) { return what === 'done' ? p.polls++ > 1 : p.linked }
     getProgramInfoLog(p) { return p.linked ? '' : 'bad' }
     deleteProgram(p) { p.gone = true }
+    vertexAttribPointer(...it) { card.corner = it }
     useProgram(p) { assert.ok(!p || p.linked, 'draws with what was never made'); card.using = p }
     getUniformLocation(p, name) { assert.ok(p.linked); return { p, name } }
     getExtension(name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? { COMPLETION_STATUS_KHR: 'done' } : null) : name === 'EXT_known' ? {} : null }
@@ -114,6 +115,11 @@ for (const parallel of [true, false]) {
   // Another way of giving back what moved is another program.
   const other = make(gl, vertex(2), fragment(1), ['moved'], 8)
   assert.ok(!other.ahead && other.how === 8 && other.linked)
+  // Numbers of a corner in bytes and halves: as many as there are. Whole ones, and what is none of theirs, stay as Godot says.
+  for (const [given, got] of [[[6, 1, 5121, true, 40, 12], 4], [[7, 2, 5131, false, 40, 12], 4], [[9, 1, 5131, false, 40, 12], 2], [[22, 1, 5120, true, 40, 12], 4], [[6, 4, 5126, false, 40, 12], 4], [[6, 1, 5126, false, 40, 12], 1], [[3, 1, 5121, true, 40, 12], 1], [[10, 1, 5121, true, 40, 12], 1]]) {
+    gl.vertexAttribPointer(...given)
+    assert.deepEqual(next.card.corner, given.with(1, got))
+  }
   // Not on the list: made the old way out of one that is known and one that is not. A broken one is found where Godot looks for it.
   assert.ok(make(gl, vertex(1), fragment(9)).linked)
   assert.equal(atumAhead.missed, 2)

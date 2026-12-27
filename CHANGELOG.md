@@ -1097,3 +1097,13 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 - `display/panel.gd` leaves the window's size to the page in a browser. On a Retina screen the game had filled only a part of it.
 - After a review: `later.gd` fetches again what is refused or falls silent, and `trouble()` tells a game that it should say so. `ahead.js` hands over only what is proven, in the picture it was made for. Seats keep their lighter copies for distance.
 - `ahead.js` no longer makes Safari stop. The list carries the mark of each shader, so Godot is not made to wait for the vertex part, the fragment part and the program one after another. What is wanted before its turn is taken over instead of made twice, and the list keeps the order of the last run that wrote it. `waited`, `hurried` and `missed` tell which came too late. A list from before today works, but counts all of its late shaders as before: write it again. If the graphics card forgets everything, the list stays whole. When a program fails, its log also has what the shader's compiler said.
+
+## Trees pulled across the screen, and white cars · 27 December 2026
+
+Two mistakes of Godot 4.7's Compatibility renderer that a player saw in a browser.
+
+- `display/simple.gd` has `pour(many, rows)` for all rows of a MultiMesh at once. With numbers of their own and no colour, the simple renderer left the bits of the first two numbers in the colour's place, and near trees swayed by thousands of metres. `planting/thicket.gd` uses it. The full renderer gets the same rows as before. `tests/anka_browser.gd` refuses scripts of the addon that go around it.
+- `tools/play/web/renderer.js` gives corners all four of their CUSTOM0 to CUSTOM3 when they come in bytes or halves. Only the first had arrived, so cars of `vehicles/distant.gd` were white and shrubs of `vegetation/` swayed and were shaded wrongly.
+- `interface/away.gd` tells a game in a browser that nobody looks at its page any more. `interface/photo.gd` hands a photograph over as a download there.
+- `planting/thicket.gd` lists the squares that it wants when the eye has moved a quarter of one, not in every frame: with 961 of them in reach that was one of the larger costs of a frame at rest.
+- `Keys.code(event)` in `interface/keys.gd` is the key itself for a game that has no list yet. A browser calls Shift and 4 "$" and Shift and / "?", so such a game's guide and shortcuts did nothing there.

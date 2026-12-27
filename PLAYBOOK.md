@@ -358,7 +358,7 @@ One Godot project gives both an app with the full picture and a page that runs o
 4. **What comes first.** Keep in the game what is needed everywhere. The place itself goes beside the page and comes through `onward/later.gd`, the nearest first. Whatever is set down on ground that has not come needs its heights written down beforehand. Until what is near has come, hold the world still.
 5. **Shaders ahead.** Record the list with a tour of everything, at an ordinary and a dense screen. Record an ordinary drive from the start last, because its order is the order they are made in. Nothing on a drive should be counted as `missed` or `hurried`.
 6. **Sound.** `audio/general/default_playback_type.web=0`, or a game that mixes by itself is silent, and about 130 ms of latency against crackling.
-7. **Test** in Chrome and WebKit, with nothing kept from before, at the player's window size, on the player's computer. Drive for minutes, not for a picture.
+7. **Test** in Chrome and WebKit, with nothing kept from before, at the player's window size, on the player's computer. Drive for minutes, not for a picture, and look at a sheet with one picture every five seconds, in the car and from outside.
 
 ## 4. Prove equal or better quality
 
