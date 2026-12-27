@@ -11,6 +11,8 @@ const Pace := preload("res://addons/anka_world/interface/pace.gd")
 const Chart := preload("res://addons/anka_world/interface/chart.gd")
 const Card := preload("res://addons/anka_world/interface/card.gd")
 
+const Titles := preload("res://addons/anka_world/interface/titles.gd")
+
 var failed := 0
 
 
@@ -28,6 +30,27 @@ func press(on: Control, at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	on._gui_input(event)
 
 
+# Two places, a title that fades by itself and one that waits.
+func titles(args: PackedStringArray) -> void:
+	var on := Titles.new()
+	root.add_child(on)
+	var left := [0]
+	on.left.connect(func() -> void: left[0] += 1)
+	var rows := [[{"kicker": "Kyoto  /  Japan", "title": "The last tram", "body": "Nine stops to the river", "grand": true}, 0, 3, 0.4], [{"kicker": "Kap Arkona", "title": "A line far too long to stand on one screen in letters of this size", "body": "Checked in"}, 2, 3, -1.0]]
+	for i in 2:
+		on.callv("show_title", rows[i])
+		check(on.visible and rows[i][0].title in on.text and rows[i][0].body in on.text, "titles: what they say")
+		for frame in 3: await process_frame
+		if args: root.get_texture().get_image().save_png(args[0].path_join("titles-%d.png" % i))
+	press(on, Vector2(40, 400))
+	check(left[0] == 0, "titles: a tap elsewhere left")
+	press(on, on._button().get_center())
+	check(left[0] == 1, "titles: the button did not leave")
+	on.show_title({})
+	check(not on.visible, "titles: nothing to say, and still there")
+	on.queue_free()
+
+
 func _initialize() -> void: run.call_deferred(OS.get_cmdline_user_args())
 
 
@@ -37,6 +60,7 @@ func run(args: PackedStringArray) -> void:
 	chart()
 	await steady()
 	card()
+	await titles(args)
 	if args: for night in [false, true]: await picture(args[0], night)
 	if failed == 0: print("ANKA PANELS OK")
 	quit(mini(failed, 1))

@@ -1157,3 +1157,8 @@ Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab an
 - `tools/play/web/ahead.js` lets go of a shader's parts once it is linked, of its own list once all are made, and in Chrome of programs that nobody asked for, after it has made each once (`tests/page.mjs`, who only plays). **To write a list, set `window.atumAheadRecord = true` first.**
 - `tools/play/web/pack.mjs` and `shell.html`: a second pack, `boot.pck`, for what is read once at the start. The game loads it, and removes it when it has what it needs.
 - `onward/later.gd`: `drop_pack(folder)` removes a parcel once all in it has been read. `worn.gd`, `bodywork.gd` and `lot_cars.gd` keep less.
+
+## Titles over the picture · 27 December 2026
+
+- `interface/titles.gd`: a film's title with bars, how many follow, and a button to leave. A game moves its camera by the same number, so an opening is a list of shots. Made for the first morning of Wanderlust, tried with two other places in `tests/anka_panels.gd`.
+- `interface/keys.gd` no longer asks a browser what is printed on a key. It cannot tell, and complained each time.
