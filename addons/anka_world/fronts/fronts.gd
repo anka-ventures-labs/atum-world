@@ -642,7 +642,7 @@ func _step(at: Vector3) -> void:
 	_looked = Vector3.INF if best else at
 	if best:
 		_loading = best
-		_task = WorkerThreadPool.add_task(func(): _made = cells(best))
+		_task = Threads.loading(func(): _made = cells(best))
 
 
 func _cast(one: Dictionary) -> void:

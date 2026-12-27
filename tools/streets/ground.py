@@ -246,11 +246,18 @@ def paint(town, made, rules, asphalt):
         taken = join([taken, done[finish]])
     if town.drawn_anew:
         anew = join([one["asphalt"] for one in town.drawn_anew])
-        done, taken = {k: less(v, anew) for k, v in done.items()}, Polygon()
+        done, laid = {k: [less(v, anew)] for k, v in done.items()}, []
         # In the order in which they are told, so that a white line lies over the green below it.
         for finish, strokes in [p for one in town.drawn_anew for p in one["paint"]]:
-            new = less(cut(join(strokes), asphalt), taken)
-            taken, done[finish] = join([taken, new]), join([done.get(finish, Polygon()), new])
+            new = join(strokes)
+            if new.is_empty: continue
+            # Only what lies near is taken off: against all that is painted so far, a town of 3 km took two minutes.
+            a, b, c, d = new.bounds
+            new = less(cut(new, asphalt), join([p for p, (e, f, g, h) in laid if e < c and g > a and f < d and h > b]))
+            if new.is_empty: continue
+            laid.append((new, new.bounds))
+            done.setdefault(finish, []).append(new)
+        done = {k: join(v) for k, v in done.items()}
     return {k: v for k, v in done.items() if not v.is_empty}
 
 

@@ -278,7 +278,22 @@ def bent(work, dice):
         assert found == windows, (fewer, long, found)
 
 
+def in_a_town(work):
+    """A town whose ground is a coarse grid, on a slope to the east, and one that is level: its blocks lie a kerb over the street. And yards that hang together are not one box of points."""
+    for name, slope, wanted in (("slope", dict(cell=8.0, x=-16.0, z=-8.0, columns=5, rows=3, y=[2.0 + 0.5 * k for _ in range(3) for k in range(5)]), 2.0 + 0.5 * 2.5 + 0.13), ("level", None, 0.13)):
+        folder = work / ("town-" + name)
+        folder.mkdir(parents=True)
+        (folder / "town.json").write_text(json.dumps({"kerb": 0.13, **({"slope": slope} if slope else {})}))
+        assert abs(float(scattered.Ground(folder)([4.0], [0.0])[0]) - wanted) < 1e-6, name
+    ring = Polygon([(0, 0), (900, 0), (900, 900), (0, 900)], [[(20, 20), (880, 20), (880, 880), (20, 880)]])
+    boxes = scattered.cells(ring)
+    area = sum((c - a) * (d - b) for a, b, c, d in boxes)
+    assert ring.area <= area + 1e-6 < 1.2 * ring.area and scattered.cells(Polygon([(0, 0), (20, 0), (20, 10), (0, 10)])) == [(0, 0, 20, 10)], (area, ring.area)
+    assert unary_union([Polygon([(a, b), (c, b), (c, d), (a, d)]) for a, b, c, d in boxes]).buffer(1e-6).contains(ring)
+
+
 def main(work):
+    in_a_town(work)
     dice = np.random.default_rng(11)
     # The ground climbs to the north, where z is negative. The road runs along z = 0.
     high = lambda x, z: 60 - np.asarray(z, float) * 0.25 + 0 * np.asarray(x, float)
@@ -293,6 +308,12 @@ def main(work):
     by = {h["id"]: h for h in said["houses"]}
     assert [by[f"way/{i}"]["seen"] for i in range(1, 6)] == [True, True, True, False, False], [(h["id"], h["seen"], h["off"]) for h in said["houses"]]
     for one in row[:2]: close(one, by[f"way/{one['id']}"], dice)
+    # Where the map has measured a house, what is seen far above that is a tree over it.
+    listed = work / "hill" / plan["town"] / "buildings.json"
+    kept = listed.read_text()
+    listed.write_text(json.dumps([{**r, "known": "height", "height": 1.0 if r["id"] == "way/1" else 5.0} for r in json.loads(kept)]))
+    assert [h["seen"] for h in scattered.make({**plan, "known": 1.6}, work / "hill")["houses"]][:2] == [False, True]
+    listed.write_text(kept)
     for h in said["houses"]:
         grounded(h, high)
         assert max(p["eave"] + p["rise"] for p in h["parts"]) < 8, ("a tree became a house", h)
