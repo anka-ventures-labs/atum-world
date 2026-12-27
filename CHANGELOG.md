@@ -1298,3 +1298,9 @@ The country suite exposed two offline scan fixtures that still implemented the o
 
 - `addons/anka_world/journey/trip.gd`: pure `RefCounted` module in Basics (zero dependencies on other modules, zero place names or regional currencies). Models configurable biological needs, speed-scaled highway clock (`route_clock`), wallet and distance-based road pay, electric/fuel range with high-speed penalty, timed charging curve, consumables with capped caffeine decay, sleep/hotel breakfast, free empty-battery roadside assistance, edge-triggered low-need notices, deterministic `simulate_leg()` for riding ahead or assisted drives, and snapshot/restore.
 - `tests/anka_trip.gd`: 45 headless checks covering a coastal EV trip in USD, an invented Hokkaido winter trip in JPY with custom needs (`warmth`/`hydration`/`stamina`), and a 100 km assisted low-battery simulation starting at 12% charge.
+
+## Assisted pull-in and rejoin (`streets/parking.gd`) · 28 December 2026
+
+- `addons/anka_world/streets/parking.gd`: plain-data roadside stop representation and automatic kerb-side shoulder turnout search (`Parking.turnout()`), verified against `ground.body_clear()`, water, cross-slope, grade, `traffic.parked` bays, and traffic lanes. Declines (`no_shoulder`) rather than stopping in a lane with traffic behind.
+- `addons/anka_world/streets/driver.gd` & `ride.gd`: `pull_in()`, `rejoin()`, and `cancel_pull_in()` using $C^3$-smooth septic Frenet trajectories with bounded lateral acceleration (`<= 1.1 m/s²` base) and jerk (`<= 1.6 m/s³`), turn signals, TTC gap waiting, live `seen()` exposure so traffic behind passes without contact, and instant manual takeover.
+- `tests/anka_parking.gd`: headless verification across a right-hand straight road (with parked car and live passing/blocking traffic) and a left-hand winding 6%-sloped road with water hazards, manual takeover, and no-shoulder pass-by.
