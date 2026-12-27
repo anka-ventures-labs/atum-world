@@ -18,7 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools.streets import build as builder
 from tools.streets.fetch import query
 from tools.streets.ground import FLUSH, HOUSE, RAISED, WET, Slope
+from tools.streets.strip import strip
 from tools.streets.town import Plane, beneath, meets_again, swept
+from tools.streets.ways import ways
 
 
 def quarter(folder, lat, lon, turn, yard=0, close=False):
@@ -357,6 +359,32 @@ def messy(work):
     assert (kept / "notes.txt").exists() and (made / "notes.txt").exists() and not list(work.glob("town*x*"))
 
 
+def along_a_route(folder, town, out, rules, at, lat, lon):
+    """Only a strip beside the way from one end to the other: the way stays what it was, and what lies far from it is gone."""
+    plane = Plane(lat, lon)
+    degrees = lambda x, z: [plane.lon + at(x, z)[0] / plane.east, plane.lat - at(x, z)[1] / plane.north]
+    ends = degrees(-80, 0), degrees(0, -70)
+    there, back = ways(town, *ends)
+    assert there["streets"] == ["Long Road", "Cross Street"] and back["streets"] == ["Cross Street", "Long Road"], (there["streets"], back["streets"])
+    short = folder.with_name(folder.name + "_strip")
+    told = strip(folder, short, [there["line"], back["line"]], wide=30, houses=20)
+    assert strip(folder, short, [there["line"], back["line"]], wide=30, houses=20) == told, "the same map and route give another strip"
+    if (folder / "heights.json").exists(): shutil.copy(folder / "heights.json", short)
+    builder.build(short, out, rules)
+    again = ways(out, *ends)
+    assert [one["streets"] for one in again] == [there["streets"], back["streets"]] and abs(again[0]["metres"] - there["metres"]) < 3, again
+    whole, less = ({f for s in json.loads((t / "town.json").read_text())["sections"] for f in [s["id"]]} for t in (town, out))
+    names = {lane["name"] for lane in lanes_of(out)}
+    assert "One Way" not in names and len(less) < len(whole), "what lies far from the way is still there"
+    # The ground ends with the strip too, not with its box.
+    area = sum(Polygon(t).area for t in ground_of(out))
+    assert area < 0.75 * sum(Polygon(t).area for t in ground_of(town)), area
+
+
+def ground_of(out):
+    return [t[:, [0, 2]] for name, (corners, _) in surfaces(out).items() if name in ("road", "pavement", "ground", "grass", "path", "water", "roof") for t in corners]
+
+
 def builder_turns(lanes, one, two): return [l for l in lanes if "junction" in l and lanes[l["from"]]["name"] == one and lanes[l["next"][0]]["name"] == two]
 
 
@@ -370,6 +398,8 @@ if __name__ == "__main__":
         for i in range(61): grid["y"].append(round(0.05 * (i * 8 - 240) + 0.8 * math.sin(j / 6), 3))
     (work / "hill/heights.json").write_text(json.dumps(grid))
     judge(work / "hill", work / "town_left", dict(side="left"), at, True)
+    along_a_route(work / "level", work / "town_right", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
+    along_a_route(work / "hill", work / "town_left", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
 
     surveyed_roofs(work / "level", work / "town_roofs", dict(side="right"), lambda x, z: (x, z))
     surveyed_roofs(work / "hill", work / "town_roofs", dict(side="left"), at)

@@ -51,6 +51,25 @@ refuses("same datum", lambda: ground.join([first, hill - 40], 2.0))
 refuses("no data in the models", lambda: ground.join([first, np.where(gx < 300, hill, np.nan)], 2.0))
 refuses("meets none", lambda: ground.join([first, np.where(gx > 250, hill, np.nan)], 2.0))
 assert (ground.join([hill], 2.0)[0] == hill).all()
+
+# A place that is level: flat in its ring, the old ground beyond, and no step between.
+frame = {"at": [10.0, 50.0], "is": [0, 0], "metres": [71000, 111000]}
+ring = [[10 + e / 71000, 50 - s / 111000] for e, s in ((100, 80), (180, 80), (180, 140), (100, 140))]
+lx, lz = np.arange(0, 400, 2.0), np.arange(0, 300, 2.0)
+slope = np.fromfunction(lambda j, i: 5 + 0.08 * i * 2, (len(lz), len(lx)))
+yard = ground.flat(slope, lx, lz, frame, [{"ring": ring, "ease": 40}])
+inside = (gx > 100) & (gx < 180) & (gz > 80) & (gz < 140)
+assert np.ptp(yard[inside]) < 1e-9 and abs(yard[inside].mean() - slope[inside].mean()) < 0.1
+assert (yard[(gx > 222)] == slope[(gx > 222)]).all() and abs(np.diff(yard, axis=1)).max() < 0.6
+refuses("between the points", lambda: ground.flat(slope, lx, lz, frame, [{"ring": [[11, 50], [11.001, 50], [11, 50.001]]}]))
+
+# Holes under roofs: a small one takes the slope around it, two that touch at a corner of a box do not mix, one at the edge goes on as its rim does, a wide one stays open.
+roofs = np.array(hill, float)
+for part in (np.s_[40:46, 50:61], np.s_[60:62, 20:24], np.s_[0:3, 80:84], np.s_[100:150, 30:34]): roofs[part] = np.nan
+plain = np.fromfunction(lambda j, i: 30 + 0.05 * j - 0.02 * i, hill.shape)
+filled = ground.under(np.where(np.isnan(roofs), np.nan, plain), 2.0, 40)
+assert np.allclose(filled[40:46, 50:61], plain[40:46, 50:61], atol=1e-6) and np.allclose(filled[60:62, 20:24], plain[60:62, 20:24], atol=1e-6)
+assert abs(filled[0:3, 80:84] - plain[0:3, 80:84]).max() < 0.2 and np.isnan(filled[100:150, 30:34]).all() and np.isnan(filled).sum() == 200
 print("GROUND OK, one ground out of two models")
 
 try:

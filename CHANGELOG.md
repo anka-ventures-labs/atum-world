@@ -1162,3 +1162,9 @@ Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab an
 
 - `interface/titles.gd`: a film's title with bars, how many follow, and a button to leave. A game moves its camera by the same number, so an opening is a list of shots. Made for the first morning of Wanderlust, tried with two other places in `tests/anka_panels.gd`.
 - `interface/keys.gd` no longer asks a browser what is printed on a key. It cannot tell, and complained each time.
+
+## Only the way between two places · 27 December 2026
+
+- `tools/streets/ways.py` finds how a car gets from one point of a built town to another and back, over the lanes that traffic takes. `strip.py` cuts the map down to what lies beside that way. `build.py` ends the ground there too.
+- `tools/measuring/ground.py`: `under` fills the small holes that a laser survey has below large roofs, `level` makes the ground flat where a place of its own stands and meets the old ground around it.
+- Made for the first drive of Wanderlust, 3.5 km through Santa Monica. Tried in `tests/streets.py` on the invented quarter that drives on the right and on the turned one on a slope that drives on the left. LESSONS: a survey may count a hall as ground.
