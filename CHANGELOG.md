@@ -1080,3 +1080,9 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 
 - `vehicles/rear_camera.gd`, from Wanderlust: the picture behind a car for its screen, eighteen times a second and only in reverse, mirrored, with lines on the ground that turn with the wheels. For any car: lens, breadth of the way and distance to the rear axle are numbers. `tests/anka_vehicle.gd` checks the lines against the world for a saloon and a high van.
 - Costs what one more view of 480 x 320 costs. Lines lie on flat ground. The gear and what is in the way stay with the game.
+
+## First steps in a browser · 27 December 2026
+
+- `smaller.gdshaderinc`, `ANKA_SMALLER(map, uv)`: how small a picture is drawn, also in the simple renderer (Compatibility), which has no `textureQueryLod`. Leaves, far plants and hair cards use it. Before, they were white there. In Forward+ it is the same call as before.
+- Car glass leaves `PREMUL_ALPHA_FACTOR` out in the simple renderer, which does not know it.
+- **Open:** three ground shaders take 19 to 22 pictures where a browser allows 16. Per-instance numbers run out at 1024 / 16 = 64 things with WebGL 2. Tones of paving are too bright.

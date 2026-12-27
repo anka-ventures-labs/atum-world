@@ -3,6 +3,7 @@
 #endif
 // A plant from afar: one pane that turns to the eye and one that lies flat for whoever looks down. In the shadow pass it turns to the sun.
 #include "sway.gdshaderinc"
+#include "../smaller.gdshaderinc"
 #include "../roadside/lamplight.gdshaderinc"
 
 uniform sampler2D map : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -75,7 +76,7 @@ void vertex() {
 void fragment() {
 	if (!anka_mine(share, FRAGCOORD.xy)) discard;
 	vec4 leaf = texture(map, UV);
-	float smaller = max(textureQueryLod(map, UV).x, 0.0);
+	float smaller = max(ANKA_SMALLER(map, UV), 0.0);
 	vec4 facing = texture(faces, UV);
 	float green = clamp(facing.a * 2.0 - 1.0, 0.0, 1.0);
 	ALBEDO = leaf.rgb * mix(vec3(1.0), tint, green);
