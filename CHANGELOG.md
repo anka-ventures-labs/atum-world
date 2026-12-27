@@ -1256,3 +1256,19 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 - `tools/streets`: `overtaking=no` paints a whole double line (`tests/along.py`), and `coloured.py --known` takes a colour (`tests/traced.py`).
 
 First used for 3.5 km of Santa Monica: 939 trees of the city's list, 1,548 more and 245 shrubs that the laser saw, 76 hedges and 117 garden walls.
+
+## The ground in a browser · 28 December 2026
+
+The open ground of `landscape/` was plain grey in a browser: with sixteen pictures of its own no room was left for the renderer's, and the shader did not compile. Its scans now lie in two layered pictures in every renderer, unchanged in size and packing (`Stack.piled`), shared by all stretches of a road. `tests/shader_pictures.py` counts the pictures of every shader, eleven at most.
+## The houses of a town, and streets that lie in their bed · 27 December 2026
+
+- `tools/houses/scattered.py` measures the houses of a town in the city as well as those along a country road: it reads the `slope` grid and the kerb of a town that is no open country, or takes it as level. It asks the laser's archive for cells of 64 m, so that a town whose yards join up is not fetched as one box of 3 km. `known` holds a house to the height that the map has measured, or a tree over a shed becomes a windowless tower. `tests/lone_houses.py` does both kinds of town. First used for 1,028 houses of Santa Monica in Wanderlust.
+- `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
+- `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
+- `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
+
+## Browser road jumps and eviction · 28 December 2026
+
+A jump cancels the previous stretch download, and a town leaving the tree releases its section requests. Otherwise Later kept the old callbacks and a return to the same path could wait forever. The shared fix covers every streamed road and town. Both failures were reproduced in the headless browser tests, which now pass.
+
+The country suite exposed two offline scan fixtures that still implemented the old material interface. They now supply images and test sharing both layered textures across independent readers with four scans and with the optional fifth.
