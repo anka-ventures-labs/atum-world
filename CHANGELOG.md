@@ -1157,3 +1157,10 @@ Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab an
 - `tools/play/web/ahead.js` lets go of a shader's parts once it is linked, of its own list once all are made, and in Chrome of programs that nobody asked for, after it has made each once (`tests/page.mjs`, who only plays). **To write a list, set `window.atumAheadRecord = true` first.**
 - `tools/play/web/pack.mjs` and `shell.html`: a second pack, `boot.pck`, for what is read once at the start. The game loads it, and removes it when it has what it needs.
 - `onward/later.gd`: `drop_pack(folder)` removes a parcel once all in it has been read. `worn.gd`, `bodywork.gd` and `lot_cars.gd` keep less.
+
+## A café and its court · 27 December 2026
+
+- `tools/interior/cafe.py`: twelve archetypes for a place that sells coffee and for the yard before it. Inside: `service_counter` (a slab on a body whose front is tiled in running bond, with an `order` to use and four places to put things), `pastry_case`, `menu_board`, `espresso_machine`, `coffee_urn`, `bracket_shelf` and `longboard` (leaning or hung). Outside: `picnic_table` (A-frame, two benches, four seats), `director_chair`, `planter_box`, `glazed_pot` (tall, bowl, urn, drum) and `picket_fence`. All take their sizes in metres and their colours by finish, as the rest of the catalogue does. First used for a café in Santa Monica in Wanderlust, where the court is one wide room with `indoors: false` whose walls the game leaves out.
+- New roles in `finishes.py`: `accent.soil`, `accent.concrete`, `accent.grout`, `accent.bake`, `accent.crust`, `accent.board`.
+- Boards, pickets and tiles are plain boxes: a rounded edge of 3 mm cost 110 triangles a box and nobody saw it. A counter of 260 tiles went from 30,000 triangles to 3,300.
+

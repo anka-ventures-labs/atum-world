@@ -5,7 +5,7 @@ Written by `python3 -m tools.interior.catalog`. Do not edit by hand. [README.md]
 Sizes are metres before `size` scales them. Left and right are seen from in front of a fixture. Its handed
 features change sides with `mirror_x`. The footprint is given before turning, `size` in a description after it.
 
-88 archetypes.
+100 archetypes.
 
 A prop's `offset` is `[x, y, z]` in metres from its support's point, in the fixture's own
 directions: x toward its right end (toward its left with `mirror_x`), y up, z toward its
@@ -13,9 +13,9 @@ front. The point is the middle of the support unless the entry says otherwise.
 
 | Kind | Count | Where it goes |
 |---|---|---|
-| fixture | 46 | listed under `fixtures`, with `room`, `pos`, `yaw_deg` and optional `size` |
+| fixture | 55 | listed under `fixtures`, with `room`, `pos`, `yaw_deg` and optional `size` |
 | opening | 6 | listed under `openings`, on a wall between two rooms |
-| prop | 14 | listed under `props`, on a support or on a floor |
+| prop | 17 | listed under `props`, on a support or on a floor |
 | part | 11 | drawn by another archetype, or listed under `fixtures` on its own |
 | shell | 11 | drawn from the rooms and walls. Not listed by itself |
 
@@ -137,6 +137,184 @@ Wall-hung washstand: a stone top with one or two sunken bowls, drawers, an open 
 | `backsplash` | 0.1 | 0 to 0.4 |  |
 | `lit` | true | true or false | Thin lights over and under the mirror and under the cabinet. |
 | `glow` | 0.35 | 0.02 to 2 | Strength of each light for each metre. |
+
+## Cafe
+
+### `bracket_shelf`
+
+Rough boards on the wall, each on brackets with a strut, as a shop of reclaimed timber has them.
+
+- Footprint: 1.5 × 0.28 m (width × depth)
+- Supports: `shelf_1` at 1.5 m, `shelf_2` at 1.86 m
+- Finish slots: `wood` = timber.frame
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `width` | 1.5 | 0.4 to 3.0 |  |
+| `depth` | 0.28 | 0.12 to 0.45 |  |
+| `bottom` | 1.5 | 0.3 to 2.4 | Top of the lower board above the floor. |
+| `boards` | 2 | 1 to 4 |  |
+| `rise` | 0.36 | 0.2 to 0.6 | From one board to the next. |
+
+### `coffee_urn`
+
+A steel urn on three feet with a tap at the front, for brewed coffee and for milk.
+
+- Footprint: 0.22 × 0.28 m (width × depth)
+- Finish slots: `body` = metal.steel, `dark` = metal.black
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `height` | 0.42 | 0.25 to 0.7 |  |
+| `radius` | 0.11 | 0.06 to 0.2 |  |
+
+### `espresso_machine`
+
+A café's machine as its barista sees it from +Z: groups with their handles, two steam wands, a rail of cups on top.
+
+- Footprint: 0.82 × 0.56 m (width × depth)
+- Finish slots: `body` = metal.steel, `dark` = metal.black, `bright` = metal.chrome, `cup` = ceramic.white
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `groups` | 2 | 1 to 3 | Brewing groups. |
+| `width` | 0 | 0 to 1.2 | 0 gives 0.38 m and 0.22 a group. |
+
+### `longboard`
+
+A surfboard that leans in a corner with its nose up, or hangs flat on the wall.
+
+- Footprint: 0.57 × 0.5 m (width × depth)
+- Styles: `leaning`, `hung`
+- Finish slots: `board` = accent.warm, `stringer` = joinery.light
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `length` | 2.75 | 1.6 to 3.4 | Nine feet is a longboard. |
+| `width` | 0.57 | 0.4 to 0.62 |  |
+| `lean` | 0.1 | 0 to 0.3 | How far its foot stands from the wall, as a share of its length. |
+| `bottom` | 1.6 | 0.35 to 2.5 | hung: its middle line above the floor. |
+
+### `menu_board`
+
+A board in a timber frame on the wall behind a counter. What is written on it the game writes, at `face`.
+
+- Footprint: 2.4 × 0.04 m (width × depth)
+- Supports: `face` at 2.35 m
+- Finish slots: `board` = accent.board, `frame` = timber.frame
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `width` | 2.4 | 0.6 to 4.0 |  |
+| `height` | 0.9 | 0.4 to 1.6 |  |
+| `bottom` | 1.9 | 0.6 to 2.6 | Lower edge above the floor. |
+
+### `pastry_case`
+
+A glazed case of timber rails that stands on a counter, open to the staff behind. Its boards carry what was baked that morning.
+
+- Footprint: 1.2 × 0.5 m (width × depth)
+- Finish slots: `frame` = timber.frame, `glass` = glass, `board` = joinery.light, `bake` = accent.bake, `bake_dark` = accent.crust, `paper` = ceramic.white
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `width` | 1.2 | 0.5 to 2.0 |  |
+| `depth` | 0.5 | 0.3 to 0.7 |  |
+| `height` | 0.46 | 0.25 to 0.7 |  |
+| `tiers` | 2 | 1 to 3 |  |
+| `filled` | true | true or false | With pastries on boards. |
+
+### `service_counter`
+
+A counter to order at: a slab on a body whose front is tiled in running bond. Guests stand at +Z.
+
+- Footprint: 3.6 × 0.75 m (width × depth)
+- Supports: `top` at 1.07 m, `left` at 1.07 m, `right` at 1.07 m, `back` at 1.07 m
+- Finish slots: `top` = stone.counter, `tiles` = accent.cool, `grout` = accent.grout, `inside` = joinery.light, `kick` = metal.graphite
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `width` | 3.6 | 1.0 to 8.0 |  |
+| `depth` | 0.75 | 0.5 to 1.2 |  |
+| `height` | 1.07 | 0.85 to 1.2 | Top of the slab: 1.07 m is the common counter to stand at. |
+| `tile` | 0.2 | 0.05 to 0.6 | Length of a tile on the front. They are half as high. |
+| `gate` | 0 | 0 to 1.2 | A gap for the staff at the left end. |
+
+## Court
+
+### `director_chair`
+
+A folding chair of crossed legs with a cloth seat and back, as film crews and cafés have them.
+
+- Footprint: 0.56 × 0.46 m (width × depth)
+- Finish slots: `frame` = timber.frame, `cloth` = textile.seat
+- Loose furniture
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `width` | 0.56 | 0.5 to 0.62 |  |
+| `seat` | 0.46 | 0.42 to 0.78 | Top of the cloth. A tall one for a counter has 0.76. |
+
+### `glazed_pot`
+
+A large pot for a shrub or a small tree: a straight tall one, a bowl, an urn or a drum.
+
+- Footprint: 0.48 × 0.48 m (width × depth)
+- Styles: `tall`, `bowl`, `urn`, `drum`
+- Supports: `soil` at 0.51 m
+- Finish slots: `pot` = accent.cool, `soil` = accent.soil
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `radius` | 0.24 | 0.08 to 0.6 | At its widest. |
+| `height` | 0.55 | 0.12 to 1.1 |  |
+
+### `picket_fence`
+
+A panel of flat pickets on two rails, as before a front yard. With `feet` it is one that a café sets out.
+
+- Footprint: 2.4 × 0.3 m (width × depth)
+- Finish slots: `wood` = joinery.white, `feet` = accent.concrete
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `length` | 2.4 | 0.6 to 6.0 |  |
+| `height` | 1.05 | 0.6 to 1.5 |  |
+| `picket` | 0.09 | 0.04 to 0.14 | Width of a picket. |
+| `gap` | 0.065 | 0.02 to 0.12 |  |
+| `feet` | true | true or false | Stands on blocks, to be moved in the evening. |
+
+### `picnic_table`
+
+The A-frame table with a bench on either side, of boards 38 mm thick: five on top, two a bench.
+
+- Footprint: 1.83 × 1.5 m (width × depth)
+- Supports: `top` at 0.75 m, `left` at 0.75 m, `right` at 0.75 m
+- Finish slots: `boards` = joinery.white, `frame` = joinery.white
+- Loose furniture
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `length` | 1.83 | 1.2 to 2.44 | Along the boards. Six feet is the common one, eight the long one. |
+| `height` | 0.75 | 0.68 to 0.8 | Top of the table. |
+| `seat` | 0.44 | 0.38 to 0.48 | Top of the benches. |
+| `board` | 0.14 | 0.085 to 0.24 | Width of a board: 0.14 is a 2 by 6. |
+| `thick` | 0.038 | 0.02 to 0.05 |  |
+
+### `planter_box`
+
+A trough of boards on edge with corner posts, filled with earth to a hand below the rim.
+
+- Footprint: 1.2 × 0.45 m (width × depth)
+- Supports: `soil` at 0.55 m
+- Finish slots: `boards` = timber.frame, `soil` = accent.soil
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `width` | 1.2 | 0.4 to 3.0 |  |
+| `depth` | 0.45 | 0.25 to 1.0 |  |
+| `height` | 0.6 | 0.3 to 1.0 |  |
+| `board` | 0.14 | 0.08 to 0.2 | Height of one board. |
 
 ## Decor
 

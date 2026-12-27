@@ -1,7 +1,7 @@
 # interior
 
 Rooms from numbers. Describe walls, openings, furniture and small things in a JSON file, and get a model with doors that open, seats
-to sit on, cups to pick up, floors to walk on and, if you like, baked light. 88 archetypes: [CATALOG.md](CATALOG.md) lists each with
+to sit on, cups to pick up, floors to walk on and, if you like, baked light. 100 archetypes: [CATALOG.md](CATALOG.md) lists each with
 its styles, sizes, finishes and parameters.
 
 ```sh
@@ -165,3 +165,13 @@ Mirasa, where it comes from, takes `tools/interior` as `atum/interior` with its 
 Written for Mirasa's homes in December 2026, in use there for three of them, whose measures are not here. All shapes are drawn by rules, none is scanned or taken from a maker, and the
 pictures copy no existing work. The two examples are invented. The three scans that `SCANS` names are CC0 from Poly Haven and not included. The move changed no corner
 of those homes. One fault was mended on the way: the leaves of `branch_tree` were lit from behind.
+
+## A café and a court
+
+`cafe.py` has what a place that sells coffee needs and what stands in the yard before it: a tiled `service_counter` with an
+`order` to use, a `pastry_case`, a `menu_board`, an `espresso_machine`, `coffee_urn`, `bracket_shelf` and `longboard`, and
+outside a `picnic_table` with four seats, a `director_chair`, `planter_box`, `glazed_pot` and `picket_fence`.
+
+A yard is a room with `"indoors": false`. Its walls, floor and ceiling are still drawn: give them a finish of their own
+(`accent.void`, say) and let the game hide that finish and leave the room's wall blocks out, as Wanderlust's café in Santa
+Monica does. Things turn by quarter turns only, so a court that lies askew in its town is built square and turned as a whole.
