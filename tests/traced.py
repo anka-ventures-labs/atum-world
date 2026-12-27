@@ -125,6 +125,12 @@ def colours(work, town, plan):
     index, blob = json.loads((town / "colours.json").read_text()), (town / "colours.bin").read_bytes()
     light = lambda kind, *p: index["light"][kind] * float(((at(*p) / 255) ** 2.2).mean())
     check(light("road", -60, 4) * 1.4 < light("road", 60, 4) and 0.1 < light("road", 60, 4) < 0.14 and abs(light("ground", -60, 60) - 0.3) < 0.03, f"brought to a known light: asphalt {light('road', -60, 4):.3f} to {light('road', 60, 4):.3f}, ground {light('ground', -60, 60):.3f}")
+    # A photograph of a late hour is yellow. Who knows that asphalt is grey gets it grey, and everything else by as much bluer.
+    before = at(60, 4)
+    coloured.coloured(town, photos, pixels=128, known=dict(road=[0.115, 0.12, 0.125]))
+    index, blob = json.loads((town / "colours.json").read_text()), (town / "colours.bin").read_bytes()
+    was, now = ((c / 255) ** 2.2 for c in (before, at(60, 4)))
+    check(abs(now[0] / now[2] / 0.92 - 1) < 0.08 and was[0] / was[2] > 1.02 and abs(index["light"]["road"] * now.mean() - 0.12) < 0.03, f"and to a known colour: red to blue {was[0] / was[2]:.2f}, then {now[0] / now[2]:.2f}")
     turn = index["sections"]["s_0_0"][2]
     check(min(turn, 90 - turn) < 3, f"the streets run east there: {turn}")
 
