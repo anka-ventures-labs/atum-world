@@ -1148,3 +1148,12 @@ Before this landed, a review found and these tests now hold: a yesterday's save 
 - `interface/` has a status bar, round buttons, a cue for what comes next, a map that turns with the traveller, a card about the place and a speedometer, all in one look with its own fonts and icons: `gauges.gd`, `tools.gd`, `cue.gd`, `chart.gd`, `card.gd`, `pace.gd`, `look.gd`. They come from the browser game Wanderlust, where they were HTML. First used in Wanderlust's Malibu and, with map and speed, in the starter.
 - `tools/fonts.gd` turns a font file into a resource. A `.woff2` has to be imported first, and until then every script that shows words fails: in a fresh checkout, in a test's light copy, on a build machine.
 - `interface/chart.gd` draws hardly anything while one travels: streets are one mesh as houses are, pins move instead of being drawn anew, and the line of the way is drawn only as far as the window shows and only after eight points on the screen.
+
+## Less memory in a browser · 27 December 2026
+
+Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab and graphics process together.
+
+- `pictures.gd` reads pictures that were packed for the graphics card beforehand, and any PNG, JPEG or WebP as before: `Pictures.load_texture(path)`. `pictures_pack.gd` packs a folder of them. A card without that format gets them unpacked. Leave skies out (`--skip NAME`): clouds come out in shreds. All loaders of the addon use it.
+- `tools/play/web/ahead.js` lets go of a shader's parts once it is linked, of its own list once all are made, and in Chrome of programs that nobody asked for, after it has made each once (`tests/page.mjs`, who only plays). **To write a list, set `window.atumAheadRecord = true` first.**
+- `tools/play/web/pack.mjs` and `shell.html`: a second pack, `boot.pck`, for what is read once at the start. The game loads it, and removes it when it has what it needs.
+- `onward/later.gd`: `drop_pack(folder)` removes a parcel once all in it has been read. `worn.gd`, `bodywork.gd` and `lot_cars.gd` keep less.

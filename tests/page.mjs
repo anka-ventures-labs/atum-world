@@ -179,7 +179,7 @@ try {
   server.close()
 }
 
-function browser(parallel, refuses = 'BAD') {
+function browser(parallel, refuses = 'BAD', record = true) {
   const card = { compiled: 0, linked: 0, sent: [] }
   class WebGL2RenderingContext {
     COMPILE_STATUS = 1; LINK_STATUS = 2
@@ -211,6 +211,7 @@ function browser(parallel, refuses = 'BAD') {
   class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext(_kind, how) { this.how ??= how; return (this.gl ??= new WebGL2RenderingContext()) } }
   const scene = vm.createContext({ WebGL2RenderingContext, HTMLCanvasElement, performance, setTimeout, console })
   scene.window = scene
+  scene.atumAheadRecord = record
   for (const script of ['ahead.js', 'renderer.js']) vm.runInContext(readFileSync(join(web, script), 'utf8'), scene)
   return { scene, card, canvas: new HTMLCanvasElement() }
 }
@@ -292,6 +293,17 @@ for (const parallel of [true, false]) {
   assert.equal(atumAhead.missed, 2)
   assert.equal(make(gl, vertex(1), fragment('BAD')), 'bad: #define F BAD')
   assert.equal(JSON.parse(atumAhead.list()).programs.length, 7)
+
+  // Who only plays needs no list. Its words are let go once all are made, and every shader still comes: the ones made ahead, a known one a second time and a new one.
+  const play = browser(parallel, 'BAD', false)
+  play.scene.atumAhead.begin(play.canvas, list)
+  await play.scene.atumAhead.ready
+  await new Promise((then) => setTimeout(then, 200))
+  assert.deepEqual(JSON.parse(play.scene.atumAhead.list()).lines, [], 'the words of the shaders are kept')
+  const played = play.canvas.getContext('webgl2', how)
+  game(played)
+  for (const n of [3, 3, 9]) assert.ok(played.getProgramParameter(make(played, vertex(n), fragment(n)), played.LINK_STATUS))
+  assert.deepEqual([play.scene.atumAhead.taken, play.scene.atumAhead.missed], [5, 2])
 
   // Wanted before their turn: the one that is being made is waited for, the one that is not yet begun is made at once, and neither is made twice.
   const long = JSON.parse(list), soon = browser(parallel)
