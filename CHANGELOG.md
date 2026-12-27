@@ -1,5 +1,9 @@
 # Change log
 
+## The rest of a folder can follow its first part · 28 December 2026
+
+`Later.bring()` took a folder that was there for whole. With `proof`, a file in it, a page can carry the light copy of a car from the start and fetch the whole car for the street where one walks beside it. The browser test covers it.
+
 ## A download that has no line can be told early · 28 December 2026
 
 `onward/later.gd` tries again for ever, which is right for what lies far off and wrong for somebody who waits behind a dark curtain. `silent()` gives the seconds in which nothing at all came although something failed. A slow line is never silent. The browser test covers it.
@@ -1228,6 +1232,37 @@ Made for the drive through Santa Monica with which Wanderlust begins.
 - Routes use the town's projection and the travelled parts of directed lanes. A strip keeps roads that cross between survey points, including both arms of a bend. Replacement ground excludes the town's trees. A sparse solve fills large roof gaps and missing values beside a second survey leave the old ground alone.
 - The walking grid uses the same turned floors as the walker, including edges thinner than a cell. A square hip roof has one peak. The kerb mesh writer accepts a filename and the room check refuses drawers that leave no width for the basin.
 
+## A town house in a row, its lobby and a second storey · 28 December 2026
+
+- `tools/houses/terrace.py`: `build(mesh, plan, at, along)` draws the front of a house that stands wall to wall with its neighbours: storeys, sash windows set into the wall with a room and curtains behind, three-sided bays with pointed or flat roofs, cornices, a railing, a stepped parapet, an iron fire escape, a porch, and a ground storey of doors, windows, shop fronts, garages or gaps for a room modelled on its own. It returns where door, porch and windows came to lie. The first one, a hotel of four storeys 7 m wide, is 4,900 triangles and 333 KB. `tests/terrace.py` builds an inn, a corner house with a shop turned by 130 degrees, and a bare wall.
+- `tools/houses/row.py`: plans for a whole street of such fronts from a town's `fronts`, heights and uses and a style of the region, each house seeded by its id; `detail: far` draws a front in about 2,100 triangles, and `palettes` folds everything painted into one finish that points into a small picture of the palettes. `tests/terrace.py` dresses a street that falls by a metre in ten and a level one with garages.
+- `tools/interior/hotel.py`: `reception_desk` (with an `order` to use), `key_rack`, `fireplace`, `stair_flight` (with a `climb`; `stair_steps()` gives the same treads to whoever makes floors of them), `lift_cage` and `wicker_chair`. New roles: `accent.shade`, `accent.tag`, `accent.marble`, `accent.soot`, `accent.log`, `accent.fire`, `accent.wicker`. 123 archetypes.
+- A room may name the finish of its own ceiling: `finishes.ceiling`. A stair well names one that the game leaves out.
+- `walking/ground.gd` knows storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so that a room may lie over another. `Ground.STOREYS` tells a host that it does. Floors without them are what they were. The way-finding grid still sees one storey: see the walking README.
+
+
+## Paint that knows what it lies on, and rooms behind glass · 28 December 2026
+
+A street of fronts read as a model in one flat paint. The mesh now tells the shader what it cannot know.
+
+- `tools/kerbside/mesh.py`: a point may say more than two map coordinates: columns 2 and 3 become a second layout, 4 to 7 its colour. `quad(extra=)` takes them for its corners.
+- `tools/houses/terrace.py`: a house that is not `far`, or is `shaded`, tells of each point of its wall how high it is over the foot and how far below the ledge that sheds rain on it; its glass is one quad a window with size, seed, lamp and kind. Doors in alcoves, garage doors of pressed panels (`marks["garages"]`), awnings, rain pipes, meters, a fire brigade's inlet, bells, blocks under the cornice, deeper reveals.
+- `tools/houses/row.py`: `near` names the houses one walks up to, `shaded` gives far ones the same paint and glass, `skins` and `skin_of` say what walls are rendered with (smooth, brick, stucco, boards), `fixed` what somebody saw of a house on a photograph. `painted()` folds a house's paint into one finish for the shader, and `build(..., near=)` puts those houses into a mesh of their own.
+- `architecture/painted.gdshader`, `sash.gdshader`, `painted.gd`: the wall (brick, scanned stucco, lapped boards, runoff under ledges, splash at the foot) and the window (curtains, blinds, slats, a room, a lamp, a mirror of the sky), one draw each for a street, three pictures between them.
+- `kerbside/pavement.gdshader`: a town's pavement scored into squares along its street, each of its own tone, with stains and gum, on a scan. Two pictures.
+- `tools/kerbside/mesh.py`: `plain()` folds finishes of one plain colour into one surface. A hotel's front and its row went from 24 surfaces to 6, each drawn again in every shadow map.
+- `tools/kerbside/things.py`: `strip`, `cover`, `lid`, `apron`, `hydrant`, `parking_meter`, `sign`.
+- `tools/interior/schema.py`: an arch may carry a `curtain`, for a bay that the house's front draws.
+- `tools/interior/build.py`: `save(knee=)` hands the bake's knee on. A lobby with a fire had walls of a dozen light steps and showed patches at night.
+- `tests/shader_names.py` found a uniform of `sash.gdshader` named like a parameter of `pane.gdshaderinc` (`daylight`); it is `day_share` now.
+- Checks: `tests/terrace.py` (two invented streets as the shaders want them, two fitted houses, the file read back), `tests/kerb_things.py` (a hill and a yard).
+
+## The houses of a town, and streets that lie in their bed · 27 December 2026
+
+- `tools/houses/scattered.py` measures the houses of a town in the city as well as those along a country road: it reads the `slope` grid and the kerb of a town that is no open country, or takes it as level. It asks the laser's archive for cells of 64 m, so that a town whose yards join up is not fetched as one box of 3 km. `known` holds a house to the height that the map has measured, or a tree over a shed becomes a windowless tower. `tests/lone_houses.py` does both kinds of town. First used for 1,028 houses of Santa Monica in Wanderlust.
+- `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
+- `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
+- `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
 ## Judge the browser's light in the browser · 27 December 2026
 
 A lesson written down: desktop Compatibility burns out in the sun, the page does not. No code.
@@ -1249,6 +1284,21 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 - `landscape/land.gd`: added `batch_size` (2 on web, 8 native) and `incremental` inline piece building for threadless web exports.
 - `environment/scanned.gd`: falls back to `Pictures.load_texture()` when a scan file exists on disk without an editor `.import`.
 - `display/panel.gd`: skips setting `SCREEN_SPACE_AA_SMAA` in `gl_compatibility` (avoids spurious 2× console warning).
+
+## Street trees where a city counted them · 28 December 2026
+
+- `tools/landscape/growth.py`: `known` takes a list of counted trees with their kinds, finds the crown that the laser saw at each place and gives it height, breadth and tone. `floor: false` leaves out the search for ferns. `tests/laser_trees.py` has both in two places.
+- `lanes` and `shared` in the same tool. Counted trees in the island of a boulevard had been moved to the kerb, because the whole street counted as lanes: now whoever has drawn the streets says where asphalt is. And all crown that the laser saw is dealt out among the trees that are drawn. On 3.7 km of Santa Monica, within 20 m of the way, crowns had covered 70 % of what the laser's do, and now cover 78 %; part of the rest is the deck of a motorway bridge. A counted tree in the shade or in its dry season keeps its crown as well: 873 of 939 have one, 809 before. Without the two words nothing changes.
+- `tools/planting/grow.py`: `together` puts all kinds of leaves into one picture, `shapes` grows a kind in several proportions, `lie` turns twigs out of the level. Meshes are rounded to what anybody sees and go to a browser at two thirds of the size.
+- `planting/thicket.gd` picks the shape that is stretched least, and takes `level`, how flatly far plants are lit.
+- `planting/hedges.gd`: `note()`, `follow()` and `fill()` grow the hedges of a town as one comes near.
+- **Mended:** `grove.gd`, `thicket.gd` and `hedges.gd` told their shaders the eye in the node's frame, and the shaders took it for the world's. In a place away from the world's zero every plant was drawn as its picture from afar. And the pane of that picture which lies flat, for whoever looks down, stood in each
+  crown like a shelf for whoever looked along it: it now grows as the eye rises above it. `tests/anka_planting.gd` asks for the first at two poses.
+- `grove.gd`, `thicket.gd` and `hedges.gd` have `rehearse()`, as the fronts of houses do: their shaders are made behind the curtain.
+- `tools/houses/scattered.py`: `between` draws garden walls along streets that climb. `tests/lone_houses.py`.
+- `tools/streets`: `overtaking=no` paints a whole double line (`tests/along.py`), and `coloured.py --known` takes a colour (`tests/traced.py`).
+
+First used for 3.5 km of Santa Monica: 939 trees of the city's list, 1,548 more and 245 shrubs that the laser saw, 76 hedges and 117 garden walls.
 
 ## Lighter browser roads: GPU-packed ground, streamed scans, zero-MEMFS staging, incremental dash · 28 December 2026
 

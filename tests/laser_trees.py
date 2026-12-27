@@ -168,6 +168,30 @@ def check(name, work):
     fewer = growth.growth({**grow, "trees": [{"kind": "other", "share": 0.5}, *grow["trees"]], "bare": [[*place.palms[0][:2], 4]]})[2]
     left = {tuple(r[:2]): r[4] for r in shared}
     assert 0 < (shared[:, 4] == 0).sum() < len(shared) and all(left[tuple(r[:2])] == r[4] for r in fewer if tuple(r[:2]) in left), "a tree changes its kind when another goes"
+    # Trees that a city has counted, some metres beside where they stand, one over the lanes and one that nobody has seen yet.
+    px, pz, tall, wide = place.round[0]
+    lx, lz, ltall, lwide = place.lanes
+    young = (x0 + 60, z0 + 20)
+    rows = [["gingko", px + 1.2, pz - 0.9, tall * 0.7, tall * 1.3], [NARROW, lx, lz, 5.0, 12.0], ["gingko", *young, 2.4, 4.5]]
+    (work / "counted.json").write_text(json.dumps({"trees": rows}))
+    said, _, both, _, below = growth.growth({**grow, "known": str(work / "counted.json"), "floor": False})
+    ours, others = both[-3:], both[:-3]
+    assert below is None and said["kinds"][-1] == "gingko" and list(ours[:, 4]) == [4, 0, 4], ("not the kinds that were counted", said["kinds"], ours[:, 4])
+    assert math.dist(ours[0][:2], (px, pz)) < 1.6 and abs(ours[0][2] - tall) < 1.5 and abs(ours[0][3] / (2 * wide) - 1) < 0.35, ("not the crown that stands there", ours[0])
+    assert np.hypot(others[:, 0] - px, others[:, 1] - pz).min() > wide * 0.8, "two trees in one crown"
+    # Its crown goes on over the lanes, its stem does not stand on them, and one that is not in the survey is as high as it was counted, in its own green.
+    middle = abs(ours[1][1] - z0 - 150) if place.bluff else abs(ours[1][0] - x0 - 40)
+    assert ours[1][3] > 1.2 * lwide and middle >= 5.4, ("a tree beside the road is a pole, or stands on it", ours[1], middle)
+    assert math.dist(ours[2][:2], young) < 0.1 and abs(ours[2][2] - 2.4) < 0.01 and ours[2][5] == -1, ("a young tree is another", ours[2])
+    # Whoever has drawn the streets knows where asphalt is: in an island between two lanes a tree stays where it was counted.
+    np.savez(work / "lanes.npz", road=np.zeros((4, 4), bool), at=np.array([lx - 2, lz - 2]), step=1.0)
+    island = growth.growth({**grow, "known": str(work / "counted.json"), "floor": False, "lanes": str(work / "lanes.npz")})[2][-2]
+    assert math.dist(island[:2], (lx, lz)) < 2.6, ("a tree was moved out of its island", island, (lx, lz))
+    # Shared out, a crown that stands alone is as broad as it is, nobody is a parasol, and nothing else changes.
+    fair = growth.growth({**grow, "known": str(work / "counted.json"), "floor": False, "shared": 3.0})[2]
+    assert len(fair) == len(both) and np.array_equal(fair[:, [0, 1, 2, 4]], both[:, [0, 1, 2, 4]]) and (fair[:, 3] <= 1.36 * fair[:, 2]).all(), "other trees, or parasols"
+    for px, pz, _, wide in place.round: assert abs(at(px, pz, fair)[3] / (2 * wide) - 1) < 0.12, ("not as broad as it is", at(px, pz, fair), wide)
+    assert (fair[both[:, 3] == 0][:, 3] == 0).all(), "a palm got the breadth of what is beside it"
     # A crown is as bright and as green as it is, by the road beside it, and a pale one half as much paler. Without the word it is as the photograph has it.
     tone = lambda r: linear(np.array([int(r[5]) >> 16, int(r[5]) >> 8 & 255, int(r[5]) & 255]) / 255)
     lows = lambda rows: np.median([tone(r) for r in rows if r[5] >= 0 and r[4] == 3], 0)
@@ -186,6 +210,19 @@ def check(name, work):
         except SystemExit as no: assert why in str(no), no
         else: raise AssertionError(("trees took a colour from nothing", wrong))
     print(f"{name}: {len(trees)} trees where they stand, {len(hedge)} of them a hedge")
+
+
+def clump():
+    """Two trees and a boulevard's worth of leaves between them: they cover together what the crowns do, each what is nearer to it, and a tree across the street gets nothing."""
+    for step in (0.5, 1.0):
+        n = int(60 / step)
+        z, x = np.mgrid[0:n, 0:n] * step
+        crown = (np.hypot(x - 20, z - 30) < 7) | (np.hypot(x - 33, z - 30) < 5) | ((abs(z - 30) < 3) & (x > 20) & (x < 33))
+        high = np.where(crown, 9.0, 0.0)
+        at, tall, thin = np.array([[20.0, 30], [33, 30], [52, 30]]), np.array([11.0, 9, 9]), np.array([4.0, 4, 6])
+        wide = growth.shared(high, 0.0, 0.0, step, at, tall, thin, 3.0)
+        cover = np.pi / 4 * (wide[:2] ** 2).sum() / (crown.sum() * step * step)
+        assert 0.93 < cover < 1.03 and wide[0] > wide[1] > 8 and wide[2] == 6, ("not the crown that is there", step, cover, wide)
 
 
 def seams():
@@ -238,6 +275,7 @@ def shapes():
 
 
 if __name__ == "__main__":
+    clump()
     seams()
     shapes()
     with tempfile.TemporaryDirectory() as own:

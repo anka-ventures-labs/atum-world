@@ -569,6 +569,17 @@ func coming() -> void:
 		serve()
 		await process_frame
 	expect(come.get("crowd", []) == [PackedStringArray(["one"]), "hello"], "A parcel does not lie where its folder was: %s" % [come.get("crowd")])
+	# A folder of which a part was there from the start.
+	parcel.pck_start("user://crowd.pck")
+	parcel.add_file("res://data/crowd/one/song.txt", "user://crowd.txt")
+	parcel.flush()
+	later.bring("res://data/crowd", func(): come.song = FileAccess.get_file_as_string("res://data/crowd/one/song.txt"), 0.0, "one/song.txt")
+	expect(not come.has("song"), "A folder without its proof is taken for whole")
+	since = Time.get_ticks_msec()
+	while not come.has("song") and Time.get_ticks_msec() - since < 15000:
+		serve()
+		await process_frame
+	expect(come.get("song") == "hello" and Later.whole("res://data/crowd", "one/who.txt"), "The rest of a folder does not come to its first part")
 	parcel.pck_start("user://choir.pck")
 	parcel.add_file("res://data/choir/one/who.txt", "user://crowd.txt")
 	parcel.flush()

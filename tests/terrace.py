@@ -1,7 +1,8 @@
 # Fronts of houses in a row, in two invented cases that share nothing: python3 tests/terrace.py [WORK]
 #   inn     7 m wide, four storeys, two bays with pointed roofs, a fire escape, a porch, a stepped parapet, along +x
 #   corner  12 m wide, three storeys over a shop and a garage, one flat-roofed bay, plain windows, no parapet, turned by 130 degrees
-# and a third that is a bare wall. Then two invented streets of such houses out of tools/houses/row.py. Checks: nothing inside out, no empty triangle, everything inside the house's box and what may
+# and a third that is a bare wall. Then two invented streets of such houses out of tools/houses/row.py, once more as the shaders
+# want them, and two houses with all that is screwed to a front. Checks: nothing inside out, no empty triangle, everything inside the house's box and what may
 # hang before it, every window marked where glass is, the door on the floor. With WORK, writes terrace-inn.glb and terrace-corner.glb.
 import math
 import sys
@@ -35,7 +36,7 @@ def check(name, plan, at, yaw):
     a = np.array([along[0], 0.0, along[1]])
     out = np.cross(a, [0.0, 1.0, 0.0])           # towards the street
     hang = max([b["deep"] for b in plan.get("bays", [])] + [plan.get("porch", {}).get("deep", 0.0), plan.get("escape", {}).get("deep", 0.0) + 0.3,
-                                                         plan.get("cornice", {}).get("out", 0.0), plan.get("band", {}).get("out", 0.0) + 0.3, 0.1]) + 0.3      # mouldings stand out a little further
+                                                         plan.get("cornice", {}).get("out", 0.0), plan.get("band", {}).get("out", 0.0) + 0.3, 0.1] + [g["awning"].get("out", 1.1) for g in plan.get("ground", []) if g.get("awning")]) + 0.3      # mouldings stand out a little further
     top = sum(plan["floors"]) + max([r for _, r in plan.get("parapet", [[0, 0.6]])] + [b.get("rise", 0.0) + 0.4 for b in plan.get("bays", [])]) + 0.3
     total = 0
     for finish, (p, n, uv, f) in m.merged().items():
@@ -117,7 +118,63 @@ def rows():
         if name == "flat": assert not any("bays" in h["plan"] or "escape" in h["plan"] for h in houses) and any(g["kind"] == "garage" for h in houses for g in h["plan"]["ground"])
         if name == "hill": assert all(g["kind"] in ("door", "shop") for h in houses[::2] for g in h["plan"]["ground"]) and m.triangles() / len(houses) < 4000, m.triangles()
         total += m.triangles()
+        # For the shaders: houses that are near, or far and `shaded`, go into a mesh of their own, where each point of the paint says
+        # how high it lies and how far under a ledge, in which palette and of what the wall is, and every window is one quad.
+        told = row.plans(fronts, style | dict(shaded=True, skins={"boards": 1, "brick": 1}, fixed={fronts[0]["id"]: {"skin": "smooth"}}), seed=5)
+        rest, close = Mesh(), Mesh()
+        seen = row.build(rest, told, palettes=known, near=close)
+        assert not rest.triangles() and set(close.merged()) >= {"paint", "window"}, (rest.triangles(), sorted(close.merged()))
+        assert not any(k.startswith("window.") for k in close.merged()), sorted(close.merged())
+        p, n, uv, f = close.merged()["paint"]
+        assert uv.shape[1] == 8, uv.shape
+        wall = np.isclose(uv[:, 4], (row.PAINTED.index("wall") + 0.5) / len(row.PAINTED))
+        skins = set(np.round(uv[wall, 6], 3))
+        assert skins <= set(row.SKINS.values()) and row.SKINS["smooth"] in skins and len(skins) > 1, skins
+        assert (uv[~wall, 6] == 0).all() and (uv[:, 7] >= 0).all() and (uv[:, 7] < 1).all(), "only walls have a skin, and the seed is a share"
+        street = wall & (uv[:, 2] > 0)
+        assert street.any() and (uv[street, 2] >= 0.99).all() and (uv[street, 3] >= 0.99).all(), "a wall that lies under its own foot or over its own ledge"
+        p, n, uv, f = close.merged()["window"]
+        panes = sum(len(v["windows"]) for v in seen.values())
+        assert uv.shape[1] == 8 and len(f) >= 2 * panes, (uv.shape, len(f), panes)
+        assert (uv[:, 2] > 0.2).all() and (uv[:, 3] > 0.2).all() and set(np.unique(uv[:, 5])) <= {0.0, 1.0} and (uv[:, 7] == 1).all(), "a window does not say its size, or whether a lamp burns"
+        assert (uv[:, 0] <= uv[:, 2] + 1e-6).all() and (uv[:, 1] <= uv[:, 3] + 1e-6).all() and uv[:, :2].min() >= -1e-6, "a window's metres run past its size"
+        total += close.triangles()
     return total
+
+
+def fitted():
+    """Two invented houses with everything that is screwed to a front: a low shop with an awning and a door in an alcove, a tall
+    house with garages. Then the same written to a file, to see that the second coordinates and the colours arrive."""
+    import json, struct, tempfile
+    shop = dict(width=9.0, depth=6.0, floors=[3.8, 3.0], seed=2, reveal=0.25, brackets=0.7,
+                ground=[dict(kind="shop", at=2.6, wide=3.6, low=0.5, high=3.0, awning=dict(out=1.2, drop=0.5)), dict(kind="door", at=6.4, wide=1.1, high=2.4, recess=0.9, step=0.15)],
+                windows=[dict(at=2.0, wide=1.2, floors=[1]), dict(at=6.5, wide=1.2, floors=[1])], cornice=dict(high=0.4, out=0.3),
+                fittings=[dict(kind="pipe", at=8.6), dict(kind="meter", at=7.6), dict(kind="standpipe", at=5.2), dict(kind="plate", at=5.55)])
+    tall = dict(width=7.5, depth=5.0, floors=[3.0, 2.9, 2.9, 2.9], seed=9, brackets=0,
+                ground=[dict(kind="garage", at=1.9, wide=2.6, high=2.3), dict(kind="garage", at=5.6, wide=2.6, high=2.3, panels=6)],
+                windows=[dict(at=2.0, wide=1.1, floors=[1, 2, 3])], fittings=[dict(kind="pipe", at=0.3)])
+    counts = {}
+    for name, plan, at, yaw in (("shop", shop, (3.0, 1.0, -2.0), math.radians(40)), ("tall", tall, (-20.0, 7.0, 9.0), math.radians(-115))):
+        m, marks, counts[name] = check(name, plan | dict(ground=plan["ground"] + ([] if name == "shop" else [dict(kind="door", at=3.75, wide=0.9, high=2.2)])), at, yaw)
+        got = m.merged()
+        if name == "shop":
+            assert {"awning", "pipe", "brass", "step", "window"} <= set(got), sorted(got)
+            along = np.array([math.cos(yaw), 0, math.sin(yaw)]); out = np.cross(along, [0, 1, 0])
+            reach = ((got["awning"][0] - np.asarray(at)) @ out).max()
+            assert 1.1 < reach < 1.3, f"the awning reaches {reach:.2f} m"
+            back = ((got["step"][0] - np.asarray(at)) @ out).min()
+            assert back < -0.5, f"the alcove's step goes {back:.2f} m in"
+        else:
+            assert len(marks["garages"]) == 2 and "pipe" in got, marks.get("garages")
+            for g in marks["garages"]: assert abs(g[1] - at[1]) < 0.05, g
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "house.glb"
+            write(path, {name: [(k, *v, None) for k, v in got.items()]})
+            raw = path.read_bytes()
+            head = json.loads(raw[20: 20 + struct.unpack("<I", raw[12:16])[0]])
+            kinds = {head["materials"][q["material"]]["name"]: set(q["attributes"]) for q in head["meshes"][0]["primitives"]}
+            assert {"TEXCOORD_1", "COLOR_0"} <= kinds["window"] and "TEXCOORD_1" in kinds["wall"] and "COLOR_0" not in kinds["pipe"], kinds
+    return counts
 
 
 if __name__ == "__main__":
@@ -134,4 +191,5 @@ if __name__ == "__main__":
     assert all(np.array_equal(x[0], y[0]) for x, y in zip(a.merged().values(), b.merged().values())), "the same plan gave two houses"
     assert counts["inn"] < 9000 and counts["corner"] < 9000, counts
     counts["rows"] = rows()
+    counts |= fitted()
     print("TERRACE OK", counts)
