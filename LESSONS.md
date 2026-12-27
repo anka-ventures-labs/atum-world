@@ -384,3 +384,5 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
   and one hand in its type, and the newer had lines of white text. Put the panels in before you judge the scenery, and judge both in one picture.
 - **A box as round as it is wide has a seam.** A `StyleBoxFlat` whose corners meet draws a line down the middle. Draw a circle.
 - **Try it in a fresh checkout.** Fonts worked on the machine that made them, since the editor had imported them there long ago. Nothing else had. What an engine ships should load as it lies there.
+- **Weigh a panel by hiding it.** Two runs one after another said that new panels cost nothing, then that they cost half, since other work shared the machine. One run in which a key hides and shows them every five seconds said it at once:
+  33 ms a frame without, 50 with. A drawing on the glass is cheap when it lies still: move it, and do not draw it anew.

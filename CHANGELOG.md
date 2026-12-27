@@ -1147,3 +1147,4 @@ Before this landed, a review found and these tests now hold: a yesterday's save 
 
 - `interface/` has a status bar, round buttons, a cue for what comes next, a map that turns with the traveller, a card about the place and a speedometer, all in one look with its own fonts and icons: `gauges.gd`, `tools.gd`, `cue.gd`, `chart.gd`, `card.gd`, `pace.gd`, `look.gd`. They come from the browser game Wanderlust, where they were HTML. First used in Wanderlust's Malibu and, with map and speed, in the starter.
 - `tools/fonts.gd` turns a font file into a resource. A `.woff2` has to be imported first, and until then every script that shows words fails: in a fresh checkout, in a test's light copy, on a build machine.
+- `interface/chart.gd` draws hardly anything while one travels: streets are one mesh as houses are, pins move instead of being drawn anew, and the line of the way is drawn only as far as the window shows and only after eight points on the screen.
