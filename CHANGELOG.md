@@ -1214,3 +1214,7 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 ## The car's map, laid once · 27 December 2026
 
 `streets/dash.gd` drew every street line by line each half metre, and one frame in twenty took two. The streets are a mesh now, made when the car gets its screen. Checked by `tests/anka_ride.gd`.
+
+## What is heard in a place · 27 December 2026
+
+`audio/place_sound.gd` plays a place's own list of sounds: a fridge that hums, a cup set down every so often at one of the tables. First used by a café and a guest room of the road trip. Checked by `tests/anka_audio.gd` with two invented places.
