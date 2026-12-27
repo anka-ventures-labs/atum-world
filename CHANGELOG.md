@@ -1237,6 +1237,7 @@ A street of fronts read as a model in one flat paint. The mesh now tells the sha
 - `tools/kerbside/things.py`: `strip`, `cover`, `lid`, `apron`, `hydrant`, `parking_meter`, `sign`.
 - `tools/interior/schema.py`: an arch may carry a `curtain`, for a bay that the house's front draws.
 - `tools/interior/build.py`: `save(knee=)` hands the bake's knee on. A lobby with a fire had walls of a dozen light steps and showed patches at night.
+- `tests/shader_names.py` found a uniform of `sash.gdshader` named like a parameter of `pane.gdshaderinc` (`daylight`); it is `day_share` now.
 - Checks: `tests/terrace.py` (two invented streets as the shaders want them, two fitted houses, the file read back), `tests/kerb_things.py` (a hill and a yard).
 
 ## Judge the browser's light in the browser · 27 December 2026

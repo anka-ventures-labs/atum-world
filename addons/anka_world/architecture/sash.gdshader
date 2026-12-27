@@ -14,7 +14,7 @@ uniform vec3 sky_top = vec3(0.25, 0.42, 0.8);
 uniform vec3 sky_low = vec3(0.75, 0.82, 0.9);
 uniform vec3 street = vec3(0.14, 0.135, 0.13);
 // 1 by day, 0 at night. `lamps` is how brightly lit rooms show, 0 by day.
-uniform float daylight = 1.0;
+uniform float day_share = 1.0;
 uniform float lamps = 0.0;
 uniform vec3 lamp_colour : source_color = vec3(1.0, 0.8, 0.52);
 
@@ -119,7 +119,7 @@ void fragment() {
 	vec3 n = anka_pane_normal(NORMAL, TANGENT, BINORMAL, UV - size * 0.5, fract(seed * 13.0 + pane * 0.37));
 	vec3 mirrored = reflect(-VIEW, n);
 	float up = (INV_VIEW_MATRIX * vec4(mirrored, 0.0)).y;
-	vec3 mirror = mix(street * daylight, mix(sky_low, sky_top, clamp(up * 1.6, 0.0, 1.0)), smoothstep(-0.02, 0.12, up));
+	vec3 mirror = mix(street * day_share, mix(sky_low, sky_top, clamp(up * 1.6, 0.0, 1.0)), smoothstep(-0.02, 0.12, up));
 	float f = 1.0 - facing;
 	float fresnel = 0.08 + 0.92 * f * f * f * f * f;
 

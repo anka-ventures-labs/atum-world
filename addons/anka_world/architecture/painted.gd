@@ -35,7 +35,7 @@ func light(sky_top: Color, sky_low: Color, daylight: float, lamps: float, street
 	glass.set_shader_parameter("sky_top", Vector3(sky_top.r, sky_top.g, sky_top.b))
 	glass.set_shader_parameter("sky_low", Vector3(sky_low.r, sky_low.g, sky_low.b))
 	glass.set_shader_parameter("street", Vector3(street.r, street.g, street.b))
-	glass.set_shader_parameter("daylight", daylight)
+	glass.set_shader_parameter("day_share", daylight)
 	glass.set_shader_parameter("lamps", lamps)
 
 
