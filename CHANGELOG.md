@@ -1094,4 +1094,5 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 - `tools/play/join.py` and `slim.py` join the many small pieces of a scene and store them no finer than one can see. `tools/play/web` packs the page, serves it, and mends two faults of the renderer: the sun is added after the tone curve, and rows of instances without colour are black.
 - The seat, mirrors, people and far trees no longer rely on what only the full renderer can do.
 - `tools/play/web/ahead.js` makes shaders while the files travel, from a list that a run of the game wrote. No more freezes when the sun sets or a new thing comes into view.
+- `display/panel.gd` leaves the window's size to the page in a browser. On a Retina screen the game had filled only a part of it.
 - Work in progress: the review is to come.

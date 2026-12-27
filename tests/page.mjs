@@ -104,7 +104,7 @@ for (const parallel of [true, false]) {
   assert.ok(next.card.linked >= 4 && atumAhead.done === 4)
   await new Promise((then) => setTimeout(then, 200))
   const gl = next.canvas.getContext('webgl2', how), before = { ...next.card }
-  assert.deepEqual(next.canvas.how, how)
+  assert.equal(JSON.stringify(next.canvas.how), JSON.stringify(how))
   game(gl)
   make(gl, vertex(3), fragment(3))
   assert.deepEqual([atumAhead.taken, atumAhead.missed, next.card.compiled, next.card.linked], [5, 0, before.compiled, before.linked])

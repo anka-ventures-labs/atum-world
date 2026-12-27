@@ -24,12 +24,13 @@ static func here(path: String) -> bool:
 
 
 func ask(path: String, then: Callable, away := 0.0) -> void:
-	if here(path):
-		then.call(FileAccess.get_file_as_bytes(path))
-		return
 	if _busy.has(path): return
 	if _wait.has(path):
 		_wait[path].away = away
+		return
+	# Asked last: looking for a file that is not there takes a browser a tenth of a millisecond.
+	if here(path):
+		then.call(FileAccess.get_file_as_bytes(path))
 		return
 	_wait[path] = {"then": then, "away": away, "tries": 0, "not_before": 0}
 
@@ -54,8 +55,9 @@ func _fetch(path: String) -> void:
 	var line := HTTPRequest.new()
 	# A browser unpacks what comes by itself, and would say so of bytes that are plain by now.
 	line.accept_gzip = not OS.has_feature("web")
-	# As much as has come is taken every frame. The 64 kB it takes otherwise are 2 MB a second at 30 frames, whatever the line can do.
-	line.download_chunk_size = 1 << 23
+	# How much is taken in a frame. The usual 64 kB are 2 MB a second at 30 frames, whatever the line can do. This is 15 MB a second for each of those together; much more costs time in every
+	# frame, because so much memory is made ready each time whether bytes have come or not.
+	line.download_chunk_size = 1 << 19
 	add_child(line)
 	line.request_completed.connect(func(result: int, code: int, _heads: PackedStringArray, bytes: PackedByteArray):
 		line.queue_free()

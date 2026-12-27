@@ -53,7 +53,7 @@
   // Everything on the list, in the picture that the game will draw into. Takes the list, answers when all is made.
   function begin(canvas, text) {
     const plan = JSON.parse(text)
-    const on = open.call(canvas, 'webgl2', plan.context)
+    const on = open.call(canvas, 'webgl2', { ...plan.context, powerPreference: 'high-performance' })
     if (!on) return
     for (const name of plan.extensions) getExtension.call(on, name)
     const side = getExtension.call(on, 'KHR_parallel_shader_compile')
