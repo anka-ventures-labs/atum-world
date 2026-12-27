@@ -1,6 +1,6 @@
 # VinFast VF 7 Plus, Vietnam, left-hand drive
 
-The player's car in Hanoi. 4.55 m long, 2.12 m wide over the mirrors, 1.59 m high to the aerial and 1.58 m to the roof.
+The player's car in Hanoi. 4.55 m long, 2.12 m wide over the mirrors, 1.60 m high to the aerial and 1.58 m to the roof.
 
 ```gdscript
 car.open("res://assets/cars/vinfast_vf7", {"inside": true, "pigment": "#5a5f66"})     # vehicles/car.gd
@@ -9,8 +9,10 @@ car.open("res://assets/cars/vinfast_vf7", {"inside": true, "pigment": "#5a5f66"}
 `sheet.json` holds the finishes, lamps, doors, wheels and the colours VinFast names (`paints`). Vietnam's cars carry no orange markers in the arches.
 
 - **Measured** in 16 photographs with solved cameras: seams, lamps, glass edges, light bars, bumpers, arches, mirrors, wheel face. The outline has a
-  3.9 mm median error and a 16.8 mm 90th percentile across 660 samples. The peak at the rear lamp is
-  13 mm. The front bumper still misses one angle by 39 mm and the aerial misses another by 36 mm. The rear bumper's lower edge is traced from behind and lies 0.29 m over the road in the middle, good to 2 cm. In the cabin the wheel, screen, vents, gear keys, cups and knob are
+  3.3 mm median error and a 10.7 mm 90th percentile across 660 samples. The largest miss at
+  the rear light is 4 mm. The front bumper corner reaches 18 mm in the wide view.
+  A roof search strip also picks up the fin at 32 mm. Measured separately, the roof misses
+  by up to 8.1 mm there and the fin by 1.1 pixels on the side photograph. The rear bumper's lower edge is traced from behind and lies 0.29 m over the road in the middle, good to 2 cm. In the cabin the wheel, screen, vents, gear keys, cups and knob are
   placed to about 2 cm. See `recipes/cars/vinfast_vf7`.
 - **Published:** wheelbase, width and tyres. Length came out 10 mm over VinFast's 4,545. Its height of 1,635.75 was not found on the car.
 - **Read from VinFast's brochure of 2026:** the outline of the glass roof, and most of the colours. The cabin's brown is by eye.
@@ -22,4 +24,4 @@ car.open("res://assets/cars/vinfast_vf7", {"inside": true, "pigment": "#5a5f66"}
 - **Estimated or invented:** undertray and liner sections, brakes, tread, door jambs, boot, belts, the back seat's and the linings' exact shapes.
 - **Known faults:** the screen's upper edge is up to 3 cm off one side view. A thin step shows where bonnet and wing meet on the shoulder.
 - **Missing:** the port behind the charge flap, the small air deflectors ahead of the wheels. Front doors open, rear doors and tailgate do not.
-- Light copies for the distance: `mid.glb.bin` 11,996 triangles, `far.glb.bin` 2,496.
+- Light copies for the distance: `mid.glb.bin` 12,000 triangles, `far.glb.bin` 2,500.

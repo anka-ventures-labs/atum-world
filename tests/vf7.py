@@ -7,13 +7,18 @@ import numpy as np
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
-from vehicles import far
+from vehicles import far, inspection
 from vehicles.visibility import depth, reflected
 
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "assets/cars/vinfast_vf7"
 sheet = json.loads((folder / "sheet.json").read_text())
 body, rubber = {}, {}
-for part, finish, v, normals, f, shade in far.rows(folder / "body.glb.bin"):
+rows = list(far.rows(folder / "body.glb.bin"))
+recipe = root / "recipes/cars/vinfast_vf7"
+measurement = inspection.axles(sheet, rows, json.loads((recipe / "recipe.json").read_text()),
+                               json.loads((recipe / "layout.json").read_text()))
+print(f"VF 7 wheelbase {measurement['wheelbase_m']:.3f} m")
+for part, finish, v, normals, f, shade in rows:
     body[part, finish] = v, f
     if (part, finish) == ("body", "paint"):
         paint_normals = normals
@@ -89,6 +94,18 @@ for side in (-1, 1):
     across = np.sort(side * np.linspace(.461, .619, 80))
     rays = reflected(v, triangles, paint_normals, across, along)
     check_bend(rays, f"crease {side:+d}")
+
+
+# Reflected elevation should flow along the paint beside the vertical lamp.
+# Look from behind the saved body at a 2 mm pitch. Test every column on
+# both sides, including any abrupt reversal inside a column.
+for side in (-1, 1):
+    x = np.sort(side * np.linspace(.624, .678, 28))
+    rays = reflected(v, triangles, paint_normals, x, np.linspace(.75, .974, 113), axis=2)
+    elevation = np.degrees(np.arcsin(np.clip(rays[:, :, 1], -1, 1)))
+    travel = np.sum(np.abs(np.diff(elevation, axis=0)), axis=0)
+    print(f"VF 7 rear reflection {side:+d}: {travel.max():.2f} degrees")
+    assert np.isfinite(travel).all() and travel.max() < 20, "Unfair reflection beside rear lamp"
 
 
 # Look down through the corners of the screen, header and A-pillars.

@@ -6,7 +6,8 @@ from shapely import affinity
 
 from kit import GEAR, LAYOUT, plate, tube
 from vehicles import panels, wheels
-from vehicles.shapes import face, grid, oval
+from scipy.interpolate import CubicSpline
+from vehicles.shapes import displace, face, grid, oval
 
 
 def platform(heap):
@@ -127,47 +128,72 @@ def fasteners(put, pockets):
         put("aero", wheels.relief(washer, lambda p: np.full(len(p), -.025), wall=.006, step=.005))
 
 
+def blend(value, start, end):
+    t = np.clip((value - start) / (end - start), 0, 1)
+    return t*t*t*(10 + t*(6*t - 15))
+
+
+# g7 tail and bumper, fitted in mm. Balance the trace residual with the
+# vertical change of reflected elevation on the paint inside the lamp.
+shape = CubicSpline(
+    [.43, .51, .59, .66, .72, .77, .81, .84, .87, .90, .93, .96, .99, 1.02, 1.055, 1.10, 1.18, 1.26],
+    np.array([0, -4, -26, -4.8, 6.9, 11.8, 13.9, 12.6, 7.2, -2.4, -15.3, -30.6, -48.4, -61.7, -45.6, -23, -2, 0]) / 1000,
+    bc_type="clamped")
+
+
 def rear_depth(points):
-    """Estimated Z adjustment in metres from the g7 tail and blade silhouettes.
-
-    Follow the same cross section through the light covers, returns and paint.
-    Blend into the measured flanks and leave the centre plate and hubs alone.
-    """
-    def blend(value, start, end):
-        t = np.clip((value - start) / (end - start), 0, 1)
-        return t*t*(3 - 2*t)
-
     x, y, z = points.T
-    corner = blend(abs(x), .27, .58) * blend(z, 1.79, 2.06)
-    lamp = .042 * blend(y, .866, 1.017) * blend(y, 1.155, 1.005)
-    panel = .012 * blend(y, .65, .79) * blend(y, .966, .82)
-    chrome = .017 * blend(y, .38, .59) * blend(y, .705, .59)
+    corner = blend(abs(x), .24, .60) * blend(z, 1.71, 2.13)
+    panel = corner * shape(np.clip(y, shape.x[0], shape.x[-1]))
     blade = blend(abs(x), .305, .575) * blend(z, 1.69, 1.87)
-    glass = .029 * blend(y, 1.12, 1.29) * blend(y, 1.51, 1.39)
-    return corner * (panel - lamp - chrome) - blade * glass
+    glass = .036 * blend(y, 1.12, 1.31) * blend(y, 1.51, 1.39)
+    toe = .036 * blend(abs(x), .61, .85) * blend(z, 1.70, 1.92) * blend(y, .46, .33)
+    return panel - blade * glass - toe
 
 
-def fit_rear(heap):
-    """Keep each boundary shared and transport normals by the inverse transpose."""
-    delta = .0001
-    for (part, _), pieces in heap.items():
-        if part != "body":
+def width(points):
+    """Lower front corners from g4 and far, rear from g9. Leave the arch crown alone."""
+    x, y, z = points.T
+    front = blend(-z, 1.60, 1.81) * blend(abs(x), .802, .918)
+    lip = .015 * blend(y, .56, .38) + .016 * blend(y, .414, .295)
+    rear = blend(z, 1.60, 1.86) * blend(abs(x), .802, .918)
+    return -np.sign(x) * (front * lip * blend(-z, 1.97, 1.84) + .013 * rear * blend(y, .78, .55) * blend(y, .27, .49))
+
+def fit_body(heap):
+    """Move every adjoining piece with the paint. Leave the chassis and running gear fixed."""
+    for (part, finish), pieces in heap.items():
+        if part != "body" or finish == "liner":
             continue
-        for i, (points, normals, *other) in enumerate(pieces):
-            if points[:, 2].max() < 1.69:
-                continue
-            move = rear_depth(points)
-            if not move.any():
-                continue
-            gradient = np.column_stack([
-                (rear_depth(points + d) - rear_depth(points - d)) / (2 * delta)
-                for d in delta * np.eye(3)
-            ])
-            scale = 1 + gradient[:, 2:3]
-            if scale.min() <= 0:
-                raise ValueError("Rear section folds back on itself")
-            p = points.copy()
-            p[:, 2] += move
-            n = normals - gradient * (normals[:, 2:3] / scale)
-            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1.e-12)
-            pieces[i] = (p, n, *other)
+        for i, item in enumerate(pieces):
+            x, y, z = item[0].T
+            if z.max() > 1.69 and np.abs(x).max() > .24:
+                item = displace(item, 2, rear_depth)
+            if np.abs(z).max() > 1.60 and np.abs(x).max() > .802 and y.min() < .78:
+                item = displace(item, 0, width)
+            pieces[i] = item
+
+
+def aerial(heap, roof, length):
+    """Fin crest from the g7 silhouette intersected with the centre plane.
+
+    Height and station near the leading foot are estimated below the visible
+    edge. Taper, width, roof penetration and the end radius are estimates.
+    """
+    from scipy.interpolate import PchipInterpolator
+
+    z = np.linspace(1.365, 1.575, 26)
+    t = np.linspace(0, length, 100)
+    line = roof.at(np.c_[np.zeros_like(t), t])
+    bottom = np.interp(z, line[:, 2], line[:, 1]) - .004
+    top = PchipInterpolator(
+        [1.365, 1.410, 1.443, 1.460, 1.478, 1.501, 1.531, 1.561, 1.575],
+        [1.543, 1.555, 1.568, 1.576, 1.584, 1.591, 1.594, 1.596, 1.596])(z)
+    top = np.maximum(top, bottom + .003)
+    base = PchipInterpolator([1.365, 1.40, 1.46, 1.52, 1.575],
+                             [.006, .026, .033, .024, .006])(z)
+    h = np.linspace(0, 1, 9)
+    sections = []
+    for w, low, high in zip(base, bottom, top):
+        side = np.c_[w * (1 - h) + .002 * (1 - h**6), low + (high - low) * h]
+        sections.append(np.vstack([side, side[-2::-1] * [-1, 1]]))
+    heap.put("body", "paint", tube(np.c_[0*z, 0*z, z], np.array(sections)), mirror=False)

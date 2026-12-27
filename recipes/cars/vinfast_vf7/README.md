@@ -28,6 +28,7 @@ cabin fabric scans from `assets/cars/model_y/scans`. The following commands neve
 recipe=recipes/cars/vinfast_vf7
 work=/tmp/vf7
 python3 -m tools.vehicles.build "$recipe" "$work" layout
+python3 -m tools.vehicles.build "$recipe" "$work" fit
 python3 -m tools.vehicles.build "$recipe" "$work" preview
 SAMPLES=32 python3 -m tools.vehicles.build "$recipe" "$work" release
 python3 tests/vf7.py "$work/release/vinfast_vf7"
@@ -83,12 +84,11 @@ Allow several GB of memory. See the timing notes below.
 
 - **Cameras.** A mark misses by 1 to 3.5 pixels in the middle in most photographs of 3,840, about 1 to 4 mm on the car; 5 in `blue`, a wide lens close by. One
   green car was left out: its lens would not solve.
-- **Finished outline** against the photo traces (`check.py`). The packed model has a median error of
-  3.9 mm and a 90th percentile of 16.8 mm, previously 4.7 and 21.3 mm on `3a81317`. Small differences
-  are within the uncertainty of the photographs. The aggregate uses 660 samples on 22 of 23 traces in
-  five pictures. It excludes the unreliable roof edge in `far`. The median still exceeds 15 mm at the front
-  bumper corner in `far`, with a 39 mm peak. The worst points beside the rear lamp and rear screen
-  in `g7` measure 13 mm and 7 mm, down from 49 mm and 37 mm. One point at the aerial misses by 36 mm.
+- **Finished outline** against the photo traces (`check.py`). The median absolute distance is
+  3.3 mm, the 90th percentile 10.7 mm. On `d286247` those were 3.9 and 16.8 mm.
+  Both use 660 samples across the same 22 traces in five photographs. The unreliable roof edge in
+  `far` is still measured and is excluded from both scores. Small changes are within the uncertainty
+  of the camera fit. The largest bonnet and screen errors remain 25 and 27 mm in `g7`.
 - **A lesson about one camera.** The top of the screen stood 62 mm off. No Hanoi photograph was wrong: a guessed middle of its upper edge stood 4 cm too high, and the
   straight-ahead picture `far` seemed to agree. Its camera was solved on marks at the nose alone, so it is not to be trusted 1.6 m further back.
 - **Lower edge of the rear bumper.** It stood 4 cm too high in the middle and 3 at 0.7 m, since its section had been drawn between two marks and not traced, and from a chase camera one saw road below the car where there is none.
@@ -151,25 +151,57 @@ through on the inner slope. Check both directions in the middle 758 mm, and alon
 For each 2 mm step compare the reflection with the normalised mean of its neighbours.
 The largest bend along the ridges went from 1.126° to 0.254°. Keep it under 0.30°.
 
-### Packed geometry relative to `3a81317`
+### Measured corrections and inspection
+
+The cambered section in `assembly.py` is an estimate from the photographs. Fit one clamped cubic
+spline in height for the painted corner. Start with the signed miss on `g7`. Adjust its control
+values to reduce the residual and successive changes in reflected elevation on five vertical lines
+from 620 to 684 mm off centre, 735 to 990 mm high, with extra weight against reversals. Apply the
+same depth field to the light assembly and neighbouring parts. Blend the lower bumper correction
+into the arch using the `g4` and `far` front views and `g9` at the rear. Leave the tray and wheels
+alone. The shape in the checked-in spline is the fitted result, so regeneration needs no optimisation.
+
+Measure the exported paint separately. On each side look straight along −Z at the strip of paint
+624–678 mm from centre and 750–974 mm above the road. Sample every 2 mm, including endpoints.
+For each of the 28 columns sum the absolute changes of the reflected ray's elevation. The largest sum
+on the left and right fell from 59.93° and 62.39° to 13.01° and 13.01°. Keep both below 20°.
+This describes the behaviour of a moving highlight on this panel. It cannot establish its true curvature.
+
+The roof check keeps the original ambiguous search strips. In `g7`, one point near the aerial reports
+32 mm because the strip reaches 30 mm along the edge. Check the roof separately at `roofR`,
+`roofH` and `roofC` with the upper fin excluded. The largest error in those extra tests is
+8.1 mm. Intersect the bright upper edge in `g7` with the vehicle centre plane to estimate
+the fin. Close both ends and compare the projected triangle edges at seven columns between pixels
+2890 and 2965 of the 3840 × 2880 survey. The largest miss fell from 11.0 to 1.1 pixels.
+This is a fit to the same image. The hidden foot and sidewall profile are estimates.
+
+| Maximum absolute distance | Previous mm | Current mm |
+| --- | ---: | ---: |
+| Front corner, g4 | 21 | 5 |
+| Front corner, far | 39 | 18 |
+| Rear bumper, g7 | 29 | 11 |
+| Tail, g7 | 13 | 4 |
+| Blade, g7 | 7 | 3 |
+| Rear corner, g9 | 21 | 8 |
+| Rear lower corner, g9 | 10 | 8 |
+
+### Packed geometry relative to `d286247`
 
 | Mesh | Previous triangles | Current triangles | Previous bytes | Current bytes |
 | --- | ---: | ---: | ---: | ---: |
-| Body | 329,666 | 343,597 | 12,581,736 | 12,914,276 |
-| Cabin | 185,223 | 185,046 | 4,704,168 | 4,698,744 |
-| Mid | 11,999 | 11,996 | 570,120 | 568,080 |
-| Far | 2,498 | 2,496 | 171,980 | 172,568 |
+| Body | 343,597 | 344,433 | 12,914,276 | 12,940,108 |
+| Cabin | 185,046 | 185,038 | 4,698,744 | 4,700,680 |
+| Mid | 11,996 | 12,000 | 568,080 | 566,920 |
+| Far | 2,496 | 2,500 | 172,568 | 171,024 |
 
-On a shared four-core Linux runner, the layout took 0.01–0.10 s once Python dependencies were
-loaded. The final unlit preview took 128 s from an empty workspace and 0.65 s on a repeat inside
-the driver. In an earlier iteration, repacking the bonnet after the surface, body and outline stages
-passed took 105 s including the cabin and checks. That unchanged preview took 1.5 s including startup.
-
-The initial 32-sample release spent about 25 minutes fitting, baking and assembling the first version.
-After the final bonnet adjustment, a release reusing the geometry and three verified lighting passes took
-301.0 s including traffic copies and checks. A repeat with all stages reusable took
-0.9 s inside the driver. This is an incremental measurement. A clean build also pays for
-the lighting. Use the report from your machine to decide which stage to optimise.
+Total across the four meshes changed by +0.14%. File size excludes the sheet and fabrics.
+One cold fit took 223.6 s including startup. An unchanged fit took 0.67 s. The first unlit preview took
+164 s in the driver under a different load. On the shared four-core Linux runner the three 32-sample lighting
+passes took 584 s for the exterior, 321 s for the cabin and 1,120 s for daylight. The driver detected
+that the inspection code changed during that run and rejected the assembly. A full rebuild with the
+updated checks took
+655.4 s with the verified lighting cache. A warm release took 1.69 s inside the driver.
+These are stage observations with concurrent tests, with no claim about speed on target hardware.
 
 File size and triangle counts do not predict frame time. Check on target hardware before applying
 these settings to another model.

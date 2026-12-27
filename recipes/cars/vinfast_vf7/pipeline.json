@@ -7,6 +7,7 @@
   "scans": "assets/cars/model_y/scans",
   "fabrics": ["hide", "linen", "melange", "carpet"],
   "outline": "check.py",
+  "quality": "quality.json",
   "test": "tests/vf7.py",
   "far_limit": 0.00065,
   "limits": {"body": 345000, "cabin": 190000, "mid": 12000, "far": 2500}

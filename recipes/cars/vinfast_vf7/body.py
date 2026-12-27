@@ -349,13 +349,7 @@ tpg=np.stack([np.linspace(0,.575,30),hi_[:,1]-.012,hi_[:,2]-.02],1)
 H.put('body','black',face(skin([sp3+[0,-.002,-.004],sp3+[0,-.016,-.006],lerp(sp3,tpg,.5)+[0,-.016,0],tpg],[2,4,4]),(0,-10,30)))
 H.put('body','brake',plate(rr(.215,.0065,.004),lambda p,h:np.c_[p[:,0],p[:,1]+np.interp(np.abs(p[:,0]),sp3[:,0],sp3[:,1])-.0105,np.interp(np.abs(p[:,0]),sp3[:,0],sp3[:,2])+.001+h],.012,.002,2,h=.02),mirror=False)
 # ------------------------------------------------------------------ aerial, wipers, badges
-s_=np.linspace(0,1,26); zf=1.335+.25*s_; yf=np.interp(zf,[1.2,1.55,1.95],[1.545,1.508,1.452]); yf=RF.at(np.c_[np.zeros(26),np.interp(zf,RF.at(np.c_[np.zeros(60),np.linspace(0,VR,60)])[:,2],np.linspace(0,VR,60))])[:,1]
-top_f=np.interp(s_,[0,.25,.5,.75,.93,1],[1.538,1.549,1.564,1.580,1.591,1.590]); wid=.034*np.sqrt(np.clip(1-((s_-.45)/.56)**2,.02,1))
-sec=[]
-for w,y0,y1 in zip(wid,yf-.006,top_f):
-    t=np.linspace(0,1,9); hw=w*(1-t)**1.6+.003*(1-t**6); sec.append(np.r_[np.c_[hw,lerp(y0,max(y1,y0+.002),t)],np.c_[-hw,lerp(y0,max(y1,y0+.002),t)][::-1]])
-sec=A(sec); g_=np.stack([np.concatenate([sec[i],np.full((18,1),zf[i])],1) for i in range(26)]); fm=face(grid(g_,closed=True),(0,1.5,1.46)); H.put('body','paint',(fm[0],-fm[1],fm[2][:,::-1]),mirror=False)
-H.put('body','paint',face(skin([np.c_[wid*0+q*wid*.35,lerp(yf,top_f,.0),zf*0+zf[-1]] for q in(-1,1)],1),(0,1.5,9)),mirror=False) if 0 else None
+assembly.aerial(H, RF, VR)
 def vee(q,place,part='body',fin='chrome',t=.006): H.put(part,fin,plate(poly(q),place,t,.0018,3),mirror=False)
 V_front=A([(-.0635,0),(-.052,.000),(-.006,-.071),(0,-.080),(.006,-.071),(.052,0),(.0635,0),(.055,-.018),(.012,-.093),(0,-.107),(-.012,-.093),(-.055,-.018)])
 yv=X3['vt_l'][1]+.002; kv=(X3['vt_l'][1]-X3['vf'][1]+.004)/.107; 
@@ -447,7 +441,7 @@ def screen_grid(across=33,up=13):
         q=WS.at(np.c_[np.linspace(0,U_,80),np.full(80,v*V_)]); w=q[-1,0]
         for x in np.linspace(-w,w,across): P_+=[round(float(x),4)]+[round(float(np.interp(abs(x),q[:,0],q[:,k])),4) for k in(1,2)]
     return dict(across=across,up=up,points=P_)
-assembly.fit_rear(H)
+assembly.fit_body(H)
 V=np.vstack([m[0] for m in sum(H.values(),[])]); print('size',np.ptp(V,axis=0).round(4),V.min(0).round(3),V.max(0).round(3))
 INFO=dict(mirror=MIR,windscreen=screen_grid(),handle=[-.915,.905,.03],pivots=PIV,pane=sinking(),hinge=[.90,.60,-.895],plates=[dict(center=[0,.496,-2.240],size=[.52,.11],tilt=2.9,face=-1),dict(center=[0,.762,2.200],size=[.52,.11],tilt=-10.,face=1)],
  ends=[float(V[:,2].min()),float(V[:,2].max())])

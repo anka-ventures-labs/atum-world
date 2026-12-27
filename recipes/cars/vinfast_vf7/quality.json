@@ -1,0 +1,17 @@
+{
+  "samples_per_trace": 30,
+  "views": {
+    "g7": {"inside": [1900, 1700], "traces": ["roofS", "roofR", "roofH", "bladeO", "tailO", "bumpO", "hoodS", "noseS", "chinS", "wsO"]},
+    "g4": {"inside": [1950, 1700], "traces": ["sideF", "roofF", "pillO", "sideL"]},
+    "g9": {"inside": [1950, 1700], "traces": ["roofB", "roofC", "hipO", "sideB", "sideBb"]},
+    "g5": {"inside": [1700, 1500], "traces": ["roof5", "hip5"]},
+    "far": {"inside": [2180, 1900], "traces": ["sideFar2", "roofFar"]}
+  },
+  "excluded": {"far/roofFar": "Lens fit at the top of the wide-angle frame is uncertain"},
+  "median_mm": 4.5,
+  "p90_mm": 13,
+  "max_mm": {
+    "g7/tailO": 8, "g7/bladeO": 6, "g7/bumpO": 14, "g7/chinS": 10,
+    "g9/sideB": 13, "g9/sideBb": 12, "g4/sideL": 18, "far/sideFar2": 21
+  }
+}

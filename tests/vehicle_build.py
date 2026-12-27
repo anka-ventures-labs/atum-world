@@ -89,6 +89,7 @@ def stages(tmp):
     (tmp / "test.py").write_text("")
     thin, visibility = tools / "thin.c", tools / "visibility.py"
     thin.write_text("version one")
+    (tools / "inspection.py").write_text("version one")
     visibility.write_text("version one")
     work = tmp / "workspace"
 
@@ -102,6 +103,13 @@ def stages(tmp):
         elif command[1] == recipe / "export.py":
             (out / "body.glb.bin").write_bytes((cwd / "body.pkl").read_bytes())
             (out / "sheet.json").write_text("{}")
+        elif command[1] == recipe / "check.py":
+            report = dict(samples=8, failed=[])
+            if config["case"] != "incomplete":
+                assert Path(env["ATUM_QUALITY"]) == limits
+                row = dict(mm=[1.]*8, peak=0, point_m=[0., 1., -2.])
+                report.update(traces={"front/bar": row}, median_mm=1., p90_mm=1.)
+            Path(env["ATUM_CONTOURS"]).write_text(json.dumps(report))
         elif command[1] == "-m":
             for level in ("mid", "far"):
                 (out / (level + ".glb.bin")).write_text(thin.read_text())
@@ -115,7 +123,34 @@ def stages(tmp):
     with patch.object(build, "ROOT", tmp), patch.object(build, "TOOLS", tools), \
             patch.object(build, "audit", return_value={}), patch.dict(os.environ, BLENDER=sys.executable), \
             patch.object(build.subprocess, "run", side_effect=tool):
-        assert "traffic" in run() and not run()
+        # Measure before paying for lighting or reduction. A stricter
+        # inspection changes only the outline and verification stages.
+        plan = recipe / "pipeline.json"
+        plan.write_text(json.dumps(dict(json.loads(plan.read_text()), outline="check.py", quality="strict.json")))
+        (recipe / "check.py").write_text("")
+        limits = recipe / "strict.json"
+        config = dict(samples_per_trace=8, views=dict(front=dict(traces=["bar"])),
+                      median_mm=2, p90_mm=3, max_mm={"front/bar": 4}, case="incomplete")
+        limits.write_text(json.dumps(config))
+        with np.testing.assert_raises(ValueError):
+            build.build(recipe, work, "fit")
+        config["case"] = "complete"
+        limits.write_text(json.dumps(config))
+        fit = build.build(recipe, work, "fit")
+        assert [s["stage"] for s in fit["stages"]] == ["surfaces", "body", "outline"]
+        assert fit["raw"]["samples"] == 8 and not fit["files"]
+        assert run() == ["release-exterior", "release-assembly", "traffic", "release-verify"]
+        assert not run()
+        # Neither a rejected inspection nor an interrupted report should survive.
+        config["median_mm"] = .5
+        limits.write_text(json.dumps(config))
+        with np.testing.assert_raises(ValueError):
+            run()
+        assert not (work / "release/study.json").exists()
+        config["median_mm"] = 1.5
+        limits.write_text(json.dumps(config))
+        assert run() == ["outline", "release-verify"]
+        assert json.loads((work / "release/study.json").read_text())["packed"]["samples"] == 8
         # A broken full-size export must fail before expensive traffic reduction.
         thin.write_text("version two")
         with patch.object(build, "audit", side_effect=ValueError("too large")):
@@ -125,6 +160,7 @@ def stages(tmp):
                 assert str(error) == "too large"
             else:
                 raise AssertionError("Skipped preflight")
+        assert not (work / "release/study.json").exists(), "Left a stale pass after failure"
         assert (work / "release/study/mid.glb.bin").read_text() == "version one", "Reduced before budget check"
         assert run() == ["traffic", "release-verify"], "Stale distance copies"
         visibility.write_text("version two")
@@ -135,8 +171,67 @@ def stages(tmp):
         (output / "old.scan.bin").write_bytes(b"stale")
         target = tmp / "delivery"
         build.install(work, "release", build.build(recipe, work, "release"), target)
+        with np.testing.assert_raises(ValueError):
+            build.install(work, "preview", dict(id="study", mode="preview"), target)
         assert sorted(p.name for p in target.iterdir()) == [
             "body.glb.bin", "far.glb.bin", "mid.glb.bin", "sheet.json"]
+
+
+def survey():
+    """An invented van fascia viewed head-on. Survey is in pixels, faults in metres."""
+    from vehicles import inspection, shapes
+    from vehicles.photos import Camera
+
+    c = Camera.rough([0, 1, -6], [0, 1, 0], 1000, (1000, 800))
+    x = np.linspace(-.25, .25, 11)
+    reference = np.c_[x, x*0+1, x*0]
+    line = c.project(reference)[0][[0, -1]]
+    plan = dict(views={"front": dict(inside=[500, 600], traces=["bar", "trim"])},
+                samples_per_trace=11, median_mm=3, p90_mm=3, max_mm={"front/bar": 4},
+                excluded={"front/trim": "Partially obscured in this view"})
+    outlines = {key: {"tr": {"front": line}} for key in ("bar", "trim")}
+
+    def check(v):
+        return inspection.inspect(v, {"front": c}, outlines, plan)
+
+    result = check(reference + [0, .002, 0])
+    assert result["samples"] == 11 and result["failed"] == []
+    np.testing.assert_allclose(result["traces"]["front/bar"]["mm"], 2)
+    assert result["traces"]["front/trim"]["excluded"]
+    for field in ("mm", "point_m"):
+        bad = check(reference)["traces"]
+        bad["front/bar"][field][0] = False
+        with np.testing.assert_raises(ValueError):
+            inspection.score(bad, plan)
+    assert check(reference - [0, .005, 0])["failed"] == ["median_mm", "p90_mm", "front/bar"]
+    # A missing section cannot turn into a smaller denominator.
+    for fault in (reference[:-1], reference + [0, 0, -7], reference * np.nan):
+        with np.testing.assert_raises(ValueError):
+            check(fault)
+    # If the interior pixel lies exactly on a tangent, sign(0) can
+    # collapse the normal. A shifted edge would incorrectly measure zero.
+    plan["views"]["front"]["inside"] = [500, 400]
+    with np.testing.assert_raises(ValueError):
+        check(reference + [0, .100, 0])
+    plan["views"]["front"]["inside"] = [500, 600]
+    plan["excluded"]["front/trim"] = None
+    with np.testing.assert_raises(ValueError):
+        check(reference)
+    plan["excluded"]["front/trim"] = "Obscured"
+    plan["views"]["front"]["traces"].append("bar")
+    with np.testing.assert_raises(ValueError):
+        check(reference)
+
+    # Refit the panel and its normal together. Reject a folded section.
+    v = np.array([[0., 1., 1.], [.5, 1., 1.], [0., 1.5, 1.]])
+    tri = np.array([[0, 1, 2]])
+    mesh = (v, np.tile([0., 0., 1.], (3, 1)), tri)
+    points, normals, f = shapes.displace(mesh, 2, lambda p: .3*p[:, 0] + .4*p[:, 1] + .1*p[:, 2])
+    np.testing.assert_allclose(points[:, 2], [1.5, 1.65, 1.7])
+    np.testing.assert_allclose(normals, np.tile([-.3, -.4, 1.], (3, 1)) / np.sqrt(1.25))
+    assert f is tri
+    with np.testing.assert_raises(ValueError):
+        shapes.displace(mesh, 2, lambda p: -2*p[:, 2])
 
 
 def delivery_van(tmp):
@@ -168,6 +263,34 @@ def delivery_van(tmp):
             else:
                 face = np.hypot(v[:, 1] - y, v[:, 2] - z) < .05
                 assert np.mean(normals[face, 0]) * np.sign(x) > .95
+    # Re-use the proportion mesh for a mock export. Every wheel must be
+    # present and seated on its own pivot. Faults must be visible even if
+    # both front wheels and the sheet were changed together.
+    from vehicles import inspection
+    sheet = dict(id=spec["id"], size=spec["size"], parts={
+        key: dict(role="wheel", pivot=list(pivot), radius=.34945)
+        for key, pivot in layout["pivots"].items()})
+    def examine(data):
+        return inspection.axles(sheet, data, spec, profile)
+    report = examine(rows)
+    np.testing.assert_allclose(report["rear"]["track_m"], 1.70)
+    np.testing.assert_allclose(report["wheelbase_m"], 3.4)
+    with np.testing.assert_raises(ValueError):
+        examine([r for r in rows if r[0] != "wheel-rr"])
+    with np.testing.assert_raises(ValueError):
+        examine([(p, m, v + ([0, 0, .01] if p == "wheel-fr" else [0, 0, 0]), *rest)
+                 for p, m, v, *rest in rows])
+    for shift in (.004, .100):
+        with np.testing.assert_raises(ValueError):
+            examine([(p, m, v + ([shift, 0, 0] if p == "wheel-fr" else [0, 0, 0]), *rest)
+                     for p, m, v, *rest in rows])
+    sheet["parts"]["wheel-fl"]["radius"] += .02
+    with np.testing.assert_raises(ValueError):
+        examine(rows)
+    sheet["parts"]["wheel-fl"]["radius"] -= .02
+    with np.testing.assert_raises(ValueError):
+        inspection.axles(sheet, rows, dict(spec, wheelbase=3.5), profile)
+
     bundle = tmp / "profile.json"
     second = build.build(bundle, tmp, "layout")
     assert second["pivots"] == layout["pivots"]
@@ -196,6 +319,7 @@ def delivery_van(tmp):
 
 
 with tempfile.TemporaryDirectory() as d:
+    survey()
     delivery_van(Path(d))
     stages(Path(d))
     cache(Path(d))

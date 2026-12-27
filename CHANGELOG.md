@@ -1378,3 +1378,11 @@ The VF 7 rear corner now follows the photographed outline within 13 mm at the la
 The peak local change along the bonnet creases dropped from 1.126° to 0.254°. The four mesh files grew
 by 325,664 bytes. Both traffic copies stay within budget. The front bumper and aerial still need
 better measurements. The rest of the fleet retains its current recipes.
+
+## Vehicle inspection and VF 7 bodywork · 27 December 2026
+
+Atum World gained a fit stage before lighting, a measured inspection plan, a read-only wheel check,
+an offline viewer for contour reports and a shared transform for fitted sections and their normals.
+The VF 7 uses those tools for its bumpers, rear lamps and roof aerial. The 90th percentile error in
+the same 660 contour samples fell from 16.8 to 10.7 mm. No other vehicle was rebuilt.
+See the [protocol](tools/vehicles/PIPELINE.md) and [measured limits](recipes/cars/vinfast_vf7/README.md).

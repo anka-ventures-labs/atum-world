@@ -4,62 +4,81 @@ From the build directory run check.py [path/to/body.glb.bin]. Positive is
 outside the photograph. The aggregate excludes roofFar because the top of
 that wide-angle frame is poorly constrained. Print every trace regardless.
 """
+import json
+import os
+from pathlib import Path
 import pickle
 import sys
 
 import numpy as np
 from band import K, O, skim
-from vehicles import far
+from vehicles import far, inspection
 
 
 def vertices():
     if len(sys.argv) > 1:
         for part, finish, v, _, f, _ in far.rows(sys.argv[1]):
             if not part.startswith(("wheel", "hub")) and finish != "mirror":
-                yield v[np.unique(f)]
+                yield v, f
     else:
         with open("body.pkl", "rb") as src:
             heap = pickle.load(src)
         for (part, finish), pieces in heap.items():
             if not part.startswith(("wheel", "hub")) and finish != "mirror":
                 for v, _, f in pieces:
-                    yield v[np.unique(f)]
+                    yield v, f
 
 
-views = {
-    "g7": ((1900, 1700), "roofS roofR roofH bladeO tailO bumpO hoodS noseS chinS wsO"),
-    "g4": ((1950, 1700), "sideF roofF pillO sideL"),
-    "g9": ((1950, 1700), "roofB roofC hipO sideB sideBb"),
-    "g5": ((1700, 1500), "roof5 hip5"),
-    "far": ((2180, 1900), "sideFar2 roofFar"),
-}
-v = np.vstack(list(vertices())).astype(float)
+here = Path(__file__).parent
+quality = here / json.loads((here / "pipeline.json").read_text())["quality"]
+plan = json.loads(Path(os.environ.get("ATUM_QUALITY", quality)).read_text())
+pieces = list(vertices())
+v = np.vstack([v[np.unique(f)] for v, f in pieces]).astype(float)
 # Leave the mirrors out of the side contour.
 p = v[~((np.abs(v[:, 0]) > .80) & (v[:, 1] > 1.02) & (v[:, 2] > -.72) & (v[:, 2] < -.42))]
-total = []
-errors = {}
-for camera, (inside, outlines) in views.items():
-    for name in outlines.split():
-        trace = np.asarray(O[name]["tr"][camera])
-        q = skim.planes(K[camera], trace, inside, n=30)
-        w = p - q["at"]
-        depth = q["ray"] @ w.T
-        side = np.abs(q["along"] @ w.T)
-        offset = q["off"] @ w.T
-        offset[(depth < 0) | (side > .03)] = -np.inf
-        index = offset.argmax(1)
-        top = offset[np.arange(len(index)), index]
-        if not np.isfinite(top).all():
-            raise ValueError(f"No surface for {name} in {camera}")
-        if name != "roofFar":
-            total.extend(top)
-        errors[name] = float(np.max(np.abs(top))) * 1000
-        worst = np.abs(top).argmax()
-        print(name, camera, "median", round(float(np.median(top)) * 1000, 1),
-              "worst", round(float(top[worst]) * 1000), "at", p[index[worst]].round(2))
-mm = np.abs(total) * 1000
-print(f"{len(mm)} samples: median {np.median(mm):.1f} mm, 90 % {np.percentile(mm, 90):.1f} mm")
+report = inspection.inspect(p, K, O, plan)
+for key, row in report["traces"].items():
+    print(key, "median", round(float(np.median(row["mm"])), 1),
+          "worst", round(row["mm"][row["peak"]]), "at", np.round(row["point_m"], 2))
+print(f"{report['samples']} samples: median {report['median_mm']:.1f} mm, 90 % {report['p90_mm']:.1f} mm")
 
-# Test the whole rear outline including both endpoints, before and after packing.
-if errors["tailO"] > 20 or errors["bladeO"] > 10:
-    raise ValueError(f"Rear outline diverges in g7. Tail {errors['tailO']:.1f} mm, blade {errors['bladeO']:.1f} mm")
+# The original 30 mm search strips can reach across the roof to the aerial.
+# Retain that score above. Also measure the sheet and the fin independently.
+fin = (abs(p[:, 0]) < .05) & (p[:, 2] > 1.3) & (p[:, 2] < 1.6) & (p[:, 1] > 1.55)
+roof = {}
+for view, name in (("g7", "roofH"), ("g7", "roofR"), ("g9", "roofC")):
+    planes = skim.planes(K[view], O[name]["tr"][view], plan["views"][view]["inside"], n=30)
+    mm, _ = inspection.contour(p[~fin], planes)
+    roof[name] = float(np.max(abs(mm)))
+print("Roof only, maximum mm", roof)
+# Upper edge of the bright fin on g7, at the solved 3840 x 2880 scale.
+reference = [(2890, 1025), (2905, 1019), (2920, 1013), (2935, 1011),
+             (2945, 1010), (2955, 1009), (2965, 1008)]
+# Intersect the projected triangle edges. Thinning can remove a station.
+edges = []
+for v, faces in pieces:
+    selected = (abs(v[:, 0]) < .05) & (v[:, 2] > 1.3) & (v[:, 2] < 1.6) & (v[:, 1] > 1.55)
+    if selected.any():
+        tri = faces[selected[faces].any(axis=1)]
+        pixel = K["g7"].project(v)[0][tri]
+        edges.append(pixel.reshape(-1, 2))
+        edges.append(np.roll(pixel, 1, axis=1).reshape(-1, 2))
+if not edges:
+    raise ValueError("Missing aerial")
+a, b = np.vstack(edges[::2]), np.vstack(edges[1::2])
+errors = []
+for x, y in reference:
+    cross = (a[:, 0] <= x) & (b[:, 0] > x) | (b[:, 0] <= x) & (a[:, 0] > x)
+    if not cross.any():
+        raise ValueError(f"Missing aerial at g7 column {x}")
+    start, delta = a[cross], b[cross] - a[cross]
+    top = start[:, 1] + delta[:, 1] * (x - start[:, 0]) / delta[:, 0]
+    errors.append(float(top.min() - y))
+print("Fin errors in g7 pixels", np.round(errors, 1))
+report.update(roof_peak_mm=roof, fin_px=errors)
+if max(roof.values()) > 10 or max(map(abs, errors)) > 3:
+    report["failed"].append("roof or aerial")
+if os.environ.get("ATUM_CONTOURS"):
+    Path(os.environ["ATUM_CONTOURS"]).write_text(json.dumps(report, allow_nan=False))
+if report["failed"]:
+    raise ValueError(f"Outline limits exceeded: {report['failed']}")
