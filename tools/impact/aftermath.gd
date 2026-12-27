@@ -23,6 +23,12 @@ static func save(run,mode:String,path:=FILE) -> bool:
 	for shell in run.cars:
 		var drive:Dictionary=shell.mechanical_state()
 		for key in drive.pending: drive.pending[key]=Vector3.ZERO
+		var assemblies:Dictionary=drive.get("assemblies",{})
+		for joint in assemblies.get("joints",{}).values(): joint.rate=0.
+		for door in assemblies.get("doors",{}).values(): door.swing=0.
+		for piece in assemblies.get("loose",{}).values():
+			piece[1]=Vector3.ZERO
+			piece[2]=Vector3.ZERO
 		for wheel in drive.loose.values():
 			wheel[1]=Vector3.ZERO
 			wheel[2]=Vector3.ZERO
@@ -118,7 +124,10 @@ static func restore(run,data:Dictionary) -> bool:
 		shell.restore_panels(row.missing)
 		shell.restore_mechanical(row.drive)
 		shell.skin.update()
-		if shell.car.wreck.depth[0]>.255: run.residue.leaks[shell]=-10.
+		if shell.mechanics and shell.mechanics.cooling:
+			var loop=shell.mechanics.cooling
+			if loop.flow>0.: run.residue.leaks[shell]=-(loop.capacity-loop.coolant)/maxf(.01,loop.puncture*1.76)
+		elif shell.car.wreck.depth[0]>.255: run.residue.leaks[shell]=-10.
 	if run.living: run.restore_incident(data.get("incident",{}))
 	run.reactions._previous=Vector3.ZERO
 	run.residue.used=data.used

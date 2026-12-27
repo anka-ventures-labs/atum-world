@@ -12,6 +12,9 @@ var generation5 := false
 var pair_response := false
 var express := false
 var multi_response := false
+const Intrusion:=preload("res://addons/anka_world/vehicles/intrusion.gd")
+var intrusion:Intrusion
+var destruction:=false
 var front_seats := false
 var living := false
 var street: Street
@@ -91,11 +94,17 @@ func vehicle(tint:String,p:Vector3,yaw:float,speed:float,model:=MODEL,kg:=1980.)
 	if front_seats and cars.size()<2:
 		options.driver="res://assets/people/rocketbox/m08" if cars.is_empty() else "res://assets/people/rocketbox/m09"
 	elif generation5 and cars.is_empty() and model==MODEL: options.driver="res://assets/people/rocketbox/m08"
+	car.layered_glass=destruction
 	car.open(model,options)
-	car.wear(Chassis.Car.Wreck.new(model))
+	var dents:=Chassis.Car.Wreck.new(model)
+	dents.sheet_metal=destruction
+	if destruction and cars.is_empty() and car.sheet.has("cabin"):
+		intrusion=Intrusion.new(car,dents)
+	car.wear(dents)
 	car.position=p
 	car.rotation.y=yaw
 	var shell:=Chassis.new()
+	shell.assemblies=destruction
 	shell.adaptive=generation5
 	shell.pair_crush=pair_response
 	if multi_response: shell.multi_crush=true
@@ -119,6 +128,8 @@ func vehicle(tint:String,p:Vector3,yaw:float,speed:float,model:=MODEL,kg:=1980.)
 		# Higher centre for the tall SUV on both motorway comparisons.
 		# Estimated unladen height. Preserve earlier trials unchanged.
 		shell.take(car,-car.global_basis.z*speed,kg,.76 if express and model.ends_with("defender_110") else .56)
+	if destruction:
+		shell.mechanics.cooling=preload("res://addons/anka_world/vehicles/cooling.gd").new(dents,car.ends(car.sheet).x,model==MODEL)
 	shell.collision.connect(crash.bind(shell))
 	shell.panel_lost.connect(detach)
 	cars.append(shell)

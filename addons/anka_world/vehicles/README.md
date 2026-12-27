@@ -1,5 +1,19 @@
 # vehicles
 
+## Vehicle destruction 10.0
+
+The opt-in [sheet metal](metal.md), [progressive body mounts](parts.md) and [automotive glass](glass.md) use an existing car, damage grid and rigid chassis. Each linked note includes model coverage, estimates, tests and costs. The [wreck trials](../../../tools/impact/README.md#vehicle-destruction-100) show the combinations.
+
+Set `car.layered_glass` before wearing the wreck, `wreck.sheet_metal` before any load and `shell.assemblies` before `shell.take()`. The Model Y driver can use `intrusion.gd` after opening the car in exterior mode and before `wear()`. Hold the returned object while showing the cabin. It adds the fixed interior only. A seated model provides the wheel, hands and seats. The two bulkhead probes lie 1.10 m behind the nose, 0.38 m either side. Their estimated travel minus 14 mm clearance bows the fascia up to 190 mm. A sliding column transmits 78% of the driver's side motion, capped at 128 mm. `column` moves the rendered steering wheel, wrists and airbag. The restraint force calculation still uses its original reference position. Dashboard displacement follows the deformation field through repair and reload.
+
+For thermal damage attach `Cooling.new(wreck, Car.ends(car.sheet).x, electric)` to `shell.mechanics.cooling` after an adaptive handoff. Call `step(dt, speed, load)` once per physics tick with seconds, m/s and normalized drive demand. Five probes at 0.12 m behind the nose measure front compression. Fluid escapes at the most displaced probe. The combustion model checks three more points at sump height 0.55 m behind the nose. Rear-only damage cannot puncture either loop.
+
+The estimates in `cooling.gd` use 9 L coolant and 6 L oil for combustion vehicles and an 11 L coolant circuit for the electric car. The thermal mass includes the remaining liquid. Loaded heating competes with airflow and thermostat-controlled cooling. A 13 °C rise starts derating and a 42 °C rise trips shutdown. Low oil pressure accumulates separately. The torque limit applies to both forward and reverse requests, including individual wheel drive. Passive braking and rolling still work. `mechanical_state()` stores leaks, temperature and latched failures. Repair resets them. The simplified fluid loss and heat transfer are gameplay estimates without pressure networks, burn simulation or manufacturer calibration.
+
+Run `tests/anka_cooling10.gd` at fixed 60 Hz for cold and damaged circuits, a rear strike, radiator-only loss, severe oil loss, repair and restore. It also compares 60 and 120 Hz integration. `tests/anka_wreck10.gd` exercises the whole controller, including the moving steering hub and restored panels.
+
+## Existing systems
+
 For moving car impacts, see [progressive contact](pair_crush.md) and [permanent suspension damage](suspension.md). Both are opt-in features of the free chassis. The [motorway trials](../../../tools/impact/README.md#motorway-90) add simultaneous and angled loading with steering failures. The [Mercado junction](../../../tools/impact/README.md#mercado-junction-80) retains the earlier one-pair comparison.
 
 Cars as whole things: drawn, lit, sprung, rained on, driven and knocked about. Metres, X right, Y up, -Z forward, seconds, yaw in radians. A car is a folder with

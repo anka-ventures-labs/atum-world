@@ -44,6 +44,7 @@ uniform vec3 panel_corner[4];
 uniform vec3 panel_glow = vec3(0.);
 // Where this copy stands in the body, for a mesh that is used twice.
 instance uniform vec3 place = vec3(0.);
+instance uniform vec2 bulkhead = vec2(0.);
 varying vec3 at;
 varying vec3 facing;
 
@@ -55,6 +56,11 @@ void vertex() {
 		bend(there, NORMAL, 1.);
 		VERTEX = there - place;
 	}
+	// Fascia displacement fades across the console, floor and A-pillars.
+	float stroke = mix(bulkhead.x, bulkhead.y, smoothstep(-.38,.38,at.x));
+	stroke *= smoothstep(.12,.48,-at.z) * (1.-smoothstep(.73,.94,abs(at.x)));
+	stroke *= 1.-smoothstep(1.08,1.36,at.y);
+	VERTEX.yz += vec2(.16,1.)*stroke;
 }
 
 void fragment() {

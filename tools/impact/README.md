@@ -1,5 +1,63 @@
 # Atum impact review
 
+## Vehicle destruction 10.0
+
+Open `wreck.tscn` with Godot 4.7.2 and Jolt. All three scenarios use the existing Atum motorway geometry and stock car folders. The overpass and its 0.86 × 1.04 m concrete pier are a synthetic test fixture. The striped column is rigid. Only its upright has a collider. Car, barrier and pillar contacts determine the rollover. The camera and telemetry observe the result.
+
+| Key | Action |
+| --- | --- |
+| P | Orange Model Y at 120 km/h catches the blue Defender on a five-car road |
+| O | Model Y at 100 km/h into the column, offset 44 cm |
+| K | Defender at the same speed and offset, using an estimated diesel powertrain |
+| V | Repeat the current setup and view with the 9.0 or 10.0 settings |
+| X / Z / G | Inspect bodywork, cabin or windscreen. O has the detailed cabin |
+| C / N / B / I | Cycle views, see both occupants, driver or damage |
+| T / L / H / F2 | Slow motion, reduced effects, controls, hide display |
+| WASD / Space | Drive the player car or brake |
+| F5 / F9 | Save or restore in a separate slot shared by P, O and K |
+| 9 / M | Return to the original 9.0 motorway and double strike |
+
+The upper panel follows the Defender in P and the player in O and K. Tilt is the maximum over the scene. Parts off counts released assemblies, excluding wheels and mirror caps. The speedometer always belongs to the player. Wait for contact to end before saving. Reload brings back the stationary wreck, detached hulls and poses, coolant loss, spent restraints and broken panes. Springs and fluid loss continue. Smoke and flying glass are transient.
+
+The 9.0 switch uses the previous car settings in the new layout. The older motorway scene has a different shop position and no test column. Runs have matching initial conditions. Solver ordering and secondary collisions can differ across separate camera takes. See the [vehicle notes](../../addons/anka_world/vehicles/README.md#vehicle-destruction-100) for the geometry, materials, suspension and cooling assumptions.
+
+### Measured in the recorded runs
+
+| Observable | 9.0 | 10.0 |
+| --- | ---: | ---: |
+| Cars struck in P | 5 | 5 |
+| Defender contact with pier from launch, street view | 1.983 s | 1.983 s |
+| Defender tilt at that contact | 163.77° | 163.75° |
+| Orange car peak crush in P | 718 mm | 718 mm |
+| Model Y peak crush in O | 882 mm | 882 mm |
+| Steering hub movement toward driver in O | Fixed | 108 mm |
+
+In P the front bumper came off the orange car at 1.433 s. The Defender lost seven tempered panes over successive contacts and shed the left exhaust at the pillar. In O the bonnet sprang up, the driver's door swung and the front bumper separated. The laminate retained a star crack. The estimated dash moved 138 mm near the driver. In K the Defender recorded 789 mm of peak crush. The drive cut at 6.75 s from low oil pressure. A less severe synthetic radiator strike under sustained load in the thermal test exercises overheating separately. These outputs have no matching instrumented crash or same-camera photograph. The game does not predict injury.
+
+### Reproduce
+
+From the project root, use a different output folder per take. Recording requires a graphics display. The extracts sample actual engine frames. Holds slow the replay and the review track uses event times and the local impact sound bank.
+
+```sh
+godot --path . tools/impact/wreck.tscn
+godot --path . --rendering-method gl_compatibility --resolution 768x432 --fixed-fps 30 --audio-driver Dummy --script tools/impact/junction_proof.gd -- wreck record /tmp/atum-roll from 2 to 172
+godot --headless --path . --fixed-fps 60 --script tools/impact/junction_proof.gd -- wreck coolant log /tmp/atum-diesel to 445
+godot --headless --path . --fixed-fps 60 --script tests/anka_wreck10.gd
+```
+
+Append `old` for the 9.0 baseline and `low` for reduced effects. Select `pier` or `coolant` for O or K. Select `high`, `shop`, `inside`, `nose` or `windshield` for the other angles. In `trace.json`, `ticks` identifies saved images. `frames` contains all 60 Hz samples. Per car, `parts` is the swinging mount count and released names, `panes` is retained stars, missing tempered panes and live bursts, and `systems` contains litres, temperature in °C and the failure reason. `dash` and `steering` measure estimated rearward movement in mm. `column` is time in seconds, negative before contact. `at_column` is the striking body's tilt in degrees. The separate `glass` field still counts shop windows.
+
+### Timing and limits
+
+Two sets of six 210-tick P runs alternated the versions in pairs on the shared Linux machine. Each set ran 9, 10, 10, 9, 9, 10. The following ranges span the three runs per setting in the second set, during other headless tests. They measure elapsed time between physics callbacks, including contacts, effects setup and recording telemetry. They exclude startup, graphics rendering and video encoding.
+
+| Setting | Median interval | 95th percentile | Longest interval |
+| --- | ---: | ---: | ---: |
+| 9.0 | 8.37–9.25 ms | 16.87–28.92 ms | 23.65–124.72 ms |
+| 10.0 | 8.18–9.50 ms | 18.32–22.29 ms | 44.23–100.67 ms |
+
+During the first set, which overlapped Blender and other tests, medians spanned 7.84–10.16 ms for 9.0 and 7.55–13.55 ms for 10.0. The worst observed 10.0 interval was 174 ms. Timing noise prevents a claim of faster overall collisions or sustained 60 fps. Repeated multi-face grid updates and the warm side-window strike improved in separate tests. Extra moving objects, glass and cabin work add cost. Both effects levels were inspected in OpenGL Compatibility with software rendering. Hardware frame time, Forward+ and matched real crash footage remain unverified.
+
 ## Motorway 9.0
 
 Run `pileup.tscn` in Godot 4.7.2 with Jolt. Both trials use the existing three-lane road and Mercado shop with an opening in the barrier. This is a synthetic test track. The road geometry, velocities, steering decisions and reaction times are test inputs. The cars receive no scheduled crash impulses, forced rotations or commands to break a window.

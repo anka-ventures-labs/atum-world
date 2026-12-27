@@ -22,6 +22,7 @@ const GlassRain := preload("glass_rain.gd")
 const Surroundings := preload("surroundings.gd")
 const Wipers := preload("wipers.gd")
 const Wreck := preload("wreck.gd")
+const AutomotiveGlass := preload("automotive_glass.gd")
 const SHADOWLESS := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 var body := Bodywork.new()
@@ -48,6 +49,9 @@ var axle := 2.8
 var driver: Seated
 ## What blows have done to it, or null: see `wear`.
 var wreck: Wreck
+## Set before wear() to retain laminated glass and scatter burst side panes.
+var layered_glass := false
+var glazing: AutomotiveGlass
 var _model: Node3D
 var _time := 0.0
 var _spin := {}
@@ -215,9 +219,17 @@ static func ends(of: Dictionary) -> Vector2:
 ## From now on it looks and stands as this wreck.gd says, whatever happens to that. Null for a whole car again. The same wreck may be worn by a second car after the first is gone.
 func wear(it: Wreck) -> void:
 	if it == wreck: return
+	if glazing:
+		glazing.detach()
+		glazing = null
 	if wreck and wreck.changed.is_connected(_bent): wreck.changed.disconnect(_bent)
 	wreck = it
-	if it: it.changed.connect(_bent)
+	if it:
+		it.layered_glass = layered_glass
+		if layered_glass:
+			glazing = AutomotiveGlass.new()
+			glazing.attach(self)
+		it.changed.connect(_bent)
 	_repair_doors()
 	_last_grid = null
 	_last_depth.clear()
@@ -274,6 +286,7 @@ func _bent(live := true) -> void:
 		_last_grid = it._picture if not it._field.is_empty() else null
 		_last_depth = it.depth.duplicate()
 	lights.out = it.dark()
+	if glazing: glazing.sync()
 	_place(0.0)
 
 
@@ -362,6 +375,7 @@ func move(dt: float, to_speed: float, wheels: float, rain := 0.0, lever := 0.56)
 
 
 func _place(dt: float, sprung := true, links = null) -> void:
+	if glazing and dt > 0.: glazing.tick(dt)
 	if _crumple < 1. and dt > 0.:
 		_crumple = minf(1., _crumple + dt / CRUMPLE_SECONDS)
 		var progress := 1. - (1. - _crumple) * (1. - _crumple)

@@ -208,7 +208,9 @@ def render(data):
                       pan+rng.uniform(-.08,.08), rng.uniform(1.2,2.1))
         elif name == "contact":
             place("contact", at, .47*level, pan)
-        elif name.startswith(("door", "bumper", "panel", "bonnet", "fascia")):
+        elif name == "shutdown":
+            place("contact", at, .30*level, pan, .58)
+        elif name.startswith(("door", "bumper", "panel", "bonnet", "fascia", "exhaust")):
             place("panel", at, .84*level, pan, rng.uniform(.83, 1.24))
 
     # Short opposite-side reflections and diffuse decay down the block.

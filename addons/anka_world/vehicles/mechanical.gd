@@ -9,7 +9,12 @@ const TIE_ROD := .40 # of local capacity, estimates
 const BEARING := .59
 var loose := {} # wheel id -> world-space RigidBody3D
 var damage := {} # estimated wear of that wheel's suspension and axle, 0..1
-var power := 1. # available fraction of drive force
+const Cooling := preload("cooling.gd")
+var cooling: Cooling
+var _power := 1.
+var power: float:
+	get: return _power * (cooling.factor if cooling else 1.)
+	set(value): _power = value
 var _drive := 0.
 # 6.0, independent drive units. Values are cumulative strain, before
 # the common power bus loss (_drive) and the individual corner losses.
@@ -101,17 +106,17 @@ func _fold(key: String, at: Vector3, normal: Vector3, share: float) -> void:
 func _refresh(shell) -> void:
 	var bus := 1. - smoothstep(.035, 1., _drive)
 	for i in 2: axle_power[i] = bus * (1. - smoothstep(.02, 1., _axles[i]))
-	power = 0.
+	_power = 0.
 	for key in shell.wheels:
 		var w: Dictionary = shell.wheels[key]
 		var enabled: bool = not (w.failed or loose.has(key) or _pending.has(key) or locked.has(key) or damage[key] > .68)
 		var scale: float = axle_power[0 if w.at.z < 0. else 1.] * (1. - damage[key]) if enabled else 0.
 		_available[key] = scale
-		power += .25 * scale
+		_power += .25 * scale
 
 
 func connected(key: String) -> float:
-	return _available[key]
+	return _available[key] * (cooling.factor if cooling else 1.)
 
 
 
@@ -137,7 +142,7 @@ func impact(shell, point: Vector3, normal: Vector3, work: float) -> void:
 	elif normal.z > .45 and point.z < -.6:
 		var centre := 1. - smoothstep(.18, 1.05, absf(point.x))
 		_drive += hard * normal.z * (.34 + .66 * centre) / DRIVE_WORK
-		power = 1. - smoothstep(.035, 1., _drive)
+		_power = 1. - smoothstep(.035, 1., _drive)
 	for key in shell.wheels:
 		if loose.has(key) or _pending.has(key): continue
 		var at: Vector3 = shell.wheels[key].at
@@ -288,14 +293,16 @@ func state() -> Dictionary:
 		snapshot.bend = bend.duplicate()
 		if _mounts and snapshot.pending: snapshot.mounts = _mounts.duplicate()
 		snapshot.drop = drop.duplicate()
+	if cooling: snapshot.cooling = cooling.state()
 	return snapshot
 
 
 func restore(shell, data: Dictionary) -> void:
 	reset(shell)
+	if cooling: cooling.restore(data.get("cooling", {}))
 	_drive = data.get("drive", 0.)
 	_axles = data.get("axles", Vector2.ZERO)
-	power = 1. - smoothstep(.035, 1., _drive)
+	_power = 1. - smoothstep(.035, 1., _drive)
 	for key in damage:
 		damage[key] = data.get("damage", {}).get(key, 0.)
 		if _links:
@@ -328,6 +335,7 @@ func restore(shell, data: Dictionary) -> void:
 
 
 func reset(shell) -> void:
+	if cooling: cooling.reset()
 	broken.clear()
 	locked.clear()
 	drag = 0.
@@ -349,5 +357,5 @@ func reset(shell) -> void:
 	shell.mass = _base_mass
 	_drive = 0.
 	_axles = Vector2.ZERO
-	power = 1.
+	_power = 1.
 	if _split: _refresh(shell)

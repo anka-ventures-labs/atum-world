@@ -39,6 +39,9 @@ var friction := .94
 var wheels := {}
 var grounded := 0
 var latch_failure := false
+var assemblies := false # progressive panel mounts, set before take()
+const Mounts := preload("panel_mounts.gd")
+var mounts: Mounts
 var dangling := {} # door -> {angle: radians open, swing: radians/second}
 var dragging := false # torn fascia in contact with ground
 var scrape_at := Vector3.ZERO
@@ -59,6 +62,7 @@ const TRAVEL := .125
 func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) -> void:
 	assert(not car and kilograms > 0.)
 	car = view
+	if car.glazing: car.glazing.carrier = self
 	mass = kilograms
 	continuous_cd = true
 	# Glass can fill several contact manifolds before the chassis
@@ -118,7 +122,11 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 		skin.reuse=pair_crush
 		skin.bind(lower, upper, car.wreck)
 		if pair_crush: pair=MultiCrush.new(lower) if multi_crush else PairCrush.new(lower)
-	if latch_failure:
+	if assemblies and car.wreck:
+		mounts = Mounts.new()
+		mounts.setup(car)
+		Released.prepare_mirrors(car)
+	elif latch_failure:
 		prepare_panels(car)
 		if dynamics6: Fascia.warm(car)
 
@@ -132,16 +140,24 @@ static func prepare_panels(view: Car) -> void:
 ## Save alongside the deformation grid and loose panels. Restore after
 ## take(), once the chassis is in place, in the same world coordinates.
 func mechanical_state() -> Dictionary:
-	return mechanics.state() if mechanics else {}
+	var data := mechanics.state() if mechanics else {}
+	if mounts: data.assemblies = mounts.state(self)
+	return data
 
 
 func restore_mechanical(data: Dictionary) -> void:
+	if mounts: mounts.refund(self)
 	if mechanics: mechanics.restore(self, data)
+	if mounts: mounts.restore(self, data.get("assemblies", {}))
 
 
 ## Call just before handing the car to another controller if the body
 ## will be freed later. A queued exit must not change the new tyre state.
 func retire_mechanics() -> void:
+	if is_instance_valid(car) and car.glazing and car.glazing.carrier == self: car.glazing.carrier = null
+	if mounts:
+		mounts.dispose(self)
+		mounts = null
 	if pair:
 		pair.release(self)
 		pair=null
@@ -169,8 +185,8 @@ func _exit_tree() -> void:
 func _service() -> void:
 	if not is_instance_valid(car): return
 	if car.wreck and not car.wreck.whole(): return
-	if mechanics: mechanics.reset(self)
 	_reset_panels()
+	if mechanics: mechanics.reset(self)
 	for key in wheels: wheels[key].failed = false
 
 
@@ -178,6 +194,7 @@ func _reset_panels() -> void:
 	for key in dangling: car.doors.erase(key)
 	dangling.clear()
 	_bumper_cover.repair()
+	if mounts: mounts.reset(self)
 	dragging = false
 	_stresses.clear()
 
@@ -191,12 +208,14 @@ func panels() -> Array:
 	for key in dangling: missing.append(key.replace("door", "hinge"))
 	if _bumper_cover.missing: missing.append("bumper-free")
 	elif _bumper_cover.side: missing.append("bumper-fr" if _bumper_cover.side > 0. else "bumper-fl")
+	if mounts: missing.append_array(mounts.missing)
 	return missing
 
 
 func restore_panels(missing: Array) -> void:
 	_reset_panels()
 	car._repair_doors()
+	if mounts: mounts.hide(self, missing)
 	if dynamics6 and "bumper-free" in missing:
 		_bumper_cover.tear(car, 1., 0.)
 		_bumper_cover.hide_cover()
@@ -208,12 +227,18 @@ func restore_panels(missing: Array) -> void:
 			_bumper_cover.tear(car, 1. if key == "door-fr" else -1., 0.)
 		if key.replace("door", "hinge") in missing and key not in missing:
 			dangling[key] = {"angle":.34, "swing":0.}
-		if key in missing and car.body.parts.has(key):
-			var pieces: Array = car.body.parts[key]
-			for mesh in pieces: mesh.visible = false
-			car.body.parts.erase(key)
-			car.doors.erase(key)
-			car._repairs[key] = {"panel":null, "pieces":pieces}
+		if key in missing: _hide_door(key)
+
+
+func _hide_door(key: String) -> void:
+	if not car.body.parts.has(key): return
+	if mounts: mounts.shed(self, key)
+	var pieces: Array = car.body.parts[key]
+	for mesh in pieces: mesh.visible = false
+	car.body.parts.erase(key)
+	car.doors.erase(key)
+	car._repairs[key] = {"panel":null, "pieces":pieces}
+
 
 func _box(size: Vector3, at: Vector3) -> CollisionShape3D:
 	var piece := CollisionShape3D.new()
@@ -224,7 +249,7 @@ func _box(size: Vector3, at: Vector3) -> CollisionShape3D:
 	return piece
 
 func load_panels(point: Vector3, impulse: Vector3) -> void:
-	if latch_failure:
+	if latch_failure or mounts:
 		_stresses.append([to_local(point), global_basis.inverse() * impulse / mass])
 
 
@@ -461,17 +486,26 @@ func _physics_process(dt:float) -> void:
 	for hit in _stresses:
 		var point: Vector3 = hit[0]
 		var carried := linear_velocity + angular_velocity.cross(global_basis * (point - center_of_mass))
+		if mounts and car.wreck: mounts.impact(self, point, hit[1])
 		if _latch(point, hit[1]): continue
-		var part := Released.shear(car, point, hit[1], carried)
+		var delta: Vector3 = mounts.hinge_load(self, point, hit[1]) if mounts else hit[1]
+		var part := Released.shear(car, point, delta, carried)
 		if part:
 			dangling.erase("door-fr" if point.x > 0. else "door-fl")
 			part.collision_mask = road_mask | breakable_mask
-			panel_lost.emit("door-fr" if point.x > 0. else "door-fl", part)
+			var key := "door-fr" if point.x > 0. else "door-fl"
+			if mounts: mounts.track(self, key, part)
+			panel_lost.emit(key, part)
 	_stresses.clear()
-	if not car.wreck and (dangling or _bumper_cover.side): _service()
-	if latch_failure and car.wreck:
+	if not car.wreck and (dangling or _bumper_cover.side or mounts):
+		_service()
+		if mounts:
+			mounts.dispose(self)
+			mounts = null
+	if (latch_failure or mounts) and car.wreck:
 		_hinges(dt)
 		_mirrors(dt)
+		if mounts: mounts.step(self, dt)
 	_last_velocity = linear_velocity
 	for pane in _cutting.duplicate():
 		if is_instance_valid(pane):
@@ -502,7 +536,7 @@ func _latch(point: Vector3, delta: Vector3) -> bool:
 	if not car.wreck: return false
 	var key := "door-fr" if point.x > 0. else "door-fl"
 	var forward := point.z < -1.35 and delta.z > 3.4
-	if forward and car.wreck.depth[0] > .27:
+	if not mounts and forward and car.wreck.depth[0] > .27:
 		if dynamics6: _bumper_cover.shed(self, delta)
 		_bumper_cover.tear(car, 1. if point.x >= 0. else -1., delta.z)
 	if not car.body.parts.has(key): return false
@@ -582,7 +616,7 @@ func _shed(key: String, velocity: Vector3, normal: Vector3) -> void:
 # through the other cap in relative motion. Only nearby free cars qualify.
 func _brush(key: String, start: Vector3, velocity: Vector3, dt: float) -> bool:
 	for body in get_tree().get_nodes_in_group(CARS):
-		if body == self or not body.latch_failure or not is_instance_valid(body.car): continue
+		if body == self or not (body.latch_failure or body.mounts) or not is_instance_valid(body.car): continue
 		if not (body.collision_layer & collision_mask) or body.get_world_3d() != get_world_3d(): continue
 		if start.distance_squared_to(body.global_position) > 12.: continue
 		var relative: Vector3 = velocity - body.linear_velocity

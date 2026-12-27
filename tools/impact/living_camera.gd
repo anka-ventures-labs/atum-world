@@ -7,12 +7,15 @@ const SHOP := 3
 const BELT := 4
 const INSPECT := 5
 const DASH := 6
+const NOSE := 7
+const CABIN := 8
+const GLASS := 9
 var _shot := -1
 var _heading := 0.
 var _boom := 6.9
 
 func track(run,dt:float) -> void:
-	if run.mode in ["junction","pileup"] and view in [ROAD,HIGH,SHOP,BELT,DASH]:
+	if run.mode in ["junction","pileup","wreck"] and view in [ROAD,HIGH,SHOP,BELT,DASH,NOSE,CABIN,GLASS]:
 		run.camera_at(self,view)
 		_shot=view
 		fresh=false

@@ -1,6 +1,6 @@
 extends Control
 ## Dashboard painted in viewport pixels. The clean camera remains available with F2.
-const VIEWS:=["Chase","Street cameras","Overhead","Market","Driver","Damage","Both seats"]
+const VIEWS:=["Chase","Street cameras","Overhead","Market","Driver","Damage","Both seats","Bodywork","Cabin","Windscreen"]
 const BASE:=Color("0a151fe4")
 const WHITE:=Color("fcf9ed")
 const MUTED:=Color("b4c7d1")
@@ -38,6 +38,7 @@ func _draw() -> void:
 	var factor:=clampf(minf(size.x/1100.,size.y/620.),.48,1.36)
 	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*factor)
 	var extent:=size/factor
+	var wreck:bool=run.mode=="wreck"
 	var highway:bool=run.mode=="pileup"
 	var crossing:bool=run.mode=="junction"
 	var car=run.player
@@ -50,8 +51,8 @@ func _draw() -> void:
 	var signal_color:=MINT if power>.92 else GOLD if power>.3 else RED
 	panel(24,22,260,44)
 	panel(24,22,5,44,MINT)
-	label(44,50,"ATUM    /    PILEUP" if highway else ("ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO"),18)
-	label(238,50,"9.0" if highway and run.latest else ("8.0" if highway or (crossing and run.revised) else "7.0"),16,MINT)
+	label(44,50,"ATUM    /    WRECK" if wreck else "ATUM    /    PILEUP" if highway else ("ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO"),18)
+	label(231,50,"10.0" if wreck and run.enabled else "9.0" if wreck or (highway and run.latest) else ("8.0" if highway or (crossing and run.revised) else "7.0"),16,MINT)
 	if run.clock<until:
 		panel(24,73,260,35)
 		label(43,97,text,15,GOLD)
@@ -73,6 +74,22 @@ func _draw() -> void:
 	panel(24,y-32,200,28)
 	var mode:="BRAKE" if automatic and run.brake_trial else ("DEMO" if automatic else "MANUAL")
 	label(39,y-12,mode+"    /    "+VIEWS[cam.view].to_upper(),13)
+	if wreck and not guide:
+		var top:=116. if run.clock<until else 74.
+		var target=run.traffic if run.trial==0 else car
+		var loop=target.mechanics.cooling
+		panel(24,top,268,123 if loop else 58)
+		var aim:String=["ROLLOVER    /    DEFENDER","PILLAR    /    MODEL Y","PILLAR    /    DEFENDER"][run.trial]
+		label(42,top+22,aim,14,GOLD)
+		var crush:=roundi(Array(target.car.wreck.depth).max()*1000.)
+		label(42,top+44,"Crush   %d mm       Tilt   %d°"%[crush,roundi(rad_to_deg(run.max_tilt))],14)
+		if loop:
+			label(42,top+66,"Panes lost   %d       Parts off   %d"%[target.car.glazing.broken_count,target.mounts.loose.size()],14,MUTED)
+			label(42,top+88,"Coolant   %.1f L       %d °C"%[loop.coolant,roundi(loop.temperature)],14,WHITE)
+			var issue:="Oil   %.1f L"%loop.oil
+			if run.trial==1: issue="Column   %d mm"%roundi(run.reactions.column.z*1000.)
+			if loop.failed: issue="Shutdown   /   "+loop.failed
+			label(42,top+110,issue,14,RED if loop.failed else GOLD)
 	if highway and not guide:
 		var top:=116. if run.clock<until else 74.
 		panel(24,top,260,99)
@@ -103,6 +120,7 @@ func _draw() -> void:
 		label(42,140,"NOSE    %3d mm     /    %s"%[roundi(car.car.wreck.depth[0]*1000.),run.Barrier.NAMES[run.barrier_mode]],14,GOLD)
 	if not guide:
 		var help:="WASD   Drive     3–5   Crash tests     H   Controls" if automatic else "Space   Brake     0   Demo     H   Controls"
+		if wreck: help="P / O / K   Trials     V   Compare     X / Z / G   Inspect     H   Help"
 		if highway: help="9 / M   Trials     V   Compare     C   Views     B / N   Cabin     H   Help"
 		if crossing: help="6–8   Replay     V   Compare     B / N   Cabin     H   Controls"
 		var w:=regular.get_string_size(help,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+32.
@@ -114,15 +132,16 @@ func _draw() -> void:
 		["R  /  0","From rest or replay demo"],["1  /  2","Brake from 100 or 120 km/h"],
 		["3 / 4 / 5","Wall, left or right corner"],
 		["6 / 7 / 8","Crossing, mirror, swap cars"],["9 / M","Motorway or double impact"],
+		["P / O / K","Roll, electric or diesel pillar"],["X / Z / G","Bodywork, cabin or glass"],
 		["V","Compare physics versions"],
 		["C","Chase, street, overhead, shop"],
 		["B / N / I","Driver, both seats or damage"],["T  /  L","Slow motion or reduce effects"],
 		["F5  /  F9","Save or restore damage"],["Tab","Switch to or from Crash Lab 5"],
 		["F2  /  Esc","Hide display or quit"]]
 	var x:=extent.x-442.
-	panel(x,73,418,490)
+	panel(x,73,418,524)
 	label(x+22,111,"STREET CONTROLS",18,MINT)
 	label(x+309,111,"H  Close",15,MUTED)
 	for i in lines.size():
-		label(x+22,145+i*28,lines[i][0],15,GOLD)
-		label(x+143,145+i*28,lines[i][1],15)
+		label(x+22,145+i*26,lines[i][0],15,GOLD)
+		label(x+143,145+i*26,lines[i][1],15)

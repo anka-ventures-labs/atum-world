@@ -29,6 +29,8 @@ var passenger
 var other
 var _car
 var _centre:=Vector3.ZERO
+var deform_cabin:=false
+var column:=Vector3.ZERO
 var _rider:=false
 var restraint: Restraint
 var torso := Vector2.ZERO
@@ -48,9 +50,10 @@ var _eyes := Vector3.ZERO
 # Skin the baked driving pose once. The image atlas's last 16 rows
 # carry the steering wheel. The baked green channel is the neck mask.
 # Blend the elbows out toward the wrists so both hands hold the rim.
-static func _weight(source: Mesh, arms := false, rider:=false, lift:=false) -> ArrayMesh:
+static func _weight(source: Mesh, arms := false, rider:=false, lift:=false, collapsible:=false) -> ArrayMesh:
 	var key := &"_steering" if arms else &"_belted"
 	if rider: key=&"_lift" if lift else &"_rider"
+	if collapsible: key=&"_collapsible"
 	if source.has_meta(key): return source.get_meta(key)
 	var arrays := source.surface_get_arrays(0)
 	if rider:
@@ -68,7 +71,12 @@ static func _weight(source: Mesh, arms := false, rider:=false, lift:=false) -> A
 		var v:Vector3=arrays[Mesh.ARRAY_VERTEX][i]
 		var neck:float=arrays[Mesh.ARRAY_COLOR][i].g
 		var back:=smoothstep(-.57,-.31,v.y)*smoothstep(-.39,-.13,v.z)
-		if arrays[Mesh.ARRAY_TEX_UV][i].y>.97: back=0.
+		if arrays[Mesh.ARRAY_TEX_UV][i].y>.97:
+			if collapsible:
+				bones.append_array(PackedInt32Array([7,0,0,0]))
+				weights.append_array(PackedFloat32Array([1.,0.,0.,0.]))
+				continue
+			back=0.
 		elif arms:
 			# The baked mesh has no joint labels. Follow the sleeve from
 			# the shoulder to the cuff and leave the fingers on the rim.
@@ -76,14 +84,14 @@ static func _weight(source: Mesh, arms := false, rider:=false, lift:=false) -> A
 			if rider: side=maxf(side,smoothstep(.215,.32,-v.z))
 			var sleeve:=side*(1.-smoothstep(-.105,.065,v.z))*smoothstep(-.43,-.36,v.y)
 			sleeve*=1.-smoothstep(-.215,-.14,v.y)
-			if rider and lift:
+			if (rider and lift) or collapsible:
 				# On f05 the tips extend above the sleeve. Bind the whole
 				# hand to the same moving wrist as the cuff when bracing.
 				sleeve=maxf(sleeve,smoothstep(.218,.31,-v.z)*smoothstep(-.49,-.386,v.y))
 			if sleeve>0. and neck==0.:
 				var arm:=3 if v.x<0. else 5
 				var fore:=smoothstep(.17,.27,-v.z)
-				var moving:=sleeve if rider else sleeve*smoothstep(-.402,-.34,v.z)
+				var moving:=sleeve if rider or collapsible else sleeve*smoothstep(-.402,-.34,v.z)
 				var trunk:=back*(1.-sleeve)
 				bones.append_array(PackedInt32Array([0,1,arm,arm+1]))
 				weights.append_array(PackedFloat32Array([1.-trunk-moving,trunk,moving*(1.-fore),moving*fore]))
@@ -184,7 +192,8 @@ func _bind(shell,driver:MeshInstance3D,rider:bool) -> void:
 			restraint.window=-signf(_eyes.x)
 			curtain=Curtain.new(_eyes,shell.car.sheet.size)
 			driver.add_child(curtain)
-	driver.mesh=_weight(driver.mesh,restraint!=null,rider,lateral)
+	if deform_cabin: skin.add_bind(_pose.add_bone("Column"),Transform3D.IDENTITY)
+	driver.mesh=_weight(driver.mesh,restraint!=null,rider,lateral,deform_cabin)
 	# The original look() turns the head about this shader's neck pivot.
 	# Give this driver its own pivot as the torso moves.
 	_shirt=driver.material_override.duplicate()
@@ -214,6 +223,7 @@ func _occupant(shell,dt:float) -> void:
 			_centre=shell.linear_velocity
 			restraint.advance(delta,dt,central)
 			bag.inflate(restraint)
+			if deform_cabin and restraint.deployed: bag.position+=column
 			if lateral:
 				curtain.inflate(restraint)
 				peak_lateral=maxf(peak_lateral,absf(restraint.skull.y))
@@ -233,9 +243,10 @@ func _occupant(shell,dt:float) -> void:
 	_pose.set_bone_pose(2,chest*_tilt(head,NECK))
 	_shirt.set_shader_parameter("neck",chest*NECK)
 	if restraint:
+		if deform_cabin: _pose.set_bone_pose_position(7,column)
 		var left:=_arm(chest,3,-1.)
 		var right:=_arm(chest,5,1.)
-		if advanced and deployed and not _rider: bag.fit(left,right,WRIST)
+		if advanced and deployed and not _rider: bag.fit(left,right,WRIST+column)
 
 # Intersect the two spheres about the shoulder and fixed wrist. The pole
 # keeps the bend on the same side of the arm as in the baked driving pose.
@@ -244,7 +255,7 @@ func _arm(chest:Transform3D, index:int, side:float) -> Vector3:
 	var start:=SHOULDER*mirror
 	var hinge:=ELBOW*mirror
 	var wrist:=WRIST*mirror
-	var goal:=Vector3(side*.105,-.505,-.242) if _rider else wrist
+	var goal:=Vector3(side*.105,-.505,-.242) if _rider else wrist+column
 	if lateral and _rider:
 		# Passenger lifts forearms from the lap while the driver braces
 		# on the wheel. A filling frontal bag pushes the hands back down.

@@ -58,6 +58,13 @@ var folder := ""
 ## restoring a wreck. Keep it stable for the lifetime of a saved vehicle.
 var continuous_front := false
 var fold_corners := false # vertical crease where an end and a flank both compress
+var sheet_metal := false # opt in before wearing the wreck
+var layered_glass := false # retain a torn laminated windscreen
+# Cumulative grids after each damaged face. A later blow to a side
+# reuses the unchanged work of the two ends, including their lid folds.
+var _prefix := {}
+var _start := 0
+var _mask := -1
 var _pending_bend := false
 var loading_front := false # the current update already represents one physical increment
 var form: Dictionary
@@ -89,6 +96,9 @@ func setup(of: String) -> void:
 
 ## Whole again.
 func heal() -> void:
+	_prefix.clear()
+	_start = 0
+	_picture = null
 	_pending_bend = false
 	_k.clear()
 	for face in 5:
@@ -279,6 +289,7 @@ func _pushed(face: int, rows: Array, deep: float, lead: float, came: Dictionary,
 		_k[face][row[0]] = maxf(_k[face][row[0]], _deep(c, row[1], face))
 		depth[face] = maxf(depth[face], c)
 	if further <= 0.0: return 0.0
+	_start = mini(_start, face)
 	if batch:
 		_pending_bend = true
 		return further
@@ -380,10 +391,22 @@ func _bend() -> void:
 	var step: Vector3 = form.step
 	var origin: Vector3 = form.from
 	var half: float = form.size.x * .5
-	_field.resize(n.x * n.y * n.z * 4)
-	_field.fill(0.0)
+	_picture = null
+	var mask := int(continuous_front) + 2 * int(fold_corners)
+	if mask != _mask or not sheet_metal:
+		_mask = mask
+		_prefix.clear()
+		_start = 0
 	var any := false
-	for face in 5:
+	for face in range(_start - 1, -1, -1):
+		if _prefix.has(face):
+			_field = _prefix[face].duplicate()
+			any = true
+			break
+	if not any:
+		_field.resize(n.x * n.y * n.z * 4)
+		_field.fill(0.0)
+	for face in range(_start, 5):
 		if depth[face] <= 0.0: continue
 		any = true
 		var many := _columns(face)
@@ -437,6 +460,10 @@ func _bend() -> void:
 					_field[at_ + 3] = maxf(_field[at_ + 3], fold * soft)
 				elif struck and d < near[col] + pitch * 1.5: _field[at_ + 3] = minf(_field[at_ + 3], -minf(deep * 6.0, 1.0))
 		if a == 2: _fold(face, k)
+		# Freeze the partial sum before the next face writes into it.
+		# The roof is always last and needs no separate copy.
+		if sheet_metal and face < TOP: _prefix[face] = _field.duplicate()
+	_start = TOP if sheet_metal else 0
 	if not any: _field.clear()
 
 
@@ -551,6 +578,9 @@ func crack(p: Vector3, runs: float) -> bool:
 
 func _lose(i: int, came: Dictionary) -> void:
 	if gone.has(i): return
+	if layered_glass and form.panes[i].what == "laminated":
+		if crack(form.panes[i].box.get_center(), .95): came.broke.append("laminated")
+		return
 	gone[i] = true
 	came.broke.append(form.panes[i].what)
 	broke.emit(form.panes[i].what, form.panes[i].box)
@@ -642,15 +672,29 @@ func dark() -> Dictionary:
 
 # --- for the drawing
 
+# A planar pane can have no bounding volume. Rank each kind by the
+# area of the largest face of its box when the glass uses separate layers.
+func _pane_first(i: int, j: int) -> bool:
+	var a: Dictionary = form.panes[i]
+	var b: Dictionary = form.panes[j]
+	if (a.what == "tempered") != (b.what == "tempered"): return a.what == "tempered"
+	return _area(a.box.size) > _area(b.box.size)
+
+
+static func _area(size: Vector3) -> float:
+	return maxf(size.x * size.y, maxf(size.y * size.z, size.x * size.z))
+
+
 ## Gives a car's materials what they need, those of bodywork.gd. `spins` are its wheels: their own copies stay round.
 func dress(finishes: Dictionary) -> void:
 	var bends := not _field.is_empty()
-	if bends: _draw()
+	if bends and (not sheet_metal or not _picture): _draw()
 	var at_ := PackedVector3Array()
 	var half := PackedVector3Array()
 	# The side windows first: there may be more pieces of lamps than fit.
 	var all := gone.keys()
-	all.sort_custom(func(a, b): return form.panes[a].box.get_volume() > form.panes[b].box.get_volume())
+	if layered_glass: all.sort_custom(_pane_first)
+	else: all.sort_custom(func(a, b): return form.panes[a].box.get_volume() > form.panes[b].box.get_volume())
 	for i in all.slice(0, 16):
 		at_.append(form.panes[i].box.get_center())
 		half.append(form.panes[i].box.size * 0.5 + Vector3.ONE * 0.012)
@@ -658,6 +702,9 @@ func dress(finishes: Dictionary) -> void:
 	for finish in finishes:
 		var mat: ShaderMaterial = finishes[finish]
 		mat.set_shader_parameter("bends", bends)
+		if mat.shader == Bodywork.Paint or mat.shader == Bodywork.Trim:
+			mat.set_shader_parameter("sheet_metal", sheet_metal)
+		if mat.shader == Bodywork.Glazing: mat.set_shader_parameter("flat_pane", layered_glass)
 		if bends:
 			mat.set_shader_parameter("bent_grid", _picture)
 			mat.set_shader_parameter("bent_from", form.from)

@@ -65,21 +65,24 @@ func advance(run,dt:float,camera:Camera3D) -> void:
 		var speed:=v.length()
 		var near:=p.distance_squared_to(camera.position)<(1120. if run.detail else 435.)
 		var wreck=car.car.wreck
-		if not leaks.has(car) and wreck.depth[0]>.255:
+		var loop=car.mechanics.cooling if car.mechanics else null
+		var spilling:bool=loop.flow>0. if loop else wreck.depth[0]>.255
+		if not leaks.has(car) and spilling:
 			leaks[car]=clock
 			report(run,"smoke",p,.51)
 			report(run,"leak",p,.38)
-		if near and leaks.has(car):
+		if near and spilling and leaks.has(car):
 			var age:float=clock-leaks[car]
 			var offset:=Vector3(.34 if wreck.flat.has("wheel-fr") else -.33,.83,-1.89+minf(.76,wreck.depth[0]))
-			var source:Vector3=car.to_global(offset)
-			if age<8. and step_number%5==0 and _puffs.size()<budget:
+			var source:Vector3=car.to_global(loop.source if loop else offset)
+			var mist:float=clampf(loop.flow*.43,0.,1.)*(.25+.75*smoothstep(45.,98.,loop.temperature)) if loop else 1.-smoothstep(5.,8.,age)
+			if mist>0. and step_number%5==0 and _puffs.size()<budget:
 				_cloud(DUST,source,Vector3(.15,_rng.randf_range(2.4,4.2),.38)+v*.14,
-					_rng.randf_range(.68,1.33),clock,_rng.randf_range(1.1,2.4),.013,.48*(1.-smoothstep(5.,8.,age)))
-			if age<2.5 and step_number%11==0 and _rng.randf()<.46:
+					_rng.randf_range(.68,1.33),clock,_rng.randf_range(1.1,2.4),.013,.48*mist)
+			if (not loop or loop.electric) and age<2.5 and step_number%11==0 and _rng.randf()<.46:
 				arc(source+Vector3.UP*.09,v*.16,9)
 				report(run,"short",source,.34)
-			if age<5.5 and step_number%4==0:
+			if (loop or age<5.5) and step_number%4==0:
 				var size:=.08 if speed>1. else minf(.79,.19+age*.17)
 				if speed>1. or step_number%20==0:
 					mark(source+_radial()*.036,Vector3(.01,0,size),size*1.29,true)

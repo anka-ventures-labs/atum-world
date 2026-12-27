@@ -1,7 +1,8 @@
 extends SceneTree
-## -- [pileup] [squeeze] [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
+## -- [wreck] [pier|coolant] [nose|inside|windshield] [pileup] [squeeze] [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
 ## Capture one frame per draw. For all collision samples use --fixed-fps 60.
 const Scene:=preload("junction.gd")
+const Destruction:=preload("wreck_run.gd")
 const Rig:=preload("living_camera.gd")
 const DT:=1./60.
 var camera:=Rig.new()
@@ -27,7 +28,15 @@ func start()->void:
 	if "dash" in args: camera.view=Rig.DASH
 	if "shop" in args: camera.view=Rig.SHOP
 	root.add_child(camera)
-	if "pileup" in args:
+	if "wreck" in args:
+		street=Destruction.new()
+		street.enabled="old" not in args
+		if "pier" in args: street.trial=Destruction.CABIN
+		if "coolant" in args: street.trial=Destruction.DIESEL
+		if "windshield" in args: camera.view=Rig.GLASS
+		if "nose" in args: camera.view=Rig.NOSE
+		if "inside" in args: camera.view=Rig.CABIN
+	elif "pileup" in args:
 		street=Motorway.new()
 		street.squeeze="squeeze" in args
 		street.latest="old" not in args
@@ -75,6 +84,17 @@ func advance()->void:
 		row.impacted=street.impacted.size()
 		row.swerves=street.swerves
 		row.debris=street.loose_hits.hits
+	if street is Destruction:
+		row.column=street.post_time
+		row.striker=street.post_car
+		row.at_column=street.post_tilt
+		row.damage=street.cars.map(func(c):return [c.panels().size(),c.car.wreck.gone.size(),c.car.wreck.cracks.size()])
+		if street.enabled:
+			row.steering=street.reactions.column.z*1000.
+			row.dash=street.intrusion.dash.x*1000. if street.intrusion else 0.
+			row.systems=street.cars.map(func(c):return c.mechanics.cooling.state())
+			row.parts=street.cars.map(func(c):return [c.mounts.yielded(),c.mounts.loose.keys()])
+			row.panes=street.cars.map(func(c):return [c.car.glazing.stars,c.car.glazing.broken_count,c.car.glazing.bursts])
 	trace.append(row)
 	if folder=="" and tick==last: finish()
 
@@ -102,6 +122,7 @@ func finish()->void:
 	var data:={"frames":trace,"fps":60,"view":camera.view,"version":8 if street.revised else 7,
 		"events":street.events,"ticks":drawing,"contacts":street.contacts,"timings":stats}
 	if street is Motorway: data.version=9 if street.latest else 8
+	if street is Destruction: data.version=10 if street.enabled else 9
 	if folder or "log" in args:
 		if not folder:
 			folder=args[args.find("log")+1]

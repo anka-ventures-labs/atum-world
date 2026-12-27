@@ -1,5 +1,11 @@
 # Change log
 
+## Living physics 10.0 · 27 December 2026
+
+Atum World gained opt-in [vehicle destruction](addons/anka_world/vehicles/README.md#vehicle-destruction-100). Repeated loads buckle the skin, stress individual mounts, shed rigid panels and break the affected glass. Radiator and oil pan damage can cut propulsion. The Model Y cabin follows front bulkhead intrusion.
+
+The [wreck trials](tools/impact/README.md#vehicle-destruction-100) add a five-car rollover into a pillar, two direct pillar strikes and matched 9.0 replays. Existing drives keep their settings. No new third-party assets.
+
 ## Living physics 9.0 · 27 December 2026
 
 Atum World can now load more than one contact on an upright vehicle at once. Sliding impacts update their contact location. Adjacent corner damage creases the body. A damaged front wheel can lose steering, seize or detach. Front occupants can brace and receive support from a side curtain. These are optional features of the free chassis and seated restraint model.

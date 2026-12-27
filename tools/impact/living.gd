@@ -3,6 +3,7 @@ extends Node
 ## share LivingRun. The crash lab can still run as its own scene.
 const Live:=preload("living_run.gd")
 const Cross:=preload("junction.gd")
+const WreckTest:=preload("wreck_run.gd")
 const Pile:=preload("pileup.gd")
 const Rig:=preload("living_camera.gd")
 const Meter:=preload("living_meter.gd")
@@ -13,6 +14,7 @@ const Motor:=preload("res://addons/anka_world/audio/car_sound.gd")
 const Voices:=preload("res://addons/anka_world/audio/voices.gd")
 const SAMPLES:="res://assets/sounds/everyday/sounds"
 const DT:=1./60.
+@export var open_wreck:=false
 @export var open_pileup:=false
 @export var open_junction:=false
 var run:Live
@@ -25,6 +27,7 @@ var lab:Node
 var reduced:=false
 var slow:=false
 var save_path:=Live.SAVE
+var wreck_path:="user://wreck-10.save"
 var pile_path:="user://pileup-9.save"
 var cross_path:="user://junction-8.save"
 var _rate:=1.
@@ -35,7 +38,8 @@ func _ready() -> void:
 func build() -> void:
 	_rate=Engine.time_scale
 	shelf=Bank.open(SAMPLES+".json",SAMPLES+".bin")
-	if open_pileup: crossing(4)
+	if open_wreck: crossing(6)
+	elif open_pileup: crossing(4)
 	elif open_junction: crossing()
 	else: start()
 	get_tree().physics_frame.connect(_step)
@@ -49,7 +53,7 @@ func crossing(kind:=1,revised:=true) -> void:
 	# Keep a chosen review angle across replays and version changes.
 	var prior:=cam.view if cam and run is Cross else Rig.ROAD
 	start(true,{},0.,0,kind,revised)
-	cam.view=prior
+	cam.view=Rig.ROAD if kind<6 and prior>=Rig.NOSE else prior
 	cam.fresh=true
 	cam.track(run,DT)
 
@@ -67,7 +71,13 @@ func start(auto:=true,restored:={},test_speed:=0.,barrier_mode:=0,cross:=0,revis
 	cam.fresh=true
 	cam.make_current()
 	var incident:Dictionary=restored.get("incident",{})
-	if cross in [4,5] or incident.get("pileup",false):
+	if cross in [6,7,8] or incident.get("wreck_run",false):
+		var test:=WreckTest.new()
+		test.trial=incident.get("trial",cross-6)
+		test.enabled=incident.get("enabled",revised)
+		run=test
+		cam.view=Rig.ROAD
+	elif cross in [4,5] or incident.get("pileup",false):
 		var highway:=Pile.new()
 		highway.squeeze=incident.get("squeeze",cross==5)
 		highway.latest=incident.get("latest",revised)
@@ -126,11 +136,13 @@ func _step() -> void:
 		dash.notice("Stuck   •   WASD or R to reset")
 	cam.track(run,dt)
 	voices.listener=cam.global_position
-	motor.sync(dt,cam.global_position,{"inside":cam.view in [Rig.BELT,Rig.DASH],"awake":true,
-		"horn":Input.is_physical_key_pressed(KEY_J),"load":absf(run.player.drive_force)/13200.})
+	var loop=run.player.mechanics.cooling
+	motor.sync(dt,cam.global_position,{"inside":cam.view in [Rig.BELT,Rig.DASH,Rig.CABIN],"awake":not loop or not loop.failed,
+		"horn":Input.is_physical_key_pressed(KEY_J),"load":absf(run.player.drive_force)/13200.*(loop.factor if loop else 1.)})
 	dash.queue_redraw()
 
 func snapshot_path()->String:
+	if run is WreckTest: return wreck_path
 	if run is Pile: return pile_path
 	return cross_path if run is Cross else save_path
 
@@ -171,8 +183,17 @@ func _input(event:InputEvent) -> void:
 			crossing(4,run.latest if run is Pile else true)
 		KEY_M:
 			crossing(5,run.latest if run is Pile else true)
+		KEY_P,KEY_O,KEY_K:
+			crossing(6+[KEY_P,KEY_O,KEY_K].find(key),run.enabled if run is WreckTest else true)
+		KEY_X,KEY_Z,KEY_G:
+			if run is WreckTest:
+				var angle:=Rig.NOSE if key==KEY_X else (Rig.GLASS if key==KEY_G else Rig.CABIN)
+				cam.view=Rig.ROAD if cam.view==angle else angle
+				cam.fresh=true
+				dash.notice(dash.VIEWS[cam.view])
 		KEY_V:
-			if run is Pile: crossing(5 if run.squeeze else 4,not run.latest)
+			if run is WreckTest: crossing(6+run.trial,not run.enabled)
+			elif run is Pile: crossing(5 if run.squeeze else 4,not run.latest)
 			elif run is Cross: crossing(2 if run.mirror else (3 if run.swap else 1),not run.revised)
 			else: crossing()
 		KEY_H:
