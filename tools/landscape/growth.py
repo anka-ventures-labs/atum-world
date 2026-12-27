@@ -30,6 +30,10 @@ real place. Scrub, too fine for that, becomes a map of how high it stands, and p
   asphalt  {"primary": 0.12}: how much of all light the lanes of such roads reflect, 0.10 to 0.15 for old asphalt. A photograph was taken through kilometres of air and stretched for the eye: crowns are twice
            as bright in it as they are, and grey. The darkest that is in it is the air, and the road says how bright the rest is. Of what crowns still differ, half is light and shade, which a game has of its
            own. For photographs as they come. What colour.py made is right already. Only trees take it
+  known    a file of trees that somebody has counted, such as a city its street trees: {"trees": [[kind, x, z, least, most], ...]}, with how high it says each is, in metres. Each takes the crown that the laser
+           saw at its place or up to `astray` (2.5) metres beside, also where that hangs over a road, and nothing else grows in it. Where the laser saw none it stands as high as `least`: it is
+           young, or was planted since. A kind may be one of `trees`, and then `keeps` holds for it too. With "share": 0 there a kind is only for those that are known
+  floor    false: no `floor.webp`, for a town, where the ground under a tree is a pavement or a garden that somebody else draws. It is half of the work
   scrub    [{"kind": "coyote"}, {"kind": "sage"}]: the second where the photograph is grey. Without this word only the trees are written, for a place whose scrub comes from elsewhere
   under    {"kinds": ["fern"], "share": 0.4, "high": [0.4, 0.9]}: what grows below the trees, on that share of the ground there, in drifts, and more of it where a slope looks north
            (`south`: true turns that round). Neither laser nor photograph sees through a wood, so where they stand is a guess. Which plants do is known to whoever counts them: SOURCES.md
@@ -51,6 +55,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from ..polyhaven import told
 from ..streets.build import surveyed
@@ -148,6 +153,54 @@ def slim(high, step, at, tall, share):
     inside = (i >= 0) & (j >= 0) & (i < high.shape[0]) & (j < high.shape[1])
     there = np.where(inside, high[i.clip(0, high.shape[0] - 1), j.clip(0, high.shape[1] - 1)], 0)
     return (there < tall[:, None] / 2).mean(1) >= 0.75
+
+
+def counted(high, road, x0, z0, step, rows, astray=2.5):
+    """Trees whose places and kinds are known, with the crowns that stand there: x, z, height and breadth in metres, and whether the laser saw anything."""
+    p, least, most = (np.array([r[a:b] for r in rows], float).reshape(len(rows), -1) for a, b in ((1, 3), (3, 4), (4, 5)))
+    least, most = least[:, 0], most[:, 0]
+    smooth = ndimage.gaussian_filter(high, 0.8 / step)
+    r = math.ceil(astray / step)
+    j, i = np.mgrid[-r:r + 1, -r:r + 1]
+    ok = np.hypot(i, j) * step <= astray + step / 2
+    di, dj = i[ok], j[ok]
+    ci, cj = np.rint((p[:, 0] - x0) / step).astype(int), np.rint((p[:, 1] - z0) / step).astype(int)
+    column, row = (ci[:, None] + di).clip(0, high.shape[1] - 1), (cj[:, None] + dj).clip(0, high.shape[0] - 1)
+    # The highest close by, but not that of a taller neighbour: a metre aside costs half a metre of height, and what is far above all that is counted is no crown of this tree.
+    worth = np.where(smooth[row, column] > 1.6 * most[:, None] + 2, -1, smooth[row, column]) - 0.5 * np.hypot(di, dj) * step
+    best = worth.argmax(1)
+    k = np.arange(len(p))
+    column, row = column[k, best], row[k, best]
+    tall = ndimage.maximum_filter(high, 3)[row, column]
+    seen = (worth[k, best] > 0) & (tall >= 1.5) & (tall <= 2 * most + 2)
+    at = np.where(seen[:, None], np.column_stack([x0 + column * step, z0 + row * step]), p)
+    # A stem does not stand on the lanes, whatever its crown does.
+    if road.any():
+        _, (near_j, near_i) = ndimage.distance_transform_edt(road, return_indices=True)
+        a, b = np.rint((at[:, 1] - z0) / step).astype(int).clip(0, high.shape[0] - 1), np.rint((at[:, 0] - x0) / step).astype(int).clip(0, high.shape[1] - 1)
+        on = road[a, b]
+        at[on] = np.column_stack([x0 + near_i[a, b][on] * step, z0 + near_j[a, b][on] * step])
+    # Each has what is nearer to it than to any other, out to where most of a ring round it is lower than half of it.
+    tree = cKDTree(at)
+    wide = np.zeros(len(p))
+    for n in np.flatnonzero(seen):
+        far = 0.65 * tall[n] + 1.5
+        b0, b1 = max(column[n] - int(far / step), 0), min(column[n] + int(far / step) + 1, high.shape[1])
+        a0, a1 = max(row[n] - int(far / step), 0), min(row[n] + int(far / step) + 1, high.shape[0])
+        gx, gz = np.meshgrid(x0 + np.arange(b0, b1) * step, z0 + np.arange(a0, a1) * step)
+        mine = tree.query(np.column_stack([gx.ravel(), gz.ravel()]))[1].reshape(gx.shape) == n
+        off = np.hypot(gx - at[n, 0], gz - at[n, 1])
+        full = high[a0:a1, b0:b1] > max(0.45 * tall[n], 1.2)
+        end = far
+        for ring in np.arange(step, far, step):
+            here = mine & (off >= ring - step / 2) & (off < ring + step / 2)
+            if not here.any() or full[here].mean() < 0.45:
+                end = ring
+                break
+        wide[n] = 2 * math.sqrt(max((full & mine & (off < end)).sum(), 1) * step * step / math.pi)
+    tall = np.where(seen, tall, least)
+    # A crown no broader than a cell or two is a bare one, or a young tree: 0, as broad as its kind is made.
+    return at, tall, np.where(wide < 0.32 * tall, 0, wide), seen
 
 
 def lot(x, z, k):
@@ -292,6 +345,11 @@ def growth(plan):
     built = under(folder, high.shape, (x0, z0), step, lambda tags: 0, houses=True)
     # As the laser saw it, with the houses, for whoever asks what is beside a tree.
     whole = high.copy()
+    known, own = json.loads(Path(plan["known"]).read_text())["trees"] if plan.get("known") else [], None
+    if known:
+        place, tall_, broad_, seen_ = counted(np.where(built, 0, high), road, x0, z0, step, known, plan.get("astray", 2.5))
+        own = around([(*q, r) for q, r in zip(place, broad_ / 2 + 0.5)], (x0, z0), step, high.shape)
+        print(f"{len(known)} known trees, {seen_.sum()} with a crown, {np.median(np.hypot(*(place - np.array([k[1:3] for k in known], float)).T)[seen_]) if seen_.any() else 0:.1f} m from where they were counted")
     high[road | built] = 0
     # A bush stands anywhere in its cell, up to so far from the middle of it.
     reach = JITTER * step * math.sqrt(2)
@@ -301,6 +359,7 @@ def growth(plan):
     high[around(bare, (x0, z0), step, high.shape)] = 0
     sandy = lambda more: under(folder, high.shape, (x0, z0), step, lambda tags: 0, also=lambda tags: more if tags.get("natural") == "beach" else None) if plan.get("beaches") else np.zeros(high.shape, bool)
     at, broad, tall = crowns(high, step, least, bool(plan.get("closed")))
+    if known: at, broad, tall = (v[~own[tuple(at.T)]] for v in (at, broad, tall))
     # A crown beside a bare spot may have its middle in it.
     clear = np.ones(len(at), bool)
     for bx, bz, far in bare: clear &= np.hypot(x0 + at[:, 1] * step - bx, z0 + at[:, 0] * step - bz) >= far
@@ -331,11 +390,28 @@ def growth(plan):
         keeps = np.array([bool(rule.get("keeps")) for rule in plan["trees"]] + [False])[which]
         wide, colour = np.where(keeps, 0, wide), np.where(keeps, -1, colour)
         trees = np.column_stack([x[i], z[i], tall, wide, which, colour]).astype("f4")[which >= 0]
+    if known:
+        rules = {}
+        for k, rule in enumerate(plan["trees"]): rules.setdefault(rule["kind"], k)
+        for one in known:
+            if one[0] not in rules:
+                rules[one[0]] = len(kinds)
+                kinds.append(one[0])
+        which_ = np.array([rules[one[0]] for one in known])
+        j, i = (np.rint((place[:, 1] - z0) / step).astype(int).clip(0, rows - 1), np.rint((place[:, 0] - x0) / step).astype(int).clip(0, columns - 1))
+        colour = np.rint(np.clip(np.stack([ndimage.uniform_filter(tone[..., b], 3)[j, i] for b in range(3)], 1), 0, 1) * 255) @ [65536, 256, 1]
+        if plan.get("asphalt"):
+            (kind, reflects), = plan["asphalt"].items()
+            colour = greens(cells(np.ascontiguousarray(full[..., :3])), colour, under(folder, high.shape, (x0, z0), step, lambda tags: 2.0 if tags["highway"] == kind and not bridged(tags) else 0), reflects)
+        # A tree that the laser did not see is not in the photograph either, or a twig.
+        colour = np.where(np.array([k < len(plan["trees"]) and bool(plan["trees"][k].get("keeps")) for k in which_]) | ~seen_, -1, colour)
+        trees = np.concatenate([trees, np.column_stack([place, tall_, 1.08 * broad_, which_, colour]).astype("f4")])
+        high[own] = 0
     # Pillow weighs colours by alpha, which is good for plants and makes sand black.
     drawn = at[which >= 0] if len(at) else at
     fallen = np.array([rule.get("litter", [np.nan] * 3) for rule in plan["trees"]], float).reshape(-1, 3)
-    below = floor(cells(np.ascontiguousarray(full[..., :3])), high, y > water + 1.0, step, least, drawn, broad[which >= 0] if len(at) else broad, fallen[which[which >= 0]] if len(at) else None)
-    below[sandy(0.0), 3] = 0
+    below = None if plan.get("floor") is False else floor(cells(np.ascontiguousarray(full[..., :3])), high, y > water + 1.0, step, least, drawn, broad[which >= 0] if len(at) else broad, fallen[which[which >= 0]] if len(at) else None)
+    if below is not None: below[sandy(0.0), 3] = 0
     # Under crowns stands little, and nobody sees it.
     low = np.where(ndimage.maximum_filter(high, 3) >= least, np.where(high < least, high, 0), high)
     low = np.where(low < 0.3, 0, np.minimum(low, least))
@@ -372,18 +448,19 @@ def growth(plan):
 def main(plan, out):
     home = Path(plan).parent
     plan = json.loads(Path(plan).read_text())
-    for k in ("high", "colour", "map", "falls"):
+    for k in ("high", "colour", "map", "falls", "known"):
         if k in plan: plan[k] = str(home / plan[k])
     if "galleries" in plan: plan["galleries"] = [str(home / one) for one in plan["galleries"]]
     sheet, data, trees, low, below = growth(plan)
     out = Path(out)
     sheet["file"] = out.name + ".bin"
     out.with_name(sheet["file"]).write_bytes(zlib.compress(data, 9))
-    sheet["floor"] = "floor.webp"
-    Image.fromarray(np.rint(np.clip(below, 0, 1) * 255).astype("u1")).save(out.with_name(sheet["floor"]), quality=85, alpha_quality=70, method=4, exact=True)
-    told(out.with_name(sheet["floor"]), fine=True)
+    if below is not None:
+        sheet["floor"] = "floor.webp"
+        Image.fromarray(np.rint(np.clip(below, 0, 1) * 255).astype("u1")).save(out.with_name(sheet["floor"]), quality=85, alpha_quality=70, method=4, exact=True)
+        told(out.with_name(sheet["floor"]), fine=True)
     out.with_name(out.name + ".json").write_text(json.dumps(sheet) + "\n")
-    print(f"{len(trees)} trees, " + ", ".join(f"{int((trees[:, 4] == k).sum())} {n}" for k, n in enumerate(sheet["kinds"])) + f"; scrub on {(low > 0).mean():.0%} of the ground, {np.median(low[low > 0]):.1f} m high")
+    print(f"{len(trees)} trees, " + ", ".join(f"{int((trees[:, 4] == k).sum())} {n}" for k, n in enumerate(sheet["kinds"])) + (f"; scrub on {(low > 0).mean():.0%} of the ground, {np.median(low[low > 0]):.1f} m high" if (low > 0).any() else ""))
 
 
 if __name__ == "__main__":

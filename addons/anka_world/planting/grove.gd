@@ -259,9 +259,18 @@ static func _panes() -> ArrayMesh:
 	return mesh
 
 
-## Call every drawn frame. Most calls only tell the shaders where the eye is.
+## The same place as the shaders count it, from the world's zero.
+static func in_world(node: Node, at: Vector3) -> Vector3:
+	while node is Node3D:
+		at = node.transform * at
+		node = node.get_parent()
+	return at
+
+
+## Call every drawn frame. Most calls only tell the shaders where the eye is. `eye` is in this node's own frame, as the plants are.
 func update(eye: Vector3) -> void:
-	for mat in _materials: mat.set_shader_parameter("eye", eye)
+	var seen := in_world(self, eye)
+	for mat in _materials: mat.set_shader_parameter("eye", seen)
 	if eye.distance_to(_sorted) < profile.step: return
 	_sorted = eye
 	var lists := {}

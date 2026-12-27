@@ -20,6 +20,7 @@ func _init() -> void:
 	var bush := PackedVector3Array([Vector3(40, 0, 3), Vector3(40.8, 0, 3), Vector3(41.6, 0, 3)])
 	for one in [[bend, 1.6, 3.0, {}], [climb, 0.9, 1.4, {"near": 15.0, "piece": 5.0}], [bush, 1.5, 1.2, {}]]: shape(folder, one[0], one[1], one[2], one[3])
 	refuses(folder)
+	for at in [Vector3.ZERO, Vector3(-3000, 40, 8000)]: comes(folder, at)
 	if failed == 0: print("ANKA HEDGES OK")
 	quit(1 if failed else 0)
 
@@ -94,3 +95,23 @@ func refuses(folder: String) -> void:
 	# A hedge is asked for its own place, a tree for its root.
 	var code: String = load("res://addons/anka_world/planting/leaf.gdshader").code
 	expect(code.contains("whole.a > 0.0 ? VERTEX : MODEL_MATRIX[3].xyz"), "A long hedge changes its form all at once")
+
+
+## A street of forty hedges, of which those near the eye stand, one more in each frame, and none is left behind.
+func comes(folder: String, at: Vector3) -> void:
+	var hedges := Hedges.new()
+	root.add_child(hedges)
+	hedges.open(folder, {"far": 50.0})
+	for i in 40: expect(hedges.note("row", PackedVector3Array([at + Vector3(i * 20.0, 0, 5), at + Vector3(i * 20.0 + 4.0, 0, 5)]), same(2, 0.8), same(2, 1.2)), "It is not noted")
+	expect(hedges.get_child_count() == 0, "A hedge that is only noted stands already")
+	hedges.light(Vector3(1, 2, 3))
+	var made := 0
+	while hedges.follow(at): made += 1
+	expect(made == 3 and hedges.counts().hedges == 3, "Near the eye stand %d" % hedges.counts().hedges)
+	for mat in hedges.materials(): expect(mat.get_shader_parameter("daylight") == Vector3(1, 2, 3), "One that came later is dark")
+	hedges.fill(at + Vector3(400, 0, 0))
+	expect(hedges.counts().hedges == 5 and hedges.materials().size() == 15, "Halfway stand %s" % hedges.counts())
+	for node: Node3D in hedges.get_children(): expect(absf(node.position.x - at.x - 400.0) < 60.0, "One was left behind")
+	hedges.clear()
+	expect(not hedges.follow(at) and hedges.get_child_count() == 0, "Cleared, it still grows")
+	hedges.free()

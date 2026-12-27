@@ -168,6 +168,21 @@ def check(name, work):
     fewer = growth.growth({**grow, "trees": [{"kind": "other", "share": 0.5}, *grow["trees"]], "bare": [[*place.palms[0][:2], 4]]})[2]
     left = {tuple(r[:2]): r[4] for r in shared}
     assert 0 < (shared[:, 4] == 0).sum() < len(shared) and all(left[tuple(r[:2])] == r[4] for r in fewer if tuple(r[:2]) in left), "a tree changes its kind when another goes"
+    # Trees that a city has counted, some metres beside where they stand, one over the lanes and one that nobody has seen yet.
+    px, pz, tall, wide = place.round[0]
+    lx, lz, ltall, lwide = place.lanes
+    young = (x0 + 60, z0 + 20)
+    rows = [["gingko", px + 1.2, pz - 0.9, tall * 0.7, tall * 1.3], [NARROW, lx, lz, 5.0, 12.0], ["gingko", *young, 2.4, 4.5]]
+    (work / "counted.json").write_text(json.dumps({"trees": rows}))
+    said, _, both, _, below = growth.growth({**grow, "known": str(work / "counted.json"), "floor": False})
+    ours, others = both[-3:], both[:-3]
+    assert below is None and said["kinds"][-1] == "gingko" and list(ours[:, 4]) == [4, 0, 4], ("not the kinds that were counted", said["kinds"], ours[:, 4])
+    assert math.dist(ours[0][:2], (px, pz)) < 1.6 and abs(ours[0][2] - tall) < 1.5 and abs(ours[0][3] / (2 * wide) - 1) < 0.35, ("not the crown that stands there", ours[0])
+    assert np.hypot(others[:, 0] - px, others[:, 1] - pz).min() > wide * 0.8, "two trees in one crown"
+    # Its crown goes on over the lanes, its stem does not stand on them, and one that is not in the survey is as high as it was counted, in its own green.
+    middle = abs(ours[1][1] - z0 - 150) if place.bluff else abs(ours[1][0] - x0 - 40)
+    assert ours[1][3] > 1.2 * lwide and middle >= 5.4, ("a tree beside the road is a pole, or stands on it", ours[1], middle)
+    assert math.dist(ours[2][:2], young) < 0.1 and abs(ours[2][2] - 2.4) < 0.01 and ours[2][5] == -1, ("a young tree is another", ours[2])
     # A crown is as bright and as green as it is, by the road beside it, and a pale one half as much paler. Without the word it is as the photograph has it.
     tone = lambda r: linear(np.array([int(r[5]) >> 16, int(r[5]) >> 8 & 255, int(r[5]) & 255]) / 255)
     lows = lambda rows: np.median([tone(r) for r in rows if r[5] >= 0 and r[4] == 3], 0)

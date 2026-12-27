@@ -3,6 +3,7 @@ extends SceneTree
 
 const Grove := preload("res://addons/anka_world/planting/grove.gd")
 const Lawn := preload("res://addons/anka_world/planting/lawn.gd")
+const Thicket := preload("res://addons/anka_world/planting/thicket.gd")
 var failed := 0
 
 
@@ -15,6 +16,8 @@ func expect(ok: bool, what: String) -> void:
 func _init() -> void:
 	var folder: String = OS.get_cmdline_user_args()[0].path_join("planting")
 	grove(folder)
+	shapes()
+	elsewhere(folder)
 	if failed == 0: print("ANKA PLANTING OK")
 	quit(1 if failed else 0)
 
@@ -63,3 +66,41 @@ func grove(folder: String) -> void:
 	lawn.update(Vector3(5, 40, 5))
 	expect(not lawn.visible, "A lawn of blades is drawn from the air")
 	lawn.free()
+
+
+# Two kinds unlike each other, a street tree and a pine: each plant wears the shape that is nearest to its own. Whether it is grown large or small says less than whether it is slender.
+func shapes() -> void:
+	for made in [[[0, 7.0, 6.5, 4.2], [1, 8.0, 6.5, 7.8]], [[4, 15.0, 15.0, 6.3], [5, 15.0, 15.0, 12.0]]]:
+		var tall: float = made[0][2]
+		for i in 40:
+			var size := 0.6 + i * 0.03
+			for v in 2:
+				var broad: float = made[v][3] * size
+				expect(Thicket._variant(PackedFloat32Array([0, i * 3.1, 0, i, 0, tall * size, broad, -1]), 0, made) == v, "A tree of %s m, %s m broad, is pulled out of shape" % [tall * size, broad])
+		# As broad as it is made, or all of one shape: a throw of dice, the same each time.
+		for same in [[made, 0.0], [[made[0], made[0]], 5.0]]:
+			var thrown := {}
+			for i in 40:
+				var row := PackedFloat32Array([0, i * 3.1, 0, i, 0, tall, same[1], -1])
+				var v := Thicket._variant(row, 0, same[0])
+				expect(v == Thicket._variant(row, 0, same[0]), "A tree changes its shape")
+				thrown[v] = true
+			expect(thrown.size() == 2, "All trees are the same")
+
+
+# A place that stands turned and far from the world's zero counts in its own frame, and its shaders in the world's. Told the eye of the one they drew every plant there from afar.
+func elsewhere(folder: String) -> void:
+	for pose in [Transform3D(Basis(Vector3.UP, 0.0), Vector3(436, 12, 1229)), Transform3D(Basis(Vector3.UP, 1.1), Vector3(-90, 0, 2600))]:
+		var place := Node3D.new()
+		root.add_child(place)
+		place.transform = pose
+		var plants := Grove.new()
+		place.add_child(plants)
+		plants.open(folder.path_join("plants"))
+		plants.plant("round", PackedFloat32Array([3, 0, 4, 0, 1]))
+		plants.finish()
+		plants.update(Vector3(3, 1.7, 9))
+		for mat in plants.materials():
+			var root_: Vector3 = pose * Vector3(3, 0, 4)
+			expect(absf(root_.distance_to(mat.get_shader_parameter("eye")) - Vector3(0, 1.7, 5).length()) < 0.001, "The shaders count another distance than the grove")
+		place.free()
