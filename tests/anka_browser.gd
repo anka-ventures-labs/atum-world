@@ -426,6 +426,22 @@ func later_clear() -> void:
 	loader._wait.erase(path)
 	loader._answer(path, reply, HTTPRequest.RESULT_SUCCESS, 200, "{}".to_utf8_buffer())
 	expect(road.ready_stretch("alpha"), "The returning stretch never finished staging")
+	# An unreadable neighbour has consumed its staged files. A later jump must be able to fetch it again.
+	road._coming = road.row("alpha")
+	road._accept_stretch({})
+	expect(not road.ready_stretch("alpha") and road.failed_stretch("alpha"), "A rejected remote stretch still reports ready")
+	road.bring("alpha")
+	expect(loader._wait.has(path) and not road.failed_stretch("alpha"), "Retry did not fetch a fresh stretch")
+	if loader._wait.has(path):
+		# A town without surveyed land is valid in isolation but cannot start a stretch.
+		reply = loader._wait[path]
+		loader._wait.erase(path)
+		var town := {"version": 1, "kerb": 0.1, "cell": 1, "section": 32, "slope": {}, "sections": []}
+		loader._answer(path, reply, HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify(town).to_utf8_buffer())
+		expect(not road.start("alpha", Vector3.ZERO) and not road.ready_stretch("alpha"), "An unsuccessful start kept consumed files marked ready")
+		road.bring("alpha")
+		expect(loader._wait.has(path), "An unsuccessful start could not be retried")
+		road._cancel_stage("alpha")
 	Later.clear_dir(road._stage_root)
 	road.free()
 	loader.free()
@@ -568,6 +584,7 @@ func coming() -> void:
 	later.cancel("res://data/never.bin")
 	expect(later.waiting() == 0 and not cancelled_called[0], "Later.cancel did not drop request")
 	# Nobody there at all.
+	expect(later.silent() == 0.0, "Silent, though nothing is wanted")
 	var tries := later.failed
 	server.stop()
 	expect(not later.trouble(), "Trouble without any")
@@ -577,4 +594,7 @@ func coming() -> void:
 		while later.failed <= tries + i and Time.get_ticks_msec() - since < 15000: await process_frame
 		for row in later._wait.values(): row.not_before = 0
 	expect(later.trouble() and later.waiting() == 1, "Three failures are not called trouble")
+	expect(later.silent() > 0.0, "No line, and nobody is told")
+	later._hear()
+	expect(later.silent() == 0.0, "Something came, and it is still called silent")
 	later.queue_free()
