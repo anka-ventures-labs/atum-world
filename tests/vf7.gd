@@ -16,7 +16,9 @@ func check() -> void:
 	var liner := car.body.node("body", "liner")
 	if not liner or not car.body.node("body", "roof"):
 		return fail("Missing wheel liner or roof")
-	for key in ["paint", "lens", "roof"]:
+	if not check_wipers(car):
+		return fail("Wiper chart does not follow the packed windscreen")
+	for key in ["paint", "lens", "roof", "tint", "pane-l", "pane-r"]:
 		var uniform_name := "coat_roughness" if key == "paint" else "outside_specular"
 		var actual = car.body.finishes[key].get_shader_parameter(uniform_name)
 		if actual == null or not is_equal_approx(actual, car.sheet.finishes[key][uniform_name]):
@@ -48,6 +50,37 @@ func check() -> void:
 		return fail("Check steering sweep %s and clearance %f" % [peak, least])
 	print("VF 7 RIG OK  peak ", peak, " rad, closest tyre to inner wall ", snappedf(least * 1000., .1), " mm")
 	quit()
+
+
+# The rain shader samples a chart in the cabin sheet, separate from the
+# solid pane. Compare the actual blade paths with the exported triangles.
+func check_wipers(car: Car) -> bool:
+	var pane := car.body.node("body", "windscreen")
+	if not pane or not car.glass: return false
+	var solid := TriangleMesh.new()
+	# Work in mm. Godot can miss the thin triangles around a seal in metres.
+	var mm := Transform3D(Basis.from_scale(Vector3.ONE * 1000.0))
+	if not solid.create_from_faces(mm * pane.mesh.get_faces()): return false
+	var blades: Array = car.sheet.cabin.rain.wipers
+	if blades.size() != 2: return false
+	var probe := Vector3(0, 40, -20)
+	var peak := 0.0
+	var missed := 0
+	var samples := 0
+	for step in 41:
+		car.glass.state.phase = PI * step / 40.0
+		var way := Vector2.from_angle(car.glass.state.angle)
+		for blade in blades:
+			for i in 33:
+				var uv := Vector2(blade[0], blade[1]) + way * lerpf(blade[2], blade[3], i / 32.0)
+				var point := car.glass.glass.point(uv.x, uv.y) * 1000.0
+				var hit := solid.intersect_segment(point + probe, point - probe)
+				samples += 1
+				if hit.is_empty(): missed += 1
+				else: peak = maxf(peak, point.distance_to(hit.position))
+	car.glass.state.phase = 0.0
+	print("VF 7 wipers: %d samples, %d missed, maximum glass offset %.2f mm" % [samples, missed, peak])
+	return missed == 0 and peak < 1.5
 
 
 func fail(message: String) -> void:

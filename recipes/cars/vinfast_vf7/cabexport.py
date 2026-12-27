@@ -60,7 +60,7 @@ def build(L):
     return H, display, wheel, inner
 
 
-def openings(L):
+def openings(L, passes):
     two = lambda P: [[-x, y, z] for x, y, z in P]
     b, r = even(L["belt"], 300), even(L["rail"], 300)
     q = lambda l, z: tub.at_z(l, z).tolist()
@@ -72,7 +72,9 @@ def openings(L):
     s = lambda p: [p, [-p[0], p[1], p[2]]]
     quad = lambda a, b_: [s(a.tolist())[1], a.tolist(), b_.tolist(), s(b_.tolist())[1]]
     roof = [[-0.44, y(-0.2), -0.2], [0.44, y(-0.2), -0.2], [0.44, y(1.2) - 0.01, 1.2], [-0.44, y(1.2) - 0.01, 1.2]]
-    return [[p] + [r4(c) for c in cs] for p, cs in ((0.75, quad(lo, hi)), (0.69, two(front)), (0.69, front), (0.16, two(rear)), (0.16, rear), (0.05, roof), (0.12, quad(gh, gl)))]
+    panes = (("windscreen", quad(lo, hi)), ("pane-l", two(front)), ("pane-r", front),
+             ("tint", two(rear)), ("tint", rear), ("roof", roof), ("rearscreen", quad(gh, gl)))
+    return [[passes[name]] + [r4(c) for c in corners] for name, corners in panes]
 
 
 if __name__ == "__main__":
@@ -101,7 +103,12 @@ if __name__ == "__main__":
     np.savez(WORK / "shell.npz", **{f"{f}.{p}{i}_{a}": np.asarray(m[j]) for (p, f), ms in body.items() for i, m in enumerate(ms) for j, a in ((0, "v"), (2, "f")) if not p.startswith(("wheel", "hub"))})
     out = WORK / "cabin.glb"
     n = int(os.environ.get("SAMPLES", 112))
-    sky = dict(shell=str(WORK / "shell.npz"), plan=dict(colour=colour, passes=dict(windscreen=0.75, roof=0.05, rearscreen=0.12, pane=0.69, tint=0.16), twice={"seat": [tub.SEATS[1][0] - tub.SEATS[0][0], 0, 0]}, samples=n))
+    # The game, cabin daylight and baked shade must agree on transmission.
+    # Prefixes in skylit.py match the individual left and right panes.
+    S = json.loads((ASSET / "sheet.json").read_text())
+    passes = {key: S["finishes"][key]["passes"]
+              for key in ("windscreen", "roof", "rearscreen", "pane-l", "pane-r", "tint")}
+    sky = dict(shell=str(WORK / "shell.npz"), plan=dict(colour=colour, passes=passes, twice={"seat": [tub.SEATS[1][0] - tub.SEATS[0][0], 0, 0]}, samples=n))
     fine = {"in-thread": 0.0003, "in-satin": 0.00012, "in-gloss": 0.00015, "in-low": 0.0004, "in-carpet": 0.0006, "in-mat": 0.0006, "in-dark": 0.0004, "in-liner": 0.0004, "in-webbing": 0.0004, "in-rubber": 0.0003}
     crisp = ("in-chrome", "in-gloss", "in-satin", "in-satin2", "in-dash")
     pack.write(H, str(out), error=fine, usual=0.00025, kept=kept or fast, rounded=[m for _, m in H if m not in crisp], tmp=str(WORK / ("bake-none" if fast else "bake-cabin")), mapped=("in-perf",), shade=dict(reach=0.16, samples=n), sun=None if fast else sky, covered=0.0 if fast else 0.04)
@@ -124,7 +131,6 @@ if __name__ == "__main__":
     (ASSET / "scans").mkdir(exist_ok=True)
     for q in ("hide", "linen", "melange", "carpet"):
         shutil.copy(ATUM / "assets/cars/model_y/scans" / (q + ".scan.bin"), ASSET / "scans")
-    S = json.loads((ASSET / "sheet.json").read_text())
     S["parts"]["steer"] = dict(role="steering", **wheel)
     S["finishes"] = {k: v for k, v in S["finishes"].items() if not k.startswith("in-")} | F
     sx, _, sz = tub.SEATS[0]
@@ -132,7 +138,7 @@ if __name__ == "__main__":
     belt = even(L["belt"], 300)
     hb = tub.at_z(belt, -0.35)
     S["cabin"] = dict(
-        seats=tub.SEATS, openings=openings(L), lines=[],
+        seats=tub.SEATS, openings=openings(L, passes), lines=[],
         entry=dict(seat=[sx, round(sz - 0.26, 3)], handle=info["handle"], grip=r4([-hb[0] + 0.05, hb[1] + 0.005, -0.37]), tow=r4([-tub.at_z(belt, 0.08)[0] + 0.05, tub.at_z(belt, 0.08)[1] + 0.01, 0.08]), elbow=[-0.36, 1.06, -0.1],
                    sill=dict(outer=-0.93, inner=-0.70, top=round(tub.FLOOR + 0.105, 3)), railX=round(-float(tub.at_z(rail, 0)[0]) - 0.02, 3), rail=[[z, round(float(tub.at_z(rail, z)[1]) - 0.03, 3)] for z in (-0.6, -0.4, -0.2, 0, 0.15, 0.25)], pillar=0.235),
         rests=dict(sill=r4([-hb[0] + 0.06, tub.at_z(belt, -0.255)[1] + 0.005, -0.255]), feet=[[-0.555, tub.FLOOR + 0.105, -0.80], [-0.215, tub.FLOOR + 0.105, -0.80]], cup=[-0.034, 0.782, -0.24]),

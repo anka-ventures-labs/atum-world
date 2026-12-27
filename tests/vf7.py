@@ -12,6 +12,9 @@ from vehicles.visibility import depth, reflected
 
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "assets/cars/vinfast_vf7"
 sheet = json.loads((folder / "sheet.json").read_text())
+panes = ("windscreen", "pane-l", "pane-r", "tint", "tint", "roof", "rearscreen")
+transmission = [sheet["finishes"][name]["passes"] for name in panes]
+assert [row[0] for row in sheet["cabin"]["openings"]] == transmission, "Cabin light differs from glass"
 body, rubber = {}, {}
 rows = list(far.rows(folder / "body.glb.bin"))
 recipe = root / "recipes/cars/vinfast_vf7"
@@ -74,26 +77,28 @@ assert bonnet.any() and paint_normals[bonnet, 1].min() > .7, "Bonnet normal poin
 
 # Compare the reflected ray at each point with the mean direction of
 # the two adjacent rays, one 2 mm step on either side.
-def check_bend(rays, region):
+def check_bend(rays, region, limit):
     expected = rays[2:] + rays[:-2]
     expected /= np.linalg.norm(expected, axis=-1, keepdims=True)
     cosine = np.sum(expected * rays[1:-1], axis=-1)
     error = np.degrees(np.arccos(np.clip(cosine, -1, 1)))
     print(f"VF 7 bonnet {region}: peak bend {error.max():.3f} degrees")
-    assert np.isfinite(error).all() and error.max() < .30, "Kink in bonnet reflection"
+    assert np.isfinite(error).all() and error.max() < limit, "Kink in bonnet reflection"
 
 
 v, triangles = body["body", "paint"]
 along = np.linspace(-1.959, -1.371, 295)
 across = np.linspace(-.379, .379, 380)
 rays = reflected(v, triangles, paint_normals, across, along)
-check_bend(rays, "centre lengthwise")
-check_bend(rays.transpose(1, 0, 2), "centre crosswise")
+# At this pitch the fitted centre turns by at most 0.09 degrees.
+# Thinning the centre to the same tolerance as the creases facets its highlight.
+check_bend(rays, "centre lengthwise", .12)
+check_bend(rays.transpose(1, 0, 2), "centre crosswise", .12)
 # The sharp crosswise changes on the creases themselves are intentional.
 for side in (-1, 1):
     across = np.sort(side * np.linspace(.461, .619, 80))
     rays = reflected(v, triangles, paint_normals, across, along)
-    check_bend(rays, f"crease {side:+d}")
+    check_bend(rays, f"crease {side:+d}", .30)
 
 
 # Reflected elevation should flow along the paint beside the vertical lamp.
@@ -119,6 +124,31 @@ for side in (-1, 1):
     ])
     print(f"VF 7 header gaps {side:+d}: {(top < 1.31).sum()} / {top.size} points")
     assert (top >= 1.31).all(), "Opening between windscreen, roof and pillar"
+
+# Locate the top of the windscreen separately in each section. Measure up
+# from 3 mm before the last glass sample to 12 mm past it, across seal and
+# painted lip. The old leading rail climbed 24 mm in this span.
+section_x = np.linspace(-.510, .510, 205)
+section_z = np.linspace(-.470, -.295, 176)
+pane = depth(*body["body", "windscreen"], section_x, section_z)
+joint = np.maximum.reduce([pane] + [
+    depth(*body["body", key], section_x, section_z) for key in ("black", "paint", "roof")
+])
+last = len(section_z) - 1 - np.argmax(np.isfinite(pane[::-1]), axis=0)
+assert np.all((last >= 3) & (last + 12 < len(section_z))), "Missing upper windscreen edge"
+columns = np.arange(len(section_x))
+lip = joint[last + np.arange(-3, 13)[:, None], columns]
+rise = lip[-1] - pane[last - 3, columns]
+assert np.ptp(lip, axis=0).max() < .016, "Raised lip or recessed windscreen seal"
+print(f"VF 7 header rise over 15 mm: {1000*rise.min():.1f} to {1000*rise.max():.1f} mm")
+assert np.isfinite(joint).all() and rise.min() > -.003 and rise.max() < .016, "Step at roof seal"
+
+# Two leaves triangulated on the bonnet. The side silhouette alone can
+# pull a ridge up through those points. Test their mirrored locations too.
+for x, y, z in ((.048, .954, -1.992), (.525, .968, -1.880)):
+    miss = depth(*body["body", "paint"], [-x, x], [z]) - y
+    print(f"VF 7 leaf at {x} m: {1000*np.max(abs(miss)):.1f} mm")
+    assert np.max(abs(miss)) < .012, "Bonnet misses measured leaf"
 
 # Test the actual tray and liner against the right and left swept shoulders.
 # Ignore the lip around the outside of the arch. That is beyond the tyre

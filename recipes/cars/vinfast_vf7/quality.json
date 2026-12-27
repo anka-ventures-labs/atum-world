@@ -11,6 +11,7 @@
   "median_mm": 4.5,
   "p90_mm": 13,
   "max_mm": {
+    "g7/wsO": 12, "g7/hoodS": 12,
     "g7/tailO": 8, "g7/bladeO": 6, "g7/bumpO": 14, "g7/chinS": 10,
     "g9/sideB": 13, "g9/sideBb": 12, "g4/sideL": 18, "far/sideFar2": 21
   }

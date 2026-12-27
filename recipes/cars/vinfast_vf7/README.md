@@ -73,7 +73,7 @@ Allow several GB of memory. See the timing notes below.
    includes the empty space at the rounded shoulder, so its prediction is conservative.
    The shoulder check compares neighbouring heights in 51 cross sections a side at 1 mm spacing across
    the bonnet and wing. A stiffer early fit left a visible dark step of 35 mm. Keep it below 15 mm.
-   The packed version measures 9.9 and 9.5 mm. The previous benchmark measured 8.4 and 9.5 mm.
+   The fitted version measures 9.8 and 9.5 mm. At `3664852` these were 9.9 and 9.5 mm.
    Thin creases and panel boundaries are included. A reflected stripe is still worth checking.
 6. The first prototype went to 3,097 triangles in the distance. Its middle copy stayed byte-identical
    when `--far-limit .00065` brought its far copy down to 2,499. This recipe keeps that limit. Individual facets
@@ -85,10 +85,10 @@ Allow several GB of memory. See the timing notes below.
 - **Cameras.** A mark misses by 1 to 3.5 pixels in the middle in most photographs of 3,840, about 1 to 4 mm on the car; 5 in `blue`, a wide lens close by. One
   green car was left out: its lens would not solve.
 - **Finished outline** against the photo traces (`check.py`). The median absolute distance is
-  3.3 mm, the 90th percentile 10.7 mm. On `d286247` those were 3.9 and 16.8 mm.
+  3.1 mm, the 90th percentile 8.8 mm. On `3664852` those were 3.3 and 10.7 mm.
   Both use 660 samples across the same 22 traces in five photographs. The unreliable roof edge in
   `far` is still measured and is excluded from both scores. Small changes are within the uncertainty
-  of the camera fit. The largest bonnet and screen errors remain 25 and 27 mm in `g7`.
+  of the camera fit. The largest bonnet and screen errors in `g7` are 7.5 and 8.9 mm.
 - **A lesson about one camera.** The top of the screen stood 62 mm off. No Hanoi photograph was wrong: a guessed middle of its upper edge stood 4 cm too high, and the
   straight-ahead picture `far` seemed to agree. Its camera was solved on marks at the nose alone, so it is not to be trusted 1.6 m further back.
 - **Lower edge of the rear bumper.** It stood 4 cm too high in the middle and 3 at 0.7 m, since its section had been drawn between two marks and not traced, and from a chase camera one saw road below the car where there is none.
@@ -120,8 +120,9 @@ Allow several GB of memory. See the timing notes below.
 ### Exporting the glass and paint
 
 Use the fitted surface directions when reducing paint and roof glass. For the roof only, use a
-22 µm reduction setting and a turn weight of 0.56. The glass has 10,545 triangles. The first export of
-the refitted pane kept 2,298. On the central 800 by 1,140 mm of that pane the largest sampled change
+22 µm reduction setting and a turn weight of 0.56. The current roof glass has 10,374 triangles.
+Earlier tests compared the first 2,298-triangle export with a 10,545-triangle export.
+On the central 800 by 1,140 mm of that pane the largest sampled change
 in reflected direction fell from 0.73° to 0.11°. This compares exports to the fitted surface at the
 same points. The reduction setting does not guarantee a maximum error.
 
@@ -129,12 +130,12 @@ On the painted shell the turn weight goes from 0.14 to 0.28. Both finishes prese
 very narrow triangles. To check reflections, cast parallel rays down on the detailed cut bonnet and the
 packed paint, spaced every 2 mm at cell centres over |X| < 580 mm and −2020 < Z < −1340 mm.
 Interpolate and normalise the normals and compare the angles between the two reflections of the upward
-unit vector. On 197,200 points, the 95th percentile went from 0.77° to 0.23°. The maximum fell from
+unit vector. In that earlier study of 197,200 points, the 95th percentile went from 0.77° to 0.23°. The maximum fell from
 3.89° to 0.96°. These are comparisons to the corresponding fitted surfaces before export.
 They do not measure agreement with the original vehicle.
 The four outer tyre sidewalls now face outwards before baking. Their material is unchanged.
 
-### Rear quarter and bonnet
+### Rear quarter and bonnet at `3664852`
 
 The `g7` side view shows the tail and black blade standing too far back. Use the signed error to
 estimate a smooth displacement along Z. Carry the fitted section through the paint, glass, lamp
@@ -142,7 +143,7 @@ covers, trim and cabin lines. Keep the hubs fixed. Transform normals with the in
 of the local deformation. The correction is largest at the lamp and fades towards the centre.
 The other outlines help check for regressions. This is a fit to the survey, without a separate holdout.
 
-Smooth only the estimated crest height on a 1 mm grid with a 6 mm Gaussian, then sample the
+In `3664852`, smooth only the estimated crest height on a 1 mm grid with a 6 mm Gaussian, then sample the
 bonnet at 9 mm. Preserve vertices where the ridges flatten out, at 250–648 mm from centre,
 −2.03 to −1.27 m along Z and over 820 mm high. Holding the full strip across the centre
 raised the body to 352,575 triangles. Protecting the 160–648 mm strip also exceeded the
@@ -167,7 +168,7 @@ For each of the 28 columns sum the absolute changes of the reflected ray's eleva
 on the left and right fell from 59.93° and 62.39° to 13.01° and 13.01°. Keep both below 20°.
 This describes the behaviour of a moving highlight on this panel. It cannot establish its true curvature.
 
-The roof check keeps the original ambiguous search strips. In `g7`, one point near the aerial reports
+At `3664852` the roof check keeps the original ambiguous search strips. In `g7`, one point near the aerial reports
 32 mm because the strip reaches 30 mm along the edge. Check the roof separately at `roofR`,
 `roofH` and `roofC` with the upper fin excluded. The largest error in those extra tests is
 8.1 mm. Intersect the bright upper edge in `g7` with the vehicle centre plane to estimate
@@ -185,7 +186,7 @@ This is a fit to the same image. The hidden foot and sidewall profile are estima
 | Rear corner, g9 | 21 | 8 |
 | Rear lower corner, g9 | 10 | 8 |
 
-### Packed geometry relative to `d286247`
+### Earlier export, `d286247` to `3664852`
 
 | Mesh | Previous triangles | Current triangles | Previous bytes | Current bytes |
 | --- | ---: | ---: | ---: | ---: |
@@ -205,3 +206,64 @@ These are stage observations with concurrent tests, with no claim about speed on
 
 File size and triangle counts do not predict frame time. Check on target hardware before applying
 these settings to another model.
+
+## Windscreen, bonnet and finish relative to `3664852`
+
+Use [the production protocol](../../../tools/vehicles/PIPELINE.md) for the shared steps.
+The offsets in `skins.py` are specific to this car and its camera solutions. Preserve the
+bottom corners and pillar curves. Raise the middle of the glass between them and fair
+the front roof rail to follow the pane. Adjust the interior bonnet controls while holding
+the edges, the centre tangent and the two points located from leaves lying on the car.
+The control displacements are in millimetres and act through spline basis functions.
+Their largest value is much larger than the movement of the finished surface.
+
+| Packed mesh, maximum absolute distance | Before mm | After mm |
+| --- | ---: | ---: |
+| Windscreen, g7 wsO | 27.1 | 8.9 |
+| Bonnet, g7 hoodS | 25.1 | 7.5 |
+| Glass into roof, g6 wsR | 15.9 | 12.5 |
+| Glass into roof, g7 wsR | 15.5 | 7.4 |
+
+The two extra traces over the seal overlap the main traces. Each adds 30 checks outside
+the 660-sample score. The ambiguous roof and fin point remains at 32 mm. The largest
+roof-only miss is 8.3 mm. No independent holdout is available.
+
+The top edge of the design glass is a compromise. Project the final row of the uncut
+screen and its mirror into each `wsT` view. Interpolate its image height at each trace X
+after resampling at 12 pixel intervals. Median absolute vertical errors in pixels changed
+from 0.99 to 3.33 in `g4`, 6.28 to 8.41 in `high`, 13.03 to 9.14 in `mias` and 27.38 to
+24.62 in `far`. The cameras disagree. Keep the individual results visible.
+
+On the packed car locate the top of the glass in 205 sections, 5 mm apart. Measure
+from 3 mm before the edge to 12 mm beyond it. The greatest rise fell from 23.9 to
+6.7 mm. Check the entire span for dips and the corners separately for openings. Keep
+the narrower ceramic backing out of the roof opening. The two bonnet heights miss the leaf
+positions by 0.3 and 8.5 mm. The second point was closer before, at about 3 mm.
+
+A moving light exposed flat patches in the simplified centre of the bonnet. Keep the
+sampled paint across the crown and both ridges. Changing the reduction tolerance on black
+trim from 0.30 to 0.35 mm makes room within the body budget. The projected reflection
+test in `tests/vf7.py` limits the local change in the centre to 0.12° at a 2 mm pitch.
+The creases retain their 0.30° limit. The largest changes in the centre were 0.083°
+along the car and 0.067° across it. In the rear reflection check the largest sums
+were 12.85° and 12.90°. The `g7` tail peak rounds to 5 mm, previously 4 mm. The checks cover only the sampled angles.
+
+Keep the measured pigment. Estimate the clear coat from the highlights in `g4`, and the
+side glass from the contrast in `g7`. Front side glass passes 0.74 and rear side glass 0.10.
+These are rendering settings, without photometric calibration. The cabin's seven openings
+and the Blender daylight pass take their transmission from the body finishes. Test both
+wipers against the packed glass over 41 sweep positions with 33 points apiece. The
+headless rig checks contact between the rain grid and the triangles. It cannot judge
+the appearance of a moving blade on the target display.
+
+| Mesh | Before triangles | After triangles | Before bytes | After bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Body | 344,433 | 341,697 | 12,940,108 | 12,585,400 |
+| Cabin | 185,038 | 184,655 | 4,700,680 | 4,692,412 |
+| Mid | 12,000 | 11,998 | 566,920 | 554,704 |
+| Far | 2,500 | 2,498 | 171,024 | 175,228 |
+
+Total across the four meshes changed by -2.02%. The first lighting run used 32 samples.
+Repacking the bonnet with cached lighting took 716.7 s. A verified unchanged release
+took 1.56 s inside the driver. These timings are observations on a shared
+four-core Linux runner, with concurrent tests. Target frame time remains unmeasured.

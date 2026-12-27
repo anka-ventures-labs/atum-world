@@ -75,7 +75,9 @@ def canopy(heap, roof, hatch, channel, seam, boundary, probes, glass_limits, cut
     cut(roof, "body", "paint", frame, gap=.0035)
     cut(roof, "body", "roof", pane, gap=.0035, inset=.001, radius=.0015, depth=.005)
     # Interior black ceramic border masks the seal and the edge of the liner.
-    back(roof, "body", center.difference(full.buffer(-.021)), inset=.010)
+    # back() adds another 4 mm. Leave 19 mm in total after the return,
+    # including where the new front rail curves into the daylight opening.
+    back(roof, "body", center.difference(full.buffer(-.015)), inset=.010)
     back(roof, "body", lid.buffer(-.01), inset=.012)
     back(roof, "body", side, inset=.016)
     # A flush dark seal follows the cut. No tube across the center plane.

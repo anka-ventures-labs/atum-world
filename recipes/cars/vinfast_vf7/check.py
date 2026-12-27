@@ -42,6 +42,18 @@ for key, row in report["traces"].items():
           "worst", round(row["mm"][row["peak"]]), "at", np.round(row["point_m"], 2))
 print(f"{report['samples']} samples: median {report['median_mm']:.1f} mm, 90 % {report['p90_mm']:.1f} mm")
 
+# Cross the top seal in both side views, including the roof just behind
+# it. Keep these overlapping traces out of the original aggregate.
+joint = {}
+for view in ("g6", "g7"):
+    planes = skim.planes(K[view], O["wsR"]["tr"][view], (1900, 1700), n=30)
+    mm, _ = inspection.contour(p, planes)
+    joint[view] = float(np.max(abs(mm)))
+    if joint[view] > (15 if view == "g6" else 11):
+        report["failed"].append(view + "/wsR")
+report["header_peak_mm"] = joint
+print("Windscreen and roof, maximum mm", joint)
+
 # The original 30 mm search strips can reach across the roof to the aerial.
 # Retain that score above. Also measure the sheet and the fin independently.
 fin = (abs(p[:, 0]) < .05) & (p[:, 2] > 1.3) & (p[:, 2] < 1.6) & (p[:, 1] > 1.55)

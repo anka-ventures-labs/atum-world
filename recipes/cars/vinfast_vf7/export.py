@@ -19,12 +19,22 @@ def finishes():
     lamp = lambda c, g, **k: dict(kind="lamp", pigment=c, glow=g, **k)
     white, red, amber = "#f4f8ff", "#ff1c10", "#ff7a10"
     first = next(iter(PAINTS.values()))
-    F = dict(paint=dict(kind="paint", rough=0.38, coat_roughness=0.20, gap=0.26, **first), windscreen=glass(0.75, outside_specular=0.55), rearscreen=glass(0.12, outside_specular=0.43), roof=glass(0.05, outside_specular=0.46), tint=glass(0.16, outside_specular=0.5), lens=glass(0.94, outside_specular=0.27, tint="#ffffff", lamp=True), smoke=glass(0.64, outside_specular=0.40, tint="#ffffff", lamp=True))
+    # Keep the surveyed pigment. The gloss and transmission are estimates
+    # from the g4 bonnet highlights and the front/rear contrast in g7.
+    F = dict(
+        paint=dict(kind="paint", rough=.34, coat_roughness=.17, gap=.22, **first),
+        windscreen=glass(.75, outside_specular=.55),
+        rearscreen=glass(.12, outside_specular=.43),
+        roof=glass(.05, outside_specular=.46),
+        tint=glass(.10, outside_specular=.42),
+        lens=glass(.94, outside_specular=.27, tint="#ffffff", lamp=True),
+        smoke=glass(.64, outside_specular=.40, tint="#ffffff", lamp=True),
+    )
     F.update(liner=trim("#242527", 0.85), trim=trim("#27282b", 0.48, stipple=0.6), black=trim("#111214", 0.21), piano=trim("#060607", 0.10), rubber=trim("#2a2928", 0.78), rim=trim("#55575b", 0.36, 0.85), metal=trim("#8d8f92", 0.38, 1.0), chrome=trim("#c9ccd0", 0.14, 1.0), alloy=trim("#dededb", 0.25, 0.82), mirror=trim("#f2f4f5", 0.02, 1.0), caliper=trim("#3a3b3d", 0.45), reflector=trim("#6a0906", 0.12), aero=trim("#1d1e20", 0.42))
     F.update(drl=lamp("#a9adb2", white), beam=lamp("#243442", white, rough=0.10, metal=0.55), tail=lamp("#4a0504", red, rough=0.2), brake=lamp("#4a0504", red, rough=0.2), reverse=lamp("#eceef0", white))
     F.update({"turn-fl": lamp("#a9adb2", white), "turn-fr": lamp("#a9adb2", white), "turn-rl": lamp("#a6a6a6", amber, metal=0.35), "turn-rr": lamp("#a6a6a6", amber, metal=0.35)})
     for side, s in (("l", 1), ("r", -1)):
-        F["pane-" + side] = glass(0.69, outside_specular=0.55, axis=r4([s * PANE["axis"][0], PANE["axis"][1]]), travel=round(s * PANE["travel"], 4), belt=r4(PANE["belt"]))
+        F["pane-" + side] = glass(.74, outside_specular=.50, axis=r4([s * PANE["axis"][0], PANE["axis"][1]]), travel=round(s * PANE["travel"], 4), belt=r4(PANE["belt"]))
     return F
 
 
@@ -48,7 +58,7 @@ if __name__ == "__main__":
     H = pickle.load(open(WORK / "body.pkl", "rb"))
     info = json.loads((WORK / "body.json").read_text())
     PANE = info["pane"]
-    TOL = dict(paint=0.00015, rubber=0.0009, rim=0.0004, trim=0.0004, black=0.0003, metal=0.0005, alloy=0.0003, aero=0.0004, chrome=0.0003, piano=0.00006)
+    TOL = dict(paint=0.00015, rubber=0.0009, rim=0.0004, trim=0.0004, black=0.00035, metal=0.0005, alloy=0.0003, aero=0.0004, chrome=0.0003, piano=0.00006)
     clear = ("paint", "black", "tint", "trim", "lens", "smoke", "roof", "windscreen", "rearscreen", "pane-l", "pane-r", "mirror")
     out = WORK / "body.glb"
     # Preserve bends and shading normals where a clear coat reflects long lines.
@@ -58,13 +68,13 @@ if __name__ == "__main__":
     mirrors["paint"].update(turn=.28, keep_slivers=True)
     # Reflected bands on a broad, nearly flat pane show every bend.
     mirrors["roof"].update(error=.000022, turn=.56, keep_slivers=True)
-    # Preserve the bends from the two ridges into the broad centre.
-    # Keep thinning the flatter 500 mm strip along the centreline.
     paint = np.vstack([piece[0] for piece in H["body", "paint"]])
     x, y, z = paint.T
-    ridge = (abs(x) >= .25) & (abs(x) < .648) & (z > -2.03) & (z < -1.27) & (y > .82)
+    # Keep the sampled crown as well as the long ridges. Even in the
+    # shallow centre, large triangles make the moving highlight facet.
+    bonnet = (abs(x) < .648) & (z > -2.03) & (z < -1.27) & (y > .82)
     pack.write(
-        H, str(out), held={"paint": paint[ridge]}, mirrors=mirrors, error=TOL, turn=dict.fromkeys(clear, 0.02), tone={"paint": 0.003, "black": 0.0015, "trim": 0.001}, rounded=CURVED,
+        H, str(out), held={"paint": paint[bonnet]}, mirrors=mirrors, error=TOL, turn=dict.fromkeys(clear, 0.02), tone={"paint": 0.003, "black": 0.0015, "trim": 0.001}, rounded=CURVED,
         shade=dict(clear=GLASS, ground=[-0.93, -2.25, 0.93, 2.2], alone=["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"], samples=int(os.environ.get("SAMPLES", 128))), kept=kept or fast, seams=dict(paint=0.006, black=0.006), tmp=str(WORK / ("bake-none" if fast else "bake-body")),
     )  # fmt: skip
     ASSET.mkdir(parents=True, exist_ok=True)

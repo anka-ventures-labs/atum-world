@@ -1386,3 +1386,12 @@ an offline viewer for contour reports and a shared transform for fitted sections
 The VF 7 uses those tools for its bumpers, rear lamps and roof aerial. The 90th percentile error in
 the same 660 contour samples fell from 16.8 to 10.7 mm. No other vehicle was rebuilt.
 See the [protocol](tools/vehicles/PIPELINE.md) and [measured limits](recipes/cars/vinfast_vf7/README.md).
+
+## VF 7 windscreen, bonnet and glass transmission · 27 December 2026
+
+Atum World gained a [procedure for fitting adjoining panels](tools/vehicles/PIPELINE.md)
+and VF 7 tests for the roof seal, bonnet heights, moving wipers and cabin daylight.
+The largest errors along the windscreen and bonnet in the side view fell from 27.1 and
+25.1 mm to 8.9 and 7.5 mm. The same 660 samples gave a 90th percentile of 8.8 mm.
+Only the VF 7 changed. The [recipe](recipes/cars/vinfast_vf7/README.md) records where the
+fit got worse and the cost of preserving the bonnet reflections.

@@ -13,6 +13,49 @@ def rows_fit(rows,bu,bv,pts,out=(),stiff=2e-3,centre=(),inner=(0,.8,0),nu=160,nv
     return S
 pos=lambda n,x=.02:(lambda q:q[q[:,0]>x])(resamp(L3[n],.03))
 anyw=lambda P:np.ones(len(P),bool)
+def crown_bonnet(sheet):
+    """Raise the forward ridges without opening the seam around the bonnet.
+
+    Millimetres of height at interior controls, from g7 hoodS and the two
+    measured leaves. Rows run from the centre towards the wing. Columns
+    run back from the nose. Repeat the first row for a level centre tangent.
+    Keep the leading and trailing edges, the wing edge and its tangent.
+    """
+    rise = np.array([
+        [1, 2, -8, 9],
+        [1, 2, -8, 9],
+        [19, 84, 18, -16],
+        [13, 19, -16, 3],
+        [0, -9, -6, 4],
+    ])
+    net = sheet.C.reshape(7, 7, 3)
+    net[:-2, 1:-2, 1] += rise / 1000
+    sheet.grid()
+
+
+def fair_front_glass(pane, roof):
+    """Join the leading roof rail to the bowed screen before cutting panels.
+
+    The g7 wsO trace constrains the bow. Keep both lower corners and the
+    measured pillar curves fixed. The first two rows share the centre
+    tangent. Changes to the middle of the screen fade towards the pillars.
+    Distances on the control nets are in millimetres below.
+    """
+    glass = pane.C.reshape(6, 6, 3)
+    across = [1, 1, .90, .61, .26, 0]
+    glass[:, :, 1] += np.outer(across, [0, 5, 16, 18, 2.7, -3]) / 1000
+    glass[:, :, 2] += np.outer(across, [0, 0, -5, -6, 2, 6]) / 1000
+    pane.grid()
+
+    # A low painted lip follows the upper glass edge. Blend it into the
+    # next row using g7 wsR. Retain the small return under the pillar cap.
+    rail = roof.C.reshape(5, 7, 3)
+    rail[:, 0, 1] = np.array([1485, 1485, 1482.5, 1483, 1473]) / 1000
+    rail[:, 0, 2] += np.array([6, 6, 6, 3, 0]) / 1000
+    rail[:, 1, 1] += np.array([4, 4, 7, 5, 0]) / 1000
+    roof.grid()
+
+
 def bonnet(wall):
     """Heights over the ground plan. Measured: both ends, the seam, two leaves lying on it (seen in two photographs each), the outline from the side,
     which the ridge at 0.38 m from the middle makes. Between ridge and middle: 12 mm lower, estimated from the leaf."""
@@ -40,11 +83,13 @@ def bonnet(wall):
         q=lerp(fr,bk,t); e=se[int(t*(len(se)-1))]; h=np.linspace(0,1,24)[:,None]; q=q+(e-q[-1])*h**2; q[:,1]=g(q[:,[0,2]]); rows.append(q)
     S=outside(lofted(rows,A([0,.3,.6,.82,1.]),A([0,.12,.35,.65,1.]),160,80),A([0,.6,-1.5]))
     S.fit(S.P[::5],stiff=1e-5,centre=('u0',),rounds=3)  # square to the centre plane, so that both halves meet without a crease
+    crown_bonnet(S)
     d=S.foot(np.vstack([f,b,s,leaf]))[2]; print('bonnet miss med',round(np.median(d)*1000,1),'max',round(d.max()*1000,1),'leaves',(d[-2:]*1000).round(1),'middle',g([[0,-1.65]]).round(3))
     return S
 def screen(tell=True,ztop=-.44,ytop=1.487,bow=.012):
-    """Straight between two even curves, with one bow: a screen that waves would curl every reflection. The sides are the traced edges. The middle of the upper
-    edge and the bow come from fitws.py: three front photographs and two side ones agree on them within 10 mm."""
+    """Initial pane from the side edges and the front views in fitws.py.
+    Fair its upper edge with the roof before using it for glass or rain.
+    """
     e=L3['wsS'][np.argsort(L3['wsS'][:,1])]; q=np.polyfit(e[:,1],e[:,[0,2]],2); side_=lambda y:A([np.polyval(q[:,0],y),y,np.polyval(q[:,1],y)])
     y0,y1=1.070,1.478; lo1,hi1=side_(y0),side_(y1); g=np.linspace(0,1,16)[:,None]
     lo0,hi0=A([0,1.070,-1.225]),A([0,ytop,ztop]); shape=lambda a,b,k:np.c_[g*b[0],a[1]+(b[1]-a[1])*g**2,a[2]+(b[2]-a[2])*g**k]
@@ -52,9 +97,19 @@ def screen(tell=True,ztop=-.44,ytop=1.487,bow=.012):
     def make(c):
         rows=[lerp(lo,hi,t)+(c+(edge-c)*g**2)*n*4*t*(1-t) for t in np.linspace(0,1,7)]
         return outside(lofted(rows,A([0,.35,.7,1.]),A([0,.35,.7,1.]),160,80),A([0,.8,0]))
-    out=skim.planes(Mir(K['g7']),A(O['wsR']['tr']['g7'])[:6],(1500,1300),n=30)
-    best=(0,bow) if bow is not None else min(((float(np.median(np.abs(skim.touch(S:=make(c),out)[0]))),c) for c in np.arange(0,.045,.003))); S=make(best[1]); t=skim.touch(S,out)[0]
-    if tell: print('windscreen bow',round(best[1],3),'edge',round(edge,3),'outline med',round(float(np.median(t))*1000,1),'worst',round(float(np.abs(t).max())*1000),'edge line miss',(S.foot(e)[2]*1000).max().round(1),'corner',(S.foot((X3['wt_l']*[-1,1,1])[None])[2]*1000).round(1))
+    if bow is None:
+        # Only the lower section belongs to the glass. A strip outside the
+        # sheet returns a sentinel, not a measured distance.
+        out = skim.planes(Mir(K['g7']), O['wsO']['tr']['g7'], (1900, 1700), n=30)
+        def error(c):
+            delta = skim.touch(make(c), out)[0]
+            return np.median(abs(delta)) if np.all(abs(delta) < 1) else np.inf
+        bow = min(np.arange(0, .045, .003), key=error)
+        if not np.isfinite(error(bow)):
+            raise ValueError("No complete windscreen contour")
+    S = make(bow)
+    if tell:
+        print("Initial windscreen bow", round(bow, 3), "edge", round(edge, 3))
     return S
 def roof_sections(sheet):
     """Soft cross-sections for the panoramic pane, in metres.
@@ -120,4 +175,7 @@ if __name__=='__main__':
     GEAR.check_marks({a + b: marks["w" + a + "_" + b] for a in "fr" for b in "lr"}, .005)
     # Keep the fit flexible at the bonnet shoulder. Doubling the wall
     # stiffness moved the meeting line clear of the wing in the side view.
-    B_=build(verbose=False); D_=dict(band=B_,bonnet=bonnet(B_),screen=screen(),roof=roof(),side=side()); keep(D_)
+    wall = build(verbose=False)
+    sheets = dict(band=wall, bonnet=bonnet(wall), screen=screen(), roof=roof(), side=side())
+    fair_front_glass(sheets['screen'], sheets['roof'])
+    keep(sheets)
