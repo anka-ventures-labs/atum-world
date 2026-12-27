@@ -372,3 +372,5 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **While something is still coming, the world must stand still.** A curtain only hides. Behind it a car drove on and saved its trip.
 - **Test at the player's window size.** At 1280 by 720 all was well. On a Retina screen the game filled two thirds of the page.
 - **Listen as well.** The browser build was silent, and nothing had complained.
+- **Look at a whole drive, from outside too.** Every number was good while trees lay across the road and all far cars were white. Six standing views had shown neither, and the owner saw both within minutes. A picture every five seconds, side by side on one sheet, shows it at a glance.
+- **What comes back at the same place is in the data.** Two drives with the fault at the same three points of the road ruled out chance, memory and the browser, and led to one number of each tree.

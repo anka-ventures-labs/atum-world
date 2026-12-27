@@ -47,7 +47,7 @@ laptop. It suits somebody who is to look at a build today, without a package to 
 | `display/simple_files.gd` | Every shader file of a copy of the game, turned for the simple renderer |
 | `web/shell.html` | The page: how far the loading is, then the game |
 | `web/ahead.js` | Shaders made while the files travel, from a list that a run of the game wrote |
-| `web/renderer.js` | Two faults of the simple renderer, mended |
+| `web/renderer.js` | Three faults of the simple renderer, mended |
 | `web/pack.mjs`, `web/serve.mjs` | Brotli copies, and a small server that hands them out |
 | `onward/later.gd` | In the game: files that come while one plays |
 

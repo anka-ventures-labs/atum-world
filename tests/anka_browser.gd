@@ -16,6 +16,8 @@ func expect(ok: bool, what: String) -> void:
 func _init() -> void:
 	turning()
 	stacking()
+	pouring()
+	leaving()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -51,6 +53,49 @@ void fragment() {
 	expect(Simple.turned(halves).count("anka_to_light(") == 1, "A picture with two declarations is turned twice")
 	# What it writes must be a shader. The headless renderer reads none, so its uniforms are asked of the file it is given.
 	expect(Simple.adapt(wall) == wall or Simple.needed(), "The full renderer was given a turned shader")
+
+
+func leaving() -> void:
+	var away: Node = preload("res://addons/anka_world/interface/away.gd").new()
+	var said := []
+	away.left.connect(func(): said.append(AudioServer.is_bus_mute(0)))
+	away.back.connect(func(): said.append(AudioServer.is_bus_mute(0)))
+	for hidden in [false, true, true, false]: away.look(hidden)
+	AudioServer.set_bus_mute(0, true)
+	for hidden in [true, false]: away.look(hidden)
+	expect(said == [true, false, true, true], "A page out of sight is heard, or one that was silent before is loud again: %s" % [said])
+	AudioServer.set_bus_mute(0, false)
+	away.free()
+
+
+func pouring() -> void:
+	var rows := PackedFloat32Array(range(32))
+	var out := Simple.whitened(rows)
+	expect(out.size() == 40 and out.slice(0, 12) == rows.slice(0, 12) and out.slice(12, 16) == PackedFloat32Array([1, 1, 1, 1]) and out.slice(16, 20) == rows.slice(12, 16) and out.slice(20, 32) == rows.slice(16, 28) and out.slice(36) == rows.slice(28), "Rows are mixed up when white is put in")
+	var was := Simple._needed
+	for simple in [true, false]:
+		Simple._needed = simple
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.use_custom_data = true
+		many.instance_count = 2
+		Simple.pour(many, rows)
+		Simple.pour(many, rows)
+		expect(many.use_colors == simple and many.instance_count == 2, "Rows with numbers and no colour are given to the simple renderer as they are" if simple else "The full renderer gets colours that nobody asked for")
+	Simple._needed = was
+	expect(_around("many.use_custom_data = true\nmany.buffer = rows\n") and not _around("many.use_colors = true\nmany.use_custom_data = true\nmany.buffer = rows\n") and not _around("many.use_custom_data = true\nSimple.pour(many, rows)\n"), "The search for ways around pour() is blind")
+	for path in _scripts("res://addons/anka_world"):
+		expect(not _around(FileAccess.get_file_as_string(path)), path + " fills a MultiMesh that has numbers and no colours without display/simple.gd, pour()")
+
+
+func _around(text: String) -> bool:
+	return text.contains("use_custom_data = true") and not text.contains("use_colors = true") and RegEx.create_from_string("\\.buffer\\s*=[^=]").search(text) != null
+
+
+func _scripts(folder: String) -> Array:
+	var out: Array = Array(DirAccess.get_files_at(folder)).filter(func(f): return f.ends_with(".gd")).map(func(f): return folder.path_join(f))
+	for one in DirAccess.get_directories_at(folder): out.append_array(_scripts(folder.path_join(one)))
+	return out
 
 
 func picture(side: int, colour: Color) -> ImageTexture:
