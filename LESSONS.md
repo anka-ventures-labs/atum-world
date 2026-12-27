@@ -71,6 +71,8 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Who opens a gate meets what was behind it.** Poles without a body had stood at the back of the pavement since the beginning, and nobody could get there. With yards behind it one walks through them. When ground becomes open, ask of everything on it whether it is solid.
 
 - **Two things oddly close together: ask the photograph again.** A lamp on a sign's mast stood two metres from a lamp post. The picture had one lamp there, on the post. A list that was read once has mistakes that show only when it is built.
+- **A photograph from above tells how worn, not how bright.** In one that was developed for the eye asphalt was nearly as light as concrete. Keep its differences, and give each kind of ground the light that it is known to throw back: about 0.12 for worn asphalt, 0.33 for old concrete.
+- **What is usual has to change slowly.** Each section cleaned its photograph by its own middle value, and a crossing was cut in two by a straight edge. Blend the middles of neighbouring sections.
 
 ## Motion and feel
 
@@ -404,3 +406,4 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Judge the browser's light in the browser.** Desktop Compatibility burns out whatever is pale in the sun; the page does not, because `tools/play/web/renderer.js` adds sun and sky before it tones them. A café had its paint darkened by a quarter against a fault that only its desktop pictures had, and stood grey in the page. And the mending was nearly written a second time: before you mend the renderer, read the head of `renderer.js`, which lists what is mended.
 - **A room's light that is baked lets no sun in.** A real sun over a thin roof leaked onto the floor of a closed room wherever the shadow's two steps were coarse. `interior/furnished.gd` with baked light draws by its pages alone: no sun, no leak, the same in both renderers. What the tool gives white without its drawn pictures (timber, stone) takes its tone and a scanned grain through `tint` and `picture` of the baked material.
 - **A builder names roles, not slots.** `s.box("boards", ...)` in a new archetype fails with a bare `KeyError`: a slot is the name a plan uses, and the drawing takes the role behind it (`"joinery.white"`). A colour that no role has yet is a new role in `finishes.py`.
+- **Hold the street against the survey, not against the eye.** Bumps in a street looked like a wrong trace of its kerbs. The heights along its line, read as a gradient every 4 m, said it in a minute: 6, 3, 8, 6 %. They came from a bank beside it on a coarse grid. The laser's own ground points, one raster of 280 kB, then put street, hill and houses at one height.
