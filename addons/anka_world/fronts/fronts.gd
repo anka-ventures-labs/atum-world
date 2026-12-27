@@ -663,6 +663,28 @@ func fill(at: Vector3) -> void:
 	if _stale: _gather()
 
 
+## Every kind of cell once, too small to see, before `at` for two pictures. Call it behind a curtain: the shader of rails, say, is otherwise made when the first balcony comes near, and a browser stood still for 1.3 s in the middle of a street.
+func rehearse(at: Vector3) -> void:
+	if index.is_empty() or not is_inside_tree(): return
+	var nothing := PackedFloat32Array()
+	nothing.resize(FIELDS)
+	var stood: Array[Node] = []
+	# One of each shape of mesh and way to throw a shadow is what shaders differ by.
+	var had := {}
+	for mesh in _kinds:
+		if had.has(mesh.get_surface_count()): continue
+		had[mesh.get_surface_count()] = true
+		for i in mesh.get_surface_count(): mesh.surface_set_material(i, _clear if i else _solid)
+		var node := _instances(mesh, nothing, AABB(at - Vector3.ONE * 5.0, Vector3.ONE * 10.0), null)
+		add_child(node)
+		stood.append(node)
+	# Not `frame_post_draw`: without a screen that never comes.
+	for i in 3:
+		if is_inside_tree(): await get_tree().process_frame
+	for node in stood:
+		if is_instance_valid(node): node.queue_free()
+
+
 ## A section's strips as cells: {mesh: buffer for a MultiMesh}. Runs on any thread.
 func cells(row: Dictionary) -> Dictionary:
 	var out := {}

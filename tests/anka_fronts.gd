@@ -188,6 +188,10 @@ func _initialize():
 		check(all == cells and cells > 20, "%d cells of %d" % [cells, all])
 		glows(part, fronts)
 		var there := Vector3(fronts.index.sections[0].low[0], 0, fronts.index.sections[0].low[2])
+		var children: int = fronts.get_child_count()
+		await fronts.rehearse(there)
+		await process_frame
+		check(fronts.get_child_count() == children, "%s: a rehearsal leaves things behind" % part)
 		fronts.fill(there)
 		var due: Array = fronts.index.sections.filter(func(row): return fronts._away(row, there) < fronts.near)
 		# Only near sections throw shadows cell by cell.
