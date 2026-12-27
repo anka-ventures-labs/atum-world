@@ -1135,3 +1135,10 @@ Before this landed, a review found and these tests now hold: a yesterday's save 
 
 - `tools/play/web/steady.js` with `pack.mjs`: the large files of a page come in pieces, and a piece that breaks off or falls silent goes on where it stopped. Before, one break while loading left the player with an error and no game. The page says that it is trying again.
 - The Model Y's lining under the windscreen's edge reflected 0.15 % of the light, less than any real black. It has 2.5 % now, as black plastic has, so that one sees its shape from the driver's seat. All dark channels of the cabin share it.
+
+## Sound without clicks · 27 December 2026
+
+- `tools/play/web/bridge.js`: without threads a game mixes between two pictures, and when one was late the sound broke off and came back in one sample. Now the last moment is played on, backwards from where it stopped, fades after a third of a second, and gives way within 5 ms, also when gaps follow each other. `pack.mjs` lays it before Godot's audio worklet. On a drive through Malibu 28 holes and 43 clicks in 34 s became none after the start, but for one stop of more than a second, which fades out.
+- `tools/sound_bank.py` lays loops so that Godot plays their seam without a step: a run-up of one QOA frame before the beginning (`lead` in the index, read by `audio/bank.gd`), since the packing starts from nothing, and 64 samples past the end, where Godot looks before it turns back. **Upgrading:** pack a bank again to gain by it. Old banks play as before.
+- `"mend": true` in a clip's recipe takes cracks and pops out of a recording and lays the sound beside them in their place.
+- `tools/play/clicks.py TAPE.wav` counts holes and clicks in a recording of a game.

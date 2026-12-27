@@ -21,6 +21,23 @@ try {
   writeFileSync(join(work, 'secret'), 'no')
   symlinkSync(join(work, 'secret'), join(work, 'page/way-out'))
   assert.match(execFileSync('node', [join(web, 'pack.mjs'), join(work, 'page')], { encoding: 'utf8' }), /before the game begins/)
+  {
+    // A mixer that comes late, again and again with a moment between, 40 ms here and half a second there, under a 200 Hz tone: no step, no hole, silence only after a third of a second, and the tone itself untouched.
+    const rate = 48000, made = {}, box = vm.createContext({ sampleRate: rate, registerProcessor: (name, Player) => { made[name] = Player }, Float32Array, Math })
+    vm.runInContext(readFileSync(join(web, 'bridge.js'), 'utf8') + `registerProcessor('p', class { process(_, [[a, b]], { late, at }) { if (!late) for (let i = 0; i < a.length; i++) a[i] = b[i] = 0.5 * Math.sin((at + i) / 48000 * 200 * 2 * Math.PI); return true } })`, box)
+    const player = new made.p(), heard = [], late = (k) => (k >= 60 && k < 80 && ![63, 66, 67, 71].includes(k)) || (k >= 100 && k < 115) || (k >= 200 && k < 390)
+    let at = 0
+    for (let k = 0; k < 500; k++) {
+      const out = [[new Float32Array(128), new Float32Array(128)]]
+      assert.equal(player.process([], out, { late: late(k), at }), true)
+      if (!late(k)) at += 128
+      heard.push(...out[0][0])
+    }
+    const step = Math.max(...heard.map((v, i) => i ? Math.abs(v - heard[i - 1]) : 0)), loud = (a, b) => Math.hypot(...heard.slice(a * 128, b * 128)) / Math.sqrt((b - a) * 128)
+    assert.ok(step < 0.03, `a step of ${step}`)
+    assert.ok(loud(100, 115) > 0.25 && loud(345, 389) === 0 && loud(392, 500) > 0.34, `${loud(100, 115)} ${loud(345, 389)}`)
+    assert.ok(Math.abs(heard[50 * 128 + 7] - 0.5 * Math.sin((50 * 128 + 7) / rate * 200 * 2 * Math.PI)) < 1e-6)
+  }
   const server = createServer(handler(join(work, 'page'))).listen(0, '127.0.0.1')
   await new Promise((then) => server.once('listening', then))
   const ask = (path, headers = {}, method = 'GET') => new Promise((then, fail) => {
