@@ -1247,3 +1247,9 @@ The open ground of `landscape/` was plain grey in a browser: with sixteen pictur
 - `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
 - `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
 - `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
+
+## Browser road jumps and eviction · 28 December 2026
+
+A jump cancels the previous stretch download, and a town leaving the tree releases its section requests. Otherwise Later kept the old callbacks and a return to the same path could wait forever. The shared fix covers every streamed road and town. Both failures were reproduced in the headless browser tests, which now pass.
+
+The country suite exposed two offline scan fixtures that still implemented the old material interface. They now supply images and test sharing both layered textures across independent readers with four scans and with the optional fifth.
