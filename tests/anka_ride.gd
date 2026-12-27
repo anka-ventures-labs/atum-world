@@ -105,6 +105,11 @@ func trip(folder: String, name: String) -> void:
 	var shown := dash._said
 	dash.show_now({"hour": 9.0})
 	check(dash.get_viewport() == ride.car.screen and dash.gear() == "D" and shown[0] >= 0 and is_same(dash._said, shown), name + "the screen shows it, and is only drawn again when something has changed")
+	var map: Rect2
+	for id in ride.traffic.net.at.size():
+		for p: Vector3 in ride.traffic.net.at[id]: map = map.expand(Vector2(p.x, p.z) - dash._middle) if map.size else Rect2(Vector2(p.x, p.z) - dash._middle, Vector2.ONE * 0.001)
+	var box: AABB = dash._streets[1].get_aabb()
+	check(dash._streets.size() == 2 and box.position.x < map.position.x and box.end.y > map.end.y and box.size.x < map.size.x + 30.0, name + "all streets are on its map, laid once")
 	dash.show_now({"hour": 22.0})
 	check(dash._said != shown and dash.page() < 0.3, name + "dark at night")
 	var blinked := false

@@ -5,6 +5,8 @@ const Simple := preload("res://addons/anka_world/display/simple.gd")
 const Stack := preload("res://addons/anka_world/display/stack.gd")
 const Ahead := preload("res://addons/anka_world/display/ahead.gd")
 const Later := preload("res://addons/anka_world/onward/later.gd")
+const Road := preload("res://addons/anka_world/onward/road.gd")
+const Stretch := preload("res://addons/anka_world/onward/stretch.gd")
 var failed := 0
 
 
@@ -23,6 +25,7 @@ func _init() -> void:
 	leaving()
 	lighter()
 	ahead_coordinator()
+	later_clear()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -376,12 +379,71 @@ func ahead_coordinator() -> void:
 	expect(not alpine.wait_curtain("blizzard", false) and not alpine.hold("blizzard", {"snow": 1.0}, false).held, "Disabled coordinator should never wait or hold")
 
 
+func later_clear() -> void:
+	var dir := OS.get_temp_dir().path_join("atum-clear-test-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(dir.path_join("sub"))
+	var f := FileAccess.open(dir.path_join("sub/data.bin"), FileAccess.WRITE)
+	f.store_buffer(PackedByteArray([1, 2, 3, 4]))
+	f.close()
+	Later.clear_dir(dir)
+	expect(not DirAccess.dir_exists_absolute(dir), "Later.clear_dir did not remove disposable staging dir")
+	# Stretch.Reader fails cleanly on missing directory without leaking.
+	var reader := Stretch.Reader.begin(dir)
+	expect(reader.step() and reader.done and reader.result.is_empty(), "Stretch.Reader did not fail cleanly on missing folder")
+	# Road.open() recognizes stretches listed in manifest.json even when town/town.json is not local.
+	var mroot := OS.get_temp_dir().path_join("atum-manifest-test-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(mroot.path_join("stretches"))
+	var rf := FileAccess.open(mroot.path_join("road.json"), FileAccess.WRITE)
+	rf.store_string(JSON.stringify([
+		{"id": "alpha", "at": [0, 0], "own": [-100, -100, 100, 100], "ends": [3]},
+		{"id": "beta", "at": [0, 200], "own": [-100, -100, 100, 100], "ends": [1, 3]},
+		{"id": "missing", "at": [0, 400], "own": [-100, -100, 100, 100], "ends": [1]},
+	]))
+	rf.close()
+	var mf := FileAccess.open(mroot.path_join("stretches/manifest.json"), FileAccess.WRITE)
+	mf.store_string(JSON.stringify({"alpha": ["town/town.json"], "beta": ["town/town.json"]}))
+	mf.close()
+	var road := Road.new()
+	road.incremental = true
+	expect(road.open(mroot.path_join("road.json"), mroot.path_join("stretches")), "Road.open failed with manifest.json")
+	expect(road.list.size() == 2 and road.list[0].id == "alpha" and road.list[1].id == "beta", "Road.open did not filter manifest stretches: %s" % [road.list])
+	expect(not road.ready_stretch("alpha"), "Remote stretch reported ready before staging")
+	# A jump interrupts a download. Returning must get a new callback, even if the first request never replied.
+	var loader := Later.new()
+	road.later = loader
+	road.bring("alpha")
+	road.bring("beta")
+	road.bring("alpha")
+	var path := road.folder.path_join("alpha/town/town.json")
+	expect(loader.waiting() == 1 and loader._wait.has(path), "A jump left a superseded download alive")
+	var reply: Dictionary = loader._wait[path]
+	loader._wait.erase(path)
+	loader._answer(path, reply, HTTPRequest.RESULT_SUCCESS, 200, "{}".to_utf8_buffer())
+	expect(road.ready_stretch("alpha"), "The returning stretch never finished staging")
+	Later.clear_dir(road._stage_root)
+	road.free()
+	loader.free()
+	Later.clear_dir(mroot)
+
+
 func coming() -> void:
 	expect(server.listen(0, "127.0.0.1") == OK, "No port")
 	var later := Later.new()
 	later.from = "http://127.0.0.1:%d/parts" % server.get_local_port()
 	later.together = 1
 	root.add_child(later)
+	await process_frame
+	# Eviction must release pending section requests before another town asks for the same paths.
+	var town := preload("res://addons/anka_world/streets/town.gd").new()
+	root.add_child(town)
+	town.later = later
+	town.folder = "res://missing"
+	town._rows = {"cell": {"low": [0, 0, 0], "high": [1, 1, 1]}}
+	town.follow(Vector3.ZERO)
+	expect(later.waiting() == 1, "The section was never requested")
+	town.free()
+	expect(later.waiting() == 0, "A freed town still owns a section request")
+	later.cancel("res://missing/cell.glb.bin")
 	var come := {}
 	# What lies in the game is there at once, without a word to the server.
 	later.ask("res://addons/anka_world/onward/later.gd", func(bytes): come.here = bytes.size())
@@ -439,6 +501,11 @@ func coming() -> void:
 		serve()
 		await process_frame
 	expect(come.get("choir") == PackedStringArray(["one"]) and asked.count("/parts/data/choir.pck") == 2, "A parcel without the folder is taken for it")
+	# Cancel removes queued or in-flight requests cleanly.
+	var cancelled_called := [false]
+	later.ask("res://data/never.bin", func(_bytes): cancelled_called[0] = true)
+	later.cancel("res://data/never.bin")
+	expect(later.waiting() == 0 and not cancelled_called[0], "Later.cancel did not drop request")
 	# Nobody there at all.
 	var tries := later.failed
 	server.stop()

@@ -17,13 +17,14 @@ var failed := 0
 ## Scans that need no pictures from the net.
 class Scans:
 	extends RefCounted
+	var folder := "invented-country"
 	var rows := {}
-	func surface(name: String) -> StandardMaterial3D:
-		rows[name] = {"metres": [3.0, 3.0]}
-		var mat := StandardMaterial3D.new()
-		mat.albedo_texture = ImageTexture.create_from_image(Image.create(4, 4, false, Image.FORMAT_RGB8))
-		mat.normal_texture = mat.albedo_texture
-		return mat
+	func _init() -> void:
+		for name in ["a", "b", "c", "d", "e"]: rows[name] = {"metres": [3.0, 3.0]}
+	func image(_name: String, part: String) -> Image:
+		var picture := Image.create(4, 4, false, Image.FORMAT_RGB8)
+		picture.fill(Color(0.4, 0.35, 0.3) if part == "diff" else Color(0.5, 0.5, 1.0))
+		return picture
 
 
 class Plain:
@@ -193,8 +194,14 @@ func coast(folder: String, plants: String) -> void:
 	expect(growth.below == "floor.webp" and under and Vector2(under.get_size()) * 2.0 == growth.ground().size and growth.ground().position == Vector2(-401, -401), "Below the trees: %s" % growth.ground())
 	# What lies there is a scan of its own, or the ground is as it was.
 	for litter in [{}, {"litter": "e"}]:
-		var ground_ := Surface.surface(Scans.new(), under, growth.ground(), {"plants": "a", "soil": "b", "rock": "c", "cliff": "d"}.merged(litter))
-		expect(ground_.get_shader_parameter("litter_size") == (3.0 if litter else null) and (ground_.get_shader_parameter("litter") != null) == not litter.is_empty(), "Litter %s" % litter)
+		var scans := Scans.new()
+		var names := {"plants": "a", "soil": "b", "rock": "c", "cliff": "d"}.merged(litter)
+		var ground_ := Surface.surface(scans, under, growth.ground(), names)
+		var next := Surface.surface(Scans.new(), under, growth.ground(), names)
+		expect(ground_.get_shader_parameter("litter_size") == (3.0 if litter else null), "Litter %s" % litter)
+		for key in ["tones", "reliefs"]:
+			var pile := ground_.get_shader_parameter(key) as Texture2DArray
+			expect(pile != null and pile.get_layers() == names.size() and pile == next.get_shader_parameter(key), "Shared %s with %d layers" % [key, names.size()])
 	# In a copy out of Git the word beside it names a file that nobody has made.
 	var copy: String = folder.path_join("copied.webp")
 	DirAccess.copy_absolute(folder.path_join(growth.below), copy)
