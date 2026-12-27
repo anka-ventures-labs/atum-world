@@ -9,11 +9,16 @@ const folder = process.argv[2]
 const squeeze = promisify(brotliCompress)
 const LARGE = 16 << 20
 const list = {}
-if (existsSync(join(folder, 'index.pck'))) {
-  for (const f of readdirSync(folder)) if (/^index\.pck\.\d\d(\.br)?$/.test(f)) rmSync(join(folder, f))
-  const all = readFileSync(join(folder, 'index.pck'))
-  for (let i = 0; i * LARGE < all.length; i++) writeFileSync(join(folder, `index.pck.${String(i).padStart(2, '0')}`), all.subarray(i * LARGE, (i + 1) * LARGE))
-  rmSync(join(folder, 'index.pck'))
+for (const pack of ['index.pck', 'boot.pck']) {
+  const esc = pack.replace('.', '\\.')
+  if (existsSync(join(folder, pack))) {
+    for (const f of readdirSync(folder)) if (new RegExp(`^${esc}\\.\\d\\d(\\.br)?$`).test(f)) rmSync(join(folder, f))
+    const all = readFileSync(join(folder, pack))
+    for (let i = 0; i * LARGE < all.length; i++) writeFileSync(join(folder, `${pack}.${String(i).padStart(2, '0')}`), all.subarray(i * LARGE, (i + 1) * LARGE))
+    rmSync(join(folder, pack))
+  }
+  const cut = readdirSync(folder).filter((f) => new RegExp(`^${esc}\\.\\d\\d$`).test(f)).sort()
+  if (cut.length) list[pack] = cut.map((f) => [f, statSync(join(folder, f)).size])
 }
 // The sound that goes on when a picture comes late.
 const player = join(folder, 'index.audio.worklet.js')
@@ -21,8 +26,6 @@ if (existsSync(player)) {
   const bridge = readFileSync(new URL('bridge.js', import.meta.url), 'utf8'), own = readFileSync(player, 'utf8')
   if (!own.startsWith(bridge)) writeFileSync(player, bridge + own)
 }
-const cut = readdirSync(folder).filter((f) => /^index\.pck\.\d\d$/.test(f)).sort()
-if (cut.length) list['index.pck'] = cut.map((f) => [f, statSync(join(folder, f)).size])
 for (const f of ['index.wasm', 'programs.json']) if (existsSync(join(folder, f))) list[f] = [[f, statSync(join(folder, f)).size]]
 writeFileSync(join(folder, 'pieces.js'), `window.atumPieces = ${JSON.stringify(list)}\n`)
 const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))

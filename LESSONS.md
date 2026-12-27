@@ -386,3 +386,4 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Try it in a fresh checkout.** Fonts worked on the machine that made them, since the editor had imported them there long ago. Nothing else had. What an engine ships should load as it lies there.
 - **Weigh a panel by hiding it.** Two runs one after another said that new panels cost nothing, then that they cost half, since other work shared the machine. One run in which a key hides and shows them every five seconds said it at once:
   33 ms a frame without, 50 with. A drawing on the glass is cheap when it lies still: move it, and do not draw it anew.
+- **A saving is measured where it hurts.** Shaders kept in store cost a gigabyte, and a drive of half a minute in the morning used none of them. Without them the game had once stood still for ten seconds at dusk. Before you take something away that seems unused, find out who asked for it, and test there.
