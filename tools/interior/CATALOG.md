@@ -5,7 +5,7 @@ Written by `python3 -m tools.interior.catalog`. Do not edit by hand. [README.md]
 Sizes are metres before `size` scales them. Left and right are seen from in front of a fixture. Its handed
 features change sides with `mirror_x`. The footprint is given before turning, `size` in a description after it.
 
-100 archetypes.
+106 archetypes.
 
 A prop's `offset` is `[x, y, z]` in metres from its support's point, in the fixture's own
 directions: x toward its right end (toward its left with `mirror_x`), y up, z toward its
@@ -13,9 +13,9 @@ front. The point is the middle of the support unless the entry says otherwise.
 
 | Kind | Count | Where it goes |
 |---|---|---|
-| fixture | 55 | listed under `fixtures`, with `room`, `pos`, `yaw_deg` and optional `size` |
+| fixture | 59 | listed under `fixtures`, with `room`, `pos`, `yaw_deg` and optional `size` |
 | opening | 6 | listed under `openings`, on a wall between two rooms |
-| prop | 17 | listed under `props`, on a support or on a floor |
+| prop | 19 | listed under `props`, on a support or on a floor |
 | part | 11 | drawn by another archetype, or listed under `fixtures` on its own |
 | shell | 11 | drawn from the rooms and walls. Not listed by itself |
 
@@ -140,6 +140,19 @@ Wall-hung washstand: a stone top with one or two sunken bowls, drawers, an open 
 
 ## Cafe
 
+### `basket_lamp`
+
+A shade woven of cane, open below: hoops that grow wider downward, staves between them, and the lamp seen through them.
+
+- Footprint: 0.5 × 0.5 m (width × depth)
+- Finish slots: `weave` = textile.light, `cord` = metal.graphite
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `drop` | 0.9 | 0.3 to 2.2 | Ceiling to the basket's rim. |
+| `diameter` | 0.5 | 0.25 to 0.9 |  |
+| `height` | 0.34 | 0.15 to 0.7 |  |
+
 ### `bracket_shelf`
 
 Rough boards on the wall, each on brackets with a strut, as a shop of reclaimed timber has them.
@@ -155,6 +168,20 @@ Rough boards on the wall, each on brackets with a strut, as a shop of reclaimed 
 | `bottom` | 1.5 | 0.3 to 2.4 | Top of the lower board above the floor. |
 | `boards` | 2 | 1 to 4 |  |
 | `rise` | 0.36 | 0.2 to 0.6 | From one board to the next. |
+
+### `ceiling_fan`
+
+A fan on a rod under the ceiling, with flat blades of wood on arms. A game that turns it finds its hub at the origin's `drop` below.
+
+- Footprint: 1.3 × 1.3 m (width × depth)
+- Finish slots: `body` = joinery.white, `blade` = timber.frame
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `diameter` | 1.3 | 0.9 to 1.8 |  |
+| `drop` | 0.35 | 0.2 to 1.0 | Ceiling to the blades. |
+| `blades` | 4 | 3 to 5 |  |
+| `turn` | 20 | 0 to 90 | Where the blades stand, in degrees. |
 
 ### `coffee_urn`
 
@@ -224,13 +251,27 @@ A glazed case of timber rails that stands on a counter, open to the staff behind
 | `tiers` | 2 | 1 to 3 |  |
 | `filled` | true | true or false | With pastries on boards. |
 
+### `pipe_run`
+
+A painted pipe under the ceiling on hangers, as an old shed shows its water and its air.
+
+- Footprint: 3 × 0.08 m (width × depth)
+- Finish slots: `pipe` = joinery.white
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `length` | 3 | 0.5 to 12.0 |  |
+| `drop` | 0.18 | 0.06 to 0.8 | Ceiling to the pipe's middle. |
+| `radius` | 0.04 | 0.012 to 0.12 |  |
+| `bend` | true | true or false | It turns up into the ceiling at its right end. |
+
 ### `service_counter`
 
-A counter to order at: a slab on a body whose front is tiled in running bond. Guests stand at +Z.
+A counter to order at: a slab on a body whose front is tiled in running bond. Guests stand at +Z. With `returns` it turns a corner.
 
 - Footprint: 3.6 × 0.75 m (width × depth)
-- Supports: `top` at 1.07 m, `left` at 1.07 m, `right` at 1.07 m, `back` at 1.07 m
-- Finish slots: `top` = stone.counter, `tiles` = accent.cool, `grout` = accent.grout, `inside` = joinery.light, `kick` = metal.graphite
+- Supports: `top` at 1.07 m, `left` at 1.07 m, `right` at 1.07 m, `back` at 1.07 m, `corner` at 1.07 m
+- Finish slots: `top` = stone.counter, `tiles` = accent.cool, `tiles_b` = tile.cool, `grout` = accent.grout, `inside` = joinery.light, `kick` = metal.graphite
 
 | Parameter | Default | Allowed | Meaning |
 |---|---|---|---|
@@ -238,7 +279,50 @@ A counter to order at: a slab on a body whose front is tiled in running bond. Gu
 | `depth` | 0.75 | 0.5 to 1.2 |  |
 | `height` | 1.07 | 0.85 to 1.2 | Top of the slab: 1.07 m is the common counter to stand at. |
 | `tile` | 0.2 | 0.05 to 0.6 | Length of a tile on the front. They are half as high. |
+| `tile_height` | 0 | 0 to 0.6 | Height of a tile, if not half its length: as much as the length for square ones. |
 | `gate` | 0 | 0 to 1.2 | A gap for the staff at the left end. |
+| `slab` | 0.05 | 0.03 to 0.12 | Thickness of the top. 0.05 is stone, 0.09 a baulk of old timber. |
+| `returns` | 0 | 0 to 3.0 | Length of a leg that turns back toward the staff at the right end: the counter has a corner. |
+| `handmade` | 0 | 0 to 1 | Tiles that were cut and glazed by hand: so much of 3 mm do they stand out of line, and every third is of the second glaze. |
+
+### `shelf_goods`
+
+A row of what a café sells and uses, one thing beside the next for the width of a shelf: cups in stacks, jars of beans and leaves, paper bags with a label, cans. Each is a few flat faces, for a shelf holds dozens.
+
+- Footprint: 1.2 × 0.2 m (width × depth)
+- Styles: `mixed`, `cups`, `jars`, `bags`, `cans`
+- Finish slots: `cup` = ceramic.white, `jar` = glass, `lid` = metal.brass, `fill` = accent.bake, `fill_dark` = accent.crust, `bag` = textile.light, `label` = joinery.white, `can` = metal.steel, `band` = accent.warm
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `width` | 1.2 | 0.2 to 3.0 | Of the row. |
+| `depth` | 0.2 | 0.1 to 0.4 |  |
+| `seed` | 1 | 0 to 99 |  |
+
+### `skylight`
+
+A window in the roof, seen from the room: a white shaft and the bright pane at its top. The tool cuts no hole into the ceiling, so the shaft hangs a hand below it, and the day it lets in is a strip of light for the bake. A patch of sun is the game's to add.
+
+- Footprint: 1.2 × 0.8 m (width × depth)
+- Finish slots: `frame` = joinery.white
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `length` | 1.2 | 0.4 to 3.0 |  |
+| `width` | 0.8 | 0.3 to 2.0 |  |
+| `well` | 0.25 | 0.05 to 0.8 | How deep the shaft is seen from below. |
+| `power` | 1.6 | 0 to 6 | What the bake lets it throw down, as a strip of lamps would. |
+
+### `till`
+
+A screen on a stand that tips toward the staff at -Z, a reader for cards before it toward the guest, a drawer below.
+
+- Footprint: 0.4 × 0.42 m (width × depth)
+- Finish slots: `body` = metal.black, `screen` = panel.black, `stand` = metal.steel
+
+| Parameter | Default | Allowed | Meaning |
+|---|---|---|---|
+| `drawer` | true | true or false | A cash drawer under it. |
 
 ## Court
 

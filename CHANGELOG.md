@@ -1158,6 +1158,11 @@ Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab an
 - `tools/play/web/pack.mjs` and `shell.html`: a second pack, `boot.pck`, for what is read once at the start. The game loads it, and removes it when it has what it needs.
 - `onward/later.gd`: `drop_pack(folder)` removes a parcel once all in it has been read. `worn.gd`, `bodywork.gd` and `lot_cars.gd` keep less.
 
+## A café's inside, and cars in the Compatibility renderer · 27 December 2026
+
+- `tools/interior/cafe.py`: six more archetypes, 106 in all. `shelf_goods` (a row of cups, jars, bags and cans for the width of a shelf, ten to forty triangles a thing), `till`, `ceiling_fan`, `basket_lamp`, `skylight` and `pipe_run`. `service_counter` learned `returns` (a leg that turns the corner at the right end, with a `corner` to put things on), `slab` (how thick the top is), `handmade` and `tile_height` (tiles that stand out of line, in two glazes, square if wanted). Its old numbers draw what they drew.
+- `vehicles/distant.gd` and its shader: a far car's finish and colour are now eight bytes in its two pairs of texture coordinates. They were a custom channel and the corner's colour, and the Compatibility renderer hands neither to a shader that draws many instances: every far and parked car was black in a browser. `Distant.LOOKS` says which way a copy of the engine writes them. Forward+ draws what it drew (tests/anka_lot.gd, and a bus side by side in both renderers).
+
 ## A café and its court · 27 December 2026
 
 - `tools/interior/cafe.py`: twelve archetypes for a place that sells coffee and for the yard before it. Inside: `service_counter` (a slab on a body whose front is tiled in running bond, with an `order` to use and four places to put things), `pastry_case`, `menu_board`, `espresso_machine`, `coffee_urn`, `bracket_shelf` and `longboard` (leaning or hung). Outside: `picnic_table` (A-frame, two benches, four seats), `director_chair`, `planter_box`, `glazed_pot` (tall, bowl, urn, drum) and `picket_fence`. All take their sizes in metres and their colours by finish, as the rest of the catalogue does. First used for a café in Santa Monica in Wanderlust, where the court is one wide room with `indoors: false` whose walls the game leaves out.

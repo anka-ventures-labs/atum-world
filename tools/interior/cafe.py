@@ -217,36 +217,52 @@ def picket_fence(s, p):
         depth=num(0.75, 0.5, 1.2),
         height=num(1.07, 0.85, 1.2, "Top of the slab: 1.07 m is the common counter to stand at."),
         tile=num(0.2, 0.05, 0.6, "Length of a tile on the front. They are half as high."),
+        tile_height=num(0, 0, 0.6, "Height of a tile, if not half its length: as much as the length for square ones."),
         gate=num(0, 0, 1.2, "A gap for the staff at the left end."),
+        slab=num(0.05, 0.03, 0.12, "Thickness of the top. 0.05 is stone, 0.09 a baulk of old timber."),
+        returns=num(0, 0, 3.0, "Length of a leg that turns back toward the staff at the right end: the counter has a corner."),
+        handmade=num(0, 0, 1, "Tiles that were cut and glazed by hand: so much of 3 mm do they stand out of line, and every third is of the second glaze."),
     ),
-    slots=dict(top="stone.counter", tiles="accent.cool", grout="accent.grout", inside="joinery.light", kick="metal.graphite"),
+    slots=dict(top="stone.counter", tiles="accent.cool", tiles_b="tile.cool", grout="accent.grout", inside="joinery.light", kick="metal.graphite"),
     nominal=lambda p: (p["width"], p["depth"], 0, 0),
     supports=lambda p: {"top": (0, p["height"], 0), "left": (-p["width"] * 0.3, p["height"], 0), "right": (p["width"] * 0.3, p["height"], 0),
-                        "back": (0, p["height"], -p["depth"] * 0.25)},
+                        "back": (0, p["height"], -p["depth"] * 0.25), "corner": (p["width"] / 2 - p["depth"] / 2, p["height"], -p["depth"] / 2 - p["returns"] / 2)},
     landing=lambda p: (p["height"],),
 )
 def service_counter(s, p):
-    """A counter to order at: a slab on a body whose front is tiled in running bond. Guests stand at +Z."""
+    """A counter to order at: a slab on a body whose front is tiled in running bond. Guests stand at +Z. With `returns` it turns a corner."""
     w, d, h, gate = p["width"], p["depth"], p["height"], p["gate"]
     body = w - gate
     x0 = -w / 2 + gate + body / 2
-    slab = 0.05
-    s.box("stone.counter", x0, h - slab / 2, 0, body + 0.04, slab, d + 0.06, 0.008)
+    _counter_run(s, p, x0, body, d / 2 + 0.03)
+    s.interaction("order", (x0, h, d / 2 + 0.45), eye=s.world_point(x0, 1.6, d / 2 + 0.6), target=s.world_point(x0, 1.5, -d / 2 - 0.6))
+    s.solid(x0, 0, body, d)
+    if p["returns"]:
+        # The leg stands at the right end and shows its tiles to whoever comes round that end.
+        with s.frame(w / 2 - d / 2, 0, -d / 2 - p["returns"] / 2, yaw=pi / 2):
+            _counter_run(s, p, 0, p["returns"], 0.0, seed=7)
+        s.solid(w / 2 - d / 2, -d / 2 - p["returns"] / 2, d, p["returns"])
+
+
+def _counter_run(s, p, x0, body, over, seed=0):
+    d, h, slab = p["depth"], p["height"], p["slab"]
+    s.box("stone.counter", x0, h - slab / 2, 0, body + 0.04, slab, d + 0.06, 0.008 if slab < 0.07 else 0)
     s.box("joinery.light", x0, (h - slab + 0.1) / 2 + 0.05, -0.02, body - 0.01, h - slab - 0.1, d - 0.06)
     s.box("metal.graphite", x0, 0.05, -0.03, body - 0.02, 0.1, d - 0.1)
     s.box("accent.grout", x0, (h - slab + 0.1) / 2, d / 2 - 0.022, body, h - slab - 0.1, 0.012)
-    long, high, joint = p["tile"], p["tile"] / 2, 0.004
-    rows = int((h - slab - 0.1) / high)
+    long, high, joint = p["tile"], p["tile_height"] or p["tile"] / 2, 0.004 + 0.003 * p["handmade"]
+    rows = max(1, round((h - slab - 0.1) / high))
     high = (h - slab - 0.1) / rows
+    rng = np.random.default_rng(int(body * 1000) + seed)
     for j in range(rows):
         at = -body / 2 - (long / 2 if j % 2 else 0)
         while at < body / 2 - 0.001:
             a, b = max(at, -body / 2), min(at + long, body / 2)
             if b - a > 0.012:
-                s.box("accent.cool", x0 + (a + b) / 2, 0.1 + (j + 0.5) * high, d / 2 - 0.012, b - a - joint, high - joint, 0.012)
+                out = rng.uniform(0, 0.003) * p["handmade"]
+                glaze = "tile.cool" if p["handmade"] and rng.random() < 0.34 else "accent.cool"
+                s.box(glaze, x0 + (a + b) / 2, 0.1 + (j + 0.5) * high, d / 2 - 0.012 + out, b - a - joint, high - joint, 0.012)
             at += long
-    s.interaction("order", (x0, h, d / 2 + 0.45), eye=s.world_point(x0, 1.6, d / 2 + 0.6), target=s.world_point(x0, 1.5, -d / 2 - 0.6))
-    s.solid(x0, 0, body, d)
 
 
 @archetype(
@@ -450,3 +466,174 @@ def longboard(s, p):
         with s.frame(-long / 2, p["bottom"], 0.06, roll=-pi / 2):
             s.patch("accent.warm", rings, uv=uv)
             s.box("joinery.light", 0, long / 2, 0.036, 0.008, long * 0.96, 0.003)
+
+
+# ---------- what a shop has on its shelves and over its head ----------
+
+
+@archetype(
+    "shelf_goods",
+    "Cafe",
+    "prop",
+    styles=dict(mixed={}, cups={}, jars={}, bags={}, cans={}),
+    params=dict(width=num(1.2, 0.2, 3.0, "Of the row."), depth=num(0.2, 0.1, 0.4), seed=whole(1, 0, 99)),
+    slots=dict(cup="ceramic.white", jar="glass", lid="metal.brass", fill="accent.bake", fill_dark="accent.crust", bag="textile.light", label="joinery.white", can="metal.steel", band="accent.warm"),
+    nominal=lambda p: (p["width"], p["depth"], 0, 0),
+)
+def shelf_goods(s, p):
+    """A row of what a café sells and uses, one thing beside the next for the width of a shelf: cups in stacks, jars of beans and
+    leaves, paper bags with a label, cans. Each is a few flat faces, for a shelf holds dozens."""
+    rng = np.random.default_rng(p["seed"] * 31 + int(p["width"] * 100))
+    kinds = ["cups", "jars", "bags", "cans"] if p["style"] == "mixed" else [p["style"]]
+    x, end, kind = -p["width"] / 2, p["width"] / 2, None
+    while True:
+        # Things of a kind stand together, three to five of them.
+        if kind is None or rng.random() < 0.28:
+            kind = kinds[rng.integers(len(kinds))]
+        wide = {"cups": 0.095, "jars": 0.11, "bags": 0.13, "cans": 0.08}[kind] * rng.uniform(0.92, 1.1)
+        if x + wide > end:
+            break
+        c, z = x + wide / 2, rng.uniform(-0.02, 0.02)
+        if kind == "cups":
+            for k in range(int(rng.integers(1, 4))):
+                s.disc("ceramic.white", c, k * 0.062, z, wide * 0.42, 0.058, 10)
+        elif kind == "jars":
+            tall = rng.uniform(0.13, 0.2)
+            s.disc("accent.bake" if rng.random() < 0.6 else "accent.crust", c, 0.004, z, wide * 0.4, tall * rng.uniform(0.5, 0.9), 10)
+            s.disc("glass", c, 0, z, wide * 0.44, tall, 10)
+            s.disc("metal.brass", c, tall, z, wide * 0.4, 0.014, 10)
+        elif kind == "bags":
+            tall = rng.uniform(0.17, 0.24)
+            with s.frame(c, 0, z, yaw=rng.uniform(-0.2, 0.2)):
+                s.box("textile.light", 0, tall / 2, 0, wide * 0.8, tall, 0.07)
+                s.box("joinery.white", 0, tall * 0.5, 0.036, wide * 0.5, tall * 0.3, 0.002)
+        else:
+            tall = rng.uniform(0.1, 0.13)
+            s.disc("metal.steel", c, 0, z, wide * 0.42, tall, 10)
+            s.disc("accent.warm", c, tall * 0.25, z, wide * 0.43, tall * 0.45, 10)
+        x += wide + rng.uniform(0.008, 0.03)
+
+
+@archetype(
+    "till",
+    "Cafe",
+    "prop",
+    params=dict(drawer=flag(True, "A cash drawer under it.")),
+    slots=dict(body="metal.black", screen="panel.black", stand="metal.steel"),
+    nominal=(0.4, 0.42, 0, 0),
+)
+def till(s, p):
+    """A screen on a stand that tips toward the staff at -Z, a reader for cards before it toward the guest, a drawer below."""
+    y = 0.0
+    if p["drawer"]:
+        s.box("metal.black", 0, 0.05, 0, 0.4, 0.1, 0.42)
+        s.box("metal.steel", 0, 0.05, -0.211, 0.3, 0.012, 0.004)
+        y = 0.1
+    s.box("metal.steel", 0, y + 0.008, 0, 0.16, 0.016, 0.16)
+    s.rod("metal.steel", [0, y + 0.016, 0], [0, y + 0.2, -0.02], 0.014, k=8)
+    with s.frame(0, y + 0.24, -0.03, pitch=-0.5):
+        s.box("metal.black", 0, 0, 0, 0.27, 0.19, 0.014)
+        s.box("panel.black", 0, 0, -0.008, 0.25, 0.17, 0.002)
+    with s.frame(0.13, y, 0.14, pitch=0.35):
+        s.box("metal.black", 0, 0.03, 0, 0.08, 0.02, 0.15)
+        s.box("panel.black", 0, 0.041, -0.03, 0.06, 0.002, 0.05)
+
+
+@archetype(
+    "ceiling_fan",
+    "Cafe",
+    "fixture",
+    params=dict(diameter=num(1.3, 0.9, 1.8), drop=num(0.35, 0.2, 1.0, "Ceiling to the blades."), blades=whole(4, 3, 5), turn=num(20, 0, 90, "Where the blades stand, in degrees.")),
+    slots=dict(body="joinery.white", blade="timber.frame"),
+    nominal=lambda p: (p["diameter"], p["diameter"], 0, 0),
+    ceiling=True,
+    collides=False,
+)
+def ceiling_fan(s, p):
+    """A fan on a rod under the ceiling, with flat blades of wood on arms. A game that turns it finds its hub at the origin's `drop` below."""
+    drop, r = p["drop"], p["diameter"] / 2
+    s.disc("joinery.white", 0, -0.04, 0, 0.07, 0.04, 14)
+    s.rod("joinery.white", [0, -drop + 0.1, 0], [0, -0.04, 0], 0.014, k=8)
+    s.disc("joinery.white", 0, -drop - 0.03, 0, 0.11, 0.13, 16)
+    for i in range(p["blades"]):
+        with s.frame(0, -drop, 0, yaw=p["turn"] * pi / 180 + i * 2 * pi / p["blades"]):
+            s.box("joinery.white", 0, 0.012, 0.17, 0.035, 0.006, 0.16)
+            with s.frame(0, 0, 0.24 + (r - 0.24) / 2, roll=0.21):
+                s.box("timber.frame", 0, 0, 0, 0.13, 0.008, r - 0.24)
+
+
+@archetype(
+    "basket_lamp",
+    "Cafe",
+    "fixture",
+    params=dict(drop=num(0.9, 0.3, 2.2, "Ceiling to the basket's rim."), diameter=num(0.5, 0.25, 0.9), height=num(0.34, 0.15, 0.7)),
+    slots=dict(weave="textile.light", cord="metal.graphite"),
+    nominal=lambda p: (p["diameter"], p["diameter"], 0, 0),
+    ceiling=True,
+    collides=False,
+)
+def basket_lamp(s, p):
+    """A shade woven of cane, open below: hoops that grow wider downward, staves between them, and the lamp seen through them."""
+    drop, r, h = p["drop"], p["diameter"] / 2, p["height"]
+    s.disc("metal.graphite", 0, -0.025, 0, 0.05, 0.025, 12)
+    s.rod("metal.graphite", [0, -drop + h, 0], [0, -0.02, 0], 0.004, k=6)
+    shape = lambda t: r * (0.2 + 0.8 * sin(min(t * 1.15, 1) * pi / 2) ** 0.8)
+    hoops = 7
+    for i in range(hoops + 1):
+        t = i / hoops
+        s.ring("textile.light", 0, -drop + h * (1 - t), 0, shape(t), 0.008 if i in (0, hoops) else 0.005, k=14)
+    for k in range(12):
+        a = k * pi / 6
+        path = [[shape(t) * cos(a), -drop + h * (1 - t), shape(t) * sin(a)] for t in np.linspace(0, 1, 6)]
+        s.tube("textile.light", np.array(path), 0.004, 4)
+    s.ball("light", 0, -drop + h * 0.45, 0, 0.045, 0.06, 0.045, 10)
+    s.spec["spots"].append(s.world_point(0, -drop + 0.02, 0))
+
+
+@archetype(
+    "skylight",
+    "Cafe",
+    "fixture",
+    params=dict(length=num(1.2, 0.4, 3.0), width=num(0.8, 0.3, 2.0), well=num(0.25, 0.05, 0.8, "How deep the shaft is seen from below."),
+                power=num(1.6, 0, 6, "What the bake lets it throw down, as a strip of lamps would.")),
+    slots=dict(frame="joinery.white"),
+    nominal=lambda p: (p["length"], p["width"], 0, 0),
+    ceiling=True,
+    collides=False,
+)
+def skylight(s, p):
+    """A window in the roof, seen from the room: a white shaft and the bright pane at its top. The tool cuts no hole into the ceiling, so the
+    shaft hangs a hand below it, and the day it lets in is a strip of light for the bake. A patch of sun is the game's to add."""
+    l, w, deep = p["length"], p["width"], p["well"]
+    t = 0.03
+    for e in (-1, 1):
+        s.box("joinery.white", e * (l / 2 + t / 2), -0.04, 0, t, 0.08, w + 2 * t)
+        s.box("joinery.white", 0, -0.04, e * (w / 2 + t / 2), l, 0.08, t)
+    s.box("light", 0, -0.012, 0, l, 0.004, w)
+    if p["power"]:
+        for z in (-w / 4, w / 4):
+            s.glow((-l / 2, -0.03, z), (l / 2, -0.03, z), 5.0, p["power"] / 2, color="#eef4ff")
+
+
+@archetype(
+    "pipe_run",
+    "Cafe",
+    "fixture",
+    params=dict(length=num(3.0, 0.5, 12.0), drop=num(0.18, 0.06, 0.8, "Ceiling to the pipe's middle."), radius=num(0.04, 0.012, 0.12), bend=flag(True, "It turns up into the ceiling at its right end.")),
+    slots=dict(pipe="joinery.white"),
+    nominal=lambda p: (p["length"], 2 * p["radius"], 0, 0),
+    ceiling=True,
+    collides=False,
+)
+def pipe_run(s, p):
+    """A painted pipe under the ceiling on hangers, as an old shed shows its water and its air."""
+    l, y, r = p["length"], -p["drop"], p["radius"]
+    s.rod("joinery.white", [-l / 2, y, 0], [l / 2, y, 0], r, k=10)
+    n = max(2, int(l / 1.4) + 1)
+    for i in range(n):
+        x = -l / 2 + 0.2 + i * (l - 0.4) / (n - 1)
+        s.rod("joinery.white", [x, y, 0], [x, 0, 0], 0.005, k=4)
+        s.disc("joinery.white", x, y - r - 0.004, 0, r * 1.25, 2 * r + 0.008, 8)
+    if p["bend"]:
+        s.rod("joinery.white", [l / 2, y, 0], [l / 2, 0, 0], r, k=10)
+        s.ball("joinery.white", l / 2, y, 0, r * 1.15, r * 1.15, r * 1.15, 8)
