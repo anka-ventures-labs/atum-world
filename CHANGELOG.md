@@ -1157,3 +1157,10 @@ Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab an
 - `tools/play/web/ahead.js` lets go of a shader's parts once it is linked, of its own list once all are made, and in Chrome of programs that nobody asked for, after it has made each once (`tests/page.mjs`, who only plays). **To write a list, set `window.atumAheadRecord = true` first.**
 - `tools/play/web/pack.mjs` and `shell.html`: a second pack, `boot.pck`, for what is read once at the start. The game loads it, and removes it when it has what it needs.
 - `onward/later.gd`: `drop_pack(folder)` removes a parcel once all in it has been read. `worn.gd`, `bodywork.gd` and `lot_cars.gd` keep less.
+
+## A guest room, and cloth that has fallen · 27 December 2026
+
+First used in the room where Wanderlust's road trip begins.
+
+- `tools/interior/guest.py`: eleven archetypes for guest rooms, inns and rented flats, among them a bed of boards on steel tube, slatted blinds, sliding closet doors, a chest of drawers, a task chair and a bath cabinet with an oval basin. `examples/inn.json` is a second, invented room with a narrow bed that uses them.
+- `tools/interior/cloth.py`: `drape` lets a sheet fall on boxes and gives back its folds, the same ones for the same seed. `hemmed` gives it thickness, `pillow` is a filled pillow.

@@ -33,7 +33,7 @@ ALL_RAYS = solid_check.mouth_rays
 solid_check.mouth_rays = lambda *a, **k: tuple(v[::7] for v in ALL_RAYS(*a, **k))
 
 EXAMPLES = ROOT / "tools/interior/examples"
-FLAT, CABIN = (read(EXAMPLES / f"{name}.json") for name in ("flat", "cabin"))
+FLAT, CABIN, INN = (read(EXAMPLES / f"{name}.json") for name in ("flat", "cabin", "inn"))
 HERE = (14.0, 24.0)
 CUBE = dict(parts=[dict(shape="box", role="joinery.white", size=[0.1, 0.1, 0.1])])
 work = Path(sys.argv[1]) / "interior"
@@ -413,6 +413,23 @@ def grouped():
 # ---------- descriptions ----------
 
 
+def fallen():
+    """Bedding falls the same way twice, stays off the bed and the floor, and an inn with a narrow bed is a room like any other."""
+    from tools.interior import cloth as fabric
+
+    for size, bed in (((1.9, 1.7), (0.8, 0.5, 1.0)), ((0.9, 0.9), (0.3, 0.74, 0.3))):
+        box = ((-bed[0], 0, -bed[2]), (bed[0], bed[1], bed[2]))
+        a, b = (fabric.drape(size, (0, 0), [box], bed[1] + 0.05, step=0.05, steps=120, seed=4) for _ in range(2))
+        assert np.array_equal(a, b), "The same seed, other folds"
+        inside = np.all([a[..., i] > box[0][i] + 0.004 for i in (0, 1, 2)] + [a[..., i] < box[1][i] - 0.004 for i in (0, 1, 2)], axis=0)
+        assert not inside.any() and a[..., 1].min() > -0.001, "Cloth inside of what it lies on"
+        assert a[..., 1].min() < bed[1] - 0.05, "Cloth that does not hang"
+    s, rects, _ = draw(INN)
+    assert unreached(describe(s, rects, INN)) == []
+    bed = np.ptp(corners(mine(s, "bed")), axis=0)
+    assert bed[0] < 1.4 and 2.0 < bed[2] < 2.4, bed
+
+
 def refused():
     """Each slip is told in words that name the place and the way out."""
 
@@ -611,7 +628,7 @@ if __name__ == "__main__":
     assert catalog.PATH.read_text() == catalog.render(), "CATALOG.md is stale: python3 -m tools.interior.catalog"
     work.mkdir(parents=True, exist_ok=True)
     told = {}
-    for test in (every_thing, vessels, sides, blinds, turned, cloth, heights, walls, leaves, light_through, grouped, refused, readme, pictures, files):
+    for test in (every_thing, vessels, sides, blinds, turned, cloth, fallen, heights, walls, leaves, light_through, grouped, refused, readme, pictures, files):
         clock = time.time()
         told[test.__name__] = test()
         if "-v" in sys.argv:
