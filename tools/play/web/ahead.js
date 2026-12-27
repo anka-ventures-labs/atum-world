@@ -11,7 +11,7 @@
 //
 // Each one that is ready takes a megabyte of memory, and a list for every hour and every screen has two thousand of which a drive uses six hundred. Chrome keeps what it has once made in a store of
 // its own and makes it again from there in no time. So there all are made, but only the first and the next EXTRA are kept, and what nobody has asked for after a while is let go. Elsewhere all are kept.
-// `atumAhead.again` counts those that were made from the store. To write a list, set `window.atumAheadRecord = true` before the page begins: otherwise its words are let go once all are made.
+// `atumAhead.again` counts those that were made from the store. To write a list, set `window.atumAheadRecord = true` before the page begins: otherwise its words are let go once all are made. A game that links one program twice needs it too.
 (() => {
   const gl = WebGL2RenderingContext.prototype
   const { attachShader, compileShader, createProgram, createShader, deleteProgram, deleteShader, detachShader, getExtension, getProgramInfoLog, getProgramParameter, getShaderInfoLog, getShaderParameter, linkProgram, shaderSource, transformFeedbackVaryings } = gl
@@ -19,13 +19,13 @@
   const TOGETHER = 24, LATER = 10, EXTRA = 240
 
   const lines = [], line = new Map(), shaders = [], known = new Map(), programs = [], listed = new Map(), asked = new Map(), early = new Set(), extensions = new Set(), order = new Set()
-  let given = null, watching = true, recording = false
+  let given = null, watching = true, recording = !!window.atumAheadRecord
   // What is ready, for the one picture (context) it was made in, what is being made and what waits for its turn. All are empty again if the graphics card forgets everything.
   const made = new Map(), under = [], waiting = []
   // The shaders that are on the list, and those of them that this graphics card would not have.
   const expected = new Set(), refused = new Set()
   let home = null, settle = null, drop = null
-  const STORE = 'chrome' in window || /Chrome\//.test(navigator.userAgent), primed = new Set()
+  const STORE = /Chrome\//.test(globalThis.navigator?.userAgent ?? ''), primed = new Set()
   let prune = null, kept = 0
   const told = window.atumAhead = { all: 0, done: 0, taken: 0, waited: 0, hurried: 0, missed: 0, again: 0, list, begin, seen: () => { watching = false; if (!recording && STORE && prune) setTimeout(prune, 22000) }, ready: Promise.resolve() }
 
@@ -219,15 +219,17 @@
     if (ahead) {
       told.taken++
       program.ahead = ahead
-      // Detach Godot's uncompiled shell shaders so they do not stay pinned on the unused shell program.
-      for (const s of parts) detachShader.call(this, program, s)
-      program.parts = undefined
+      // Godot's own two, never made, need not stay for a program that nobody uses. Godot links each only once.
+      if (!recording) {
+        for (const s of parts) detachShader.call(this, program, s)
+        program.parts = undefined
+      }
     }
     else {
       program.untried = parts.filter((s) => s.late)
       for (const s of program.untried) now(this, s)
       linkProgram.call(this, program)
-      if (getProgramParameter.call(this, program, this.LINK_STATUS)) {
+      if (!recording && getProgramParameter.call(this, program, this.LINK_STATUS)) {
         for (const s of parts) detachShader.call(this, program, s)
       }
     }
