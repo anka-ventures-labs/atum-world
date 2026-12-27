@@ -11,7 +11,7 @@
   const gl = WebGL2RenderingContext.prototype
   const { attachShader, compileShader, createProgram, createShader, deleteProgram, deleteShader, getExtension, getProgramParameter, getShaderInfoLog, getShaderParameter, linkProgram, shaderSource, transformFeedbackVaryings } = gl
   const open = HTMLCanvasElement.prototype.getContext
-  const TOGETHER = 24, LATER = 4
+  const TOGETHER = 24, LATER = 10
 
   const lines = [], line = new Map(), shaders = [], known = new Map(), programs = [], listed = new Map(), asked = new Map(), early = new Set(), extensions = new Set()
   let given = null, watching = true
@@ -104,7 +104,7 @@
         under.push([program, key, [v, f]])
       }
       if (ended >= told.all) finish()
-      if (waiting.length || under.length) setTimeout(turn, ended < told.all ? 4 : 30)
+      if (waiting.length || under.length) setTimeout(turn, ended < told.all ? 4 : 15)
     }
     turn()
   }
