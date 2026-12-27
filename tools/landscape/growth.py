@@ -33,6 +33,11 @@ real place. Scrub, too fine for that, becomes a map of how high it stands, and p
   known    a file of trees that somebody has counted, such as a city its street trees: {"trees": [[kind, x, z, least, most], ...]}, with how high it says each is, in metres. Each takes the crown that the laser
            saw at its place or up to `astray` (2.5) metres beside, also where that hangs over a road, and nothing else grows in it. Where the laser saw none it stands as high as `least`: it is
            young, or was planted since. A kind may be one of `trees`, and then `keeps` holds for it too. With "share": 0 there a kind is only for those that are known
+  lanes    an .npz with `road` (true where asphalt is), `at` and `step`: where no stem of a `known` tree stands, for whoever has drawn the streets already. Without it that is all that `free` keeps clear,
+           and a tree in the island between two lanes is moved to the kerb
+  shared   3.0: all crown higher than so many metres is shared out among the trees that stand nearest, counted or found, and each gets as broad as its share, so that they cover together what the laser saw covered.
+           What is a third as green as `green` belongs to a crown too, as its shady side does. Without it each is as broad as the ring round it stays high, which leaves out what hangs between two trees.
+           `trimmed` then holds for trees lower than 9 metres only
   floor    false: no `floor.webp`, for a town, where the ground under a tree is a pavement or a garden that somebody else draws. It is half of the work
   scrub    [{"kind": "coyote"}, {"kind": "sage"}]: the second where the photograph is grey. Without this word only the trees are written, for a place whose scrub comes from elsewhere
   under    {"kinds": ["fern"], "share": 0.4, "high": [0.4, 0.9]}: what grows below the trees, on that share of the ground there, in drifts, and more of it where a slope looks north
@@ -67,6 +72,7 @@ from .ways import beyond, bridged, under
 # Half as broad as it is high at most: growth.gd, scrub(), with the highest and the broadest of its dice.
 BUSH = 0.5 * 1.25 * 1.5 * 1.25
 LEAST = 0.5 * 1.25 * 2.1       # metres. No bush is drawn narrower than that to either side, with the broadest of its dice
+LOFTY = 9.0                    # metres. The boughs of a tree as high as that leave room for a van
 JITTER = 0.475                 # of a cell, to either side of its middle
 
 
@@ -201,6 +207,28 @@ def counted(high, road, x0, z0, step, rows, astray=2.5):
     tall = np.where(seen, tall, least)
     # A crown no broader than a cell or two is a bare one, or a young tree: 0, as broad as its kind is made.
     return at, tall, np.where(wide < 0.32 * tall, 0, wide), seen
+
+
+def shared(high, x0, z0, step, at, tall, wide, over, most=1.35):
+    """Breadths with which these trees cover as much ground as the crowns do that a laser saw: every cell higher than `over` goes to the tree whose crown is nearest to it, and each gets as broad as a round crown of its cells.
+    0, as broad as its kind is made, stays 0, but such a tree has cells as well. Nobody gets broader than `most` times its height."""
+    j, i = np.nonzero(high > over)
+    if not len(j) or not len(at): return wide
+    cells, lofty = np.column_stack([x0 + i * step, z0 + j * step]), high[j, i]
+    many = min(8, len(at))
+    off, near = cKDTree(at).query(cells, k=many)
+    off, near = off.reshape(-1, many), near.reshape(-1, many)
+    # Not of a tree much lower than the cell, nor of one that is too far away for its height.
+    fits = (off <= 0.5 * most * tall[near] + step) & (lofty[:, None] <= 1.25 * tall[near] + 1)
+    out = wide
+    for _ in range(3):
+        beyond_ = np.where(fits, off - np.where(out > 0, out, 0.5 * tall)[near] / 2, np.inf)
+        best = beyond_.argmin(1)
+        k = np.arange(len(cells))
+        have = np.bincount(near[k, best][np.isfinite(beyond_[k, best])], minlength=len(at)) * step * step
+        fair = np.minimum(2 * np.sqrt(have / np.pi), most * tall)
+        out = np.where((wide > 0) & (fair > 0.32 * tall), fair, wide)
+    return out
 
 
 def lot(x, z, k):
@@ -339,15 +367,24 @@ def growth(plan):
         dice = ndimage.gaussian_filter(np.random.default_rng(7).normal(size=high.shape), 2.5)
         drift = plan["fill"] * np.clip(1 + 0.35 * dice / dice.std(), 0.4, 1.8)
         high = np.where((high < 0.3) & (green > plan.get("lush", 0.3) - 0.03 * dice / dice.std()) & (steep < 1.3), drift, high)
+    # A crown has a side in the shade and dry twigs: where one stands for sure, what is a third as green belongs to it.
+    leaves = np.where((y < water + 1.0) | (green < plan.get("green", 0.12) * (1 / 3 if plan.get("shared") else 1)), 0, high)
     high[(y < water + 1.0) | (green < plan.get("green", 0.12))] = 0
     beside = lambda tags: plan.get("free", {}).get(tags["highway"], 3.0) if not bridged(tags) else plan.get("bridges", 14.0)
     road = under(folder, high.shape, (x0, z0), step, beside)
     built = under(folder, high.shape, (x0, z0), step, lambda tags: 0, houses=True)
     # As the laser saw it, with the houses, for whoever asks what is beside a tree.
     whole = high.copy()
+    leaves[built] = 0
     known, own = json.loads(Path(plan["known"]).read_text())["trees"] if plan.get("known") else [], None
     if known:
-        place, tall_, broad_, seen_ = counted(np.where(built, 0, high), road, x0, z0, step, known, plan.get("astray", 2.5))
+        lanes = road
+        if plan.get("lanes"):
+            drawn_ = np.load(plan["lanes"])
+            j, i = (np.rint((v - o) / float(drawn_["step"])).astype(int) for v, o in ((z0 + np.arange(rows) * step, drawn_["at"][1]), (x0 + np.arange(columns) * step, drawn_["at"][0])))
+            inside = ((j >= 0) & (j < drawn_["road"].shape[0]))[:, None] & ((i >= 0) & (i < drawn_["road"].shape[1]))
+            lanes = np.where(inside, drawn_["road"][j.clip(0, drawn_["road"].shape[0] - 1)][:, i.clip(0, drawn_["road"].shape[1] - 1)], road)
+        place, tall_, broad_, seen_ = counted(leaves, lanes, x0, z0, step, known, plan.get("astray", 2.5))
         own = around([(*q, r) for q, r in zip(place, broad_ / 2 + 0.5)], (x0, z0), step, high.shape)
         print(f"{len(known)} known trees, {seen_.sum()} with a crown, {np.median(np.hypot(*(place - np.array([k[1:3] for k in known], float)).T)[seen_]) if seen_.any() else 0:.1f} m from where they were counted")
     high[road | built] = 0
@@ -377,8 +414,17 @@ def growth(plan):
             if "share" in rule: fits &= lot(x[i], z[i], k) < rule["share"]
             which[(which < 0) & fits] = k
         room = 2 * ((ndimage.distance_transform_edt(~road)[i] - 0.5) * step + plan.get("trimmed", 1.2)) if road.any() else np.full(len(at), np.inf)
+        # Where the laser's crown is shared out it has said itself what hangs over the lanes, and under a tall tree one drives through.
+        if plan.get("shared"): room = np.where(tall >= LOFTY, np.inf, room)
         # What is counted from above ends where a crown gets lower than its neighbours, and no tree is a pole.
         wide = np.maximum(1.15 * broad, 0.22 * tall)
+        if plan.get("shared"):
+            # Those that are counted have their share too.
+            every, high_, wide_ = np.column_stack([x[i], z[i]]), tall, wide
+            if known: every, high_, wide_ = np.concatenate([every, place]), np.concatenate([tall, tall_]), np.concatenate([wide, 1.08 * broad_])
+            fair = shared(leaves, x0, z0, step, every, high_, wide_, plan["shared"])
+            wide = fair[:len(at)]
+            if known: broad_ = fair[len(at):] / 1.08
         wide = np.where(np.array([bool(rule.get("lifted")) for rule in plan["trees"]] + [False])[which], wide, np.minimum(wide, room))
         if "walls" in plan and built.any(): wide = np.minimum(wide, np.maximum(2 * ((ndimage.distance_transform_edt(~built)[i] - 0.5) * step + plan["walls"]), 0.12 * tall))
         colour = np.rint(np.clip(np.stack([ndimage.uniform_filter(tone[..., b], 3)[i] for b in range(3)], 1), 0, 1) * 255) @ [65536, 256, 1]

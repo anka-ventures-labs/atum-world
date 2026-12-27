@@ -1247,6 +1247,7 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 ## Street trees where a city counted them · 28 December 2026
 
 - `tools/landscape/growth.py`: `known` takes a list of counted trees with their kinds, finds the crown that the laser saw at each place and gives it height, breadth and tone. `floor: false` leaves out the search for ferns. `tests/laser_trees.py` has both in two places.
+- `lanes` and `shared` in the same tool. Counted trees in the island of a boulevard had been moved to the kerb, because the whole street counted as lanes: now whoever has drawn the streets says where asphalt is. And all crown that the laser saw is dealt out among the trees that are drawn. On 3.7 km of Santa Monica, within 20 m of the way, crowns had covered 70 % of what the laser's do, and now cover 78 %; part of the rest is the deck of a motorway bridge. A counted tree in the shade or in its dry season keeps its crown as well: 873 of 939 have one, 809 before. Without the two words nothing changes.
 - `tools/planting/grow.py`: `together` puts all kinds of leaves into one picture, `shapes` grows a kind in several proportions, `lie` turns twigs out of the level. Meshes are rounded to what anybody sees and go to a browser at two thirds of the size.
 - `planting/thicket.gd` picks the shape that is stretched least, and takes `level`, how flatly far plants are lit.
 - `planting/hedges.gd`: `note()`, `follow()` and `fill()` grow the hedges of a town as one comes near.
