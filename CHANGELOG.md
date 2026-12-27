@@ -1281,3 +1281,8 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - A room may name the finish of its own ceiling: `finishes.ceiling`. A stair well names one that the game leaves out.
 - `walking/ground.gd` knows storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so that a room may lie over another. `Ground.STOREYS` tells a host that it does. Floors without them are what they were. The way-finding grid still sees one storey: see the walking README.
 
+
+## Data-driven journey simulation (`journey/trip.gd`) · 28 December 2026
+
+- `addons/anka_world/journey/trip.gd`: pure `RefCounted` module in Basics (zero dependencies on other modules, zero place names or regional currencies). Models configurable biological needs, speed-scaled highway clock (`route_clock`), wallet and distance-based road pay, electric/fuel range with high-speed penalty, timed charging curve, consumables with capped caffeine decay, sleep/hotel breakfast, free empty-battery roadside assistance, edge-triggered low-need notices, deterministic `simulate_leg()` for riding ahead or assisted drives, and snapshot/restore.
+- `tests/anka_trip.gd`: 45 headless checks covering a coastal EV trip in USD, an invented Hokkaido winter trip in JPY with custom needs (`warmth`/`hydration`/`stamina`), and a 100 km assisted low-battery simulation starting at 12% charge.
