@@ -64,6 +64,7 @@ try {
   const one = make('old road', 'a'), out = createServer(handler((mkdirSync(place, { recursive: true }), place))).listen(0, '127.0.0.1')
   await new Promise((then) => out.once('listening', then))
   const get = async (path) => { const r = await fetch(`http://127.0.0.1:${out.address().port}/${path}`); return { code: r.status, words: await r.text(), kept: r.headers.get('cache-control') } }
+  const ask2 = (path) => new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path }, (r) => then({ code: r.statusCode, heads: r.headers })).end())
   writeFileSync(join(place, 'mine.txt'), 'stays')
   const two = make('old road', 'b')
   assert.deepEqual([one.fresh, two.fresh, one.now.parts === two.now.parts, one.now.page === two.now.page, make('old road', 'b').fresh], [[true, true], [true, false], true, false, [false, false]])
@@ -73,6 +74,11 @@ try {
   assert.deepEqual([three.fresh, three.gone], [[false, true], []])
   assert.equal(statSync(join(place, two.now.parts, 'data/same.bin')).ino, statSync(join(place, three.now.parts, 'data/same.bin')).ino, 'what did not change is kept twice')
   assert.deepEqual([(await get(`${two.now.parts}/data/r1.bin`)).words, (await get(`${three.now.parts}/data/r1.bin`)).words, (await get(`${one.now.page}/index.js`)).code, (await get('mine.txt')).words], ['old road', 'new road', 200, 'stays'])
+  // A second game beside the first, in a folder of its own.
+  const second = publish(from, join(place, 'story'))
+  assert.ok((await get('story/')).words.includes(`<base href="${second.now.page}/">`) && (await get('')).words.includes(`<base href="${three.now.page}/">`))
+  assert.equal((await ask2('/story')).heads.location, './story/')
+  assert.deepEqual([(await get('story')).words === (await get('story/')).words, (await get(`story/${second.now.page}/index.js`)).kept, (await get('story/')).kept], [true, 'public, max-age=31536000, immutable', 'no-cache'])
   // However many follow, a version goes only when it was replaced long ago; and an older page may come back.
   for (const script of ['c', 'd', 'e', 'f']) assert.deepEqual(make('new road', script).gone, [])
   const later = Date.now() + 31 * 86400e3, back = publish(from, place, 30, later)

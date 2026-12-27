@@ -1188,3 +1188,4 @@ First used at the bend before that room. [tools/streets](tools/streets/README.md
 - `tools/houses/plain.py` draws the walls, eaves, windows, doors and garage doors of the few houses that somebody stands before, from the bodies of `massing.py`. `yard.py` adds what hangs on them and stands beside them: bins, downspouts, a gable vent, an electric meter, a lantern.
 - `tests/kerb_corner.py` draws a bend in California and a quay in a northern winter.
 - `planting/{far.gdshaderinc,leaf.gdshader,stem.gdshader}`: a plant that trades its near form for its far one gives up its pixels after its pictures are read, not before. In the simple renderer a rectangle of dots stood round the crown, since a pixel given up early leaves its neighbours without the step from which the size of the copy is found.
+- `tools/play/web/serve.mjs` hands out more than one game: a folder in the place with a page of its own, `publish.mjs PAGE PLACE/story`.
