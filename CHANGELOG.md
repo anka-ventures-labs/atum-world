@@ -1253,3 +1253,7 @@ The open ground of `landscape/` was plain grey in a browser: with sixteen pictur
 A jump cancels the previous stretch download, and a town leaving the tree releases its section requests. Otherwise Later kept the old callbacks and a return to the same path could wait forever. The shared fix covers every streamed road and town. Both failures were reproduced in the headless browser tests, which now pass.
 
 The country suite exposed two offline scan fixtures that still implemented the old material interface. They now supply images and test sharing both layered textures across independent readers with four scans and with the optional fifth.
+
+## A café at work · 28 December 2026
+
+`assets/sounds/cafe`: a small and a larger group talking, a full house, steam wand, grinder, table silver and plates, out of nine CC0 recordings of FSD50K, for `audio/place_sound.gd`. Bubuey's in Santa Monica needed them, and any café or restaurant can use them.

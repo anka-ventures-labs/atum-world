@@ -19,6 +19,7 @@ python3 engine.py drop assets/cars/model_y
 | [forecourt/charging_post](forecourt/charging_post), [forecourt/fuel_dispenser](forecourt/fuel_dispenser) | A fast charger's post and a petrol pump, measured from photographs, with cables, hoses and lit screens. Built by [recipes/forecourt](../recipes/forecourt) | 1 MB each | `props/fixture.gd` |
 | [sounds/everyday](sounds/everyday) | 40 sounds from 51 recordings: sea, wind, rain, tyres, motor, doors, steps on four floors, cups, a till, a shutter | 7 MB | `audio/bank.gd` |
 | [sounds/falling_water](sounds/falling_water) | One loop of a waterfall, 16 seconds, for falls of any size. CC0 | 0.3 MB | `audio/bank.gd`, `audio/fall_sound.gd` |
+| [sounds/cafe](sounds/cafe) | A café at work: two murmurs, steam wand, grinder, table silver, a plate. CC0 | 1.1 MB | `audio/bank.gd`, `audio/place_sound.gd` |
 | [sounds/central_california](sounds/central_california) | 9 birds of coastal scrub, oaks and conifers from 15 recordings on iNaturalist, with how each of them sings. CC0 | 1.3 MB | `audio/bank.gd`, `audio/calls.gd` |
 | [sounds/guns](sounds/guns) | 27 sounds: real rifle, pistol, revolver and shotgun shots, cases, explosions, and for hand weapons the air, hits and a draw. **Four are CC BY 4.0: show the credit** | 1.5 MB | `audio/bank.gd` |
 | [skies/decks](skies/decks) | A low and a high layer of cloud from sky photographs | 4 MB | `lighting/light_rig.gd` `set_clouds()` |
