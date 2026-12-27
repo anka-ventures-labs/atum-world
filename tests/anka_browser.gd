@@ -20,6 +20,7 @@ func _init() -> void:
 	tinting()
 	shading()
 	leaving()
+	lighter()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -169,6 +170,53 @@ var server := TCPServer.new()
 var lines := []
 var asked := []
 var silent := []
+
+
+## The lighter copies read from beside a model are those that would be made, and those of another model are left alone.
+func lighter() -> void:
+	const Lighter := preload("res://addons/anka_world/dressing/lighter.gd")
+	const Bodywork := preload("res://addons/anka_world/dressing/bodywork.gd")
+	var path := "user://body.glb.bin"
+	for turns in [48, 64]:
+		var ball := SphereMesh.new()
+		ball.radial_segments = turns
+		ball.rings = 32
+		var one := MeshInstance3D.new()
+		one.mesh = ArrayMesh.new()
+		one.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ball.get_mesh_arrays())
+		one.name = "body_paint"
+		var top := Node3D.new()
+		top.add_child(one)
+		one.owner = top
+		var state := GLTFState.new()
+		var doc := GLTFDocument.new()
+		doc.append_from_scene(top, state)
+		var bytes := doc.generate_buffer(state)
+		top.free()
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_buffer(bytes)
+		file.close()
+		# In the second turn the file beside it is still that of the first.
+		expect(Lighter.read(path, bytes).is_empty(), "Copies of a model that is not this one")
+		var made := _copies(Bodywork.read(path))
+		var again := GLTFState.new()
+		GLTFDocument.new().append_from_buffer(bytes, "", again)
+		expect(Lighter.write(path, again.get_meshes().map(func(entry): return entry.mesh)), "The copies are not written")
+		expect(Lighter.read(path, bytes).size() == 1, "The copies are not read")
+		var kept := _copies(Bodywork.read(path))
+		expect(made.size() > 0 and kept == made, "%d copies were kept, and %d are made" % [kept.size(), made.size()])
+	DirAccess.remove_absolute(Lighter.beside(path))
+	DirAccess.remove_absolute(path)
+
+
+func _copies(top: Node3D) -> Array:
+	var out := []
+	for node in top.find_children("*", "MeshInstance3D", true, false):
+		var bare: ArrayMesh = node.mesh
+		for i in bare.get_surface_count():
+			for lod in RenderingServer.mesh_get_surface(bare.get_rid(), i).get("lods", []): out.append([lod.edge_length, lod.index_data])
+	top.free()
+	return out
 
 
 func serve() -> void:

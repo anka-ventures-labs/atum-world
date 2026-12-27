@@ -60,6 +60,38 @@ try {
 } finally { rmSync(work, { recursive: true, force: true }) }
 
 // A graphics card that keeps count. A shader with BAD in it does not compile.
+// The courier, with its worker in a room of its own: whole files, an answer that is not 200, a line that breaks and one that is given up.
+{
+  const large = Buffer.alloc(900000, 7), held = []
+  const server = createServer((r, a) => {
+    if (r.url === '/large') { a.writeHead(200); a.write(large.subarray(0, 400000)); setTimeout(() => a.end(large.subarray(400000)), 300) } else if (r.url === '/none') a.writeHead(404).end('no')
+    else if (r.url === '/broken') { a.writeHead(200, { 'content-length': 10 }); a.write('half'); setTimeout(() => r.socket.destroy(), 50) } else { a.writeHead(200); a.write('x'); held.push(new Promise((then) => r.socket.once('close', () => then('closed')))) }
+  }).listen(0, '127.0.0.1')
+  await new Promise((then) => server.once('listening', then))
+  class Worker {
+    constructor(text) {
+      const room = vm.createContext({ fetch, AbortController, performance, Uint8Array, Map, postMessage: (data) => setTimeout(() => this.onmessage({ data })) })
+      vm.runInContext(text, room)
+      this.postMessage = (data) => setTimeout(() => room.onmessage({ data }))
+    }
+  }
+  const window = {}
+  vm.runInNewContext(readFileSync(join(web, 'courier.js'), 'utf8'), { window, Worker, Map, Blob: class { constructor(parts) { this.text = parts.join('') } }, URL: { createObjectURL: (blob) => blob.text } })
+  const { atumCourier } = window, at = `http://127.0.0.1:${server.address().port}`
+  const until = async (done) => { for (let i = 0; i < 200 && !done(); i++) await new Promise((then) => setTimeout(then, 20)); assert.ok(done()) }
+  ;['large', 'none', 'broken', 'held'].forEach((name, i) => atumCourier.ask(i + 1, `${at}/${name}`))
+  assert.equal(atumCourier.code(1), -1)
+  await until(() => atumCourier.come(1) > 0)
+  assert.ok(atumCourier.come(1) < large.length && atumCourier.code(1) === -1, 'it says that all is there too early')
+  await until(() => atumCourier.code(1) >= 0 && atumCourier.code(2) >= 0 && atumCourier.code(3) >= 0)
+  assert.deepEqual([1, 2, 3, 4].map(atumCourier.code), [200, 404, 0, -1])
+  assert.ok(Buffer.from(atumCourier.take(1)).equals(large) && atumCourier.code(1) === 0, 'a file is not whole, or handed out twice')
+  atumCourier.drop(4)
+  assert.equal(await Promise.race([held[0], new Promise((then) => setTimeout(then, 3000))]), 'closed', 'what was given up goes on coming')
+  server.closeAllConnections()
+  server.close()
+}
+
 function browser(parallel, refuses = 'BAD') {
   const card = { compiled: 0, linked: 0, sent: [] }
   class WebGL2RenderingContext {

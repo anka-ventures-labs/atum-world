@@ -81,7 +81,7 @@ static func shade(material: BaseMaterial3D) -> Material:
 
 ## Whether all that a picture shows is darker than a dark road.
 static func dark(picture: Texture2D) -> bool:
-	var image := picture.get_image()
+	var image := image_of(picture)
 	if image == null: return false
 	if image.is_compressed(): image.decompress()
 	for y in 8:
@@ -89,6 +89,12 @@ static func dark(picture: Texture2D) -> bool:
 			var c := image.get_pixel((2 * x + 1) * image.get_width() / 16, (2 * y + 1) * image.get_height() / 16)
 			if c.a > 0.1 and c.srgb_to_linear().get_luminance() > 0.02: return false
 	return true
+
+
+## The image behind a texture. The simple renderer has to stop and ask the graphics card for it, so whoever has just made a texture out of an image may leave it there for a while:
+## `texture.set_meta(&"image", image)`.
+static func image_of(picture: Texture2D) -> Image:
+	return picture.get_meta(&"image") if picture.has_meta(&"image") else picture.get_image()
 
 
 static var _shade: Shader
