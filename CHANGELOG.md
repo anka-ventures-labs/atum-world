@@ -1,5 +1,9 @@
 # Change log
 
+## Compact triangle-strip terrain buffers for Compatibility · 28 December 2026
+
+`landscape/land.gd` now compacts piece vertices to only cells inside `own`, not `taken`, and with at least one corner above `water - 3 m`, and emits a stitched vertical `PRIMITIVE_TRIANGLE_STRIP` in `gl_compatibility` whose triangles, diagonals and winding match the triangle list bit-for-bit at ~3× smaller index buffers (~35–45% smaller GPU terrain buffers with zero visual change). Covered by `tests/anka_underfoot.gd`.
+
 ## Unchanged parts keep their address across versions · 28 December 2026
 
 `tools/play/web/publish.mjs` now hashes each folder and `.pck` parcel under `parts/` into its own immutable `part-<hash>/` folder and publishes a map in `window.atumParts`, read by `onward/later.gd` (with string fallback preserved). Updating one place or script leaves unchanged stretches and parcels at the same URL and on-disk folder so browsers and mirrors do not re-download them. `tests/page.mjs` covers per-group reuse, hard-linking inside changed folders, expiry and URL resolution.

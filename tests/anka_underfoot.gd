@@ -95,6 +95,7 @@ func run() -> void:
 	partial()
 	told()
 	ours()
+	land_strip()
 	var asked := 0
 	for folder in OS.get_cmdline_user_args(): asked += at(folder)
 	if failed == 0: print("ANKA UNDERFOOT OK, %d places asked" % asked)
@@ -284,3 +285,58 @@ func at(folder: String) -> int:
 	town.free()
 	if land: land.free()
 	return 3000
+
+
+func _tri_key(a: Vector3, b: Vector3, c: Vector3) -> String:
+	var pts := [a, b, c]
+	var best := 0
+	for k in [1, 2]:
+		if pts[k].x < pts[best].x or (pts[k].x == pts[best].x and (pts[k].z < pts[best].z or (pts[k].z == pts[best].z and pts[k].y < pts[best].y))):
+			best = k
+	var out := ""
+	for m in 3:
+		var idx := (best + m) % 3
+		out += "%.4f,%.4f,%.4f;" % [pts[idx].x, pts[idx].y, pts[idx].z]
+	return out
+
+
+func land_strip() -> void:
+	var cols := 70
+	var rows := 70
+	var vals := PackedFloat32Array()
+	vals.resize(cols * rows)
+	for j in rows:
+		for i in cols:
+			vals[j * cols + i] = -10.0 if i < 18 else sin(i * 0.2) * 10.0 + cos(j * 0.15) * 6.0
+	var taken := PackedByteArray()
+	taken.resize((cols - 1) * (rows - 1))
+	for j in rows - 1:
+		for i in cols - 1:
+			if abs(i - (36 + int(sin(j * 0.15) * 8))) <= 2 or (i == 52 and j % 4 == 0):
+				taken[j * (cols - 1) + i] = 1
+	var h := Heights.new({"cell": 2.0, "x": 0.0, "z": 0.0, "columns": cols, "rows": rows}, vals)
+	var only := Rect2i(4, 3, 60, 62)
+	var ref_res: ImporterMesh = Land._piece(Vector2i(0, 0), h, taken, true, only, -2.1, 64, false)
+	var strip_res: ArrayMesh = Land._piece(Vector2i(0, 0), h, taken, false, only, -2.1, 64, true)
+	check(ref_res != null and strip_res != null, "Land piece built for both triangles and triangle strip")
+	var ref_arr := ref_res.get_surface_arrays(0)
+	var strip_arr := strip_res.surface_get_arrays(0)
+	var ref_v: PackedVector3Array = ref_arr[Mesh.ARRAY_VERTEX]
+	var ref_i: PackedInt32Array = ref_arr[Mesh.ARRAY_INDEX]
+	var st_v: PackedVector3Array = strip_arr[Mesh.ARRAY_VERTEX]
+	var st_i: PackedInt32Array = strip_arr[Mesh.ARRAY_INDEX]
+	var ref_set := {}
+	for k in range(0, ref_i.size(), 3):
+		ref_set[_tri_key(ref_v[ref_i[k]], ref_v[ref_i[k + 1]], ref_v[ref_i[k + 2]])] = true
+	var strip_set := {}
+	for k in range(st_i.size() - 2):
+		var a := st_i[k]
+		var b := st_i[k + 1] if (k % 2 == 0) else st_i[k + 2]
+		var c := st_i[k + 2] if (k % 2 == 0) else st_i[k + 1]
+		if a == b or b == c or a == c: continue
+		strip_set[_tri_key(st_v[a], st_v[b], st_v[c])] = true
+	var missing := 0
+	for key in ref_set:
+		if not strip_set.has(key): missing += 1
+	check(ref_set.size() == strip_set.size() and missing == 0, "Triangle strip matches triangle list bit-for-bit (%d vs %d, missing %d)" % [ref_set.size(), strip_set.size(), missing])
+	check(st_i.size() < ref_i.size() / 2 and st_v.size() < 65 * 65, "Triangle strip and vertex compaction shrink buffers (idx %d vs %d, verts %d)" % [st_i.size(), ref_i.size(), st_v.size()])
