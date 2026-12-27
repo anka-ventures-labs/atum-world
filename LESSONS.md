@@ -71,6 +71,8 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Who opens a gate meets what was behind it.** Poles without a body had stood at the back of the pavement since the beginning, and nobody could get there. With yards behind it one walks through them. When ground becomes open, ask of everything on it whether it is solid.
 
 - **Two things oddly close together: ask the photograph again.** A lamp on a sign's mast stood two metres from a lamp post. The picture had one lamp there, on the post. A list that was read once has mistakes that show only when it is built.
+- **A photograph from above tells how worn, not how bright.** In one that was developed for the eye asphalt was nearly as light as concrete. Keep its differences, and give each kind of ground the light that it is known to throw back: about 0.12 for worn asphalt, 0.33 for old concrete.
+- **What is usual has to change slowly.** Each section cleaned its photograph by its own middle value, and a crossing was cut in two by a straight edge. Blend the middles of neighbouring sections.
 
 ## Motion and feel
 

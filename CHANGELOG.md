@@ -1188,3 +1188,12 @@ First used at the bend before that room. [tools/streets](tools/streets/README.md
 - `tools/houses/plain.py` draws the walls, eaves, windows, doors and garage doors of the few houses that somebody stands before, from the bodies of `massing.py`. `yard.py` adds what hangs on them and stands beside them: bins, downspouts, a gable vent, an electric meter, a lantern.
 - `tests/kerb_corner.py` draws a bend in California and a quay in a northern winter.
 - `planting/{far.gdshaderinc,leaf.gdshader,stem.gdshader}`: a plant that trades its near form for its far one gives up its pixels after its pictures are read, not before. In the simple renderer a rectangle of dots stood round the crown, since a pixel given up early leaves its neighbours without the step from which the size of the copy is found.
+
+## Streets as the photograph has them · 27 December 2026
+
+Made for the drive through Santa Monica with which Wanderlust begins.
+
+- `tools/streets/traced.py`: kerbs, pavements, islands and paint of a street as metres along a line, read off an aerial photograph. They take the place of what `build.py` guesses from the map's tags, and the map's ways, and with them traffic, move onto the real lanes.
+- `"sheet": true`: all ground of a section in one surface. `tools/streets/coloured.py` gives it the colours of a photograph without what stands and drives on it, `cracks.py` draws cracks, sealed seams and patches, and `streets/sheet.gd` shows it.
+- `"houses": false` leaves the plain boxes out.
+- Tried in `tests/traced.py` and `tests/anka_sheet.gd` on an avenue where one drives on the right, with a photograph, and on a bending lane on the left without one.
