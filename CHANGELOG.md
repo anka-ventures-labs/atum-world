@@ -1228,3 +1228,7 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 - `landscape/land.gd`: added `batch_size` (2 on web, 8 native) and `incremental` inline piece building for threadless web exports.
 - `environment/scanned.gd`: falls back to `Pictures.load_texture()` when a scan file exists on disk without an editor `.import`.
 - `display/panel.gd`: skips setting `SCREEN_SPACE_AA_SMAA` in `gl_compatibility` (avoids spurious 2× console warning).
+
+## The ground in a browser · 28 December 2026
+
+The open ground of `landscape/` was plain grey in a browser: with sixteen pictures of its own no room was left for the renderer's, and the shader did not compile. Its scans now lie in two layered pictures in every renderer, unchanged in size and packing (`Stack.piled`), shared by all stretches of a road. `tests/shader_pictures.py` counts the pictures of every shader, eleven at most.
