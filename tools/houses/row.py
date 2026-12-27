@@ -113,8 +113,11 @@ def plans(fronts, style, seed=0):
     return [dict(id=f["id"], **dict(zip(("plan", "at", "along", "palette"), plan(f, style, seed)))) for f in fronts if math.dist(f["a"], f["b"]) >= 2.4]
 
 
-def build(mesh, houses):
-    """Every house of `plans` into `mesh`. What takes paint is named after the house's palette. Returns {id: marks of terrace.build}."""
+def build(mesh, houses, palettes=None):
+    """Every house of `plans` into `mesh`. What takes paint is named after the house's palette: "wall@cream". With `palettes`, a list of
+    their names, all of it is one finish instead, "paint", whose texture coordinates point into a picture of len(PAINTED) by len(palettes)
+    points: across by the part (PAINTED), down by the palette. A street of nine palettes is then one draw and not sixty.
+    Returns {id: marks of terrace.build}."""
     marks = {}
     for h in houses:
         own = Mesh()
@@ -122,5 +125,7 @@ def build(mesh, houses):
         marks[h["id"]] = terrace.build(own, h["plan"], at=h["at"], along=h["along"])
         marks[h["id"]]["palette"] = h["palette"]
         for finish, (p, n, uv, f) in own.merged().items():
-            mesh.add(f"{finish}@{h['palette']}" if finish in PAINTED else finish, p, n, uv, f)
+            if finish not in PAINTED: mesh.add(finish, p, n, uv, f)
+            elif palettes is None: mesh.add(f"{finish}@{h['palette']}", p, n, uv, f)
+            else: mesh.add("paint", p, n, np.tile([(PAINTED.index(finish) + 0.5) / len(PAINTED), (palettes.index(h["palette"]) + 0.5) / len(palettes)], (len(p), 1)), f)
     return marks

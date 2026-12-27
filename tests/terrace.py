@@ -107,6 +107,12 @@ def rows():
         row.build(again, row.plans(list(reversed(fronts)), style, seed=5))
         assert again.triangles() == m.triangles(), f"{name}: the order of the fronts changed the houses"
         names = set(m.merged())
+        # As one finish that points into a picture of the palettes: the same triangles, and every corner on a point of that picture.
+        one, known = Mesh(), sorted({h["palette"] for h in houses})
+        row.build(one, houses, palettes=known)
+        assert one.triangles() == m.triangles() and not any("@" in k for k in one.merged()), sorted(one.merged())
+        uv = one.merged()["paint"][2]
+        assert set(np.round(uv[:, 0] * len(row.PAINTED) - 0.5, 6)) <= set(range(len(row.PAINTED))) and set(np.round(uv[:, 1] * len(known) - 0.5, 6)) == set(range(len(known))), "paint points beside the picture"
         assert all(f"wall@{c}" in names for c in {h["palette"] for h in houses}), names
         if name == "flat": assert not any("bays" in h["plan"] or "escape" in h["plan"] for h in houses) and any(g["kind"] == "garage" for h in houses for g in h["plan"]["ground"])
         if name == "hill": assert all(g["kind"] in ("door", "shop") for h in houses[::2] for g in h["plan"]["ground"]) and m.triangles() / len(houses) < 4000, m.triangles()
