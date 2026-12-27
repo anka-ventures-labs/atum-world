@@ -1206,3 +1206,14 @@ First used at the bend before that room. [tools/streets](tools/streets/README.md
 - Browser preparation releases cancelled waits and the last claimed source, hands refused links back to Godot and gives up a stalled parallel link after 60 seconds. The curtain uses the existing hold limit. Game folder redirects keep the requested name and query. A title can be edited in place or cleared.
 - Routes use the town's projection and the travelled parts of directed lanes. A strip keeps roads that cross between survey points, including both arms of a bend. Replacement ground excludes the town's trees. A sparse solve fills large roof gaps and missing values beside a second survey leave the old ground alone.
 - The walking grid uses the same turned floors as the walker, including edges thinner than a cell. A square hip roof has one peak. The kerb mesh writer accepts a filename and the room check refuses drawers that leave no width for the basin.
+
+
+## Threadless road streaming and disposable staging · 27 December 2026
+
+- `onward/stretch.gd`: added `Stretch.Reader` for multi-frame incremental stretch loading without `WorkerThreadPool`, and clean reference release on `_exit_tree()`.
+- `onward/road.gd`: added `incremental` mode (default on web) and optional `later` + `manifest.json` remote staging into a disposable temp directory outside `user://` (no PCK per stretch), with `bring()`/`ready_stretch()`/`failed_stretch()`, late-reply dropping, and full temp directory truncation/cleanup on `_leave()` and `_exit_tree()`. Native threaded behavior is unchanged.
+- `onward/later.gd`: added `cancel(path)` and `Later.clear_dir(path)` for Emscripten MEMFS buffer reclamation.
+- `streets/town.gd`: added optional `later` + `remote_folder` on-demand `.glb.bin` section streaming (1 section parsed per frame, cancelled when far) and `incremental` mode without `WorkerThreadPool`.
+- `landscape/land.gd`: added `batch_size` (2 on web, 8 native) and `incremental` inline piece building for threadless web exports.
+- `environment/scanned.gd`: falls back to `Pictures.load_texture()` when a scan file exists on disk without an editor `.import`.
+- `display/panel.gd`: skips setting `SCREEN_SPACE_AA_SMAA` in `gl_compatibility` (avoids spurious 2× console warning).
