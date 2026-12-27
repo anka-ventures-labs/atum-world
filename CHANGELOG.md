@@ -1215,3 +1215,10 @@ First used at the bend before that room. [tools/streets](tools/streets/README.md
 - A room may name the finish of its own ceiling: `finishes.ceiling`. A stair well names one that the game leaves out.
 - `walking/ground.gd` knows storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so that a room may lie over another. `Ground.STOREYS` tells a host that it does. Floors without them are what they were. The way-finding grid still sees one storey: see the walking README.
 
+
+## Paint that knows what it lies on, and rooms behind glass · 28 December 2026 (in work)
+
+- `tools/kerbside/mesh.py`: a point may say more than two map coordinates: columns 2 and 3 become a second layout, 4 to 7 its colour. `quad(extra=)` takes them for its corners.
+- `tools/houses/terrace.py`: a house that is not `far` tells of each point of its wall how high it is over the foot and how far below the ledge that sheds rain on it; its glass is one quad a window with size, seed, lamp and kind. Doors in alcoves, garage doors of pressed panels, awnings, rain pipes, meters, a fire brigade's inlet, bells, blocks under the cornice, deeper reveals.
+- `tools/houses/row.py`: `near` names the houses one walks up to, `skins` what walls are rendered with, `fixed` what somebody saw of a house on a photograph. `painted()` folds a house's paint into one finish for the shader, and `build(..., near=)` puts those houses into a mesh of their own.
+- `architecture/painted.gdshader`, `sash.gdshader`, `painted.gd`: the wall (scanned stucco, lapped boards, runoff under ledges, splash at the foot) and the window (curtains, blinds, slats, a room, a mirror of the sky), one draw each for a street.
