@@ -426,6 +426,22 @@ func later_clear() -> void:
 	loader._wait.erase(path)
 	loader._answer(path, reply, HTTPRequest.RESULT_SUCCESS, 200, "{}".to_utf8_buffer())
 	expect(road.ready_stretch("alpha"), "The returning stretch never finished staging")
+	# An unreadable neighbour has consumed its staged files. A later jump must be able to fetch it again.
+	road._coming = road.row("alpha")
+	road._accept_stretch({})
+	expect(not road.ready_stretch("alpha") and road.failed_stretch("alpha"), "A rejected remote stretch still reports ready")
+	road.bring("alpha")
+	expect(loader._wait.has(path) and not road.failed_stretch("alpha"), "Retry did not fetch a fresh stretch")
+	if loader._wait.has(path):
+		# A town without surveyed land is valid in isolation but cannot start a stretch.
+		reply = loader._wait[path]
+		loader._wait.erase(path)
+		var town := {"version": 1, "kerb": 0.1, "cell": 1, "section": 32, "slope": {}, "sections": []}
+		loader._answer(path, reply, HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify(town).to_utf8_buffer())
+		expect(not road.start("alpha", Vector3.ZERO) and not road.ready_stretch("alpha"), "An unsuccessful start kept consumed files marked ready")
+		road.bring("alpha")
+		expect(loader._wait.has(path), "An unsuccessful start could not be retried")
+		road._cancel_stage("alpha")
 	Later.clear_dir(road._stage_root)
 	road.free()
 	loader.free()

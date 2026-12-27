@@ -1,5 +1,9 @@
 # Change log
 
+## Retry a rejected download · 28 December 2026
+
+Atum World now forgets a remote stretch whose staged files could not be read. Both a direct start and an incremental neighbour load leave the manifest entry available for another `bring(id)`. Local roads retain their existing handling of unreadable stretches. The headless browser test covers both failures and checks that each retry requests fresh files.
+
 ## Native foundation · 21 December 2026
 
 Extracted the independent chassis response and added a camera and image measurement lab. Godot 4.7.2 on Apple Silicon passed the headless chart, camera and two chassis fixtures. No world content included.
