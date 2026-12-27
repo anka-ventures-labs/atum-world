@@ -204,6 +204,20 @@ func lighter() -> void:
 		expect(Lighter.write(path, again.get_meshes().map(func(entry): return entry.mesh)), "The copies are not written")
 		expect(Lighter.read(path, bytes).size() == 1, "The copies are not read")
 		var kept := _copies(Bodywork.read(path))
+		# A damaged file is none, and one that does not fit leaves the mesh alone.
+		var whole := FileAccess.get_file_as_bytes(Lighter.beside(path))
+		var bad := whole.duplicate()
+		bad[bad.size() / 2] ^= 255
+		for hurt in [bad, whole.slice(0, 40), PackedByteArray()]:
+			var into := FileAccess.open(Lighter.beside(path), FileAccess.WRITE)
+			into.store_buffer(hurt)
+			into.close()
+			expect(Lighter.read(path, bytes).is_empty(), "A damaged file of copies is read")
+		var into := FileAccess.open(Lighter.beside(path), FileAccess.WRITE)
+		into.store_buffer(whole)
+		into.close()
+		var mesh: ImporterMesh = again.get_meshes()[0].mesh
+		for strange in [[7], [[[1.0]]], [[[1.0, PackedInt32Array([0])]]], null]: expect(not Lighter.give(mesh, strange) and mesh.get_surface_count() == 1, "A mesh is lost to %s" % [strange])
 		expect(made.size() > 0 and kept == made, "%d copies were kept, and %d are made" % [kept.size(), made.size()])
 	DirAccess.remove_absolute(Lighter.beside(path))
 	DirAccess.remove_absolute(path)
@@ -232,6 +246,8 @@ func serve() -> void:
 		var body := path.to_utf8_buffer()
 		if path.contains("large"): body.resize(300000)
 		if path.ends_with("crowd.pck"): body = FileAccess.get_file_as_bytes("user://crowd.pck")
+		# Another folder than the one that was asked for comes the first time.
+		if path.ends_with("choir.pck"): body = FileAccess.get_file_as_bytes("user://crowd.pck" if asked.count(path) == 1 else "user://choir.pck")
 		# This one is answered with silence the first time.
 		if path.contains("silent") and asked.count(path) == 1:
 			silent.append(line.to)
@@ -296,13 +312,23 @@ func coming() -> void:
 		serve()
 		await process_frame
 	expect(come.get("crowd", []) == [PackedStringArray(["one"]), "hello"], "A parcel does not lie where its folder was: %s" % [come.get("crowd")])
+	parcel.pck_start("user://choir.pck")
+	parcel.add_file("res://data/choir/one/who.txt", "user://crowd.txt")
+	parcel.flush()
+	later.bring("res://data/choir", func(): come.choir = DirAccess.get_directories_at("res://data/choir"))
+	since = Time.get_ticks_msec()
+	while not come.has("choir") and Time.get_ticks_msec() - since < 15000:
+		serve()
+		await process_frame
+	expect(come.get("choir") == PackedStringArray(["one"]) and asked.count("/parts/data/choir.pck") == 2, "A parcel without the folder is taken for it")
 	# Nobody there at all.
+	var tries := later.failed
 	server.stop()
 	expect(not later.trouble(), "Trouble without any")
 	later.ask("res://data/gone.bin", func(_bytes): pass)
 	for i in 3:
 		since = Time.get_ticks_msec()
-		while later.failed < 4 + i and Time.get_ticks_msec() - since < 15000: await process_frame
+		while later.failed <= tries + i and Time.get_ticks_msec() - since < 15000: await process_frame
 		for row in later._wait.values(): row.not_before = 0
 	expect(later.trouble() and later.waiting() == 1, "Three failures are not called trouble")
 	later.queue_free()

@@ -1,10 +1,10 @@
 // tools/play/web: the server and its packed copies over real HTTP, and the two scripts of the page on a graphics card made of words, with and without KHR_parallel_shader_compile.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { brotliDecompressSync } from 'node:zlib'
@@ -41,7 +41,8 @@ try {
     writeFileSync(join(from, 'index.html'), '<html><head><title>x</title></head></html>')
     writeFileSync(join(from, 'index.js'), script)
     writeFileSync(join(from, 'parts/data/r1.bin'), road)
-    return publish(from, place, 2)
+    writeFileSync(join(from, 'parts/data/same.bin'), 'the same')
+    return publish(from, place)
   }
   const one = make('old road', 'a'), out = createServer(handler((mkdirSync(place, { recursive: true }), place))).listen(0, '127.0.0.1')
   await new Promise((then) => out.once('listening', then))
@@ -52,8 +53,25 @@ try {
   assert.ok((await get('')).words.includes(`<base href="${two.now.page}/">\n<script>window.atumParts = '../${two.now.parts}/'</script>`))
   assert.deepEqual([(await get('')).kept, (await get(`${one.now.page}/index.js`)).kept], ['no-cache', 'public, max-age=31536000, immutable'])
   const three = make('new road', 'b')
-  assert.deepEqual([three.fresh, three.gone], [[false, true], [one.now.page]])
-  assert.deepEqual([(await get(`${two.now.parts}/data/r1.bin`)).words, (await get(`${three.now.parts}/data/r1.bin`)).words, (await get(`${one.now.page}/index.js`)).code, (await get('mine.txt')).words], ['old road', 'new road', 404, 'stays'])
+  assert.deepEqual([three.fresh, three.gone], [[false, true], []])
+  assert.equal(statSync(join(place, two.now.parts, 'data/same.bin')).ino, statSync(join(place, three.now.parts, 'data/same.bin')).ino, 'what did not change is kept twice')
+  assert.deepEqual([(await get(`${two.now.parts}/data/r1.bin`)).words, (await get(`${three.now.parts}/data/r1.bin`)).words, (await get(`${one.now.page}/index.js`)).code, (await get('mine.txt')).words], ['old road', 'new road', 200, 'stays'])
+  // However many follow, a version goes only when it was replaced long ago; and an older page may come back.
+  for (const script of ['c', 'd', 'e', 'f']) assert.deepEqual(make('new road', script).gone, [])
+  const later = Date.now() + 31 * 86400e3, back = publish(from, place, 30, later)
+  assert.ok(back.gone.includes(one.now.page) && back.gone.includes(two.now.parts) && !back.gone.includes(back.now.parts))
+  assert.deepEqual([(await get(`${one.now.page}/index.js`)).code, (await get(`${back.now.parts}/data/same.bin`)).words, (await get('mine.txt')).words], [404, 'the same', 'stays'])
+  for (const wrong of [NaN, -1]) assert.throws(() => publish(from, place, wrong))
+  assert.equal(publish(relative(process.cwd(), from), relative(process.cwd(), place), 0).now.page, back.now.page)
+  // A page that takes a name while the old one is being sent: what is told and what is sent are the same file.
+  writeFileSync(join(place, 'swap.txt'), 'a'.repeat(3e6))
+  const swap = await new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path: '/swap.txt' }, (r) => {
+    let n = 0
+    writeFileSync(join(place, 'swap.new'), 'b'.repeat(4e6))
+    renameSync(join(place, 'swap.new'), join(place, 'swap.txt'))
+    r.on('data', (d) => { n += d.filter((c) => c === 97).length }).on('end', () => then([Number(r.headers['content-length']), n]))
+  }).end())
+  assert.deepEqual(swap, [3e6, 3e6])
   out.close()
   server.close()
   assert.deepEqual(['br', 'gzip, br', '*', 'BR;Q=0.5', 'gzip, br;q=0', 'br; q=0.0', '*;q=0', 'gzip', undefined].map((said) => takes(said, 'br')), [true, true, true, true, false, false, false, false, false])
@@ -66,6 +84,7 @@ try {
   let rest
   const server = createServer((r, a) => {
     if (r.url === '/large') { a.writeHead(200); a.write(large.subarray(0, 400000)); rest = () => a.end(large.subarray(400000)) } else if (r.url === '/none') a.writeHead(404).end('no')
+    else if (r.url === '/some') a.writeHead(206).end('half')
     else if (r.url === '/broken') { a.writeHead(200, { 'content-length': 10 }); a.write('half'); setTimeout(() => r.socket.destroy(), 50) } else { a.writeHead(200); a.write('x'); held.push(new Promise((then) => r.socket.once('close', () => then('closed')))) }
   }).listen(0, '127.0.0.1')
   await new Promise((then) => server.once('listening', then))
@@ -89,6 +108,9 @@ try {
   assert.deepEqual([1, 2, 3, 4].map(atumCourier.code), [200, 404, 0, -1])
   assert.ok(Buffer.from(atumCourier.take(1)).equals(large) && atumCourier.code(1) === 0, 'a file is not whole, or handed out twice')
   atumCourier.drop(4)
+  atumCourier.ask(5, `${at}/some`)
+  await until(() => atumCourier.code(5) >= 0)
+  assert.equal(atumCourier.code(5), 206, 'a part of a file is taken for the whole')
   assert.equal(await Promise.race([held[0], new Promise((then) => setTimeout(then, 3000))]), 'closed', 'what was given up goes on coming')
   server.closeAllConnections()
   server.close()
@@ -119,7 +141,8 @@ function browser(parallel, refuses = 'BAD') {
     get canvas() { return { width: 2940, height: 1660 } }
     useProgram(p) { assert.ok(!p || p.linked, 'draws with what was never made'); card.using = p }
     getUniformLocation(p, name) { assert.ok(p.linked); return { p, name } }
-    getExtension(name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? { COMPLETION_STATUS_KHR: 'done' } : null) : name === 'EXT_known' ? {} : null }
+    getExtension(name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? { COMPLETION_STATUS_KHR: 'done' } : null) : name === 'EXT_known' || (name === 'EXT_color_buffer_float' && this.halves) ? {} : null }
+    getInternalformatParameter(_what, kind) { return Int32Array.from(kind === 0x881a ? { 4: [4, 2], 2: [2], 0: [] }[this.halves] : [4, 2]) }
   }
   for (const name of ['getActiveAttrib', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) WebGL2RenderingContext.prototype[name] = () => 0
   class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext(_kind, how) { this.how ??= how; return (this.gl ??= new WebGL2RenderingContext()) } }
@@ -194,9 +217,10 @@ for (const parallel of [true, false]) {
   // What keeps the world before it is enlarged holds the sun on a dense screen, and what is poured into it as well. The page's own picture, scans, depth and an ordinary screen stay as they are.
   const plain = [3553, 0, 0x8059, 1470, 826, 0, 6408, 0x8368, null], whole = [3553, 0, 0x881a, 1470, 826, 0, 6408, 5131, null], many = [36161, 4, 0x8059, 1470, 826]
   for (const [dense, can, given, got] of [[2, true, plain, whole], [2, true, many, many.with(2, 0x881a)], [2, true, plain.with(3, 2940), plain.with(3, 2940)], [2, true, plain.with(8, new Uint8Array(4)), plain.with(8, new Uint8Array(4))],
-    [2, true, many.with(2, 0x88f0), many.with(2, 0x88f0)], [1, true, plain, plain], [1, true, many, many], [2, false, plain, plain], [2, false, many, many]]) {
+    [2, true, many.with(2, 0x88f0), many.with(2, 0x88f0)], [1, true, plain, plain], [1, true, many, many], [2, false, plain, plain], [2, false, many, many], [2, 2, plain, plain], [2, 2, many, many], [2, 0, many, many], [2, true, many, many.with(2, 0x881a)]].map(([d, can, ...more]) => [d, can === true ? 4 : can, ...more])) {
     next.scene.devicePixelRatio = dense
-    gl.atumHalves = can
+    // How often a point may be sampled in halves. Less than what Godot counts on is as good as nothing.
+    gl.halves = can
     gl[given.length === 9 ? 'texImage2D' : 'renderbufferStorageMultisample'](...given)
     assert.deepEqual(next.card.store, got)
   }

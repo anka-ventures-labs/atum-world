@@ -57,12 +57,14 @@
     return point.call(this, at, size, type, ...more)
   }
   // Both the store and its many-sampled copy have to change, or one cannot be poured into the other.
-  const TEXTURE_2D = 3553, RGBA = 6408, RGB10_A2 = 0x8059, RGBA16F = 0x881a
+  const TEXTURE_2D = 3553, RGBA = 6408, RGB10_A2 = 0x8059, RGBA16F = 0x881a, RENDERBUFFER = 0x8d41, SAMPLES = 0x80a9
   const wider = (it, wide, high) => {
     if (!wide || wide > it.canvas.width * 0.75 || (globalThis.devicePixelRatio ?? 1) <= 1) return false
-    if (it.atumHalves === undefined) it.atumHalves = !!it.getExtension('EXT_color_buffer_float')
-    if (it.atumHalves) seen.bright++
-    return it.atumHalves
+    // As smooth as the store that Godot asked for, or not at all. Asked each time, which is seldom: after a lost picture the answer may be another.
+    const most = (kind) => Math.max(0, ...(it.getInternalformatParameter(RENDERBUFFER, kind, SAMPLES) ?? []))
+    const fine = !!it.getExtension('EXT_color_buffer_float') && most(RGBA16F) >= most(RGB10_A2)
+    if (fine) seen.bright++
+    return fine
   }
   const picture = gl.texImage2D
   gl.texImage2D = function (...a) {
