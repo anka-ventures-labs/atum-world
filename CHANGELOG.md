@@ -1238,6 +1238,15 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 - `environment/scanned.gd`: falls back to `Pictures.load_texture()` when a scan file exists on disk without an editor `.import`.
 - `display/panel.gd`: skips setting `SCREEN_SPACE_AA_SMAA` in `gl_compatibility` (avoids spurious 2× console warning).
 
+## Lighter browser roads: GPU-packed ground, streamed scans, zero-MEMFS staging, incremental dash · 28 December 2026
+
+- `pictures.gd` & `pictures_pack.gd`: added `--bptc`, `--pad4`, and `--out-ext` options; `load_image()`/`load_texture()` read ATEX payloads directly without duplicating via `slice()`, plus `supported_packed_file()` and `texture_from_bytes()`.
+- `landscape/ground.gd`: `Ground.picture()` loads ATEX (in-place or side-by-side `.atex` when supported by the GPU, falling back to `.webp`), covering `ground.webp`, `floor.webp`, and far hills; `Ground.surface()` requests only `diff`/`nor_gl` via `scans.picture()` instead of unused `arm` maps.
+- `environment/scanned.gd`: caches loaded `ImageTexture`s across tinted variants (eliminating duplicate 2048×2048 VRAM copies), adds `has()`, `image()`, `picture()`, `put_bytes()` (direct streaming from `later.ask()` without MEMFS parcels), and `release_raw()`.
+- `planting/growth.gd` & `onward/stretch.gd`: added `Growth.open_floor()` so roads without `"plants"` skip downloading and decompressing `growth.bin`; banded `Stretch.picture()` avoids a 74 MB float32 temporary copy; `Stretch.Reader` and `drop_staged_core()` truncate and unlink consumed staged files immediately.
+- `onward/road.gd`: skips staging `growth.bin` when `"plants"` is absent, picks `.atex` vs `.webp` fallback by GPU feature support, clears `_stage_failed` on explicit `bring()` retries, and passes `consume_staged` to `Stretch.Reader`.
+- `landscape/land.gd`: uses `piece_size = 128` (`batch_size = 1`) on web to cut WebGL buffer / Metal allocation count 4× with identical geometry.
+- `streets/dash.gd`: added `step_budget_ms` (4 ms on web, 0 synchronous native) so laying street map ribbons never stalls a crossing or boot frame.
 ## The ground in a browser · 28 December 2026
 
 The open ground of `landscape/` was plain grey in a browser: with sixteen pictures of its own no room was left for the renderer's, and the shader did not compile. Its scans now lie in two layered pictures in every renderer, unchanged in size and packing (`Stack.piled`), shared by all stretches of a road. `tests/shader_pictures.py` counts the pictures of every shader, eleven at most.
@@ -1248,6 +1257,13 @@ The open ground of `landscape/` was plain grey in a browser: with sixteen pictur
 - `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
 - `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
 
+## Lower Compatibility heap and GPU buffer overhead · 28 December 2026
+
+- `landscape/land.gd`: in `gl_compatibility` (which does not render mesh LODs), builds `ArrayMesh` directly without `ImporterMesh` shadow copies or `generate_lods()`, cutting GPU buffer allocation and WASM `meshoptimizer` peaks with identical geometry; `close()` clears `_taken`, `_y`, and `heights` immediately.
+- `landscape/heights.gd`: clears compressed and temporary decode buffers immediately during `Heights.read()`.
+- `dressing/bodywork.gd`: skips `Lighter` LOD generation/loading in `gl_compatibility`.
+- `pictures.gd` & `pictures_pack.gd`: added optional `--raw` (`FLAG_RAW`) ATEX payload mode so large streamed GPU-compressed textures can rely on HTTP `.br` compression without holding a second compressed buffer in WASM during decode.
+- `people/standing.gd` & `people/seated.gd`: store weak references in `_seen` (matching `Grove`, `Pictures`, `Ground`, and `Fronts`) so person textures and meshes release when all instances of that person leave the scene (~56 MB VRAM freed when leaving a café).
 ## Browser road jumps and eviction · 28 December 2026
 
 A jump cancels the previous stretch download, and a town leaving the tree releases its section requests. Otherwise Later kept the old callbacks and a return to the same path could wait forever. The shared fix covers every streamed road and town. Both failures were reproduced in the headless browser tests, which now pass.
