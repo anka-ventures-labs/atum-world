@@ -207,6 +207,7 @@ if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, meshoptimizer' 2>/de
   python3 tests/vehicle_tools.py
   python3 tests/vehicle_meshes.py
   python3 tests/body_panels.py
+  python3 tests/vehicle_build.py
   python3 tests/vf7.py
   python3 tests/two_wheels.py "$work"
   python3 tests/adopt_car.py

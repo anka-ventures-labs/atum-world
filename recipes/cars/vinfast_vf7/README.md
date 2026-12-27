@@ -12,29 +12,39 @@ Built from 16 photographs with solved cameras, VinFast's published sizes and its
 | `band.py`, `skins.py`, `flatmap.py` | The large sheets: wall round the car, bonnet, windscreen, roof, side glass; creases, from `measured/leans.json` |
 | `body.py` | Panels, lamps, glass, trim, wheels |
 | `dash.py`, `steering.py`, `seats.py`, `tub.py`, `lines_cab.py` | The cabin, hung on the body's glass lines |
-| `export.py`, `cabexport.py`, `build.sh` | Traced light, the GLB files, the sheet. `fast` leaves the light out, to look at shapes in a minute |
+| `layout.json`, `pipeline.json` | Running gear, proportion stations, stage inputs and budgets |
+| `export.py`, `cabexport.py`, `build.sh` | Traced light, the GLB files, the sheet. `fast` skips lighting |
 | `check.py`, `quick.py`, `quickcab.py`, `looks.py` | Outline misses in millimetres; pictures beside the photographs, with and without the engine |
 
 `ras.c` is what `quick.py` draws with: `cc -O2 -shared -fPIC -o ras.so ras.c -lm`. Scripts look for the photographs in the folder named at the head of `crop.py`.
 
 ## Rebuild and inspect
 
-Run from the root with the vehicle tool dependencies and Shapely 2. Use a fresh work directory.
-The full build needs Blender Cycles, a C compiler and the cabin fabric scans from `assets/cars/model_y/scans`.
+Use the [shared vehicle workflow](../../../tools/vehicles/PIPELINE.md) from the root. Keep WORK private
+and use the same folder for successive builds. The full build needs Blender Cycles, a C compiler and the
+cabin fabric scans from `assets/cars/model_y/scans`. The following commands never install into the game.
 
 ```sh
-sh recipes/cars/vinfast_vf7/build.sh /tmp/vf7-shape fast
-ASSET=/tmp/cars/vinfast_vf7 SAMPLES=32 sh recipes/cars/vinfast_vf7/build.sh /tmp/vf7-full
-python3 tests/vf7.py /tmp/cars/vinfast_vf7
+recipe=recipes/cars/vinfast_vf7
+work=/tmp/vf7
+python3 -m tools.vehicles.build "$recipe" "$work" layout
+python3 -m tools.vehicles.build "$recipe" "$work" preview
+SAMPLES=32 python3 -m tools.vehicles.build "$recipe" "$work" release
+python3 tests/vf7.py "$work/release/vinfast_vf7"
 ```
 
-The first command writes an unlit inspection copy in `/tmp/vf7-shape/preview/vinfast_vf7` unless ASSET is set.
-The second bakes vertex shade and cabin daylight, then builds both traffic distances. Without ASSET a full
-build writes to the asset folder here. SAMPLES sets the rays per vertex for each pass. The defaults are
-128 outside and 112 inside. The checked-in benchmark uses 32 per pass on a CPU. Allow several GB of memory
-and tens of minutes depending on the machine. Use `kept` only when the corresponding bake and every input
-vertex in WORK are unchanged. From WORK run `ATUM=/path/to/atum-world python3 check.py /path/to/body.glb.bin`
-to compare a packed export against exactly the same photo traces.
+Open `/tmp/vf7/layout/vinfast_vf7/index.html` for an offline proportion study. The profile uses a nominal
+1.60 m envelope. The running gear and steering limit also drive production. The detailed panels use
+the underlying measurements, independent of the rough station heights. The driver checks the raw
+outline before lighting and tests the saved mesh after packing.
+
+The original `sh recipes/cars/vinfast_vf7/build.sh WORK [layout|fast|kept]` wrapper remains available.
+With `fast`, WORK/preview is the default. Without a mode, or with `kept`, the wrapper installs into
+the repository. Set ASSET to install in an alternate folder. The wrapper now verifies caches in all
+modes. Blender defaults are 128 exterior and 112 interior samples. The checked-in car uses SAMPLES=32.
+Allow several GB of memory. See the timing notes below.
+
+## From the hubs to the export
 
 1. Start with the published 2.840 m wheelbase and 245/45 R20 tyres. The four hub marks must agree in height and
    station within 5 mm. The 1.604 m track, 358 mm loaded axle height, 440 mm arch radius and rim width are estimates.
@@ -62,7 +72,7 @@ to compare a packed export against exactly the same photo traces.
    includes the empty space at the rounded shoulder, so its prediction is conservative.
    The shoulder check compares neighbouring heights in 51 cross sections a side at 1 mm spacing across
    the bonnet and wing. A stiffer early fit left a visible dark step of 35 mm. Keep it below 15 mm.
-   The packed version measures 8.4 and 9.5 mm. The previous benchmark measured 9.4 and 9.5 mm.
+   The packed version measures 9.9 and 9.5 mm. The previous benchmark measured 8.4 and 9.5 mm.
    Thin creases and panel boundaries are included. A reflected stripe is still worth checking.
 6. The first prototype went to 3,097 triangles in the distance. Its middle copy stayed byte-identical
    when `--far-limit .00065` brought its far copy down to 2,499. This recipe keeps that limit. Individual facets
@@ -74,11 +84,11 @@ to compare a packed export against exactly the same photo traces.
 - **Cameras.** A mark misses by 1 to 3.5 pixels in the middle in most photographs of 3,840, about 1 to 4 mm on the car; 5 in `blue`, a wide lens close by. One
   green car was left out: its lens would not solve.
 - **Finished outline** against the photo traces (`check.py`). The packed model has a median error of
-  4.7 mm and a 90th percentile of 21.3 mm, previously 4.9 and 21.5 mm on `f419f50`. Such small differences
+  3.9 mm and a 90th percentile of 16.8 mm, previously 4.7 and 21.3 mm on `3a81317`. Small differences
   are within the uncertainty of the photographs. The aggregate uses 660 samples on 22 of 23 traces in
   five pictures. It excludes the unreliable roof edge in `far`. The median still exceeds 15 mm at the front
-  bumper corners and the black blades by the rear glass. The worst point by the rear lamp measures
-  49 mm, previously 47 mm. One point at the back of the roof misses by 36 mm.
+  bumper corner in `far`, with a 39 mm peak. The worst points beside the rear lamp and rear screen
+  in `g7` measure 13 mm and 7 mm, down from 49 mm and 37 mm. One point at the aerial misses by 36 mm.
 - **A lesson about one camera.** The top of the screen stood 62 mm off. No Hanoi photograph was wrong: a guessed middle of its upper edge stood 4 cm too high, and the
   straight-ahead picture `far` seemed to agree. Its camera was solved on marks at the nose alone, so it is not to be trusted 1.6 m further back.
 - **Lower edge of the rear bumper.** It stood 4 cm too high in the middle and 3 at 0.7 m, since its section had been drawn between two marks and not traced, and from a chase camera one saw road below the car where there is none.
@@ -119,18 +129,47 @@ On the painted shell the turn weight goes from 0.14 to 0.28. Both finishes prese
 very narrow triangles. To check reflections, cast parallel rays down on the detailed cut bonnet and the
 packed paint, spaced every 2 mm at cell centres over |X| < 580 mm and −2020 < Z < −1340 mm.
 Interpolate and normalise the normals and compare the angles between the two reflections of the upward
-unit vector. On 197,200 points, the 95th percentile went from 1.15° to 0.77° and the count over 5°
-fell from 55 to zero. These figures describe export fidelity in that region.
+unit vector. On 197,200 points, the 95th percentile went from 0.77° to 0.23°. The maximum fell from
+3.89° to 0.96°. These are comparisons to the corresponding fitted surfaces before export.
+They do not measure agreement with the original vehicle.
 The four outer tyre sidewalls now face outwards before baking. Their material is unchanged.
 
-### Packed geometry relative to the first benchmark (`f419f50`)
+### Rear quarter and bonnet
+
+The `g7` side view shows the tail and black blade standing too far back. Use the signed error to
+estimate a smooth displacement along Z. Carry the fitted section through the paint, glass, lamp
+covers, trim and cabin lines. Keep the hubs fixed. Transform normals with the inverse transpose
+of the local deformation. The correction is largest at the lamp and fades towards the centre.
+The other outlines help check for regressions. This is a fit to the survey, without a separate holdout.
+
+Smooth only the estimated crest height on a 1 mm grid with a 6 mm Gaussian, then sample the
+bonnet at 9 mm. Preserve vertices where the ridges flatten out, at 250–648 mm from centre,
+−2.03 to −1.27 m along Z and over 820 mm high. Holding the full strip across the centre
+raised the body to 352,575 triangles. Protecting the 160–648 mm strip also exceeded the
+345,000 limit at 346,805, including seams. Keeping only the outer 392–648 mm let a kink
+through on the inner slope. Check both directions in the middle 758 mm, and along both ridges.
+For each 2 mm step compare the reflection with the normalised mean of its neighbours.
+The largest bend along the ridges went from 1.126° to 0.254°. Keep it under 0.30°.
+
+### Packed geometry relative to `3a81317`
 
 | Mesh | Previous triangles | Current triangles | Previous bytes | Current bytes |
 | --- | ---: | ---: | ---: | ---: |
-| Body | 313,458 | 329,666 | 12,041,072 | 12,581,736 |
-| Cabin | 185,147 | 185,223 | 4,702,256 | 4,704,168 |
-| Middle distance | 11,998 | 11,999 | 565,420 | 570,120 |
-| Far distance | 2,499 | 2,498 | 172,844 | 171,980 |
+| Body | 329,666 | 343,597 | 12,581,736 | 12,914,276 |
+| Cabin | 185,223 | 185,046 | 4,704,168 | 4,698,744 |
+| Mid | 11,999 | 11,996 | 570,120 | 568,080 |
+| Far | 2,498 | 2,496 | 171,980 | 172,568 |
 
-File size and triangle counts do not predict
-frame time. The comparison needs an on-device run before applying the recipe to other vehicles.
+On a shared four-core Linux runner, the layout took 0.01–0.10 s once Python dependencies were
+loaded. The final unlit preview took 128 s from an empty workspace and 0.65 s on a repeat inside
+the driver. In an earlier iteration, repacking the bonnet after the surface, body and outline stages
+passed took 105 s including the cabin and checks. That unchanged preview took 1.5 s including startup.
+
+The initial 32-sample release spent about 25 minutes fitting, baking and assembling the first version.
+After the final bonnet adjustment, a release reusing the geometry and three verified lighting passes took
+301.0 s including traffic copies and checks. A repeat with all stages reusable took
+0.9 s inside the driver. This is an incremental measurement. A clean build also pays for
+the lighting. Use the report from your machine to decide which stage to optimise.
+
+File size and triangle counts do not predict frame time. Check on target hardware before applying
+these settings to another model.

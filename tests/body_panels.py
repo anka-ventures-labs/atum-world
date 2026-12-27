@@ -60,3 +60,20 @@ assert np.isclose(z[40, 40], 1.3) and np.isneginf(z[90, 90])
 np.testing.assert_allclose(depth(pts, f, x, x, sign=-1)[40, 40], -1.299)
 rejects(depth, pts, f, x[::-1], x)
 print("Verified signed surface visibility")
+
+# The near panel must obscure a differently lit one behind it.
+from vehicles.visibility import reflected
+v = np.array([[0., 2., 0.], [1., 2., 0.], [0., 2., 1.]])
+faces = np.array([[0, 1, 2], [3, 4, 5]])
+v = np.vstack([v, v - [0, 1, 0]])
+normals = np.array([[0., 1., 0.]] * 3 + [[1., 0., 0.]] * 3)
+normals[1] = [1., 0., 0.]
+for order in [faces, faces[::-1]]:
+    reflected_rays = reflected(v, order, normals, [0., .5, 2.], [.1])
+    np.testing.assert_allclose(reflected_rays[0, 0], [0, 1, 0])
+    np.testing.assert_allclose(reflected_rays[0, 1], [1, 0, 0], atol=1e-8)
+    assert np.isnan(reflected_rays[0, 2]).all()
+# A wall across Z with the same slopes in a different plane.
+np.testing.assert_allclose(reflected(v[:, [0, 2, 1]], faces, normals[:, [0, 2, 1]], [.5], [.1], axis=2),
+                           [[[1, 0, 0]]], atol=1e-8)
+print("PASS depth-tested reflection samples")

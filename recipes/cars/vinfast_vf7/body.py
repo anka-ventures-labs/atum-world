@@ -259,7 +259,7 @@ full=lambda s,e=0:sg.box(s.F.pu[0],s.F.pv[0],s.F.pu[-1],s.F.pv[-1])
 hl=HD.on(A([(.700,1.09,-1.110),(.735,1.092,-1.105),(.775,1.091,-1.122),(.803,1.088,-1.16),(.812,1.085,-1.21)])); hl=np.vstack([[hl[0,0],HD.F.pv[-1]+.05],hl,[HD.F.pu[-1]+.05,hl[-1,1]-.02]])
 HP=sorted(panels.faces([A(full(HD).exterior.coords),hl]),key=lambda f:-f.area); ze=HD.at(np.c_[np.full(200,HD.F.pu[-1]),np.linspace(0,1,200)*HD.F.pv[-1]])[:,2]; vs=float(np.interp(-1.63,ze,np.linspace(0,1,200)*HD.F.pv[-1]))
 shoulder=lambda p:(p[:,0]>HD.F.pu[-1]-.012)&(p[:,1]>vs)   # the panel goes on round the shoulder: no gap there
-cut(HD,'body','paint',HP[0],open=shoulder,**CAP); uc=np.interp(.812,HD.at(np.c_[np.linspace(.8,1,60)*HD.F.pu[-1],np.full(60,.93*HD.F.pv[-1])])[:,0],np.linspace(.8,1,60)*HD.F.pu[-1]); [cut(HD,'body','paint',f.intersection(sg.box(0,0,uc,9)),gap=.0015,open=lambda p:p[:,0]>uc-.008) for f in HP[1:] if f.area>1e-3]; back(HD,'body',full(HD).buffer(-.02),inset=.012); print('bonnet',[round(f.area,4) for f in HP])
+cut(HD,'body','paint',HP[0],open=shoulder,**dict(CAP, cell=.009)); uc=np.interp(.812,HD.at(np.c_[np.linspace(.8,1,60)*HD.F.pu[-1],np.full(60,.93*HD.F.pv[-1])])[:,0],np.linspace(.8,1,60)*HD.F.pu[-1]); [cut(HD,'body','paint',f.intersection(sg.box(0,0,uc,9)),gap=.0015,open=lambda p:p[:,0]>uc-.008) for f in HP[1:] if f.area>1e-3]; back(HD,'body',full(HD).buffer(-.02),inset=.012); print('bonnet',[round(f.area,4) for f in HP])
 def close(u,z0,z1,n=40):
     "bonnet and wall were fitted apart and differ by some millimetres along the shoulder: a narrow painted strip from edge to edge"
     z=np.linspace(z0,z1,n); by=lambda q:(lambda o:np.stack([np.interp(z,o[:,2],o[:,k]) for k in range(3)],1))(q[np.argsort(q[:,2])])
@@ -447,6 +447,7 @@ def screen_grid(across=33,up=13):
         q=WS.at(np.c_[np.linspace(0,U_,80),np.full(80,v*V_)]); w=q[-1,0]
         for x in np.linspace(-w,w,across): P_+=[round(float(x),4)]+[round(float(np.interp(abs(x),q[:,0],q[:,k])),4) for k in(1,2)]
     return dict(across=across,up=up,points=P_)
+assembly.fit_rear(H)
 V=np.vstack([m[0] for m in sum(H.values(),[])]); print('size',np.ptp(V,axis=0).round(4),V.min(0).round(3),V.max(0).round(3))
 INFO=dict(mirror=MIR,windscreen=screen_grid(),handle=[-.915,.905,.03],pivots=PIV,pane=sinking(),hinge=[.90,.60,-.895],plates=[dict(center=[0,.496,-2.240],size=[.52,.11],tilt=2.9,face=-1),dict(center=[0,.762,2.200],size=[.52,.11],tilt=-10.,face=1)],
  ends=[float(V[:,2].min()),float(V[:,2].max())])

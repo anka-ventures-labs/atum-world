@@ -24,7 +24,8 @@ from vehicles.datum import RunningGear
 # Published wheelbase and 245/45 R20. Track, loaded height and arch radius
 # are estimates from the four hub marks and the rectified side view (g7).
 SPEC = json.loads((MEASURED.parent / "recipe.json").read_text())
-GEAR = RunningGear(SPEC["wheelbase"], 1.604, 245, 45, 20, 8 * .0254, .358, SPEC["size"][1], .440)
+LAYOUT = json.loads((MEASURED.parent / "layout.json").read_text())
+GEAR = RunningGear(wheelbase=SPEC["wheelbase"], body_width=SPEC["size"][1], **LAYOUT["gear"])
 AXLE, TYRE, TRACK = GEAR.wheelbase / 2, 2 * GEAR.radius, GEAR.track
 
 

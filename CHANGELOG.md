@@ -1366,3 +1366,15 @@ The VF 7 also checks the height step along both bonnet shoulders and softens the
 Refitted the panoramic pane using estimated cross sections, joined the windscreen corners to the rails,
 and turned all four tyre sidewalls outwards before baking. The vehicle packer can now preserve agreeing
 normals on narrow triangles. Only the VF 7 opts in. The export tests cover all three surfaces and the seals.
+
+## Vehicle build stages and VF 7 rear quarter · 27 December 2026
+
+Atum World gained an offline editor for two-axle proportion studies, a shared build runner, input and
+output checks for incremental builds, a lighting cache and an orthographic reflection test. The
+[workflow](tools/vehicles/PIPELINE.md) covers measured cars, traffic and limits. An invented delivery van
+tests the profile path independently. Only the VF 7 uses the measured runner in production.
+
+The VF 7 rear corner now follows the photographed outline within 13 mm at the lamp and 7 mm by the glass.
+The peak local change along the bonnet creases dropped from 1.126° to 0.254°. The four mesh files grew
+by 325,664 bytes. Both traffic copies stay within budget. The front bumper and aerial still need
+better measurements. The rest of the fleet retains its current recipes.

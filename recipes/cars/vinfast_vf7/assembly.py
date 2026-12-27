@@ -4,7 +4,7 @@ import numpy as np
 import shapely.geometry as sg
 from shapely import affinity
 
-from kit import GEAR, plate, tube
+from kit import GEAR, LAYOUT, plate, tube
 from vehicles import panels, wheels
 from vehicles.shapes import face, grid, oval
 
@@ -19,7 +19,7 @@ def platform(heap):
     front, rear = g.stations.values()
     half = g.track / 2
     # At 0.54 rad steering input the inside front reaches about 0.625 rad.
-    pocket = g.inner_wall(.63, .015)
+    pocket = g.inner_wall(LAYOUT["steer"], .015)
     rear_wall = g.inner_wall(0, .110)
     sill = g.body_width / 2 - .100
     inner = g.arch_radius
@@ -125,3 +125,49 @@ def fasteners(put, pockets):
         put("metal", wheels.relief(nut, lambda p: np.full(len(p), -.014), wall=.014, step=.005))
         washer = sg.Point(x, y).buffer(.012, quad_segs=5)
         put("aero", wheels.relief(washer, lambda p: np.full(len(p), -.025), wall=.006, step=.005))
+
+
+def rear_depth(points):
+    """Estimated Z adjustment in metres from the g7 tail and blade silhouettes.
+
+    Follow the same cross section through the light covers, returns and paint.
+    Blend into the measured flanks and leave the centre plate and hubs alone.
+    """
+    def blend(value, start, end):
+        t = np.clip((value - start) / (end - start), 0, 1)
+        return t*t*(3 - 2*t)
+
+    x, y, z = points.T
+    corner = blend(abs(x), .27, .58) * blend(z, 1.79, 2.06)
+    lamp = .042 * blend(y, .866, 1.017) * blend(y, 1.155, 1.005)
+    panel = .012 * blend(y, .65, .79) * blend(y, .966, .82)
+    chrome = .017 * blend(y, .38, .59) * blend(y, .705, .59)
+    blade = blend(abs(x), .305, .575) * blend(z, 1.69, 1.87)
+    glass = .029 * blend(y, 1.12, 1.29) * blend(y, 1.51, 1.39)
+    return corner * (panel - lamp - chrome) - blade * glass
+
+
+def fit_rear(heap):
+    """Keep each boundary shared and transport normals by the inverse transpose."""
+    delta = .0001
+    for (part, _), pieces in heap.items():
+        if part != "body":
+            continue
+        for i, (points, normals, *other) in enumerate(pieces):
+            if points[:, 2].max() < 1.69:
+                continue
+            move = rear_depth(points)
+            if not move.any():
+                continue
+            gradient = np.column_stack([
+                (rear_depth(points + d) - rear_depth(points - d)) / (2 * delta)
+                for d in delta * np.eye(3)
+            ])
+            scale = 1 + gradient[:, 2:3]
+            if scale.min() <= 0:
+                raise ValueError("Rear section folds back on itself")
+            p = points.copy()
+            p[:, 2] += move
+            n = normals - gradient * (normals[:, 2:3] / scale)
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1.e-12)
+            pieces[i] = (p, n, *other)

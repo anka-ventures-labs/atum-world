@@ -58,8 +58,13 @@ if __name__ == "__main__":
     mirrors["paint"].update(turn=.28, keep_slivers=True)
     # Reflected bands on a broad, nearly flat pane show every bend.
     mirrors["roof"].update(error=.000022, turn=.56, keep_slivers=True)
+    # Preserve the bends from the two ridges into the broad centre.
+    # Keep thinning the flatter 500 mm strip along the centreline.
+    paint = np.vstack([piece[0] for piece in H["body", "paint"]])
+    x, y, z = paint.T
+    ridge = (abs(x) >= .25) & (abs(x) < .648) & (z > -2.03) & (z < -1.27) & (y > .82)
     pack.write(
-        H, str(out), mirrors=mirrors, error=TOL, turn=dict.fromkeys(clear, 0.02), tone={"paint": 0.003, "black": 0.0015, "trim": 0.001}, rounded=CURVED,
+        H, str(out), held={"paint": paint[ridge]}, mirrors=mirrors, error=TOL, turn=dict.fromkeys(clear, 0.02), tone={"paint": 0.003, "black": 0.0015, "trim": 0.001}, rounded=CURVED,
         shade=dict(clear=GLASS, ground=[-0.93, -2.25, 0.93, 2.2], alone=["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"], samples=int(os.environ.get("SAMPLES", 128))), kept=kept or fast, seams=dict(paint=0.006, black=0.006), tmp=str(WORK / ("bake-none" if fast else "bake-body")),
     )  # fmt: skip
     ASSET.mkdir(parents=True, exist_ok=True)

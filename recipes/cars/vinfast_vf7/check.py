@@ -37,6 +37,7 @@ v = np.vstack(list(vertices())).astype(float)
 # Leave the mirrors out of the side contour.
 p = v[~((np.abs(v[:, 0]) > .80) & (v[:, 1] > 1.02) & (v[:, 2] > -.72) & (v[:, 2] < -.42))]
 total = []
+errors = {}
 for camera, (inside, outlines) in views.items():
     for name in outlines.split():
         trace = np.asarray(O[name]["tr"][camera])
@@ -52,8 +53,13 @@ for camera, (inside, outlines) in views.items():
             raise ValueError(f"No surface for {name} in {camera}")
         if name != "roofFar":
             total.extend(top)
+        errors[name] = float(np.max(np.abs(top))) * 1000
         worst = np.abs(top).argmax()
         print(name, camera, "median", round(float(np.median(top)) * 1000, 1),
               "worst", round(float(top[worst]) * 1000), "at", p[index[worst]].round(2))
 mm = np.abs(total) * 1000
 print(f"{len(mm)} samples: median {np.median(mm):.1f} mm, 90 % {np.percentile(mm, 90):.1f} mm")
+
+# Test the whole rear outline including both endpoints, before and after packing.
+if errors["tailO"] > 20 or errors["bladeO"] > 10:
+    raise ValueError(f"Rear outline diverges in g7. Tail {errors['tailO']:.1f} mm, blade {errors['bladeO']:.1f} mm")

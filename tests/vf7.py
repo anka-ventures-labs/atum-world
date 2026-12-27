@@ -8,7 +8,7 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
 from vehicles import far
-from vehicles.visibility import depth
+from vehicles.visibility import depth, reflected
 
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "assets/cars/vinfast_vf7"
 sheet = json.loads((folder / "sheet.json").read_text())
@@ -66,6 +66,30 @@ assert (crown > 0).all() and (crown < .015).all(), "Roof dent or excessive crown
 x_body, y_body, z_body = body["body", "paint"][0].T
 bonnet = (np.abs(x_body) < .58) & (np.abs(z_body + 1.68) < .34) & (y_body > .82)
 assert bonnet.any() and paint_normals[bonnet, 1].min() > .7, "Bonnet normal points sideways"
+
+# Compare the reflected ray at each point with the mean direction of
+# the two adjacent rays, one 2 mm step on either side.
+def check_bend(rays, region):
+    expected = rays[2:] + rays[:-2]
+    expected /= np.linalg.norm(expected, axis=-1, keepdims=True)
+    cosine = np.sum(expected * rays[1:-1], axis=-1)
+    error = np.degrees(np.arccos(np.clip(cosine, -1, 1)))
+    print(f"VF 7 bonnet {region}: peak bend {error.max():.3f} degrees")
+    assert np.isfinite(error).all() and error.max() < .30, "Kink in bonnet reflection"
+
+
+v, triangles = body["body", "paint"]
+along = np.linspace(-1.959, -1.371, 295)
+across = np.linspace(-.379, .379, 380)
+rays = reflected(v, triangles, paint_normals, across, along)
+check_bend(rays, "centre lengthwise")
+check_bend(rays.transpose(1, 0, 2), "centre crosswise")
+# The sharp crosswise changes on the creases themselves are intentional.
+for side in (-1, 1):
+    across = np.sort(side * np.linspace(.461, .619, 80))
+    rays = reflected(v, triangles, paint_normals, across, along)
+    check_bend(rays, f"crease {side:+d}")
+
 
 # Look down through the corners of the screen, header and A-pillars.
 # Test the body alone so a headliner cannot hide a gap between panels.

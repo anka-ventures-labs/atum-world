@@ -42,7 +42,22 @@ def folds():
         for k,q in L.items():
             if q['sheet']==n:
                 s=lean.Strip(S,F,q['line'],q['up'],q['down'],stations=120,**{a:q[a] for a in('axis','keep','sharp','crest') if a in q}); f.append(s.fold(q['above'],q['below'],q['ends'])); FOLD[k]=A(q['line'])
-        SK[n]=Creased(S,f)
+        if n == "bonnet":
+            # Smooth small variations in the offset field, preserving the
+            # original skin and the panel boundaries. Lengths are in metres.
+            from scipy.ndimage import gaussian_filter
+            from scipy.interpolate import RectBivariateSpline
+            folded = Creased(S, f)
+            u, v = [np.arange(0, axis[-1] + .001, .001) for axis in (F.pu, F.pv)]
+            strips = []
+            for section in np.array_split(u, 12):
+                samples = np.stack(np.meshgrid(section, v, indexing="ij"), -1)
+                strips.append(folded.rise(samples.reshape(-1, 2)).reshape(len(section), -1))
+            folded.table = RectBivariateSpline(u, v, gaussian_filter(np.vstack(strips), sigma=6))
+            folded.grid()
+            SK[n] = folded
+        else:
+            SK[n] = Creased(S, f)
 if __name__=='__main__':
     import cv2
     B=Skin(SK['band']); U,V=B.F.pu[-1],B.F.pv[-1]; print(U,V,B.F.sym)
