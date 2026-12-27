@@ -7,6 +7,7 @@ const Bed := preload("res://addons/anka_world/audio/bed.gd")
 const Voices := preload("res://addons/anka_world/audio/voices.gd")
 const Outdoors := preload("res://addons/anka_world/audio/outdoors.gd")
 const Passes := preload("res://addons/anka_world/audio/passes.gd")
+const PlaceSound := preload("res://addons/anka_world/audio/place_sound.gd")
 const Footfall := preload("res://addons/anka_world/audio/footfall.gd")
 
 var failed := 0
@@ -175,6 +176,35 @@ func run() -> void:
 		if walk.landed(side, true, Vector3(0, 0, i * 0.025), 1.0 / 60.0): steps += 1
 	check(steps == 7, "two steps a second, the first unheard")
 	check(not walk.landed(-1.0, true, Vector3(500, 0, 0), 0.016), "no step on arriving elsewhere")
+	# A tea house and a workshop, each from its list. What a bank lacks, and an anchor that is not there, are not heard.
+	voices.silence(false)
+	for name in ["tea house", "workshop"]:
+		var far_off := Vector3(0, 0, 0) if name == "tea house" else Vector3(4000, 30, -900)
+		var anchors := {"stove": far_off + Vector3(2, 1, 0), "bench": far_off + Vector3(5, 1, 0)}
+		var here := PlaceSound.new()
+		root.add_child(here)
+		here.setup(bank, voices, [
+			{"clip": "bed", "at": "stove", "level": 50, "reach": 8.0, "inside": true},
+			{"clip": "bed", "at": [1.0, 2.0, 3.0], "level": 60, "reach": 12.0},
+			{"clip": "knock", "at": ["stove", "bench"], "level": 60, "reach": 10.0, "every": [1, 2]},
+			{"clip": "samovar", "at": "stove", "level": 60, "every": [1, 2]}],
+			func(at): return far_off + Vector3(at[0], at[1], at[2]) if at is Array else anchors.get(at, Vector3.INF))
+		check(here._beds.size() == 2 and here._single.size() == 1, name + ": what there is")
+		for player in voices._placed: player.stop()
+		var knocks := 0
+		for i in 600:
+			here.sync(1 / 60.0, far_off + Vector3(2, 1, 1), 24.0)
+			for player in voices._placed:
+				if player.playing:
+					check(player.global_position in anchors.values(), name + ": it knocks where something stands")
+					player.stop()
+					knocks += 1
+		check(knocks >= 5 and knocks <= 10, name + ": now and then, %d in 10 s" % knocks)
+		check(absf(linear_to_db(here._beds[0].bed.level) - Bank.gain(50.0)) < 0.2, name + ": the stove, a metre away in the same room")
+		check(here._beds[1].bed.level < here._beds[0].bed.level, name + ": walls take what is outside")
+		for i in 120: here.sync(1 / 60.0, far_off + Vector3(40, 1, 0))
+		check(not here._beds[0].bed.player.playing and not here._beds[1].bed.player.playing, name + ": out of reach is silence")
+		here.queue_free()
 	voices.queue_free()
 	still.queue_free()
 	flat.queue_free()

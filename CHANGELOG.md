@@ -1222,3 +1222,24 @@ Made for the drive through Santa Monica with which Wanderlust begins.
 - `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
 - `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
 - `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
+## Judge the browser's light in the browser · 27 December 2026
+
+A lesson written down: desktop Compatibility burns out in the sun, the page does not. No code.
+
+## The car's map, laid once · 27 December 2026
+
+`streets/dash.gd` drew every street line by line each half metre, and one frame in twenty took two. The streets are a mesh now, made when the car gets its screen. Checked by `tests/anka_ride.gd`.
+
+## What is heard in a place · 27 December 2026
+
+`audio/place_sound.gd` plays a place's own list of sounds: a fridge that hums, a cup set down every so often at one of the tables. First used by a café and a guest room of the road trip. Checked by `tests/anka_audio.gd` with two invented places.
+
+## Threadless road streaming and disposable staging · 27 December 2026
+
+- `onward/stretch.gd`: added `Stretch.Reader` for multi-frame incremental stretch loading without `WorkerThreadPool`, and clean reference release on `_exit_tree()`.
+- `onward/road.gd`: added `incremental` mode (default on web) and optional `later` + `manifest.json` remote staging into a disposable temp directory outside `user://` (no PCK per stretch), with `bring()`/`ready_stretch()`/`failed_stretch()`, late-reply dropping, and full temp directory truncation/cleanup on `_leave()` and `_exit_tree()`. Native threaded behavior is unchanged.
+- `onward/later.gd`: added `cancel(path)` and `Later.clear_dir(path)` for Emscripten MEMFS buffer reclamation.
+- `streets/town.gd`: added optional `later` + `remote_folder` on-demand `.glb.bin` section streaming (1 section parsed per frame, cancelled when far) and `incremental` mode without `WorkerThreadPool`.
+- `landscape/land.gd`: added `batch_size` (2 on web, 8 native) and `incremental` inline piece building for threadless web exports.
+- `environment/scanned.gd`: falls back to `Pictures.load_texture()` when a scan file exists on disk without an editor `.import`.
+- `display/panel.gd`: skips setting `SCREEN_SPACE_AA_SMAA` in `gl_compatibility` (avoids spurious 2× console warning).
