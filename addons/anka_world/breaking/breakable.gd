@@ -61,6 +61,9 @@ var bending := false
 ## Finer local fracture, damaged supports and impact splinters on masonry and wood.
 var fragmentation := false
 var layer := 1
+## Additional bits applied by settle() to standing or released pieces.
+var held_layer := 0
+var loose_layer := 0
 var mask := 1
 var most := 60 # pieces of one part
 var threaded := true # large parts are cut beside the game, and break a frame or two after the blow

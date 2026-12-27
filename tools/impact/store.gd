@@ -203,6 +203,7 @@ func _pane(x: float, bottom: float, width: float, high: float, z: float) -> Pane
 	g.most=12
 	g.planar_cut=urban # retain the legacy lab’s contact sequence
 	g.layer=4
+	if urban: g.held_layer=preload("street_cover.gd").GLASS
 	g.mask=MASK
 	if urban and width<4.: g.glazing=Pane.Glazing.LAMINATED if bottom>3. else Pane.Glazing.TEMPERED
 	g.skin.albedo_color=Color(.32,.66,.71,.25)
@@ -238,7 +239,6 @@ func _face() -> void:
 				parts.append(_part(Vector3(x,y,-start-length*.5),Vector3(.68,.20,length)))
 				start+=length
 	wall=_structure(parts)
-	if urban: wall.cover_standing()
 	for s in [-1.,1.]:
 		_pane(s*4.29,.36,1.65,2.36,-.079)
 		_pane(s*4.29,4.19,1.65,1.56,-.079)
@@ -266,7 +266,10 @@ func _part(at: Vector3, size: Vector3) -> Dictionary:
 
 func _structure(parts: Array) -> Breakable:
 	var face:Breakable=UrbanFront.new("brick",parts,4125) if urban else Breakable.new("brick",parts,4125)
-	if urban: face.bearing_hit=_bearing_hit
+	if urban:
+		face.bearing_hit=_bearing_hit
+		face.held_layer=8 # heat, sight and bracing
+		face.loose_layer=16 # solid rubble underfoot
 	face.fixed=func(p): return p.y<.006
 	face.fragmentation=true
 	face.bending=true
@@ -551,7 +554,6 @@ func restore(data: Dictionary) -> void:
 	for i in mini(wings.size(),data.get("wings",[]).size()): wings[i].restore_span(data.wings[i])
 	collapsed=data.collapsed
 	_restore_wall(wall,data.structure)
-	if urban: wall.cover_standing()
 	if data.has("lining"): _restore_wall(rear,data.lining)
 	if data.has("wear"):
 		wall.restore_wear(data.wear[0])

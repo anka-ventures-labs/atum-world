@@ -137,7 +137,7 @@ func _shake(plans: Array, chunk: Node, spot: Vector3, into: float, reach: float,
 	if shattered: return false
 	if plans:
 		if plans[0][3].size() < 2:
-			chunk.collision_layer = layer
+			chunk.collision_layer = layer | held_layer
 			chunk.collision_mask = mask
 			return false
 		_split(chunk, 0, plans[0][3])

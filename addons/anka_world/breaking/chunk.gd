@@ -46,7 +46,7 @@ func _exit_tree() -> void:
 func settle(stands: bool) -> void:
 	held = stands
 	freeze = stands
-	collision_layer = thing.layer
+	collision_layer = thing.layer | (thing.held_layer if stands else thing.loose_layer)
 	collision_mask = thing.mask
 	set_meta("surface", thing.material)
 	set_meta("breakable", thing)

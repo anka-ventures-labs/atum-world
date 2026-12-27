@@ -36,6 +36,8 @@ A thing hears of bullets, blades and cars by itself, as [blow.gd](../blow.gd) sa
 Give breakables a **layer of their own**, `layer` and `mask`, and tell it `lands.walls`. A brick wall has hundreds of shapes, and a blast that looks for people looks at each of them. Ask who is hurt before
 the wall is blown up, or the wall gives no cover: `lands.gd` does.
 
+Set `held_layer` or `loose_layer` before building to add collision bits only while a chunk stands or after it detaches. Both default to zero. The base `layer` stays on both groups. This lets a hand find a fixed wall while feet still meet the wreckage.
+
 ## Overhangs
 
 Set `wall.bending = true` on a Breakable, or set `ruins.bending = true` before opening bays. After a support is lost the remaining joints bear both the weight and the bending moment from the displaced load. The most overloaded joint group yields each physics tick. A released section starts turning around its last support before Jolt takes over. With this option off, the default, only weight counts.

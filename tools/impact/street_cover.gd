@@ -2,6 +2,7 @@ extends RefCounted
 ## Mercado's fixed masonry has one layer. The same detached course stops
 ## blocking new sounds and the next step as soon as it stops shielding heat.
 const Heat:=preload("heat.gd")
+const GLASS:=64 # solid to feet, transparent to sight
 var field:Heat
 var _step:=PhysicsShapeQueryParameters3D.new()
 
@@ -11,7 +12,7 @@ func _init(world_field:Heat) -> void:
 	body.radius=.24
 	body.height=1.75
 	_step.shape=body
-	_step.collision_mask=Heat.SHIELD
+	_step.collision_mask=Heat.SHIELD|GLASS
 
 # A single obstructed shot still carries around a corner. This is an
 # estimated level at onset, not a room response or a filter on the mix.

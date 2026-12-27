@@ -124,6 +124,7 @@ func person(model:String,at:Vector3) -> void:
 	shape.position.y=.88
 	who.collision_layer=32
 	who.collision_mask=1|8|16
+	if living: who.collision_mask|=preload("street_cover.gd").GLASS
 	who.add_child(shape)
 	var state:=GLTFState.new()
 	var file:=GLTFDocument.new()

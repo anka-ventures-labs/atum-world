@@ -16,15 +16,3 @@ func struck(blow:Dictionary) -> Dictionary:
 	_next[index]=frame+ceili(.23*Engine.physics_ticks_per_second)
 	if bearing_hit.call(index,blow.at,blow.energy): return super.struck(blow)
 	return {}
-
-# One layer for the car's bumper probe, another for heat, sight and bracing.
-# settle() resets collision layers on every split. Only masonry still tied
-# to a support should remain a static handhold and shield.
-func cover_standing() -> void:
-	for chunk in chunks:
-		if is_instance_valid(chunk) and not chunk.is_queued_for_deletion():
-			chunk.set_collision_layer_value(4,chunk.held)
-
-func _part(chunk:Node,blows:Array,failure:={}) -> void:
-	super._part(chunk,blows,failure)
-	cover_standing()
