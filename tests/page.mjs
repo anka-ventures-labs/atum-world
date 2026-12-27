@@ -1,7 +1,7 @@
 // tools/play/web: the server and its packed copies over real HTTP, and the two scripts of the page on a graphics card made of words, with and without KHR_parallel_shader_compile.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -76,6 +76,52 @@ try {
   server.close()
   assert.deepEqual(['br', 'gzip, br', '*', 'BR;Q=0.5', 'gzip, br;q=0', 'br; q=0.0', '*;q=0', 'gzip', undefined].map((said) => takes(said, 'br')), [true, true, true, true, false, false, false, false, false])
 } finally { rmSync(work, { recursive: true, force: true }) }
+
+// A game in pieces over a line that breaks in each of them, one that falls silent and one that brings something else first.
+{
+  const page = join(tmpdir(), `steady-${process.pid}`)
+  mkdirSync(page)
+  try {
+    const game = Buffer.concat(Array.from({ length: 9766 }, (_, i) => Buffer.alloc(4096, i % 251)))
+    for (const size of [game.length, 20e6]) {
+      writeFileSync(join(page, 'index.pck'), game.subarray(0, size))
+      writeFileSync(join(page, 'index.wasm'), 'engine')
+      execFileSync('node', [join(web, 'pack.mjs'), page])
+      const window = { fetch }
+      vm.runInNewContext(readFileSync(join(page, 'pieces.js'), 'utf8'), { window })
+      const names = window.atumPieces['index.pck'].map(([name]) => name)
+      assert.deepEqual([names.length, existsSync(join(page, 'index.pck')), readdirSync(page).filter((f) => /pck\.\d\d$/.test(f)).length], [Math.ceil(size / (16 << 20)), false, names.length])
+      const asked = {}
+      const server = createServer((r, a) => {
+        const name = r.url.slice(1), bytes = readFileSync(join(page, name)), turn = asked[name] = (asked[name] ?? 0) + 1
+        if (name === names[0] && turn === 1) return a.writeHead(503).end()
+        if (name === names[0] && turn === 2) { a.writeHead(200); return a.write('one moment') }
+        if (turn < 4) { a.writeHead(200, { 'content-length': bytes.length }); a.write(bytes.subarray(0, bytes.length * turn / 4 | 0)); return setTimeout(() => r.socket.destroy(), 30) }
+        a.writeHead(200).end(bytes)
+      }).listen(0, '127.0.0.1')
+      await new Promise((then) => server.once('listening', then))
+      vm.runInNewContext(readFileSync(join(web, 'steady.js'), 'utf8'), { window, setTimeout, clearTimeout, AbortController, Promise, Math, Object, Error, ReadableStream, Response })
+      Object.assign(window.atumSteady, { patience: 300, pause: 5 })
+      const at = `http://127.0.0.1:${server.address().port}/`
+      const got = await window.fetch(at + 'index.pck'), wasm = await window.fetch(at + 'index.wasm')
+      assert.ok(got.ok && wasm.headers.get('content-type') === 'application/wasm')
+      const bytes = Buffer.from(await got.arrayBuffer())
+      // The silent answer brought ten letters of something else, which nobody can tell from the game: only a line that breaks is mended here, not a server that lies.
+      assert.ok(bytes.length === size && bytes.subarray(10).equals(game.subarray(10, size)), 'the game is not whole')
+      assert.equal(await wasm.text(), 'engine')
+      assert.ok(window.atumSteady.broken >= names.length * 3 && !window.atumSteady.waits)
+      // One that never comes is given up in the end, and other files go their own way.
+      window.atumSteady.tries = 2
+      window.atumPieces.lost = [['lost', 5]]
+      server.removeAllListeners('request')
+      server.on('request', (r, a) => a.writeHead(404).end())
+      await assert.rejects((await window.fetch(at + 'lost')).arrayBuffer())
+      assert.equal((await window.fetch(at + 'other')).status, 404)
+      server.closeAllConnections()
+      server.close()
+    }
+  } finally { rmSync(page, { recursive: true, force: true }) }
+}
 
 // A graphics card that keeps count. A shader with BAD in it does not compile.
 // The courier, with its worker in a room of its own: whole files, an answer that is not 200, a line that breaks and one that is given up.

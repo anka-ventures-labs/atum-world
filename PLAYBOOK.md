@@ -360,7 +360,7 @@ One Godot project gives both an app with the full picture and a page that runs o
 5. **Shaders ahead.** Record the list with a tour of everything, at an ordinary and a dense screen. Record an ordinary drive from the start last, because its order is the order they are made in. Nothing on a drive should be counted as `missed` or `hurried`.
 6. **Sound.** `audio/general/default_playback_type.web=0`, or a game that mixes by itself is silent, and about 130 ms of latency against crackling.
 7. **New versions.** `web/publish.mjs` gives each its own folder, so whoever plays an old one keeps getting its files.
-8. **Test** in Chrome and WebKit, with nothing kept from before, at the player's window size and pixels, on the player's computer. Lay each view beside the full renderer's at that size, with a low sun ahead and behind. Drive for minutes, not for a picture, and look at a sheet with one picture every five seconds, in the car and from outside.
+8. **Test** in Chrome, WebKit and Firefox, once over a slow line that is cut every 30 MB, with nothing kept from before, at the player's window size and pixels, on the player's computer. Lay each view beside the full renderer's at that size, with a low sun ahead and behind. Drive for minutes, not for a picture, and look at a sheet with one picture every five seconds, in the car and from outside.
 
 ## 4. Prove equal or better quality
 

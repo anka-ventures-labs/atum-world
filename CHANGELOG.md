@@ -1130,3 +1130,8 @@ A player saw rings on the road when driving toward a low sun. Laid beside the fu
 - `Simple.image_of(texture)` returns the picture that a script gave to a texture, if it kept it there, instead of reading it back from the graphics card.
 
 Before this landed, a review found and these tests now hold: a yesterday's save by hand that came before today's reserve; a file replaced while it is being sent (`serve.mjs`); a graphics card that samples halves less often (`renderer.js` then leaves all as it is); a damaged file of lighter copies, which took the mesh with it; a parcel without its folder and an answer that is not 200, both taken for success; and downloads that went on after their loader was gone.
+
+## A game that arrives over a bad line, and a ceiling with a shape · 27 December 2026
+
+- `tools/play/web/steady.js` with `pack.mjs`: the large files of a page come in pieces, and a piece that breaks off or falls silent goes on where it stopped. Before, one break while loading left the player with an error and no game. The page says that it is trying again.
+- The Model Y's lining under the windscreen's edge reflected 0.15 % of the light, less than any real black. It has 2.5 % now, as black plastic has, so that one sees its shape from the driver's seat. All dark channels of the cabin share it.

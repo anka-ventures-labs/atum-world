@@ -50,6 +50,7 @@ laptop. It suits somebody who is to look at a build today, without a package to 
 | `web/renderer.js` | Five faults of the simple renderer, mended |
 | `web/pack.mjs`, `web/serve.mjs` | Brotli copies, and a small server that hands them out |
 | `web/publish.mjs` | A page laid out by version, so that an update never mixes with a game that is being played |
+| `web/steady.js` | The game itself in pieces of 16 MB (`pack.mjs` cuts them), each asked for again until it is whole. Without it one break of the line while loading ends in no game |
 | `web/courier.js` | Fetches files in a worker, so they go on coming while the game sets itself up. `later.gd` uses it if the page has it |
 | `dressing/lighter_files.gd` | The lighter copies of large models, made beforehand instead of at every start |
 | `onward/later.gd` | In the game: files that come while one plays, and whole folders as one parcel |
