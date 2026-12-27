@@ -64,6 +64,7 @@ try {
   const one = make('old road', 'a'), out = createServer(handler((mkdirSync(place, { recursive: true }), place))).listen(0, '127.0.0.1')
   await new Promise((then) => out.once('listening', then))
   const get = async (path) => { const r = await fetch(`http://127.0.0.1:${out.address().port}/${path}`); return { code: r.status, words: await r.text(), kept: r.headers.get('cache-control') } }
+  const ask2 = (path) => new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path }, (r) => then({ code: r.statusCode, heads: r.headers })).end())
   writeFileSync(join(place, 'mine.txt'), 'stays')
   const two = make('old road', 'b')
   assert.deepEqual([one.fresh, two.fresh, one.now.parts === two.now.parts, one.now.page === two.now.page, make('old road', 'b').fresh], [[true, true], [true, false], true, false, [false, false]])
@@ -73,6 +74,15 @@ try {
   assert.deepEqual([three.fresh, three.gone], [[false, true], []])
   assert.equal(statSync(join(place, two.now.parts, 'data/same.bin')).ino, statSync(join(place, three.now.parts, 'data/same.bin')).ino, 'what did not change is kept twice')
   assert.deepEqual([(await get(`${two.now.parts}/data/r1.bin`)).words, (await get(`${three.now.parts}/data/r1.bin`)).words, (await get(`${one.now.page}/index.js`)).code, (await get('mine.txt')).words], ['old road', 'new road', 200, 'stays'])
+  // A second game beside the first, in a folder of its own.
+  const second = publish(from, join(place, 'story'))
+  assert.ok((await get('story/')).words.includes(`<base href="${second.now.page}/">`) && (await get('')).words.includes(`<base href="${three.now.page}/">`))
+  assert.equal((await ask2('/story')).heads.location, './story/')
+  assert.equal((await ask2('/story?chapter=3')).heads.location, './story/?chapter=3')
+  symlinkSync('story', join(place, 'new story'))
+  assert.equal((await ask2('/new%20story')).heads.location, './new%20story/')
+  assert.equal((await get('new%20story/')).words, (await get('story/')).words)
+  assert.deepEqual([(await get('story')).words === (await get('story/')).words, (await get(`story/${second.now.page}/index.js`)).kept, (await get('story/')).kept], [true, 'public, max-age=31536000, immutable', 'no-cache'])
   // However many follow, a version goes only when it was replaced long ago; and an older page may come back.
   for (const script of ['c', 'd', 'e', 'f']) assert.deepEqual(make('new road', script).gone, [])
   const later = Date.now() + 31 * 86400e3, back = publish(from, place, 30, later)
@@ -179,8 +189,8 @@ try {
   server.close()
 }
 
-function browser(parallel, refuses = 'BAD', record = true) {
-  const card = { compiled: 0, linked: 0, sent: [] }
+function browser(parallel, refuses = 'BAD', record = true, dpr = 1) {
+  const card = { compiled: 0, linked: 0, deleted: 0, sent: [] }
   class WebGL2RenderingContext {
     COMPILE_STATUS = 1; LINK_STATUS = 2
     createShader(kind) { return { of: kind } }
@@ -195,9 +205,9 @@ function browser(parallel, refuses = 'BAD', record = true) {
     linkProgram(p) { p.linked = p.with.length === 2 && p.with.every((s) => s.ok); p.polls = 0; card.linked++ }
     detachShader(p, s) { p.with = p.with.filter((one) => one !== s) }
     isContextLost() { return !!this.lost }
-    getProgramParameter(p, what) { return what === 'done' ? p.polls++ > 1 : p.linked }
+    getProgramParameter(p, what) { return what === 'done' ? !this.stalled && p.polls++ > 1 : p.linked }
     getProgramInfoLog(p) { return p.linked ? '' : 'bad' }
-    deleteProgram(p) { p.gone = true }
+    deleteProgram(p) { p.gone = true; card.deleted++ }
     vertexAttribPointer(...it) { card.corner = it }
     texImage2D(...it) { card.store = it }
     renderbufferStorageMultisample(...it) { card.store = it }
@@ -209,7 +219,7 @@ function browser(parallel, refuses = 'BAD', record = true) {
   }
   for (const name of ['getActiveAttrib', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) WebGL2RenderingContext.prototype[name] = () => 0
   class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext(_kind, how) { this.how ??= how; return (this.gl ??= new WebGL2RenderingContext()) } }
-  const scene = vm.createContext({ WebGL2RenderingContext, HTMLCanvasElement, performance, setTimeout, console })
+  const scene = vm.createContext({ WebGL2RenderingContext, HTMLCanvasElement, performance, setTimeout, console, devicePixelRatio: dpr })
   scene.window = scene
   scene.atumAheadRecord = record
   for (const script of ['ahead.js', 'renderer.js']) vm.runInContext(readFileSync(join(web, script), 'utf8'), scene)
@@ -369,6 +379,87 @@ for (const parallel of [true, false]) {
   const fifth = browser(parallel)
   fifth.scene.atumAhead.begin(fifth.canvas, JSON.stringify({ ...plan, programs: plan.programs.slice(0, 2) }))
   await fifth.scene.atumAhead.ready
+
+  // By occasion and by screen density: record 1x and 2x with dusk/night/rain, then play on 2x.
+  const rec1 = browser(parallel, 'BAD', true, 1), gl1 = rec1.canvas.getContext('webgl2', how)
+  make(gl1, vertex(1), fragment(1)) // early, 1x
+  rec1.scene.atumAhead.seen()
+  make(gl1, vertex(1), fragment(10)) // drive, 1x-only
+  rec1.scene.atumAhead.at('dusk')
+  make(gl1, vertex(1), fragment(11)) // dusk, 1x-only
+  const list1 = rec1.scene.atumAhead.list()
+
+  const rec2 = browser(parallel, 'BAD', true, 2), gl2 = rec2.canvas.getContext('webgl2', how)
+  rec2.scene.atumAhead.begin(rec2.canvas, list1)
+  await rec2.scene.atumAhead.ready
+  make(gl2, vertex(1), fragment(1)) // early, shared 1x+2x
+  rec2.scene.atumAhead.seen()
+  make(gl2, vertex(1), fragment(20)) // drive, 2x
+  rec2.scene.atumAhead.at('dusk')
+  const duskShared = make(gl2, vertex(1), fragment(21)) // dusk, also used at night
+  make(gl2, vertex(1), fragment(22)) // dusk-only
+  rec2.scene.atumAhead.at('night')
+  gl2.useProgram(duskShared) // marks duskShared as needed at night too
+  make(gl2, vertex(1), fragment(23)) // night-only
+  const list2 = rec2.scene.atumAhead.list()
+  rec2.scene.atumAhead.at('ice snow')
+  make(gl2, vertex(1), fragment(24))
+  const both = JSON.parse(rec2.scene.atumAhead.list())
+  const iceSnow = (1 << both.occasions.indexOf('ice')) | (1 << both.occasions.indexOf('snow'))
+  assert.ok(both.programs.some((r) => r[3] === iceSnow), 'two names became one occasion')
+
+  // In play on 2x: only 2x early + drive (2 programs) are made at startup; 1x and dusk/night wait in compact standby.
+  const play2 = browser(parallel, 'BAD', false, 2), a2 = play2.scene.atumAhead
+  a2.begin(play2.canvas, list2)
+  await a2.ready
+  await new Promise((then) => setTimeout(then, 150))
+  assert.equal(play2.card.linked, 2, 'only active density early + drive should compile at start')
+  assert.equal(a2.pending('dusk'), 2)
+  assert.equal(a2.readyFor('dusk'), false)
+  // Ask for dusk ahead of time: both dusk programs compile in background, then Godot takes one and over('dusk') frees the unclaimed one.
+  await a2.soon('dusk', true)
+  assert.equal(a2.readyFor('dusk'), true)
+  assert.equal(play2.card.linked, 4)
+  const g2 = play2.canvas.getContext('webgl2', how)
+  make(g2, vertex(1), fragment(1))
+  make(g2, vertex(1), fragment(20))
+  make(g2, vertex(1), fragment(21))
+  assert.deepEqual([a2.taken, a2.missed, a2.hurried], [3, 0, 0])
+  const delBefore = play2.card.deleted
+  a2.over('dusk')
+  assert.equal(play2.card.deleted, delBefore + 1, 'unclaimed dusk-only program should be deleted on over()')
+  assert.equal(a2.pending('dusk'), 1, 'untaken dusk program stays re-preparable in standby')
+  // Night skips duskShared (already taken by Godot) and compiles only night-only (1 program).
+  assert.equal(a2.pending('night'), 1)
+  await a2.soon('night', true)
+  assert.equal(play2.card.linked, 5)
+  make(g2, vertex(1), fragment(23))
+  assert.deepEqual([a2.taken, a2.missed, a2.hurried], [4, 0, 0])
+
+  // A cancelled ask releases its caller, even if a later visit never comes.
+  const dropped = a2.soon('dusk')
+  a2.over('dusk')
+  const settled = (p) => Promise.race([p.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 500))])
+  assert.ok(await settled(dropped), 'over left a caller waiting for a cancelled occasion')
+  await a2.soon('dusk')
+  make(g2, vertex(1), fragment(22))
+  assert.deepEqual(JSON.parse(a2.list()).lines, [], 'claimed the last standby program but kept all its source')
+
+  const failed = browser(parallel, '#define F 23', false, 2), a3 = failed.scene.atumAhead
+  a3.begin(failed.canvas, list2)
+  await a3.ready
+  assert.ok(await settled(a3.soon('night', true)) && a3.readyFor('night'), 'a refused link holds the curtain shut')
+  assert.equal(make(failed.canvas.gl, vertex(1), fragment(23)), 'bad: #define F 23')
+  if (parallel) {
+    // A driver that never reports completion must not prevent engine.start().
+    const slow = browser(true, 'BAD', false, 2), a4 = slow.scene.atumAhead
+    let time = 0
+    slow.scene.performance = { now: () => time }
+    slow.canvas.getContext('webgl2', how).stalled = true
+    a4.begin(slow.canvas, list2)
+    time = 120000
+    assert.ok(await settled(a4.ready) && slow.card.deleted === slow.card.linked, 'an unresponsive driver held startup or kept its programs')
+  }
 }
 console.log('PASS page')
 process.exit()

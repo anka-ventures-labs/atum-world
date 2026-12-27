@@ -18,7 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools.streets import build as builder
 from tools.streets.fetch import query
 from tools.streets.ground import FLUSH, HOUSE, RAISED, WET, Slope
+from tools.streets.strip import strip
 from tools.streets.town import Plane, beneath, meets_again, swept
+from tools.streets.ways import ways
 
 
 def quarter(folder, lat, lon, turn, yard=0, close=False):
@@ -357,11 +359,109 @@ def messy(work):
     assert (kept / "notes.txt").exists() and (made / "notes.txt").exists() and not list(work.glob("town*x*"))
 
 
+def along_a_route(folder, town, out, rules, at, lat, lon):
+    """Only a strip beside the way from one end to the other: the way stays what it was, and what lies far from it is gone."""
+    plane = Plane(lat, lon)
+    degrees = lambda x, z: [plane.lon + at(x, z)[0] / plane.east, plane.lat - at(x, z)[1] / plane.north]
+    ends = degrees(-80, 0), degrees(0, -70)
+    there, back = ways(town, *ends)
+    assert there["streets"] == ["Long Road", "Cross Street"] and back["streets"] == ["Cross Street", "Long Road"], (there["streets"], back["streets"])
+    short = folder.with_name(folder.name + "_strip")
+    told = strip(folder, short, [there["line"], back["line"]], wide=30, houses=20)
+    assert strip(folder, short, [there["line"], back["line"]], wide=30, houses=20) == told, "the same map and route give another strip"
+    if (folder / "heights.json").exists(): shutil.copy(folder / "heights.json", short)
+    builder.build(short, out, rules)
+    again = ways(out, *ends)
+    assert [one["streets"] for one in again] == [there["streets"], back["streets"]] and abs(again[0]["metres"] - there["metres"]) < 3, again
+    whole, less = ({f for s in json.loads((t / "town.json").read_text())["sections"] for f in [s["id"]]} for t in (town, out))
+    names = {lane["name"] for lane in lanes_of(out)}
+    assert "One Way" not in names and len(less) < len(whole), "what lies far from the way is still there"
+    # The ground ends with the strip too, not with its box.
+    area = sum(Polygon(t).area for t in ground_of(out))
+    assert area < 0.75 * sum(Polygon(t).area for t in ground_of(town)), area
+
+
+def a_flush_yard(folder, out, rules, at, lat, lon):
+    """A yard beside the street that lies as low as it does."""
+    plane = Plane(lat, lon)
+    ring = [[plane.lon + at(x, z)[0] / plane.east, plane.lat - at(x, z)[1] / plane.north] for x, z in ((-34, 3), (-6, 3), (-6, 30), (-34, 30))]
+    def look():
+        town = json.loads((out / "town.json").read_text())
+        n, data = round(town["section"] / town["cell"]), (out / "levels.bin").read_bytes()
+        x, z = at(-15, 20)
+        for s in town["sections"]:
+            if 0 <= x - s["at"][0] < town["section"] and 0 <= z - s["at"][1] < town["section"]:
+                rows = np.frombuffer(zlib.decompress(data[s["levels"][0]:sum(s["levels"])]), "u1").reshape(n, n)
+                return rows[int((z - s["at"][1]) / town["cell"]), int((x - s["at"][0]) / town["cell"])]
+    builder.build(folder, out, rules)
+    before = look()
+    builder.build(folder, out, rules, dict(flush=[ring]))
+    after = look()
+    assert (before, after) == (RAISED, FLUSH), (before, after)
+
+
+def a_hole(folder, out, rules, at, lat, lon):
+    """A place that brings its own ground: nothing of the town is in it, not even a house, everything beside it stays, and cars know the way through."""
+    plane = Plane(lat, lon)
+    corners = [at(x, z) for x, z in ((-40, -35), (10, -35), (10, 34), (-40, 34))]
+    hole = Polygon(corners)
+    builder.build(folder, out, rules)
+    beside = lambda: sum(Polygon(t).difference(hole).area for t in ground_of(out))
+    ways, was = json.loads((out / "network.json").read_text()), beside()
+    houses = json.loads((out / "buildings.json").read_text())
+    builder.build(folder, out, rules, dict(holes=[[[plane.lon + x / plane.east, plane.lat - z / plane.north] for x, z in corners]]))
+    inside = sum(Polygon(t).intersection(hole.buffer(-0.05)).area for name, (tris, _) in surfaces(out).items() if name not in ("wall", "roof") for t in tris[:, :, [0, 2]])
+    # Houses that are gone may have stood over the edge.
+    assert was * 0.97 < beside() <= was + 1, (was, beside())
+    left = json.loads((out / "buildings.json").read_text())
+    assert inside < 0.01, inside
+    assert len(left) < len(houses) and {h["id"] for h in left} < {h["id"] for h in houses}
+    assert not json.loads((out / "town.json").read_text())["trees"], "the town planted a tree inside the hole"
+    assert json.loads((out / "network.json").read_text()) == ways
+
+
+def ground_of(out):
+    return [t[:, [0, 2]] for name, (corners, _) in surfaces(out).items() if name in ("road", "pavement", "ground", "grass", "path", "water", "roof") for t in corners]
+
+
 def builder_turns(lanes, one, two): return [l for l in lanes if "junction" in l and lanes[l["from"]]["name"] == one and lanes[l["next"][0]]["name"] == two]
+
+
+def sparse(work):
+    # Long lanes with no intermediate survey points, well away from a high-latitude town's origin.
+    folder = work / "sparse"
+    folder.mkdir()
+    plane = Plane(70, -30)
+    degrees = lambda x, z: [plane.lon + x / plane.east, plane.lat - z / plane.north]
+    (folder / "town.json").write_text(json.dumps(dict(latitude=plane.lat, longitude=plane.lon)))
+    lanes = [dict(points=[i, 0, 4000, j, 0, 4000], name="Way", who=["car"], next=[1 - k], speed=12, kind="primary")
+             for k, (i, j) in enumerate([(0, 500), (500, 0)])]
+    (folder / "network.json").write_text(json.dumps(dict(lanes=lanes)))
+    for start in [0, 130]:
+        route = ways(folder, degrees(start, 4000), degrees(500 - start, 4000))
+        for one, first in zip(route, [start, 500 - start]):
+            assert all(abs(plane.metres(*p)[1] - 4000) < 0.01 for p in one["line"]), "route moved from the street"
+            assert abs(plane.metres(*one["line"][0])[0] - first) < 0.01 and one["metres"] == 500 - 2 * start, "started at the wrong end of a lane"
+    lanes[0]["next"] = []
+    (folder / "network.json").write_text(json.dumps(dict(lanes=lanes[:1])))
+    refuses(lambda: ways(folder, degrees(0, 4000), degrees(500, 4000)), "No way by car")
+    (folder / "map.json").write_text("{}")
+    points = [(-100, 0), (100, 0), (-90, -90), (90, -90), (90, 90), (-90, 90)]
+    nodes = "".join(f'<node id="{i}" lon="{lon}" lat="{lat}"/>' for i, (lon, lat) in enumerate(degrees(*p) for p in points))
+    (folder / "map.osm").write_text(f'<osm>{nodes}<way id="1"><nd ref="0"/><nd ref="1"/><tag k="highway" v="primary"/></way>'
+                                    '<way id="2"><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="2"/><tag k="leisure" v="park"/></way></osm>')
+    kept = strip(folder, work / "narrow", [[degrees(0, -20), degrees(0, 20)]], wide=10, houses=5)
+    assert kept["ways"] == 2 and kept["nodes"] == 6, "lost a crossing street or surrounding park with no vertices inside"
+    # The road cuts both arms of a bend without any survey point on either arm.
+    town = builder.Map(folder / "map.osm", {})
+    town.place([69.999, -30.01, 70.001, -29.99], {"route": [[degrees(x, z) for x, z in [(-50, -40), (-50, 40), (50, 40), (50, -40)]]], "wide": 10})
+    town.moved("right", folder / "bend.osm")
+    assert len(town.drawn) == 2 and all(abs(LineString(p).length - 20) < 2 for p in town.drawn.values()), town.drawn
 
 
 if __name__ == "__main__":
     work = Path(sys.argv[1])
+    sparse(work)
     at = quarter(work / "level", 12.0, 30.0, 0)
     judge(work / "level", work / "town_right", dict(side="right"), at, False)
     at = quarter(work / "hill", -41.0, -70.0, 27)
@@ -370,7 +470,13 @@ if __name__ == "__main__":
         for i in range(61): grid["y"].append(round(0.05 * (i * 8 - 240) + 0.8 * math.sin(j / 6), 3))
     (work / "hill/heights.json").write_text(json.dumps(grid))
     judge(work / "hill", work / "town_left", dict(side="left"), at, True)
+    along_a_route(work / "level", work / "town_right", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
+    along_a_route(work / "hill", work / "town_left", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
+    a_flush_yard(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
+    a_flush_yard(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
 
+    a_hole(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
+    a_hole(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
     surveyed_roofs(work / "level", work / "town_roofs", dict(side="right"), lambda x, z: (x, z))
     surveyed_roofs(work / "hill", work / "town_roofs", dict(side="left"), at)
     refuses(lambda: builder.build(work / "level", work / "none"), "which side")

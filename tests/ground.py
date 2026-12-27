@@ -51,6 +51,50 @@ refuses("same datum", lambda: ground.join([first, hill - 40], 2.0))
 refuses("no data in the models", lambda: ground.join([first, np.where(gx < 300, hill, np.nan)], 2.0))
 refuses("meets none", lambda: ground.join([first, np.where(gx > 250, hill, np.nan)], 2.0))
 assert (ground.join([hill], 2.0)[0] == hill).all()
+
+# A place that is level: flat in its ring, the old ground beyond, and no step between.
+frame = {"at": [10.0, 50.0], "is": [0, 0], "metres": [71000, 111000]}
+ring = [[10 + e / 71000, 50 - s / 111000] for e, s in ((100, 80), (180, 80), (180, 140), (100, 140))]
+lx, lz = np.arange(0, 400, 2.0), np.arange(0, 300, 2.0)
+slope = np.fromfunction(lambda j, i: 5 + 0.08 * i * 2, (len(lz), len(lx)))
+yard = ground.flat(slope, lx, lz, frame, [{"ring": ring, "ease": 40}])
+inside = (gx > 100) & (gx < 180) & (gz > 80) & (gz < 140)
+assert np.ptp(yard[inside]) < 1e-9 and abs(yard[inside].mean() - slope[inside].mean()) < 0.1
+assert (yard[(gx > 222)] == slope[(gx > 222)]).all() and abs(np.diff(yard, axis=1)).max() < 0.6
+# Or as a better survey of that place has it: exactly that in the ring, turned to the other slope.
+import tempfile
+with tempfile.TemporaryDirectory() as folder:
+    fine = np.fromfunction(lambda j, i: 9 + 0.03 * j, (81, 101))      # every metre from (90, 70) to (190, 150)
+    np.savez(folder + "/its.npz", height=fine, at=[90.0, 70.0], step=1.0)
+    better = ground.flat(slope, lx, lz, frame, [{"ring": ring, "heights": folder + "/its.npz", "ease": 40}])
+    assert np.allclose(better[inside], (9 + 0.03 * (gz - 70))[inside]) and (better[gx > 222] == slope[gx > 222]).all()
+    np.savez(folder + "/small.npz", height=fine[:60], at=[90.0, 70.0], step=1.0)
+    refuses("does not cover", lambda: ground.flat(slope, lx, lz, frame, [{"ring": ring, "heights": folder + "/small.npz"}]))
+    fine[:, -1] = np.nan
+    np.savez(folder + "/edge.npz", height=fine, at=[90.0, 70.0], step=1.0)
+    edge = ground.flat(slope, lx, lz, frame, [{"ring": ring, "heights": folder + "/edge.npz", "ease": 40}])
+    assert np.isfinite(edge).all() and (edge[gx > 222] == slope[gx > 222]).all(), "missing data outside the ring spoiled the town"
+sharp = ground.flat(slope, lx, lz, frame, [{"ring": ring, "height": 2, "ease": 0}])
+assert (sharp[inside] == 2).all() and (sharp[gx > 180] == slope[gx > 180]).all(), "no easing leaves holes"
+refuses("between the points", lambda: ground.flat(slope, lx, lz, frame, [{"ring": [[11, 50], [11.001, 50], [11, 50.001]]}]))
+
+# Holes under roofs: a small one takes the slope around it, two that touch at a corner of a box do not mix, one at the edge goes on as its rim does, a wide one stays open.
+roofs = np.array(hill, float)
+for part in (np.s_[40:46, 50:61], np.s_[60:62, 20:24], np.s_[0:3, 80:84], np.s_[100:150, 30:34]): roofs[part] = np.nan
+plain = np.fromfunction(lambda j, i: 30 + 0.05 * j - 0.02 * i, hill.shape)
+filled = ground.under(np.where(np.isnan(roofs), np.nan, plain), 2.0, 40)
+assert np.allclose(filled[40:46, 50:61], plain[40:46, 50:61], atol=1e-6) and np.allclose(filled[60:62, 20:24], plain[60:62, 20:24], atol=1e-6)
+assert abs(filled[0:3, 80:84] - plain[0:3, 80:84]).max() < 0.2 and np.isnan(filled[100:150, 30:34]).all() and np.isnan(filled).sum() == 200
+# A 120 m roof sampled every metre would need 1.66 GB just for a dense matrix. Catch that allocation before it happens.
+from unittest.mock import patch
+zeros = np.zeros
+def bounded(shape, *args, **kwargs):
+    assert np.prod(shape) < 10_000_000, "a dense matrix for a whole roof"
+    return zeros(shape, *args, **kwargs)
+with patch.object(np, "zeros", bounded):
+    wide = plain.copy()
+    wide[10:130, 10:130] = np.nan
+    assert np.allclose(ground.under(wide, 1, 120), plain)
 print("GROUND OK, one ground out of two models")
 
 try:

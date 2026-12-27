@@ -1154,6 +1154,55 @@ Before this landed, a review found and these tests now hold: a yesterday's save 
 Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab and graphics process together.
 
 - `pictures.gd` reads pictures that were packed for the graphics card beforehand, and any PNG, JPEG or WebP as before: `Pictures.load_texture(path)`. `pictures_pack.gd` packs a folder of them. A card without that format gets them unpacked. Leave skies out (`--skip NAME`): clouds come out in shreds. All loaders of the addon use it.
-- `tools/play/web/ahead.js` lets go of a shader's parts once it is linked, of its own list once all are made, and in Chrome of programs that nobody asked for, after it has made each once (`tests/page.mjs`, who only plays). **To write a list, set `window.atumAheadRecord = true` first.**
+- `tools/play/web/ahead.js` and `display/ahead.gd`: tags recorded programs by screen density (`dpr <= 1` vs `dpr > 1`) and by occasion (`atumAhead.at(name)`). In play `ahead.js` filters out the other density, compiles only `early` and `drive` at startup, keeps remaining occasions in compact typed arrays (~1 MB), compiles an upcoming occasion on `atumAhead.soon(names[, urgent])` (resolving when `readyFor(names)` / `pending(names) === 0`), and deletes unclaimed programs from ended occasions on `atumAhead.over(names)`. Removes Chrome's `primed`/`again` pre-compile-and-delete pass, which did not eliminate synchronous relink stalls (`tests/page.mjs`). `display/ahead.gd` provides the reusable game-side coordinator (asking, dropping, cache, curtain wait, bounded sky holds, no place-specific rules; tested headless with a page stand-in across two settings in `tests/anka_browser.gd`).
+- `people/visitors.gd`, `people/gathering.gd`, and `people/crossers.gd`: spread `set_down(..., gently)` and `prepare(gently)` across frames (~10 ms budget per frame) so arriving browser parcels do not stall a single frame.
 - `tools/play/web/pack.mjs` and `shell.html`: a second pack, `boot.pck`, for what is read once at the start. The game loads it, and removes it when it has what it needs.
 - `onward/later.gd`: `drop_pack(folder)` removes a parcel once all in it has been read. `worn.gd`, `bodywork.gd` and `lot_cars.gd` keep less.
+
+## Titles over the picture · 27 December 2026
+
+- `interface/titles.gd`: a film's title with bars, how many follow, and a button to leave. A game moves its camera by the same number, so an opening is a list of shots. Made for the first morning of Wanderlust, tried with two other places in `tests/anka_panels.gd`.
+- `interface/keys.gd` no longer asks a browser what is printed on a key. It cannot tell, and complained each time.
+
+## Only the way between two places · 27 December 2026
+
+- `tools/streets/ways.py` finds how a car gets from one point of a built town to another and back, over the lanes that traffic takes. `strip.py` cuts the map down to what lies beside that way. `build.py` ends the ground there too.
+- `tools/measuring/ground.py`: `under` fills the small holes that a laser survey has below large roofs, `level` makes the ground flat where a place of its own stands and meets the old ground around it.
+- Made for the first drive of Wanderlust, 3.5 km through Santa Monica. Tried in `tests/streets.py` on the invented quarter that drives on the right and on the turned one on a slope that drives on the left. LESSONS: a survey may count a hall as ground.
+- `flush` among the corrections of a map: yards that lie as low as the street.
+- `holes` among them: a place that brings its own street, ground and houses. `footing.places` tells feet and wheels how high it is there, and `level` in the plan of the ground takes a better survey of that place as `heights`, so that town and place meet.
+- Floors of `walking/ground.gd` may be turned, for a house that does not stand on the compass. Tried in `tests/anka_walking.gd` on four bearings.
+- The plain colours of `streets/town.gd` are as light as worn asphalt and old concrete are. The darker ones before turned black in the shade of a house.
+## A guest room, and cloth that has fallen · 27 December 2026
+
+First used in the room where Wanderlust's road trip begins.
+
+- `tools/interior/guest.py`: eleven archetypes for guest rooms, inns and rented flats, among them a bed of boards on steel tube, slatted blinds, sliding closet doors, a chest of drawers, a task chair and a bath cabinet with an oval basin. `examples/inn.json` is a second, invented room with a narrow bed that uses them.
+- `tools/interior/cloth.py`: `drape` lets a sheet fall on boxes and gives back its folds, the same ones for the same seed. `hemmed` gives it thickness, `pillow` is a filled pillow.
+
+## The kerb of a street that somebody stands on · 27 December 2026
+
+First used at the bend before that room. [tools/streets](tools/streets/README.md) goes on building whole towns.
+
+- `tools/kerbside`: cycle lanes with their buffers, green paint, arrows and cyclists from lines traced over an aerial photograph, posts that give way, wooden poles with cross-arms and wires that sag, street lamps, and `light.py`, which bakes the sun of three hours and the open sky into the points of a place that is drawn without shadow maps.
+- `tools/houses/plain.py` draws the walls, eaves, windows, doors and garage doors of the few houses that somebody stands before, from the bodies of `massing.py`. `yard.py` adds what hangs on them and stands beside them: bins, downspouts, a gable vent, an electric meter, a lantern.
+- `tests/kerb_corner.py` draws a bend in California and a quay in a northern winter.
+- `planting/{far.gdshaderinc,leaf.gdshader,stem.gdshader}`: a plant that trades its near form for its far one gives up its pixels after its pictures are read, not before. In the simple renderer a rectangle of dots stood round the crown, since a pixel given up early leaves its neighbours without the step from which the size of the copy is found.
+- `tools/play/web/serve.mjs` hands out more than one game: a folder in the place with a page of its own, `publish.mjs PAGE PLACE/story`.
+## A café's inside, and cars in the Compatibility renderer · 27 December 2026
+
+- `tools/interior/cafe.py`: six more archetypes, 106 in all. `shelf_goods` (a row of cups, jars, bags and cans for the width of a shelf, ten to forty triangles a thing), `till`, `ceiling_fan`, `basket_lamp`, `skylight` and `pipe_run`. `service_counter` learned `returns` (a leg that turns the corner at the right end, with a `corner` to put things on), `slab` (how thick the top is), `handmade` and `tile_height` (tiles that stand out of line, in two glazes, square if wanted). Its old numbers draw what they drew.
+- `vehicles/distant.gd` and its shader: a far car's finish and colour are now eight bytes in its two pairs of texture coordinates. They were a custom channel and the corner's colour, and the Compatibility renderer hands neither to a shader that draws many instances: every far and parked car was black in a browser. `Distant.LOOKS` says which way a copy of the engine writes them. Forward+ draws what it drew (tests/anka_lot.gd, and a bus side by side in both renderers).
+
+## A café and its court · 27 December 2026
+
+- `tools/interior/cafe.py`: twelve archetypes for a place that sells coffee and for the yard before it. Inside: `service_counter` (a slab on a body whose front is tiled in running bond, with an `order` to use and four places to put things), `pastry_case`, `menu_board`, `espresso_machine`, `coffee_urn`, `bracket_shelf` and `longboard` (leaning or hung). Outside: `picnic_table` (A-frame, two benches, four seats), `director_chair`, `planter_box`, `glazed_pot` (tall, bowl, urn, drum) and `picket_fence`. All take their sizes in metres and their colours by finish, as the rest of the catalogue does. First used for a café in Santa Monica in Wanderlust, where the court is one wide room with `indoors: false` whose walls the game leaves out.
+- New roles in `finishes.py`: `accent.soil`, `accent.concrete`, `accent.grout`, `accent.bake`, `accent.crust`, `accent.board`.
+- Boards, pickets and tiles are plain boxes: a rounded edge of 3 mm cost 110 triangles a box and nobody saw it. A counter of 260 tiles went from 30,000 triangles to 3,300.
+
+## Review of streets, rooms and the browser · 27 December 2026
+
+- Atum World now cancels unfinished arrivals when a crowd changes and checks the ground after each wait. The headless test interrupts a party, replaces visitors and frees their ground.
+- Browser preparation releases cancelled waits and the last claimed source, hands refused links back to Godot and gives up a stalled parallel link after 60 seconds. The curtain uses the existing hold limit. Game folder redirects keep the requested name and query. A title can be edited in place or cleared.
+- Routes use the town's projection and the travelled parts of directed lanes. A strip keeps roads that cross between survey points, including both arms of a bend. Replacement ground excludes the town's trees. A sparse solve fills large roof gaps and missing values beside a second survey leave the old ground alone.
+- The walking grid uses the same turned floors as the walker, including edges thinner than a cell. A square hip roof has one peak. The kerb mesh writer accepts a filename and the room check refuses drawers that leave no width for the basin.
