@@ -22,10 +22,10 @@ try {
   symlinkSync(join(work, 'secret'), join(work, 'page/way-out'))
   assert.match(execFileSync('node', [join(web, 'pack.mjs'), join(work, 'page')], { encoding: 'utf8' }), /before the game begins/)
   {
-    // A mixer that comes late, 40 ms here and half a second there, under a 200 Hz tone: no step, no hole, silence only after a third of a second, and the tone itself untouched.
+    // A mixer that comes late, again and again with a moment between, 40 ms here and half a second there, under a 200 Hz tone: no step, no hole, silence only after a third of a second, and the tone itself untouched.
     const rate = 48000, made = {}, box = vm.createContext({ sampleRate: rate, registerProcessor: (name, Player) => { made[name] = Player }, Float32Array, Math })
     vm.runInContext(readFileSync(join(web, 'bridge.js'), 'utf8') + `registerProcessor('p', class { process(_, [[a, b]], { late, at }) { if (!late) for (let i = 0; i < a.length; i++) a[i] = b[i] = 0.5 * Math.sin((at + i) / 48000 * 200 * 2 * Math.PI); return true } })`, box)
-    const player = new made.p(), heard = [], late = (k) => (k >= 100 && k < 115) || (k >= 200 && k < 390)
+    const player = new made.p(), heard = [], late = (k) => (k >= 60 && k < 80 && ![63, 66, 67, 71].includes(k)) || (k >= 100 && k < 115) || (k >= 200 && k < 390)
     let at = 0
     for (let k = 0; k < 500; k++) {
       const out = [[new Float32Array(128), new Float32Array(128)]]

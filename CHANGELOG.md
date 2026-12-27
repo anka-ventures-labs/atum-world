@@ -1138,7 +1138,7 @@ Before this landed, a review found and these tests now hold: a yesterday's save 
 
 ## Sound without clicks · 27 December 2026
 
-- `tools/play/web/bridge.js`: without threads a game mixes between two pictures, and when one was late the sound broke off and came back in one sample. Now the last moment is played on, backwards from where it stopped, fades after a third of a second, and gives way within 5 ms. `pack.mjs` lays it before Godot's audio worklet. On a drive through Malibu 28 holes and 43 clicks in 34 s became none after the start, but for one stop of more than a second, which fades out.
+- `tools/play/web/bridge.js`: without threads a game mixes between two pictures, and when one was late the sound broke off and came back in one sample. Now the last moment is played on, backwards from where it stopped, fades after a third of a second, and gives way within 5 ms, also when gaps follow each other. `pack.mjs` lays it before Godot's audio worklet. On a drive through Malibu 28 holes and 43 clicks in 34 s became none after the start, but for one stop of more than a second, which fades out.
 - `tools/sound_bank.py` lays loops so that Godot plays their seam without a step: a run-up of one QOA frame before the beginning (`lead` in the index, read by `audio/bank.gd`), since the packing starts from nothing, and 64 samples past the end, where Godot looks before it turns back. **Upgrading:** pack a bank again to gain by it. Old banks play as before.
 - `"mend": true` in a clip's recipe takes cracks and pops out of a recording and lays the sound beside them in their place.
 - `tools/play/clicks.py TAPE.wav` counts holes and clicks in a recording of a game.
