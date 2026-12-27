@@ -3,6 +3,7 @@ extends SceneTree
 
 const Simple := preload("res://addons/anka_world/display/simple.gd")
 const Stack := preload("res://addons/anka_world/display/stack.gd")
+const Ahead := preload("res://addons/anka_world/display/ahead.gd")
 const Later := preload("res://addons/anka_world/onward/later.gd")
 var failed := 0
 
@@ -21,6 +22,7 @@ func _init() -> void:
 	shading()
 	leaving()
 	lighter()
+	ahead_coordinator()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -256,6 +258,113 @@ func serve() -> void:
 		line.to.put_data(("HTTP/1.1 %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % ["200 OK" if good else "503 Busy", body.size()]).to_utf8_buffer())
 		line.to.put_data(body)
 		line.to.disconnect_from_host()
+
+
+class AheadStub:
+	var counts := {}
+	var calls := []
+	var last_at := ""
+	var curtain_events := []
+
+	func at(tag: String) -> void:
+		last_at = tag
+		calls.append(["at", tag])
+
+	func soon(names: String, urgent: bool) -> void:
+		calls.append(["soon", names, urgent])
+
+	func over(names: String) -> void:
+		calls.append(["over", names])
+
+	func pending(needed: String) -> int:
+		var total := 0
+		for name in needed.split(" ", false):
+			total += int(counts.get(name, 0))
+		calls.append(["pending", needed, total])
+		return total
+
+	func curtain(open: bool, first_open: bool) -> void:
+		curtain_events.append([open, first_open])
+
+
+func ahead_coordinator() -> void:
+	# Setting 1: Malibu-like driving occasions (drive, dark, rain, foot).
+	var stub := AheadStub.new()
+	stub.counts = {"dark": 400, "rain": 40, "foot": 12}
+	var now := [1000]
+	var coord := Ahead.new()
+	coord.enabled = true
+	coord.bridge = stub
+	coord.clock = func(): return now[0]
+	# Curtain calls seen() once on the first open, not on later re-opens.
+	coord.curtain(false)
+	coord.curtain(true)
+	coord.curtain(false)
+	coord.curtain(true)
+	expect(stub.curtain_events == [[false, false], [true, true], [false, false], [true, false]], "curtain() did not fire seen() exactly once: %s" % [stub.curtain_events])
+	# Proactive prediction deduplicates background asks, skips base_name, and ignores drops of unasked names.
+	coord.predict("drive", ["drive", "dark"], ["rain", "foot"])
+	coord.predict("drive", ["dark"], ["rain"])
+	expect(stub.calls.filter(func(c): return c[0] == "at") == [["at", "drive"]], "Duplicate at() calls were sent")
+	expect(stub.calls.filter(func(c): return c[0] == "soon") == [["soon", "dark", false]], "Unexpected soon() calls: %s" % [stub.calls])
+	expect(stub.calls.filter(func(c): return c[0] == "over").is_empty(), "Dropped an unasked occasion")
+	# Large abrupt jump (> curtain_over) closes curtain and promotes dark to urgent.
+	expect(coord.wait_curtain("dark", false), "Expected curtain wait when 400 dark shaders pending")
+	expect(stub.calls.has(["soon", "dark", true]), "wait_curtain did not promote dark to urgent")
+	# Once curtain is already shut, it stays shut even below curtain_over until pending reaches 0.
+	stub.counts["dark"] = 20
+	expect(coord.wait_curtain("dark", true), "Curtain opened before dark reached 0 pending")
+	stub.counts["dark"] = 0
+	expect(not coord.wait_curtain("dark", true), "Curtain stayed shut after dark became ready")
+	# Ready cache avoids redundant pending() calls until drop() invalidates it.
+	var before_pending := stub.calls.filter(func(c): return c[0] == "pending").size()
+	expect(coord.ready("dark"), "Ready cache did not keep dark ready")
+	expect(stub.calls.filter(func(c): return c[0] == "pending").size() == before_pending, "Ready cache still polled bridge")
+	coord.drop("dark")
+	expect(stub.calls.has(["over", "dark"]), "drop() did not call over()")
+	stub.counts["dark"] = 10
+	expect(not coord.ready("dark"), "drop() did not invalidate ready cache")
+	# Small jump (<= curtain_over) does not shut curtain, holds sky values until ready or hold_limit_ms.
+	expect(not coord.wait_curtain("rain", false), "Small rain jump should not shut curtain")
+	var initial := coord.hold("drive", {"hour": 9.0, "rain": 0.0}, false)
+	expect(not initial.held and initial.shown.hour == 9.0, "First hold() call should commit baseline values")
+	var held := coord.hold("rain", {"hour": 13.0, "rain": 1.0}, false)
+	expect(held.held and held.shown.hour == 9.0 and held.shown.rain == 0.0, "hold() did not keep prior sky values while rain pending")
+	# Changing needed key resets the hold timer; advancing past hold_limit_ms releases hold.
+	now[0] += 15000
+	var held_foot := coord.hold("foot", {"hour": 13.0, "rain": 0.0}, false)
+	expect(held_foot.held and held_foot.shown.hour == 9.0, "hold() did not reset timer when needed key changed")
+	now[0] += 19999
+	expect(coord.hold("foot", {"hour": 13.0, "rain": 0.0}, false).held, "hold() timed out before hold_limit_ms")
+	now[0] += 1
+	var released := coord.hold("foot", {"hour": 13.0, "rain": 0.0}, false)
+	expect(not released.held and released.shown.hour == 13.0, "hold() did not release at hold_limit_ms")
+
+	# Setting 2: Invented alpine/cave place with different base_name, thresholds, and state keys.
+	var alpine_stub := AheadStub.new()
+	alpine_stub.counts = {"blizzard": 60, "cave": 15}
+	var clock2 := [5000]
+	var alpine := Ahead.new()
+	alpine.enabled = true
+	alpine.base_name = "trail"
+	alpine.curtain_over = 50
+	alpine.hold_limit_ms = 5000
+	alpine.bridge = alpine_stub
+	alpine.clock = func(): return clock2[0]
+	alpine.predict("trail", ["trail", "cave"], [])
+	expect(alpine_stub.calls.filter(func(c): return c[0] == "soon") == [["soon", "cave", false]], "Invented base_name was not skipped")
+	expect(alpine.wait_curtain("blizzard", false), "Custom curtain_over threshold not honoured")
+	expect(not alpine.wait_curtain("cave", false), "Cave below custom curtain_over should not shut curtain")
+	alpine.hold("trail", {"snow": 0.0, "fog": 0.1}, false)
+	var alpine_held := alpine.hold("cave", {"snow": 0.0, "fog": 0.9}, false)
+	expect(alpine_held.held and absf(alpine_held.shown.fog - 0.1) < 1e-6, "Generic dictionary hold failed for invented keys")
+	alpine_stub.counts["cave"] = 0
+	var alpine_ready := alpine.hold("cave", {"snow": 0.0, "fog": 0.9}, false)
+	expect(not alpine_ready.held and absf(alpine_ready.shown.fog - 0.9) < 1e-6, "Hold did not release once invented occasion became ready")
+	# Disabled coordinator is a no-op and never holds or shuts the curtain.
+	alpine.enabled = false
+	alpine_stub.counts["blizzard"] = 999
+	expect(not alpine.wait_curtain("blizzard", false) and not alpine.hold("blizzard", {"snow": 1.0}, false).held, "Disabled coordinator should never wait or hold")
 
 
 func coming() -> void:
