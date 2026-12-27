@@ -864,12 +864,12 @@ func light(outside: Vector3, sun: Vector3, lit: float) -> void:
 
 func complete(eye: Vector3) -> bool:
 	if houses != null and not houses.ready_far(): return false
-	if land.incremental: return land.complete() and town.complete_near(eye, 400.0)
+	if land.incremental: return land.near_complete(eye, 1600.0) and town.complete_near(eye, 400.0)
 	return land.complete() and town.complete(eye)
 
 
 ## Synchronously build only immediate ground around `eye` (for incremental cross() without a multi-second full-stretch stall).
-func fill_near(eye: Vector3, radius := 256.0) -> void:
+func fill_near(eye: Vector3, radius := 64.0) -> void:
 	if houses:
 		while not houses.ready_far(): houses.step_far()
 	land.fill_near(eye, radius)
@@ -906,7 +906,7 @@ func follow(dt: float, eye: Vector3) -> void:
 		if parked: parked.sync(eye - position)
 		if visitors: visitors.step(dt, eye - position)
 	var tot := Time.get_ticks_usec() - t0
-	if OS.has_feature("web") and tot > 25000:
+	if OS.has_feature("web") and tot > 50000:
 		print("SLOW_STRETCH %s %.1f ms (houses_far=%.1f town=%.1f houses_near=%.1f land=%.1f)" % [id, tot * 0.001, th * 0.001, tt * 0.001, tf * 0.001, tl * 0.001])
 
 

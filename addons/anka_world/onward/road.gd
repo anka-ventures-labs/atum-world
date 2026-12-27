@@ -363,7 +363,7 @@ func cross(body: Vector3) -> bool:
 			if one == here or one.away(body) > 0.0: continue
 			# Somebody was faster than the threads. On web build only the ground underfoot so crossing never freezes for seconds.
 			if _hidden.has(one.id):
-				if incremental: one.fill_near(body, 256.0)
+				if incremental: one.fill_near(body, 64.0)
 				else: one.fill(body)
 				_hidden.erase(one.id)
 				_show(one)
