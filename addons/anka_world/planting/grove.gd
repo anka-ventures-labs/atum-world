@@ -240,6 +240,32 @@ func finish() -> void:
 	_bodies.clear()
 
 
+## Has the shaders of all forms made while nobody looks, behind a curtain: where no plant stands near at first, the first one that does would stop the picture for a tenth of a second or two. `at` is the eye. Three frames.
+func rehearse(at: Vector3) -> void:
+	if _kinds.is_empty() or not is_inside_tree(): return
+	var kind: Dictionary = _kinds.values()[0]
+	var stood: Array[Node] = []
+	for like: MultiMeshInstance3D in [kind.forms[0], kind.forms[1], kind.shades[0]]:
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.use_custom_data = like.multimesh.use_custom_data
+		many.mesh = like.multimesh.mesh
+		many.instance_count = 1
+		# So small that it covers no pixel, and drawn all the same.
+		many.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 1e-4), at))
+		many.custom_aabb = AABB(at - Vector3.ONE * 5.0, Vector3.ONE * 10.0)
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = many
+		node.cast_shadow = like.cast_shadow
+		add_child(node)
+		stood.append(node)
+	# Not `frame_post_draw`: without a screen that never comes.
+	for i in 3:
+		if is_inside_tree(): await get_tree().process_frame
+	for node in stood:
+		if is_instance_valid(node): node.queue_free()
+
+
 static func _panes() -> ArrayMesh:
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)

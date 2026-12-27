@@ -11,7 +11,7 @@ func expect(ok: bool, what: String) -> void:
 	push_error(what)
 
 
-func _init() -> void:
+func _initialize() -> void:
 	var folder: String = OS.get_cmdline_user_args()[0].path_join("planting/plants")
 	var bend := PackedVector3Array()
 	for i in 41: bend.append(Vector3(i * 0.5, 0, 0.004 * i * i))
@@ -20,7 +20,9 @@ func _init() -> void:
 	var bush := PackedVector3Array([Vector3(40, 0, 3), Vector3(40.8, 0, 3), Vector3(41.6, 0, 3)])
 	for one in [[bend, 1.6, 3.0, {}], [climb, 0.9, 1.4, {"near": 15.0, "piece": 5.0}], [bush, 1.5, 1.2, {}]]: shape(folder, one[0], one[1], one[2], one[3])
 	refuses(folder)
-	for at in [Vector3.ZERO, Vector3(-3000, 40, 8000)]: comes(folder, at)
+	# Only then is anything in the tree.
+	await process_frame
+	for at in [Vector3.ZERO, Vector3(-3000, 40, 8000)]: await comes(folder, at)
 	if failed == 0: print("ANKA HEDGES OK")
 	quit(1 if failed else 0)
 
@@ -105,6 +107,10 @@ func comes(folder: String, at: Vector3) -> void:
 	for i in 40: expect(hedges.note("row", PackedVector3Array([at + Vector3(i * 20.0, 0, 5), at + Vector3(i * 20.0 + 4.0, 0, 5)]), same(2, 0.8), same(2, 1.2)), "It is not noted")
 	expect(hedges.get_child_count() == 0, "A hedge that is only noted stands already")
 	hedges.light(Vector3(1, 2, 3))
+	hedges.rehearse(at)
+	expect(hedges.get_child_count() > 0, "Nothing is rehearsed")
+	for i in 5: await process_frame
+	expect(hedges.get_child_count() == 0 and hedges.materials().is_empty() and hedges.counts() == {"hedges": 0, "metres": 0.0, "panes": 0, "twigs": 0}, "A rehearsal leaves a hedge behind")
 	var made := 0
 	while hedges.follow(at): made += 1
 	expect(made == 3 and hedges.counts().hedges == 3, "Near the eye stand %d" % hedges.counts().hedges)

@@ -1252,6 +1252,7 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 - `planting/hedges.gd`: `note()`, `follow()` and `fill()` grow the hedges of a town as one comes near.
 - **Mended:** `grove.gd`, `thicket.gd` and `hedges.gd` told their shaders the eye in the node's frame, and the shaders took it for the world's. In a place away from the world's zero every plant was drawn as its picture from afar. And the pane of that picture which lies flat, for whoever looks down, stood in each
   crown like a shelf for whoever looked along it: it now grows as the eye rises above it. `tests/anka_planting.gd` asks for the first at two poses.
+- `grove.gd`, `thicket.gd` and `hedges.gd` have `rehearse()`, as the fronts of houses do: their shaders are made behind the curtain.
 - `tools/houses/scattered.py`: `between` draws garden walls along streets that climb. `tests/lone_houses.py`.
 - `tools/streets`: `overtaking=no` paints a whole double line (`tests/along.py`), and `coloured.py --known` takes a colour (`tests/traced.py`).
 

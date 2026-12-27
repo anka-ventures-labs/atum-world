@@ -42,6 +42,8 @@ A `hedge` of `grove.gd` is a metre of one breadth and height, for a town whose h
 **On a slope** a tree stands upright, but a bush or a fern lies along the ground: its rows and panes are sheared, so that its stems stay upright and its lower side touches the soil. Up and down the slope it also gets narrower
 on the map, by the fourth root of 1 + the climb squared, or its leaves would be drawn out like threads. `growth.gd` says how the ground climbs under each (`slopes()`), over the breadth of the plant and to 1.8 at most. Another source of rows may do so as well, or not.
 
+**Behind the curtain** call `rehearse(eye)` of a grove, a thicket and hedges. Whoever starts where no plant stands near has none of their shaders made, and in a browser the first tree at the kerb stopped the picture for 0.2 s.
+
 **A tree has its own height and breadth**, from a laser or a city's list. `thicket.gd` stretches the kind to them, and picks the one of its `shapes` ([tools/planting](../../../tools/planting/README.md)) that is pulled out of shape least. Single trees want `"level": 0.12` in
 `open()`: with the 0.62 of scrub that closes into a cover they are lit like flat ground.
 

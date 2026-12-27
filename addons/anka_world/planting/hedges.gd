@@ -124,6 +124,30 @@ func fill(eye: Vector3) -> void:
 	while follow(eye): pass
 
 
+## As for grove.gd: the shaders are made behind a curtain and not when the first hedge comes near.
+func rehearse(at: Vector3) -> void:
+	if _noted.is_empty() or not is_inside_tree(): return
+	var children := get_child_count()
+	var looks := _materials.size()
+	var had := [_hedges, _metres, _panes, _twigs]
+	plant(_noted[0].row[0], PackedVector3Array([at, at + Vector3(1, 0, 0)]), PackedFloat32Array([0.5, 0.5]), PackedFloat32Array([0.5, 0.5]))
+	_hedges = had[0]
+	_metres = had[1]
+	_panes = had[2]
+	_twigs = had[3]
+	var stood := get_children().slice(children)
+	var worn := _materials.slice(looks)
+	for node: MeshInstance3D in stood:
+		node.custom_aabb = AABB(-Vector3.ONE * 5e4, Vector3.ONE * 1e5)
+		node.scale = Vector3.ONE * 1e-4
+	for i in 3:
+		if is_inside_tree(): await get_tree().process_frame
+	# Cleared in the meantime, it has gone with the others.
+	if stood.is_empty() or not is_instance_valid(stood[0]): return
+	for node: Node in stood: node.queue_free()
+	for mat in worn: _materials.erase(mat)
+
+
 func _away(box: Rect2, eye: Vector3) -> float:
 	var at := Vector2(eye.x, eye.z)
 	return at.distance_to(at.clamp(box.position, box.end))

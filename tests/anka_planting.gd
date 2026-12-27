@@ -13,11 +13,14 @@ func expect(ok: bool, what: String) -> void:
 	push_error(what)
 
 
-func _init() -> void:
+func _initialize() -> void:
 	var folder: String = OS.get_cmdline_user_args()[0].path_join("planting")
 	grove(folder)
 	shapes()
 	elsewhere(folder)
+	# Only then is anything in the tree.
+	await process_frame
+	await rehearsed(folder)
 	if failed == 0: print("ANKA PLANTING OK")
 	quit(1 if failed else 0)
 
@@ -104,3 +107,21 @@ func elsewhere(folder: String) -> void:
 			var root_: Vector3 = pose * Vector3(3, 0, 4)
 			expect(absf(root_.distance_to(mat.get_shader_parameter("eye")) - Vector3(0, 1.7, 5).length()) < 0.001, "The shaders count another distance than the grove")
 		place.free()
+
+
+# A rehearsal draws one plant of each form in the way that the grove does, and leaves nothing behind. Here with rows of one sort and the other, near zero and far from it.
+func rehearsed(folder: String) -> void:
+	for at in [Vector3.ZERO, Vector3(5000, 30, -900)]:
+		var plants := Grove.new()
+		root.add_child(plants)
+		plants.open(folder.path_join("plants"))
+		plants.plant("round" if at == Vector3.ZERO else "feather", PackedFloat32Array([at.x + 90.0, at.y, at.z, 0, 1]))
+		plants.finish()
+		plants.update(at)
+		var before := plants.get_children()
+		plants.rehearse(at)
+		var more := plants.get_children().filter(func(n): return not n in before)
+		expect(more.size() == 3 and more.all(func(n): return n.visible and n.multimesh.instance_count == 1), "Not all forms are rehearsed")
+		for i in 5: await process_frame
+		expect(plants.get_children() == before, "A rehearsal leaves plants behind")
+		plants.free()
