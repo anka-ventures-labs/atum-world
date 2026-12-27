@@ -1,5 +1,9 @@
 # Change log
 
+## The rest of a folder can follow its first part · 28 December 2026
+
+`Later.bring()` took a folder that was there for whole. With `proof`, a file in it, a page can carry the light copy of a car from the start and fetch the whole car for the street where one walks beside it. The browser test covers it.
+
 ## A download that has no line can be told early · 28 December 2026
 
 `onward/later.gd` tries again for ever, which is right for what lies far off and wrong for somebody who waits behind a dark curtain. `silent()` gives the seconds in which nothing at all came although something failed. A slow line is never silent. The browser test covers it.
