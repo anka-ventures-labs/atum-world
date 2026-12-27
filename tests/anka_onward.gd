@@ -13,15 +13,14 @@ var road: Road
 ## Four scans that need no pictures from the net.
 class Scans:
 	extends RefCounted
+	var folder := "invented-onward"
 	var rows := {}
-	func surface(name: String) -> StandardMaterial3D:
-		rows[name] = {"metres": [2.0, 2.0]}
-		var mat := StandardMaterial3D.new()
-		var image := Image.create(4, 4, false, Image.FORMAT_RGB8)
-		image.fill(Color(0.4, 0.35, 0.3))
-		mat.albedo_texture = ImageTexture.create_from_image(image)
-		mat.normal_texture = mat.albedo_texture
-		return mat
+	func _init() -> void:
+		for name in ["a", "b", "c", "d", "e"]: rows[name] = {"metres": [2.0, 2.0]}
+	func image(_name: String, part: String) -> Image:
+		var picture := Image.create(4, 4, false, Image.FORMAT_RGB8)
+		picture.fill(Color(0.4, 0.35, 0.3) if part == "diff" else Color(0.5, 0.5, 1.0))
+		return picture
 
 
 func expect(ok: bool, what: String) -> void:

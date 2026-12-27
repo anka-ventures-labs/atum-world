@@ -408,7 +408,21 @@ func later_clear() -> void:
 	expect(road.open(mroot.path_join("road.json"), mroot.path_join("stretches")), "Road.open failed with manifest.json")
 	expect(road.list.size() == 2 and road.list[0].id == "alpha" and road.list[1].id == "beta", "Road.open did not filter manifest stretches: %s" % [road.list])
 	expect(not road.ready_stretch("alpha"), "Remote stretch reported ready before staging")
+	# A jump interrupts a download. Returning must get a new callback, even if the first request never replied.
+	var loader := Later.new()
+	road.later = loader
+	road.bring("alpha")
+	road.bring("beta")
+	road.bring("alpha")
+	var path := road.folder.path_join("alpha/town/town.json")
+	expect(loader.waiting() == 1 and loader._wait.has(path), "A jump left a superseded download alive")
+	var reply: Dictionary = loader._wait[path]
+	loader._wait.erase(path)
+	loader._answer(path, reply, HTTPRequest.RESULT_SUCCESS, 200, "{}".to_utf8_buffer())
+	expect(road.ready_stretch("alpha"), "The returning stretch never finished staging")
+	Later.clear_dir(road._stage_root)
 	road.free()
+	loader.free()
 	Later.clear_dir(mroot)
 
 
@@ -418,6 +432,18 @@ func coming() -> void:
 	later.from = "http://127.0.0.1:%d/parts" % server.get_local_port()
 	later.together = 1
 	root.add_child(later)
+	await process_frame
+	# Eviction must release pending section requests before another town asks for the same paths.
+	var town := preload("res://addons/anka_world/streets/town.gd").new()
+	root.add_child(town)
+	town.later = later
+	town.folder = "res://missing"
+	town._rows = {"cell": {"low": [0, 0, 0], "high": [1, 1, 1]}}
+	town.follow(Vector3.ZERO)
+	expect(later.waiting() == 1, "The section was never requested")
+	town.free()
+	expect(later.waiting() == 0, "A freed town still owns a section request")
+	later.cancel("res://missing/cell.glb.bin")
 	var come := {}
 	# What lies in the game is there at once, without a word to the server.
 	later.ask("res://addons/anka_world/onward/later.gd", func(bytes): come.here = bytes.size())
