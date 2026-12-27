@@ -234,3 +234,14 @@ func test_100km_low_battery_assisted() -> void:
 	for g in t.gauges():
 		check(float(g.value) > 0.0, "Arrived with %s > 0 (%.1f)" % [g.id, float(g.value)])
 	check(sim.road_pay == 3600, "100 km (62.1 mi = 6 x 10 mi) earned $36.00 road pay (got %d)" % sim.road_pay)
+
+	# A road that is skipped had its stops, too: what was low is lifted, what was better stays, and no money changes hands.
+	var after := Trip.new()
+	after.simulate_leg(700000.0, 24.0, {"on_highway": true})
+	check(after.power <= 0.0, "700 km without a stop empties the battery")
+	after.set_need("food", 80.0)
+	var purse := after.cash
+	after.raise_to({"battery": 60, "food": 55, "water": 55, "nothing": 50})
+	check(is_equal_approx(after.power, 60.0) and is_equal_approx(after.need_value("water"), 55.0), "raise_to lifts what lies below")
+	check(is_equal_approx(after.need_value("food"), 80.0) and after.cash == purse, "and leaves the rest and the purse alone")
+	check(after.collect_low_notices().size() == 0 or after.need_value("energy") < 20.0, "nothing lifted is called low")

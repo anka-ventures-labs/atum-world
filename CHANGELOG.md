@@ -1351,4 +1351,5 @@ The country suite exposed two offline scan fixtures that still implemented the o
 ## Data-driven journey simulation (`journey/trip.gd`) · 28 December 2026
 
 - `addons/anka_world/journey/trip.gd`: pure `RefCounted` module in Basics (zero dependencies on other modules, zero place names or regional currencies). Models configurable biological needs, speed-scaled highway clock (`route_clock`), wallet and distance-based road pay, electric/fuel range with high-speed penalty, timed charging curve, consumables with capped caffeine decay, sleep/hotel breakfast, free empty-battery roadside assistance, edge-triggered low-need notices, deterministic `simulate_leg()` for riding ahead or assisted drives, and snapshot/restore.
+- `trip.raise_to({id: level})`: after a road that was skipped, lifts needs and power that lie below a level and leaves the rest and the purse alone (28 December 2026).
 - `tests/anka_trip.gd`: 45 headless checks covering a coastal EV trip in USD, an invented Hokkaido winter trip in JPY with custom needs (`warmth`/`hydration`/`stamina`), and a 100 km assisted low-battery simulation starting at 12% charge.

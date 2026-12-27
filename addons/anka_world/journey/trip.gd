@@ -642,6 +642,17 @@ func simulate_leg(leg_m: float, speed_mps := 24.0, opts := {}) -> Dictionary:
 	return out
 
 
+## Lifts needs and power that lie below `levels` ({id: level}) up to them and leaves the others alone. For a road that was skipped:
+## the stops on it were made, too, and nobody is set down with an empty battery.
+func raise_to(levels: Dictionary) -> void:
+	var pid := str(rules.power.get("id", "battery"))
+	for id in levels:
+		var to := clampf(float(levels[id]), 0.0, 100.0)
+		if str(id) == pid: power = maxf(power, to)
+		elif needs.has(id): needs[id] = maxf(float(needs[id]), to)
+	_sync_low_memory()
+
+
 func need_value(id: String) -> float:
 	if id == str(rules.power.get("id", "battery")):
 		return power
