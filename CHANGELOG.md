@@ -1,5 +1,9 @@
 # Change log
 
+## People are let go with their place · 28 December 2026
+
+People at the wheel and people who stand about were kept in memory for the whole game. They now go when nobody of that folder is left, about 56 MB for a café in a browser. A fleet keeps whoever drove one of its cars for as long as it exists, so that traffic that comes and goes reads nobody twice. `tests/anka_car.gd` holds both.
+
 ## Retry a rejected download · 28 December 2026
 
 Atum World now forgets a remote stretch whose staged files could not be read. Both a direct start and an incremental neighbour load leave the manifest entry available for another `bring(id)`. Local roads retain their existing handling of unreadable stretches. The headless browser test covers both failures and checks that each retry requests fresh files.

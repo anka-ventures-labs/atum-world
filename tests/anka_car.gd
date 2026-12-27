@@ -487,7 +487,15 @@ func people() -> void:
 		root.add_child(drawn)
 		drawn.drivers = cast
 		drawn.dress([{"folder": "res://assets/cars/volvo_s90"}], rows)
-		seen.append(range(12).map(func(id): return drawn.cars[id].driver.mesh.get_rid()))
+		seen.append(range(12).map(func(id): return drawn.cars[id].driver.who))
+		if i == 0:
+			var first: Mesh = drawn.cars[0].driver.mesh
+			var kept: int = first.get_instance_id()
+			first = null
+			for car in drawn.cars.values(): car.free()
+			drawn.cars.clear()
+			drawn.dress([{"folder": "res://assets/cars/volvo_s90"}], rows)
+			check(drawn.cars[0].driver.mesh.get_instance_id() == kept, "who drove once is not read again while the fleet lives")
 		drawn.free()
 	check(seen[0] == seen[1], "the same people")
 	var different := {}
@@ -496,7 +504,7 @@ func people() -> void:
 	root.add_child(chosen)
 	chosen.drivers = cast
 	chosen.dress([{"folder": "res://assets/cars/volvo_s90", "driver": cast[1]}, {"folder": "res://assets/cars/volvo_s90", "driver": ""}], [rows[0], {"id": 1, "model": 1}])
-	check(chosen.cars[0].driver.mesh == Car.Seated._seen[cast[1]][0] and not chosen.cars[1].driver, "a place chooses who drives which car, or nobody")
+	check(chosen.cars[0].driver.who == cast[1] and not chosen.cars[1].driver, "a place chooses who drives which car, or nobody")
 	chosen.free()
 	check(different.size() > 3, "%d different ones in twelve cars" % different.size())
 
