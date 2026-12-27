@@ -35,6 +35,7 @@ func run(args: PackedStringArray) -> void:
 	words()
 	buttons()
 	chart()
+	await steady()
 	card()
 	if args: for night in [false, true]: await picture(args[0], night)
 	if failed == 0: print("ANKA PANELS OK")
@@ -101,6 +102,33 @@ func chart() -> void:
 	chart.show_ground({})
 	chart.show_place(Vector2.ZERO, 0.0, 4.0, "Nowhere")
 	chart.show_ground({"route": [Vector2.ZERO]})
+	chart.free()
+
+
+# Who only travels makes the map turn and move, and hardly anything is drawn anew.
+func steady() -> void:
+	var chart := Chart.new()
+	root.add_child(chart)
+	var way := []
+	for i in 400: way.append(Vector2(sin(i * 0.05) * 40.0, -10.0 * i))
+	chart.show_ground({"route": way, "sand": [way], "roads": range(300).map(func(i): return [6.0, [Vector2(-90, -9.0 * i), Vector2(0, -9.0 * i), Vector2(90, -9.0 * i - 30.0)]])})
+	check(chart._way.get_child_count() == 0 and chart.pins.is_empty(), "the map begins with something on it")
+	var drawn := {"ground": 0, "way": 0, "over": 0, "pin": 0}
+	chart._ground.draw.connect(func(): drawn.ground += 1)
+	chart._way.draw.connect(func(): drawn.way += 1)
+	chart._over.draw.connect(func(): drawn.over += 1)
+	for i in 100:
+		var at := Vector2(0, -500.0 - i)
+		chart.pins = [{"at": Vector2(20, -560), "letter": "C", "colour": Color.BROWN}, {"at": at, "letter": "Y"}]
+		if i == 0: chart._marks[1].draw.connect(func(): drawn.pin += 1)
+		chart.show_place(at, i * 0.01, 50.0 + i * 0.1, "Town")
+		await process_frame
+	check(drawn.ground == 1 and drawn.over == 1 and drawn.pin == 1 and drawn.way >= 3 and drawn.way < 9, "along a hundred metres the map was drawn anew: %s" % drawn)
+	check(chart._strokes.size() == 4 and chart._strokes[1][1].get_surface_count() == 1, "three hundred streets are not one mesh")
+	check(chart._marks.size() == 2 and chart._marks[1].position.is_equal_approx(chart._middle()), "a pin does not go with the traveller")
+	# A line keeps its width on the way and round a corner.
+	var line: PackedVector2Array = Chart._stroked([[10.0, [Vector2(0, 0), Vector2(100, 0), Vector2(100, 100)]]], 1.0).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	check(line.size() == 12 and is_equal_approx(line[1].distance_to(line[2]), 10.0) and is_equal_approx(line[5].distance_to(line[6]), 10.0 * sqrt(2.0)), "a wide line is %s" % [line])
 	chart.free()
 
 
