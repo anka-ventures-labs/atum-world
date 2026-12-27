@@ -130,6 +130,14 @@ func light_copies() -> void:
 		var size: Array = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("sheet.json"))).get("size", [box.size.x, box.size.y, box.size.z])
 		check(box.size.z > 3.0 and box.size.z < 6.0 and absf(box.position.y) < 0.06, "%s stands wrong: %s" % [folder, box])
 		check(size.size() == 3 and mesh.surface_get_array_index_len(0) / 3 < 16000, "%s is no light copy: %d triangles" % [folder, mesh.surface_get_array_index_len(0) / 3])
+		var plain: ArrayMesh = distant.other(folder, Distant.PLAIN).node.multimesh.mesh
+		check(plain.surface_get_array_index_len(0) < mesh.surface_get_array_index_len(0) * 0.4 and plain.surface_get_array_len(0) < 9000, "%s is not plain: %d triangles" % [folder, plain.surface_get_array_index_len(0) / 3])
+		# Drawn from a thinned mesh it had lost its wheels, and its size told nothing, for corners that no triangle uses count as well.
+		var made := plain.surface_get_arrays(0)
+		var feet := Array(made[Mesh.ARRAY_INDEX]).filter(func(i): return made[Mesh.ARRAY_VERTEX][i].y < 0.1).size()
+		check(feet > 12 and plain.get_aabb().size.distance_to(box.size) < 0.3, "%s has lost its wheels far off, or %.2f m" % [folder, plain.get_aabb().size.distance_to(box.size)])
+		var thin := Distant.simplified(mesh)
+		check(thin.surface_get_array_len(0) < mesh.surface_get_array_len(0) * 0.7 and thin.get_aabb().size.distance_to(box.size) < 0.45, "%s without a plain copy" % folder)
 	for turn in 2:
 		distant.begin()
 		for i in 30 - turn * 20: distant.put(folders[0], Transform3D(Basis.IDENTITY, Vector3(i * 3.0, 0, 0)), Color("#804020"))
@@ -292,8 +300,8 @@ func highway() -> void:
 		var fine: Mesh = cars.distant.models[kind.folder].node.multimesh.mesh
 		var plain: Mesh = cars.distant.models[kind.folder + " plain"].node.multimesh.mesh
 		var few: float = float(plain.surface_get_array_index_len(0)) / fine.surface_get_array_index_len(0)
-		check(few < 0.35, "%s is hardly simpler far off: %.2f" % [kind.folder, few])
-		check(plain.get_aabb().size.distance_to(fine.get_aabb().size) < 0.25, "%s is of another size far off" % kind.folder)
+		check(few < 0.5, "%s is hardly simpler far off: %.2f" % [kind.folder, few])
+		check(plain.get_aabb().size.distance_to(fine.get_aabb().size) < 0.3, "%s is of another size far off" % kind.folder)
 	cars.queue_free()
 
 

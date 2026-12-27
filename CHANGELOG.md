@@ -10,6 +10,10 @@
 - `display/rehearsal.gd`: `Rehearsal.of(things, eye)` shows one of each kind of what is below a node behind a curtain, so that its shaders are made before it comes near. `LotCars.rehearse` and `Street.rehearse` use it. `distant.gd`: `other(folder, how)` makes the plain copy ahead.
 - `planting/hedges.gd`: a noted hedge grows a third of a piece in each frame. One of sixty metres at once had held a browser up for a tenth of a second.
 - `streets/signal_cycle.gd`: lights that change by the clock where nobody drives but the player.
+- `tools/vehicles/far.py`: the light copy of a car no longer looks dented from ten metres. A thinned corner lies in the gap between two doors as often as not, and gave its direction and its shade to the whole door. Both are now read from the car's surface inside each triangle, and which side of a triangle is out from the order of its corners. The same triangles, a tenth fewer bytes. Every car on the shelf is made anew.
+- `plain.glb.bin`, a third file beside `far.glb.bin`: some 2,000 triangles for a car a few pixels high, made by the same tool. `distant.gd` had thinned the light copy itself, which took the wheels, glass and lamps of every car beyond some 45 to 90 m. A folder without that file is thinned as before, but no further than it keeps its size, and holds only the corners it uses.
+- `tools/kerbside/street.py`: the deep sides of beams under a bridge are the grey of concrete in shade, `deck.deep`.
+- `vehicles/wreck.gd`: a pane faces where its area does, not where most of its corners do, and a blast breaks the windows that face the blast instead of those that face the dent beside them. A side window bursts at 55 mm instead of 60, for the crash test it follows bends this model by 60.
 - `tests/anka_standing.gd` drives and walks into all of it in two towns, `tests/kerb_street.py` builds streets for them, one flat and driven on the left, one on hills.
 ## Leaving a charger and coming back to a place · 28 December 2026
 

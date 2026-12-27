@@ -28,7 +28,7 @@ from .mesh import Mesh, plain, unit, write
 
 COLOURS = {"pole.wood": "#6b5a4a", "pole.iron": "#5c5f60", "pole.glass": "#3f5a55", "lamp.steel": "#9a9fa0", "post.foot": "#8c8f90", "meter.post": "#8d9191", "stop.red": "#a8161c", "stop.white": "#e6e6e2",
            "stop.back": "#9a9d9e", "bus.post": "#8f9698", "bus.plate": "#2d6ea8", "bus.roof": "#2f7fc0", "bus.seat": "#2f7fc0", "bin.body": "#4a4f4d", "bin.rim": "#2e3130", "hydrant.body": "#c9a227",
-           "hydrant.cap": "#c9a227", "deck.concrete": "#9b978e", "deck.under": "#8f8b83", "deck.road": "#7d7b77", "deck.wall": "#a59c8c", "wire": "#1c1c1d"}
+           "hydrant.cap": "#c9a227", "deck.concrete": "#9b978e", "deck.under": "#8f8b83", "deck.deep": "#55555a", "deck.road": "#7d7b77", "deck.wall": "#a59c8c", "wire": "#1c1c1d"}
 MADE = "atum-world tools/kerbside/street"
 
 
@@ -105,7 +105,10 @@ def deck(put, plan, height):
         bar("deck.road", first(o0), last(o0), o0, o1, lambda s: road(s) - slab, road, "t", first(o1), last(o1))
         bar("deck.under", first(o0), last(o0), o0, o1, lambda s: road(s) - slab, road, "b", first(o1), last(o1))
     for k, o in enumerate(np.linspace(e0 + thick / 2, e1 - thick / 2, many + 1)):
-        bar("deck.concrete" if k in (0, many) else "deck.under", first(o), last(o), o - thick / 2, o + thick / 2, lambda s: road(s) - deep, (lambda s: road(s)) if k in (0, many) else (lambda s: road(s) - slab), "blr")
+        if k in (0, many): bar("deck.concrete", first(o), last(o), o - thick / 2, o + thick / 2, lambda s: road(s) - deep, road, "blr")
+        else:
+            # What two beams have between them sees neither sky nor sun, which no material knows: it is painted darker.
+            for finish, faces in (("deck.under", "b"), ("deck.deep", "lr")): bar(finish, first(o), last(o), o - thick / 2, o + thick / 2, lambda s: road(s) - deep, lambda s: road(s) - slab, faces)
     # A beam across over each row of columns, askew as the ends are, and the columns.
     size, apart = plan["column"]
     lean = unit(at(first(e1), e1, 0) - at(first(e0), e0, 0))
@@ -116,7 +119,7 @@ def deck(put, plan, height):
         n = max(2, round((e1 - e0) / 6))
         rows = [(lambda o: at(spot(o), o, road(spot(o))))(o) for o in np.linspace(e0 + .3, e1 - .3, n + 1)]
         for p, q in zip(rows, rows[1:]):
-            for f in (1, -1): quad("deck.under", p + out * f * size * .55 - [0, deep + .05, 0], q + out * f * size * .55 - [0, deep + .05, 0], q + out * f * size * .55 - [0, slab, 0], p + out * f * size * .55 - [0, slab, 0], out * f)
+            for f in (1, -1): quad("deck.deep", p + out * f * size * .55 - [0, deep + .05, 0], q + out * f * size * .55 - [0, deep + .05, 0], q + out * f * size * .55 - [0, slab, 0], p + out * f * size * .55 - [0, slab, 0], out * f)
             quad("deck.under", p + out * size * .55 - [0, deep + .05, 0], q + out * size * .55 - [0, deep + .05, 0], q - out * size * .55 - [0, deep + .05, 0], p - out * size * .55 - [0, deep + .05, 0], (0, -1, 0))
         long = np.linalg.norm(ends[1] - ends[0])
         n = max(2, round(long / apart))
