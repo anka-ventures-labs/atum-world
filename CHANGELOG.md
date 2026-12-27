@@ -1,5 +1,9 @@
 # Change log
 
+## Leaving a charger and coming back to a place · 28 December 2026
+
+Atum World counts the first moving frame of a trip even when the car began plugged in. A long frame only accelerates the clock for the part spent charging. Parcel overlays keep separate backing files, and a discarded parcel is fetched again. [Reproductions and scope](docs/trip-and-parcels.md).
+
 ## The rest of a folder can follow its first part · 28 December 2026
 
 `Later.bring()` took a folder that was there for whole. With `proof`, a file in it, a page can carry the light copy of a car from the start and fetch the whole car for the street where one walks beside it. The browser test covers it.

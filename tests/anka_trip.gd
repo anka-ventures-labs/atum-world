@@ -24,6 +24,7 @@ func check(good: bool, what: String) -> void:
 
 func _initialize() -> void:
 	test_coastal_ev()
+	test_leaving_charger()
 	test_invented_winter_trip()
 	test_100km_low_battery_assisted()
 	if ok:
@@ -131,6 +132,31 @@ func test_coastal_ev() -> void:
 	var t2 := Trip.new()
 	t2.restore(snap)
 	check(absf(t2.hour - t.hour) < 1e-4 and t2.day == t.day and t2.cash == t.cash and absf(t2.power - t.power) < 1e-4 and absf(t2.need_value("water") - t.need_value("water")) < 1e-4, "Snapshot and restore round-trip")
+
+
+func test_leaving_charger() -> void:
+	var t := Trip.new()
+	t.hour = 23.9
+	var duration := float(t.start_charge().duration)
+	t.step(0.0, 24.0)
+	check(t.is_charging() and t.distance_m == 0.0, "A zero frame leaves the plug alone")
+	t.step(180.0, 0.0)
+	check(t.day == 2 and absf(t.hour - (0.9 + duration / 60.0)) < 1e-6, "Only time connected accelerates the clock across midnight")
+	t.reset()
+	t.distance_m = 16093.44 - 50.0
+	t.start_charge()
+	t.step(1.0, 0.0)
+	var saved := t.snapshot()
+	var from := t.power
+	var before := t.hour
+	var leg := t.simulate_leg(100.0, 20.0)
+	check(not t.is_charging() and is_equal_approx(t.distance_m, saved.distance_m + leg.distance_m) and leg.road_pay == 600, "A departure counts the entire leg and credits the crossed pay boundary")
+	check(t.power < from and is_equal_approx(t.hour, before + 1.0 / 180.0), "A departure cannot charge on the way")
+	t.restore(saved)
+	t.step(1.0, 1.4, true)
+	check(t.is_charging() and t.power > from, "Walking away leaves the parked car charging")
+	t.step(1.0, 0.2, false, 1.0, false, 0.2)
+	check(not t.is_charging() and is_equal_approx(t.distance_m, saved.distance_m + 0.2), "Slow rolling counts after restoring a charge")
 
 
 func test_invented_winter_trip() -> void:

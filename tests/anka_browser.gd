@@ -570,6 +570,9 @@ func coming() -> void:
 		await process_frame
 	expect(come.get("crowd", []) == [PackedStringArray(["one"]), "hello"], "A parcel does not lie where its folder was: %s" % [come.get("crowd")])
 	# A folder of which a part was there from the start.
+	word = FileAccess.open("user://crowd.txt", FileAccess.WRITE)
+	word.store_string("music")
+	word.close()
 	parcel.pck_start("user://crowd.pck")
 	parcel.add_file("res://data/crowd/one/song.txt", "user://crowd.txt")
 	parcel.flush()
@@ -579,7 +582,7 @@ func coming() -> void:
 	while not come.has("song") and Time.get_ticks_msec() - since < 15000:
 		serve()
 		await process_frame
-	expect(come.get("song") == "hello" and Later.whole("res://data/crowd", "one/who.txt"), "The rest of a folder does not come to its first part")
+	expect(come.get("song") == "music" and FileAccess.get_file_as_string("res://data/crowd/one/who.txt") == "hello", "A second parcel overwrote the first parcel's bytes")
 	parcel.pck_start("user://choir.pck")
 	parcel.add_file("res://data/choir/one/who.txt", "user://crowd.txt")
 	parcel.flush()
@@ -589,6 +592,14 @@ func coming() -> void:
 		serve()
 		await process_frame
 	expect(come.get("choir") == PackedStringArray(["one"]) and asked.count("/parts/data/choir.pck") == 2, "A parcel without the folder is taken for it")
+	Later.drop_pack("res://data/choir")
+	later.bring("res://data/choir", func(): come.again = true)
+	expect(not Later.whole("res://data/choir") and not come.has("again"), "A discarded parcel is reported ready on return")
+	since = Time.get_ticks_msec()
+	while not come.has("again") and Time.get_ticks_msec() - since < 15000:
+		serve()
+		await process_frame
+	expect(asked.count("/parts/data/choir.pck") == 3 and come.has("again") and FileAccess.get_file_as_string("res://data/choir/one/who.txt") == "music", "Revisiting a folder did not restore its bytes")
 	# Cancel removes queued or in-flight requests cleanly.
 	var cancelled_called := [false]
 	later.ask("res://data/never.bin", func(_bytes): cancelled_called[0] = true)
