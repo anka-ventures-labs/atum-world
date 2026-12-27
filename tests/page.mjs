@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { brotliDecompressSync } from 'node:zlib'
+import { publish } from '../tools/play/web/publish.mjs'
 import { handler, takes } from '../tools/play/web/serve.mjs'
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '../tools/play/web')
@@ -33,6 +34,27 @@ try {
   assert.equal((await ask('/')).body.toString(), '<p>here</p>')
   assert.equal((await ask('/', {}, 'POST')).code, 405)
   for (const path of ['/way-out', '/../secret', '/%2e%2e/secret', '/parts', '/nothing', '/%zz']) assert.equal((await ask(path)).code, 404, path)
+  // Three versions, one after another: the page that somebody has open keeps its own parts, and only what is new is laid anew.
+  const from = join(work, 'made'), place = join(work, 'place')
+  const make = (road, script) => {
+    mkdirSync(join(from, 'parts/data'), { recursive: true })
+    writeFileSync(join(from, 'index.html'), '<html><head><title>x</title></head></html>')
+    writeFileSync(join(from, 'index.js'), script)
+    writeFileSync(join(from, 'parts/data/r1.bin'), road)
+    return publish(from, place, 2)
+  }
+  const one = make('old road', 'a'), out = createServer(handler((mkdirSync(place, { recursive: true }), place))).listen(0, '127.0.0.1')
+  await new Promise((then) => out.once('listening', then))
+  const get = async (path) => { const r = await fetch(`http://127.0.0.1:${out.address().port}/${path}`); return { code: r.status, words: await r.text(), kept: r.headers.get('cache-control') } }
+  writeFileSync(join(place, 'mine.txt'), 'stays')
+  const two = make('old road', 'b')
+  assert.deepEqual([one.fresh, two.fresh, one.now.parts === two.now.parts, one.now.page === two.now.page, make('old road', 'b').fresh], [[true, true], [true, false], true, false, [false, false]])
+  assert.ok((await get('')).words.includes(`<base href="${two.now.page}/">\n<script>window.atumParts = '../${two.now.parts}/'</script>`))
+  assert.deepEqual([(await get('')).kept, (await get(`${one.now.page}/index.js`)).kept], ['no-cache', 'public, max-age=31536000, immutable'])
+  const three = make('new road', 'b')
+  assert.deepEqual([three.fresh, three.gone], [[false, true], [one.now.page]])
+  assert.deepEqual([(await get(`${two.now.parts}/data/r1.bin`)).words, (await get(`${three.now.parts}/data/r1.bin`)).words, (await get(`${one.now.page}/index.js`)).code, (await get('mine.txt')).words], ['old road', 'new road', 404, 'stays'])
+  out.close()
   server.close()
   assert.deepEqual(['br', 'gzip, br', '*', 'BR;Q=0.5', 'gzip, br;q=0', 'br; q=0.0', '*;q=0', 'gzip', undefined].map((said) => takes(said, 'br')), [true, true, true, true, false, false, false, false, false])
 } finally { rmSync(work, { recursive: true, force: true }) }
@@ -58,6 +80,9 @@ function browser(parallel, refuses = 'BAD') {
     getProgramInfoLog(p) { return p.linked ? '' : 'bad' }
     deleteProgram(p) { p.gone = true }
     vertexAttribPointer(...it) { card.corner = it }
+    texImage2D(...it) { card.store = it }
+    renderbufferStorageMultisample(...it) { card.store = it }
+    get canvas() { return { width: 2940, height: 1660 } }
     useProgram(p) { assert.ok(!p || p.linked, 'draws with what was never made'); card.using = p }
     getUniformLocation(p, name) { assert.ok(p.linked); return { p, name } }
     getExtension(name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? { COMPLETION_STATUS_KHR: 'done' } : null) : name === 'EXT_known' ? {} : null }
@@ -72,6 +97,18 @@ function browser(parallel, refuses = 'BAD') {
 const wrong = 'frag_color.rgb *= exposure;\nadditive_light_color *= exposure;\nfrag_color.rgb += additive_light_color;'
 const vertex = (n) => `#version 300 es\n${'same\n'.repeat(40)}instance_color.zw = unpackHalf2x16(instance_color_custom_data_input.y);\n#define V ${n}\nvoid main() {}`
 const fragment = (n) => `#version 300 es\n${'same\n'.repeat(40)}#define F ${n}\nvoid main() {\n${wrong}\n}`
+{
+  // A road that is stored upside down: the way out of its own shadow goes toward the eye, in every word of that line.
+  const { canvas, scene, card } = browser(false), gl = canvas.getContext('webgl2'), s = gl.createShader(35633)
+  const ask = readFileSync(join(web, 'renderer.js'), 'utf8').match(/const ask = '(.*)'/)[1]
+  gl.shaderSource(s, `#version 300 es\nvoid main() {\n${ask}\n}`)
+  gl.compileShader(s)
+  gl.getShaderParameter(s, gl.COMPILE_STATUS)
+  const [turn, line] = card.sent.at(-1).split('\n').slice(2)
+  assert.ok(turn.startsWith('vec3 atum_way = dot(normal_interp, vertex_interp) > 0.0 ? -normal_interp'))
+  assert.ok(line.startsWith('vec3 base_normal_bias = normalize(atum_way)') && !line.includes('normal_interp'))
+  assert.deepEqual([scene.atumRenderer.shade, scene.atumRenderer.strange], [1, 0])
+}
 const make = (gl, v, f, out, mode = 7) => {
   const program = gl.createProgram()
   for (const [kind, text] of [[35633, v], [35632, f]]) {
@@ -119,6 +156,15 @@ for (const parallel of [true, false]) {
   for (const [given, got] of [[[6, 1, 5121, true, 40, 12], 4], [[7, 2, 5131, false, 40, 12], 4], [[9, 1, 5131, false, 40, 12], 2], [[22, 1, 5120, true, 40, 12], 4], [[6, 4, 5126, false, 40, 12], 4], [[6, 1, 5126, false, 40, 12], 1], [[3, 1, 5121, true, 40, 12], 1], [[10, 1, 5121, true, 40, 12], 1]]) {
     gl.vertexAttribPointer(...given)
     assert.deepEqual(next.card.corner, given.with(1, got))
+  }
+  // What keeps the world before it is enlarged holds the sun on a dense screen, and what is poured into it as well. The page's own picture, scans, depth and an ordinary screen stay as they are.
+  const plain = [3553, 0, 0x8059, 1470, 826, 0, 6408, 0x8368, null], whole = [3553, 0, 0x881a, 1470, 826, 0, 6408, 5131, null], many = [36161, 4, 0x8059, 1470, 826]
+  for (const [dense, can, given, got] of [[2, true, plain, whole], [2, true, many, many.with(2, 0x881a)], [2, true, plain.with(3, 2940), plain.with(3, 2940)], [2, true, plain.with(8, new Uint8Array(4)), plain.with(8, new Uint8Array(4))],
+    [2, true, many.with(2, 0x88f0), many.with(2, 0x88f0)], [1, true, plain, plain], [1, true, many, many], [2, false, plain, plain], [2, false, many, many]]) {
+    next.scene.devicePixelRatio = dense
+    gl.atumHalves = can
+    gl[given.length === 9 ? 'texImage2D' : 'renderbufferStorageMultisample'](...given)
+    assert.deepEqual(next.card.store, got)
   }
   // Not on the list: made the old way out of one that is known and one that is not. A broken one is found where Godot looks for it.
   assert.ok(make(gl, vertex(1), fragment(9)).linked)

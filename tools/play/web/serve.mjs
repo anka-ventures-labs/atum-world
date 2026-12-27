@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs'
 import { extname, join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { VERSION } from './publish.mjs'
 
 const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json' }
 
@@ -26,9 +27,9 @@ export function handler(folder) {
     const packed = takes(ask.headers['accept-encoding'], 'br') && existsSync(file + '.br')
     const from = packed ? file + '.br' : file
     const { size, mtimeMs } = statSync(from)
-    // The names stay the same from one build to the next, so a browser asks each time whether its copy still holds, and gets no bytes if it does.
+    // The names stay the same from one build to the next, so a browser asks each time whether its copy still holds, and gets no bytes if it does. A folder of publish.mjs never changes.
     const mark = `"${size.toString(36)}-${Math.floor(mtimeMs).toString(36)}"`
-    const heads = { 'content-type': KINDS[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', etag: mark, vary: 'accept-encoding', 'x-content-type-options': 'nosniff' }
+    const heads = { 'content-type': KINDS[extname(file)] ?? 'application/octet-stream', 'cache-control': VERSION.test(file.slice(root.length + 1).split(sep)[0]) ? 'public, max-age=31536000, immutable' : 'no-cache', etag: mark, vary: 'accept-encoding', 'x-content-type-options': 'nosniff' }
     if (ask.headers['if-none-match'] === mark) return answer.writeHead(304, heads).end()
     answer.writeHead(200, { ...heads, 'content-length': size, ...(packed ? { 'content-encoding': 'br' } : {}) })
     if (ask.method === 'HEAD') return answer.end()

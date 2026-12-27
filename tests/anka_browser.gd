@@ -17,6 +17,8 @@ func _init() -> void:
 	turning()
 	stacking()
 	pouring()
+	tinting()
+	shading()
 	leaving()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
@@ -88,6 +90,41 @@ func pouring() -> void:
 		expect(not _around(FileAccess.get_file_as_string(path)), path + " fills a MultiMesh that has numbers and no colours without display/simple.gd, pour()")
 
 
+func tinting() -> void:
+	var was := Simple._needed
+	var paint := StandardMaterial3D.new()
+	paint.roughness = 0.3
+	for simple in [true, false]:
+		Simple._needed = simple
+		paint.vertex_color_use_as_albedo = false
+		expect(Simple.tinted(paint) == paint, "A material without colours at its corners was copied")
+		paint.vertex_color_use_as_albedo = true
+		for how in [BaseMaterial3D.SHADING_MODE_PER_PIXEL, BaseMaterial3D.SHADING_MODE_UNSHADED]:
+			paint.shading_mode = how
+			var out := Simple.tinted(paint)
+			expect((out != paint) == simple, "Colours at corners are left to the simple renderer" if simple else "The full renderer was given a copy")
+			if simple: expect(out.get_shader_parameter("vertex_tint") and is_equal_approx(out.get_shader_parameter("roughness"), 0.3) and out.shader.code.contains("ANKA_PLAIN"), "The copy lost something")
+	Simple._needed = was
+
+
+func shading() -> void:
+	var was := Simple._needed
+	var soft := StandardMaterial3D.new()
+	soft.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	soft.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	soft.albedo_color.a = 0.7
+	soft.albedo_texture = picture(16, Color8(16, 8, 18, 200))
+	Simple._needed = true
+	var out := Simple.shade(soft)
+	expect(out is ShaderMaterial and is_equal_approx(out.get_shader_parameter("strength"), 0.7), "A soft dark shade is left as it is")
+	soft.albedo_texture = picture(16, Color(0.7, 0.6, 0.2, 0.8))
+	expect(Simple.shade(soft) == soft, "A light print was taken for a shade")
+	soft.albedo_texture = picture(16, Color8(16, 8, 18, 200))
+	Simple._needed = false
+	expect(Simple.shade(soft) == soft, "The full renderer was given another shade")
+	Simple._needed = was
+
+
 func _around(text: String) -> bool:
 	return text.contains("use_custom_data = true") and not text.contains("use_colors = true") and RegEx.create_from_string("\\.buffer\\s*=[^=]").search(text) != null
 
@@ -146,6 +183,7 @@ func serve() -> void:
 		asked.append(path)
 		var body := path.to_utf8_buffer()
 		if path.contains("large"): body.resize(300000)
+		if path.ends_with("crowd.pck"): body = FileAccess.get_file_as_bytes("user://crowd.pck")
 		# This one is answered with silence the first time.
 		if path.contains("silent") and asked.count(path) == 1:
 			silent.append(line.to)
@@ -194,6 +232,22 @@ func coming() -> void:
 		await process_frame
 	expect(come.has("half") and looks[0] == 2 and asked.count("/parts/data/half.bin") == 2, "What was refused is not fetched again")
 	expect(come.has("silent") and later.failed == 3 and later.waiting() == 0, "It waits for ever for a server that says nothing")
+	# A folder that comes as one file, and one that is there already.
+	var parcel := PCKPacker.new()
+	var word := FileAccess.open("user://crowd.txt", FileAccess.WRITE)
+	word.store_string("hello")
+	word.close()
+	parcel.pck_start("user://crowd.pck")
+	parcel.add_file("res://data/crowd/one/who.txt", "user://crowd.txt")
+	parcel.flush()
+	later.bring("res://addons/anka_world/onward", func(): come.there = true)
+	expect(come.has("there") and later.waiting() == 0, "A folder of the game does not come at once")
+	later.bring("res://data/crowd", func(): come.crowd = [DirAccess.get_directories_at("res://data/crowd"), FileAccess.get_file_as_string("res://data/crowd/one/who.txt")])
+	since = Time.get_ticks_msec()
+	while not come.has("crowd") and Time.get_ticks_msec() - since < 15000:
+		serve()
+		await process_frame
+	expect(come.get("crowd", []) == [PackedStringArray(["one"]), "hello"], "A parcel does not lie where its folder was: %s" % [come.get("crowd")])
 	# Nobody there at all.
 	server.stop()
 	expect(not later.trouble(), "Trouble without any")

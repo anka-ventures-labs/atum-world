@@ -9,7 +9,7 @@ extends Node
 ## under its own path. Whoever asks says how far off it is, and may say so again as the eye moves. What fails is tried again, ever more slowly, for as long as the game runs.
 ## Who takes a file may look at it and answer false, if it is not what it should be: then it is fetched again too.
 
-## The folder, an address or beside the page.
+## The folder, an address or beside the page. A page that publish.mjs has laid out says itself where its own parts are (window.atumParts), and that counts instead of "parts/".
 var from := "parts/"
 ## How many travel together.
 var together := 3
@@ -36,6 +36,24 @@ func ask(path: String, then: Callable, away := 0.0) -> void:
 		then.call(FileAccess.get_file_as_bytes(path))
 		return
 	_wait[path] = {"then": then, "away": away, "tries": 0, "not_before": 0}
+
+
+## A whole folder of the game that comes as one parcel (tools/play/parcel.gd), such as people who are far off when somebody starts: `later.bring("res://data/people", set_them_down)`. Once `then`
+## is called its files lie where they always were, for whatever reads them. In an app, which has them, that is at once.
+func bring(folder: String, then: Callable, away := 0.0) -> void:
+	if DirAccess.dir_exists_absolute(folder):
+		then.call()
+		return
+	ask(folder + ".pck", func(bytes: PackedByteArray) -> bool:
+		# Beside the player's trips but not among them: a browser keeps what lies in user:// and would write all of this down.
+		var place := OS.get_temp_dir().path_join("%s-%d.pck" % [folder.get_file(), hash(folder)])
+		var file := FileAccess.open(place, FileAccess.WRITE)
+		if file == null: return false
+		file.store_buffer(bytes)
+		file.close()
+		if not ProjectSettings.load_resource_pack(place, false): return false
+		then.call()
+		return true, away)
 
 
 func waiting() -> int:
@@ -110,4 +128,4 @@ func _again(path: String, row: Dictionary, why: String) -> void:
 func address(path: String) -> String:
 	var name := "/".join(Array(path.trim_prefix("res://").split("/")).map(func(word): return word.uri_encode()))
 	if from.contains("://") or not OS.has_feature("web"): return from.path_join(name)
-	return str(JavaScriptBridge.eval("new URL('%s', document.baseURI).href" % from.path_join(name).c_escape()))
+	return str(JavaScriptBridge.eval("new URL(%s + '%s', document.baseURI).href" % ["(window.atumParts ?? 'parts/')" if from == "parts/" else "'%s'" % (from.trim_suffix("/") + "/").c_escape(), name.c_escape()]))

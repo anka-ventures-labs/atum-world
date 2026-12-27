@@ -126,6 +126,25 @@ func saves(folder: String) -> void:
 	check(keep.write("auto", {"hour": 9.0}) and FileAccess.get_file_as_bytes(at + ".auto.old").size() > 60, "a damaged one never takes the place of the good one before")
 	DirAccess.remove_absolute(at + ".auto")
 	check(keep.has("auto") and keep.read("auto").hour == 7.5, "gone between two renames")
+	# All of them, the newest first, for a game that tries one after the other.
+	var many := Keep.new(at + "-many", 1)
+	many.write("hand", {"n": 1})
+	many.write("auto", {"n": 2})
+	many.write("auto", {"n": 3})
+	OS.delay_msec(1100)
+	many.write("hand", {"n": 4})
+	check(many.all(["auto", "hand"]).map(func(save): return [save.slot, save.data.n]).slice(0, 2) == [["hand", 4], ["auto", 3]] and many.all(["auto", "hand"]).size() == 4, "the newest is not the first")
+	# Saves from before the game used this, and half of one.
+	var past := FileAccess.open(at + "-many.auto", FileAccess.WRITE)
+	past.store_var({"n": 5})
+	past.close()
+	check(many.read("auto").n == 2, "a strange file was read")
+	many.foreign = Keep.stored_var
+	check(many.read("auto").n == 5 and many.write("auto", {"n": 6}) and many.all(["auto"]).map(func(save): return save.data.n) == [6, 5], "an old save is lost")
+	past = FileAccess.open(at + "-many.auto", FileAccess.WRITE)
+	past.store_buffer(FileAccess.get_file_as_bytes(at + "-many.auto.old").slice(0, 9))
+	past.close()
+	check(many.read("auto").n == 5, "half an old save is not known for what it is")
 	# Versions.
 	var old := Keep.new(at, 1)
 	old.write("trip", {"hour": 3.0})

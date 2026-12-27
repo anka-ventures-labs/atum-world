@@ -1107,3 +1107,17 @@ Two mistakes of Godot 4.7's Compatibility renderer that a player saw in a browse
 - `interface/away.gd` tells a game in a browser that nobody looks at its page any more. `interface/photo.gd` hands a photograph over as a download there.
 - `planting/thicket.gd` lists the squares that it wants when the eye has moved a quarter of one, not in every frame: with 961 of them in reach that was one of the larger costs of a frame at rest.
 - `Keys.code(event)` in `interface/keys.gd` is the key itself for a game that has no list yet. A browser calls Shift and 4 "$" and Shift and / "?", so such a game's guide and shortcuts did nothing there.
+
+## Rings on a sunlit road, a grey sky and black poles · 27 December 2026
+
+A player saw rings on the road when driving toward a low sun. Laid beside the full renderer at the player's own window size, a browser had four more faults, all of Godot 4.7's Compatibility renderer.
+
+- `tools/play/web/renderer.js`, **shade:** the step that keeps a surface from shading itself went the wrong way on whatever is stored upside down and drawn from both sides. A road drew rings on itself. It now goes toward the eye.
+- **bright:** on a dense screen the world was kept in a picture that holds nothing brighter than white, before the tone curve. The sky near the sun was one flat grey and sunlit things were dull. That picture now has halves. A card that cannot draw into them keeps the old one.
+- `Simple.tinted(material)`: a standard material with colours at the corners of a mesh is read as sRGB there, and poles, rails and lamp posts were several times too dark. `props/`, `streets/signals.gd` use it. `Grounding.convert(…, plain)` makes the copy, without the field.
+- `Simple.shade(material)`: a soft dark print, such as the shade under a car, was mixed as the screen shows it: too dark, too wide and violet.
+- `tools/play/web/publish.mjs` lays a page out so that a new one never disturbs somebody who plays the old one: every version has a folder of its own, and equal files are kept once per version of the data. `later.gd` asks `window.atumParts` where its files are.
+- `later.gd` has `bring(folder, then)`: a whole folder that comes as one parcel (`tools/play/parcel.gd`) and then lies where it always was. For whatever is far off when somebody starts, such as people on a beach.
+- `interface/keep.gd` has `all(slots)`, every save that can be read with the newest first, for a game that finds out only when it tries whether a place is still there. `foreign` reads files from before a game used it, and `Keep.stored_var` those of Godot's `store_var`.
+
+**Upgrading:** shaders have changed, so write the list for `ahead.js` again.
