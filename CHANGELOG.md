@@ -1188,6 +1188,15 @@ First used at the bend before that room. [tools/streets](tools/streets/README.md
 - `tools/houses/plain.py` draws the walls, eaves, windows, doors and garage doors of the few houses that somebody stands before, from the bodies of `massing.py`. `yard.py` adds what hangs on them and stands beside them: bins, downspouts, a gable vent, an electric meter, a lantern.
 - `tests/kerb_corner.py` draws a bend in California and a quay in a northern winter.
 - `planting/{far.gdshaderinc,leaf.gdshader,stem.gdshader}`: a plant that trades its near form for its far one gives up its pixels after its pictures are read, not before. In the simple renderer a rectangle of dots stood round the crown, since a pixel given up early leaves its neighbours without the step from which the size of the copy is found.
+
+## Streets as the photograph has them · 27 December 2026
+
+Made for the drive through Santa Monica with which Wanderlust begins.
+
+- `tools/streets/traced.py`: kerbs, pavements, islands and paint of a street as metres along a line, read off an aerial photograph. They take the place of what `build.py` guesses from the map's tags, and the map's ways, and with them traffic, move onto the real lanes.
+- `"sheet": true`: all ground of a section in one surface. `tools/streets/coloured.py` gives it the colours of a photograph without what stands and drives on it, `cracks.py` draws cracks, sealed seams and patches, and `streets/sheet.gd` shows it.
+- `"houses": false` leaves the plain boxes out.
+- Tried in `tests/traced.py` and `tests/anka_sheet.gd` on an avenue where one drives on the right, with a photograph, and on a bending lane on the left without one.
 - `tools/play/web/serve.mjs` hands out more than one game: a folder in the place with a page of its own, `publish.mjs PAGE PLACE/story`.
 ## A café's inside, and cars in the Compatibility renderer · 27 December 2026
 
@@ -1238,3 +1247,12 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 - `onward/road.gd`: skips staging `growth.bin` when `"plants"` is absent, picks `.atex` vs `.webp` fallback by GPU feature support, clears `_stage_failed` on explicit `bring()` retries, and passes `consume_staged` to `Stretch.Reader`.
 - `landscape/land.gd`: uses `piece_size = 128` (`batch_size = 1`) on web to cut WebGL buffer / Metal allocation count 4× with identical geometry.
 - `streets/dash.gd`: added `step_budget_ms` (4 ms on web, 0 synchronous native) so laying street map ribbons never stalls a crossing or boot frame.
+## The ground in a browser · 28 December 2026
+
+The open ground of `landscape/` was plain grey in a browser: with sixteen pictures of its own no room was left for the renderer's, and the shader did not compile. Its scans now lie in two layered pictures in every renderer, unchanged in size and packing (`Stack.piled`), shared by all stretches of a road. `tests/shader_pictures.py` counts the pictures of every shader, eleven at most.
+## The houses of a town, and streets that lie in their bed · 27 December 2026
+
+- `tools/houses/scattered.py` measures the houses of a town in the city as well as those along a country road: it reads the `slope` grid and the kerb of a town that is no open country, or takes it as level. It asks the laser's archive for cells of 64 m, so that a town whose yards join up is not fetched as one box of 3 km. `known` holds a house to the height that the map has measured, or a tree over a shed becomes a windowless tower. `tests/lone_houses.py` does both kinds of town. First used for 1,028 houses of Santa Monica in Wanderlust.
+- `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
+- `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
+- `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.

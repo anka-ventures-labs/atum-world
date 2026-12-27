@@ -61,6 +61,15 @@ yard = ground.flat(slope, lx, lz, frame, [{"ring": ring, "ease": 40}])
 inside = (gx > 100) & (gx < 180) & (gz > 80) & (gz < 140)
 assert np.ptp(yard[inside]) < 1e-9 and abs(yard[inside].mean() - slope[inside].mean()) < 0.1
 assert (yard[(gx > 222)] == slope[(gx > 222)]).all() and abs(np.diff(yard, axis=1)).max() < 0.6
+# A street along a bank: level across, as steep as its line, evened along it, and the ground beyond as it was. Two that cross agree.
+bank = 0.05 * gz + np.where(gx > 208, np.minimum(gx - 208, 20) * 0.5, 0) + 0.3 * np.sin(gz / 5)
+down, over = ([[10 + e / 71000, 50 - s / 111000] for e, s in ends] for ends in (((200, 20), (200, 280)), ((40, 150), (360, 150))))
+laid = ground.bedded(bank, lx, lz, frame, [{"line": down, "half": 14, "ease": 16, "even": 25}])
+on = (abs(gx - 200) <= 14) & (gz > 40) & (gz < 260)
+assert np.ptp(laid[on].reshape(-1, len(np.unique(gx[on]))), axis=1).max() < 1e-6 and abs(np.diff(laid[:, 100][45:105]) / 2 - 0.05).max() < 0.01
+assert (laid[abs(gx - 200) > 30.1] == bank[abs(gx - 200) > 30.1]).all()
+plain_ = 0.05 * gz + 0.02 * gx
+assert np.allclose(ground.bedded(plain_, lx, lz, frame, [{"line": down}, {"line": over}])[75, 100], plain_[75, 100])
 # Or as a better survey of that place has it: exactly that in the ring, turned to the other slope.
 import tempfile
 with tempfile.TemporaryDirectory() as folder:
