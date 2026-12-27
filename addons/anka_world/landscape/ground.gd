@@ -6,7 +6,15 @@ extends RefCounted
 ## A fifth, "litter", is what lies below trees, where below() says that they stand and in the colour that its picture has there: {"litter": "forest_leaves_04"}. Without it the ground there is like that around.
 
 const Look := preload("ground.gdshader")
+const Pictures := preload("../pictures.gd")
 static var _means := {}
+
+
+static func _scan_textures(scans: RefCounted, name: String) -> Array:
+	if scans.has_method("picture"):
+		return [scans.picture(name, "diff"), scans.picture(name, "nor_gl")]
+	var scan: StandardMaterial3D = scans.surface(name)
+	return [scan.albedo_texture, scan.normal_texture]
 
 
 static func surface(scans: RefCounted, photo: Texture2D, frame: Rect2, names: Dictionary) -> ShaderMaterial:
@@ -17,18 +25,18 @@ static func surface(scans: RefCounted, photo: Texture2D, frame: Rect2, names: Di
 	var sizes := Vector4.ZERO
 	var part := 0
 	for kind in ["plants", "soil", "rock", "cliff"]:
-		var scan: StandardMaterial3D = scans.surface(names[kind])
-		mat.set_shader_parameter(kind, scan.albedo_texture)
-		mat.set_shader_parameter(kind + "_relief", scan.normal_texture)
-		mat.set_shader_parameter(kind + "_mean", mean(scan.albedo_texture))
+		var pair := _scan_textures(scans, names[kind])
+		mat.set_shader_parameter(kind, pair[0])
+		mat.set_shader_parameter(kind + "_relief", pair[1])
+		mat.set_shader_parameter(kind + "_mean", mean(pair[0]))
 		sizes[part] = scans.rows[names[kind]].metres[0]
 		part += 1
 	mat.set_shader_parameter("sizes", sizes)
 	if names.has("litter"):
-		var scan: StandardMaterial3D = scans.surface(names.litter)
-		mat.set_shader_parameter("litter", scan.albedo_texture)
-		mat.set_shader_parameter("litter_relief", scan.normal_texture)
-		mat.set_shader_parameter("litter_mean", mean(scan.albedo_texture))
+		var pair := _scan_textures(scans, names.litter)
+		mat.set_shader_parameter("litter", pair[0])
+		mat.set_shader_parameter("litter_relief", pair[1])
+		mat.set_shader_parameter("litter_mean", mean(pair[0]))
 		mat.set_shader_parameter("litter_size", scans.rows[names.litter].metres[0])
 	return mat
 
@@ -40,16 +48,17 @@ static func below(mat: ShaderMaterial, picture: Texture2D, frame: Rect2, shade :
 	mat.set_shader_parameter("below_to", shade)
 
 
-## A picture made by the tools: as Godot has imported it, or straight from its file where nobody has.
+## A picture made by the tools: as Godot has imported it, a GPU-packed ATEX beside or in place of it, or straight from its file.
 static func picture(path: String) -> Texture2D:
 	if ResourceLoader.exists(path) and _imported(path):
 		var kept: Texture2D = load(path)
 		# There may be one for other graphics cards only.
 		if kept: return kept
-	var image := Image.load_from_file(path)
-	if image == null: return null
-	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	var packed_path := path.get_basename() + ".atex"
+	if FileAccess.file_exists(packed_path) and Pictures.supported_packed_file(packed_path):
+		var packed := Pictures.load_texture(packed_path)
+		if packed: return packed
+	return Pictures.load_texture(path)
 
 
 # Word beside a picture tells how Godot is to keep it, and where once it has. Only the word goes into Git, so in a fresh copy nothing lies there yet.

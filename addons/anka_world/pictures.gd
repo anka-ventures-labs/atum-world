@@ -36,8 +36,7 @@ static func is_dark_packed(bytes: PackedByteArray) -> bool:
 static func decode_image(bytes: PackedByteArray) -> Image:
 	if bytes.is_empty(): return null
 	if is_packed(bytes):
-		var ver := bytes[4]
-		if ver != 1: return null
+		if bytes[4] != 1: return null
 		var fmt := bytes[5]
 		var mips := bytes[6] != 0
 		var w := bytes.decode_u16(8)
@@ -45,13 +44,7 @@ static func decode_image(bytes: PackedByteArray) -> Image:
 		var raw_len := bytes.decode_u32(12)
 		var raw := bytes.slice(HEADER_SIZE).decompress(raw_len, FileAccess.COMPRESSION_ZSTD)
 		if raw.size() != raw_len: return null
-		var img := Image.create_from_data(w, h, mips, fmt, raw)
-		if img == null: return null
-		var need_s3tc := fmt in [Image.FORMAT_DXT1, Image.FORMAT_DXT3, Image.FORMAT_DXT5]
-		var need_bptc := fmt in [Image.FORMAT_BPTC_RGBA, Image.FORMAT_BPTC_RGBF, Image.FORMAT_BPTC_RGBFU]
-		if (need_s3tc and not OS.has_feature("s3tc")) or (need_bptc and not OS.has_feature("bptc")):
-			if img.decompress() != OK: return null
-		return img
+		return _image_from_atex(w, h, mips, fmt, raw)
 	var image := Image.new()
 	var err := ERR_INVALID_DATA
 	if bytes.size() >= 4 and bytes[0] == 0x89 and bytes[1] == 0x50: err = image.load_png_from_buffer(bytes)
@@ -60,23 +53,85 @@ static func decode_image(bytes: PackedByteArray) -> Image:
 	return image if err == OK else null
 
 
+static func _image_from_atex(w: int, h: int, mips: bool, fmt: int, raw: PackedByteArray) -> Image:
+	var img := Image.create_from_data(w, h, mips, fmt, raw)
+	if img == null: return null
+	var need_s3tc := fmt in [Image.FORMAT_DXT1, Image.FORMAT_DXT3, Image.FORMAT_DXT5]
+	var need_bptc := fmt in [Image.FORMAT_BPTC_RGBA, Image.FORMAT_BPTC_RGBF, Image.FORMAT_BPTC_RGBFU]
+	if (need_s3tc and not OS.has_feature("s3tc")) or (need_bptc and not OS.has_feature("bptc")):
+		if img.decompress() != OK: return null
+	return img
+
+
+## True when `path` is an ATEX file whose GPU format this host supports natively without CPU decompression.
+static func supported_packed_file(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() < HEADER_SIZE: return false
+	var head := f.get_buffer(HEADER_SIZE)
+	f.close()
+	if not is_packed(head) or head[4] != 1: return false
+	var fmt := head[5]
+	if fmt in [Image.FORMAT_DXT1, Image.FORMAT_DXT3, Image.FORMAT_DXT5]: return OS.has_feature("s3tc")
+	if fmt in [Image.FORMAT_BPTC_RGBA, Image.FORMAT_BPTC_RGBF, Image.FORMAT_BPTC_RGBFU]: return OS.has_feature("bptc")
+	return true
+
+
+# Read an image file without duplicating ATEX payloads via slice(), freeing raw buffers before returning.
+static func _read_file_image(path: String, mipmaps := true) -> Array:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null: return [null, false, false]
+	var total := f.get_length()
+	if total >= HEADER_SIZE:
+		var head := f.get_buffer(HEADER_SIZE)
+		if is_packed(head) and head[4] == 1:
+			var fmt := head[5]
+			var mips := head[6] != 0
+			var dark := (head[7] & FLAG_DARK) != 0
+			var w := head.decode_u16(8)
+			var h := head.decode_u16(10)
+			var raw_len := head.decode_u32(12)
+			var payload := f.get_buffer(total - HEADER_SIZE)
+			f.close()
+			var raw := payload.decompress(raw_len, FileAccess.COMPRESSION_ZSTD)
+			payload.clear()
+			if raw.size() != raw_len: return [null, true, dark]
+			var img := _image_from_atex(w, h, mips, fmt, raw)
+			raw.clear()
+			return [img, true, dark]
+		f.seek(0)
+	var bytes := f.get_buffer(total)
+	f.close()
+	var image := decode_image(bytes)
+	bytes.clear()
+	if image == null: return [null, false, false]
+	if mipmaps and not image.has_mipmaps() and not image.is_compressed(): image.generate_mipmaps()
+	return [image, false, false]
+
+
 ## Load an Image from a path (ATEX, PNG, JPEG or WebP), generating mipmaps if needed.
 static func load_image(path: String, mipmaps := true) -> Image:
-	var bytes := FileAccess.get_file_as_bytes(path)
-	var image := decode_image(bytes)
-	if image == null: return null
-	if mipmaps and not image.has_mipmaps() and not image.is_compressed(): image.generate_mipmaps()
-	return image
+	return _read_file_image(path, mipmaps)[0]
 
 
 ## Load an ImageTexture from a path (ATEX, PNG, JPEG or WebP). Preserves ATEX dark metadata.
 static func load_texture(path: String, mipmaps := true) -> ImageTexture:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var got := _read_file_image(path, mipmaps)
+	var image: Image = got[0]
+	if image == null: return null
+	var tex := ImageTexture.create_from_image(image)
+	if got[1]: tex.set_meta(&"dark", got[2])
+	return tex
+
+
+## Create an ImageTexture directly from an in-memory ATEX/PNG/JPEG/WebP buffer.
+static func texture_from_bytes(bytes: PackedByteArray, mipmaps := true) -> ImageTexture:
+	var packed := is_packed(bytes)
+	var dark := is_dark_packed(bytes) if packed else false
 	var image := decode_image(bytes)
 	if image == null: return null
 	if mipmaps and not image.has_mipmaps() and not image.is_compressed(): image.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(image)
-	if is_packed(bytes): tex.set_meta(&"dark", is_dark_packed(bytes))
+	if packed: tex.set_meta(&"dark", dark)
 	return tex
 
 

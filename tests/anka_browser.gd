@@ -7,6 +7,11 @@ const Ahead := preload("res://addons/anka_world/display/ahead.gd")
 const Later := preload("res://addons/anka_world/onward/later.gd")
 const Road := preload("res://addons/anka_world/onward/road.gd")
 const Stretch := preload("res://addons/anka_world/onward/stretch.gd")
+const Pictures := preload("res://addons/anka_world/pictures.gd")
+const Ground := preload("res://addons/anka_world/landscape/ground.gd")
+const Scanned := preload("res://addons/anka_world/environment/scanned.gd")
+const Growth := preload("res://addons/anka_world/planting/growth.gd")
+const Heights := preload("res://addons/anka_world/landscape/heights.gd")
 var failed := 0
 
 
@@ -26,6 +31,7 @@ func _init() -> void:
 	lighter()
 	ahead_coordinator()
 	later_clear()
+	road_light_helpers()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -410,6 +416,61 @@ func later_clear() -> void:
 	expect(not road.ready_stretch("alpha"), "Remote stretch reported ready before staging")
 	road.free()
 	Later.clear_dir(mroot)
+
+
+func road_light_helpers() -> void:
+	var root_dir := OS.get_temp_dir().path_join("atum-road-light-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(root_dir)
+	# 1. Ground.picture() loads WebP and ATEX packed textures without copying via slice().
+	var raw_img := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	raw_img.fill(Color(0.2, 0.5, 0.3, 0.8))
+	var webp_path := root_dir.path_join("ground.webp")
+	raw_img.save_webp(webp_path)
+	var webp_tex := Ground.picture(webp_path)
+	expect(webp_tex != null and webp_tex.get_width() == 16, "Ground.picture failed on plain WebP")
+	var atex := Pictures.encode_image(raw_img, Image.COMPRESS_S3TC)
+	expect(Pictures.is_packed(atex), "Pictures.encode_image did not produce ATEX")
+	var atex_path := root_dir.path_join("ground.atex")
+	var af := FileAccess.open(atex_path, FileAccess.WRITE)
+	af.store_buffer(atex)
+	af.close()
+	var atex_tex := Ground.picture(webp_path)
+	expect(atex_tex != null and atex_tex.get_width() == 16, "Ground.picture failed with side-by-side .atex")
+	# 2. Scanned deduplicates GPU textures across tints, supports streamed put_bytes/release_raw, and has().
+	var scans := Scanned.new()
+	scans.rows = {"rock": {"metres": [2.0, 2.0], "files": {"rock_diff.jpg": true, "rock_nor_gl.jpg": true}},
+		"wall": {"metres": [1.0, 1.0], "files": {"wall_diff.jpg": true, "wall_nor_gl.jpg": true}}}
+	expect(not scans.has("rock"), "Scanned.has should be false before bytes arrive")
+	expect(scans.put_bytes("rock", "diff", atex) and scans.put_bytes("rock", "nor_gl", atex), "Scanned.put_bytes failed")
+	expect(scans.has("rock"), "Scanned.has should be true after put_bytes")
+	var m1 := scans.surface("rock", Color.WHITE)
+	var m2 := scans.surface("rock", Color(0.8, 0.9, 1.0))
+	expect(m1 != m2 and m1.albedo_texture == m2.albedo_texture and m1.normal_texture == m2.normal_texture, "Scanned did not share GPU textures across tints")
+	expect(scans.put_bytes("wall", "diff", atex, true) and scans.put_bytes("wall", "nor_gl", atex, true), "Scanned.put_bytes keep_raw failed")
+	expect(scans.has("wall") and scans.image("wall", "diff") != null, "Scanned.image failed on raw bytes")
+	scans.release_raw()
+	expect(scans.has("wall") and scans._raw.is_empty(), "Scanned.release_raw did not clear raw bytes while keeping known")
+	# 3. Growth.open_floor() reads footprint & floor name without growth.bin.
+	var gf := FileAccess.open(root_dir.path_join("growth.json"), FileAccess.WRITE)
+	gf.store_string(JSON.stringify({"version": 2, "at": [-10.0, -20.0], "step": 2.0, "columns": 8, "rows": 10, "floor": "floor.webp", "file": "missing.bin"}))
+	gf.close()
+	var g := Growth.new()
+	expect(g.open_floor(root_dir.path_join("growth.json")) and g.below == "floor.webp" and g.ground().size.is_equal_approx(Vector2(16, 20)), "Growth.open_floor failed")
+	# 4. Stretch.drop_staged_core() drops consumed files while preserving houses/.
+	DirAccess.make_dir_recursive_absolute(root_dir.path_join("houses"))
+	var hf := FileAccess.open(root_dir.path_join("houses/index.json"), FileAccess.WRITE)
+	hf.store_string("{}")
+	hf.close()
+	Stretch.drop_staged_core(root_dir)
+	expect(not FileAccess.file_exists(webp_path) and not FileAccess.file_exists(atex_path) and FileAccess.file_exists(root_dir.path_join("houses/index.json")), "Stretch.drop_staged_core failed")
+	# 5. Banded Stretch.picture() converts Heights > 256 rows cleanly.
+	var vals := PackedFloat32Array()
+	vals.resize(4 * 300)
+	for i in vals.size(): vals[i] = float(i % 17) - 5.0
+	var h := Heights.new({"cell": 2.0, "x": 0.0, "z": 0.0, "columns": 4, "rows": 300}, vals)
+	var bed := Stretch.picture(h)
+	expect(bed != null and bed.get_width() == 4 and bed.get_height() == 300, "Banded Stretch.picture failed")
+	Later.clear_dir(root_dir)
 
 
 func coming() -> void:
