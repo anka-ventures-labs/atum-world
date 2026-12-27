@@ -663,6 +663,18 @@ func feet() -> void:
 	var split := Ground.new()
 	split.floors = [{"min_x": 0.0, "max_x": 1.0, "min_z": 0.0, "max_z": 1.0, "y": 0.0}, {"min_x": 1.1, "max_x": 2.0, "min_z": 0.0, "max_z": 1.0, "y": 0.0}]
 	check(not split.level(Vector3(0.5, 0, 0.5), Vector3(1.5, 0, 0.5), 0.2), "A gap in the floor")
+	# Two boards of 4 m by 1 m side by side, the whole turned: what holds for them straight holds for them turned.
+	var plain := [[Vector3(1, 0, 0), 2.0, 0.5, 0.0], [Vector3(1, 0, 1.0), 2.0, 0.5, 0.15]]
+	for turn in [0.0, 0.557, -2.1, PI / 2.0]:
+		var set_ := Ground.new()
+		for row in plain:
+			var at: Vector3 = row[0].rotated(Vector3.UP, turn)
+			set_.floors.append({"min_x": at.x - row[1], "max_x": at.x + row[1], "min_z": at.z - row[2], "max_z": at.z + row[2], "y": row[3], "rotation": turn})
+		var there := func(x: float, z: float) -> Vector3: return Vector3(x, 0, z).rotated(Vector3.UP, turn)
+		check(set_.floor_height_at(there.call(2.95, 0.45)) == 0.0 and set_.floor_height_at(there.call(-0.95, 1.45)) == 0.15 and is_nan(set_.floor_height_at(there.call(3.05, 0.0)))
+				and is_nan(set_.floor_height_at(there.call(1.0, -0.55))), "Floors turned by %.2f end where they should" % turn)
+		check(set_.level(there.call(0.0, 0.0), there.call(2.5, 1.2), 0.2) and not set_.level(there.call(0.0, 0.0), there.call(2.5, 1.2), 0.1)
+				and not set_.level(there.call(0.0, 0.0), there.call(3.4, 0.0), 0.2), "and one walks over them as over straight ones")
 	w.place(Vector3.ZERO)
 	var steps := 0
 	var before := w.phase

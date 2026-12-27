@@ -61,6 +61,15 @@ yard = ground.flat(slope, lx, lz, frame, [{"ring": ring, "ease": 40}])
 inside = (gx > 100) & (gx < 180) & (gz > 80) & (gz < 140)
 assert np.ptp(yard[inside]) < 1e-9 and abs(yard[inside].mean() - slope[inside].mean()) < 0.1
 assert (yard[(gx > 222)] == slope[(gx > 222)]).all() and abs(np.diff(yard, axis=1)).max() < 0.6
+# Or as a better survey of that place has it: exactly that in the ring, turned to the other slope.
+import tempfile
+with tempfile.TemporaryDirectory() as folder:
+    fine = np.fromfunction(lambda j, i: 9 + 0.03 * j, (81, 101))      # every metre from (90, 70) to (190, 150)
+    np.savez(folder + "/its.npz", height=fine, at=[90.0, 70.0], step=1.0)
+    better = ground.flat(slope, lx, lz, frame, [{"ring": ring, "heights": folder + "/its.npz", "ease": 40}])
+    assert np.allclose(better[inside], (9 + 0.03 * (gz - 70))[inside]) and (better[gx > 222] == slope[gx > 222]).all()
+    np.savez(folder + "/small.npz", height=fine[:60], at=[90.0, 70.0], step=1.0)
+    refuses("does not cover", lambda: ground.flat(slope, lx, lz, frame, [{"ring": ring, "heights": folder + "/small.npz"}]))
 refuses("between the points", lambda: ground.flat(slope, lx, lz, frame, [{"ring": [[11, 50], [11.001, 50], [11, 50.001]]}]))
 
 # Holes under roofs: a small one takes the slope around it, two that touch at a corner of a box do not mix, one at the edge goes on as its rim does, a wide one stays open.

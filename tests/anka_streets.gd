@@ -35,6 +35,7 @@ func run(work: String) -> void:
 		manners(town)
 		crowded(town, name)
 		carried(town, name)
+		own_ground(town)
 		town.queue_free()
 		await process_frame
 	enclosed(work)
@@ -110,6 +111,19 @@ func ground(town: Town) -> void:
 		if absf(top - y) > 0.012: off += 1
 	# One in a hundred may lie on the very edge of a kerb.
 	check(tried > 250 and off <= 4, "feet and picture agree, %d of %d do not" % [off, tried])
+
+
+# A place with ground of its own: feet and wheels go by what it says, up to its edge, and by the town's again once it is gone.
+func own_ground(town: Town) -> void:
+	var at := Vector3(-20, 0, 15)
+	var was := [town.footing.kind(at.x, at.z), town.footing.base(at.x, at.z), town.footing.base(at.x - 11, at.z)]
+	town.footing.places.append({"at": Rect2(-30, 5, 20, 20), "height": func(x: float, z: float) -> float: return 7.0 + 0.1 * (x + 20.0)})
+	check(town.footing.kind(at.x, at.z) == 1 and is_equal_approx(town.footing.floor_height_at(at), 7.0), "a place brings its own ground")
+	var pose := town.footing.ride(Transform3D(Basis.IDENTITY, at), 2.9, 1.6)
+	check(absf(pose.origin.y - 7.0) < 0.01 and absf(pose.basis.x.y - 0.0995) < 0.002, "and a car stands on it, tilted as it is")
+	check(town.footing.level(at, at + Vector3(4, 0, 0), 0.2) and town.footing.base(at.x - 11, at.z) == was[2], "but no farther than it goes")
+	town.footing.places.clear()
+	check(town.footing.kind(at.x, at.z) == was[0] and town.footing.base(at.x, at.z) == was[1], "and takes it along")
 
 
 func walking(town: Town) -> void:

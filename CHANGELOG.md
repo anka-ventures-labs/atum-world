@@ -1169,3 +1169,6 @@ Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab an
 - `tools/measuring/ground.py`: `under` fills the small holes that a laser survey has below large roofs, `level` makes the ground flat where a place of its own stands and meets the old ground around it.
 - Made for the first drive of Wanderlust, 3.5 km through Santa Monica. Tried in `tests/streets.py` on the invented quarter that drives on the right and on the turned one on a slope that drives on the left. LESSONS: a survey may count a hall as ground.
 - `flush` among the corrections of a map: yards that lie as low as the street.
+- `holes` among them: a place that brings its own street, ground and houses. `footing.places` tells feet and wheels how high it is there, and `level` in the plan of the ground takes a better survey of that place as `heights`, so that town and place meet.
+- Floors of `walking/ground.gd` may be turned, for a house that does not stand on the compass. Tried in `tests/anka_walking.gd` on four bearings.
+- The plain colours of `streets/town.gd` are as light as worn asphalt and old concrete are. The darker ones before turned black in the shade of a house.

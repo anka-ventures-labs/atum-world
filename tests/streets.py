@@ -400,6 +400,25 @@ def a_flush_yard(folder, out, rules, at, lat, lon):
     assert (before, after) == (RAISED, FLUSH), (before, after)
 
 
+def a_hole(folder, out, rules, at, lat, lon):
+    """A place that brings its own ground: nothing of the town is in it, not even a house, everything beside it stays, and cars know the way through."""
+    plane = Plane(lat, lon)
+    corners = [at(x, z) for x, z in ((-40, -20), (10, -20), (10, 34), (-40, 34))]
+    hole = Polygon(corners)
+    builder.build(folder, out, rules)
+    beside = lambda: sum(Polygon(t).difference(hole).area for t in ground_of(out))
+    ways, was = json.loads((out / "network.json").read_text()), beside()
+    houses = json.loads((out / "buildings.json").read_text())
+    builder.build(folder, out, rules, dict(holes=[[[plane.lon + x / plane.east, plane.lat - z / plane.north] for x, z in corners]]))
+    inside = sum(Polygon(t).intersection(hole.buffer(-0.05)).area for name, (tris, _) in surfaces(out).items() if name not in ("wall", "roof") for t in tris[:, :, [0, 2]])
+    # Houses that are gone may have stood over the edge.
+    assert was * 0.97 < beside() <= was + 1, (was, beside())
+    left = json.loads((out / "buildings.json").read_text())
+    assert inside < 0.01, inside
+    assert len(left) < len(houses) and {h["id"] for h in left} < {h["id"] for h in houses}
+    assert json.loads((out / "network.json").read_text()) == ways
+
+
 def ground_of(out):
     return [t[:, [0, 2]] for name, (corners, _) in surfaces(out).items() if name in ("road", "pavement", "ground", "grass", "path", "water", "roof") for t in corners]
 
@@ -422,6 +441,8 @@ if __name__ == "__main__":
     a_flush_yard(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
     a_flush_yard(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
 
+    a_hole(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
+    a_hole(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
     surveyed_roofs(work / "level", work / "town_roofs", dict(side="right"), lambda x, z: (x, z))
     surveyed_roofs(work / "hill", work / "town_roofs", dict(side="left"), at)
     refuses(lambda: builder.build(work / "level", work / "none"), "which side")
