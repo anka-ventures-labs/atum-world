@@ -30,6 +30,7 @@ var commuters := []
 var blocked := 0
 var first_heat := -1.
 var closed := false
+var cover:=preload("street_cover.gd").new(heat)
 
 func _ready() -> void:
 	mode="fuel"
@@ -37,6 +38,7 @@ func _ready() -> void:
 	living=true
 	reactions.sight=true
 	heat.scaled=true
+	sounds.transmission=cover.transmission
 	super._ready()
 	shop.bay_failed.connect(func(_side,at): record("wing",at))
 	for body in crowd:
@@ -251,6 +253,11 @@ func step(dt:float,camera:Camera3D) -> void:
 	super.step(dt,camera)
 	reached=minf(reached,player.position.z)
 	if reached< -1.: withdrew=maxf(withdrew,player.position.z-reached)
+
+func escape_velocity(walker:Body) -> Vector3:
+	var desired:=super.escape_velocity(walker)
+	if desired.is_zero_approx() or walker.state!=Body.STANDS: return desired
+	return cover.route(walker.who.global_position,desired,alerted[walker])
 
 func incident_state() -> Dictionary:
 	return {"barrier":barrier_mode,"short":shorted,"closed":closed or emergency or shop.collapsed,

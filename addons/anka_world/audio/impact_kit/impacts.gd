@@ -11,6 +11,8 @@ const LIMIT := 20
 var enabled := true
 var bus := &"Master"
 var gain_db := -4.0
+## Optional listener gain for a new one-shot, from 0 (blocked) to 1 (clear).
+var transmission: Callable
 var _voices: Array[AudioStreamPlayer3D] = []
 var _samples := {}
 var _rng := RandomNumberGenerator.new()
@@ -49,6 +51,9 @@ func stop() -> void:
 ## A single layer. Use full level for a close severe collision.
 func sound(id: String, at: Vector3, level := 1.0, pitch := 1.0) -> void:
 	if level < 0.01 or _voices.is_empty() or not _samples.has(id): return
+	if transmission.is_valid():
+		level *= clampf(transmission.call(at), 0., 1.)
+		if level < .01: return
 	var choice: AudioStreamPlayer3D
 	for voice in _voices:
 		if not voice.playing:

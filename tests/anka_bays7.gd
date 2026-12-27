@@ -29,6 +29,31 @@ func blocked(shop:Shop, x:float) -> bool:
 		shop.to_global(Vector3(x,1.44,-.8)),8)
 	return not shop.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
+func passage(shop:Shop,open:bool) -> void:
+	var heat:=preload("res://tools/impact/heat.gd").new()
+	var listener:=Camera3D.new()
+	var impacts:=preload("res://addons/anka_world/audio/impact_kit/impacts.gd").new()
+	var cover:=preload("res://tools/impact/street_cover.gd").new(heat)
+	root.add_child(heat)
+	root.add_child(listener)
+	root.add_child(impacts)
+	listener.make_current()
+	impacts.transmission=cover.transmission
+	var origin:=shop.to_global(Vector3(-3.1,0.,.95))
+	var goal:=shop.to_global(Vector3(-3.1,0.,-.9))
+	var straight:=origin.direction_to(goal)*3.85
+	var way:=cover.route(origin,straight,goal)
+	listener.global_position=goal+Vector3.UP*1.4
+	impacts.sound("contact",origin+Vector3.UP*1.4)
+	var gain:=db_to_linear(impacts._voices[0].volume_db-impacts.gain_db)
+	print("Open ",open," straight ",way.is_equal_approx(straight)," gain ",gain)
+	check(open==way.is_equal_approx(straight) and way.length()>3.8,"Escape did not follow the opening")
+	check((gain>.99 if open else gain<.9),"Impact level did not follow the opening")
+	impacts.stop()
+	impacts.free()
+	listener.free()
+	heat.free()
+
 func run() -> void:
 	var road:=StaticBody3D.new()
 	var ground:=CollisionShape3D.new()
@@ -42,6 +67,7 @@ func run() -> void:
 		return
 	shop.bay_failed.connect(func(i,_p): losses.append(i))
 	await tick(5)
+	passage(shop,false)
 	check(shop.wings.size()==2 and blocked(shop,-3.1) and blocked(shop,3.1),"Missing side supports")
 	check(blocked(shop,-2.55) and blocked(shop,2.55),"Centre piers did not shield the street")
 	var at:Vector3=shop.to_global(Vector3(-3.10,1.25,.60))
@@ -64,6 +90,7 @@ func run() -> void:
 	shop._bearing_hit(0,shop.to_global(Vector3(-2.55,.60,0.)),Shop.CAR_LIMIT)
 	check(losses.is_empty(),"Neighbour vanished in the same instant")
 	await tick(165)
+	passage(shop,true)
 	check(shop.collapsed and losses==[0],"Wrong collapse sequence or surviving supports")
 	check(not blocked(shop,-3.1) and blocked(shop,3.1),"Occluder did not follow support")
 	for course in shop.wall.chunks:
@@ -81,6 +108,7 @@ func run() -> void:
 	check(shop.wings[0].failed and shop.wings[0].decks.back().transform.is_equal_approx(pose),"Rubble moved during restore")
 	shop.bay_failed.connect(func(i,_p): losses.append(i))
 	await tick(6)
+	passage(shop,true)
 	check(not blocked(shop,-3.1) and blocked(shop,3.1) and losses==[0],"Restore replayed failure or rebuilt a support")
 	shop.blast(shop.to_global(Vector3(3.1,1.25,.6)),1.,500000.)
 	await tick(100)

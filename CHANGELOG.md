@@ -2,9 +2,9 @@
 
 ## Living physics 7.0 · 26 December 2026
 
-Atum World gained progressive fixed-barrier loading, continuous frontal contact weights, a two-mass seated restraint, configurable walker supports, planar window cuts, tempered and laminated fracture, and persistent local fatigue in timber and masonry. Tests cover mirrored strikes, a second vehicle, two body contexts, material response, saved damage and releases.
+Atum World gained progressive fixed-barrier loading, continuous frontal contact weights, a two-mass seated restraint, configurable walker supports, planar window cuts, tempered and laminated fracture, and persistent local fatigue in timber and masonry. A new optional gain callback lets the game muffle an impact behind a wall. Tests cover mirrored strikes, repeat impacts on a post, a glancing blow, a second vehicle, two body contexts, material response, saved damage and releases.
 
-Mercado retains its three linked shop bays, test fixture markings, keyboard trials and fitted driver controls because the spans and rig are specific to this street. A second shop layout or seated rig would justify a shared authoring tool. See [impact lab](tools/impact/README.md) for controls, evidence and limits.
+Mercado checks foot clearance and sound through changing gaps. It retains its three linked shop bays, test fixture markings, keyboard trials and fitted driver controls because the spans and rig are specific to this street. A second shop layout or seated rig would justify a shared authoring tool. See [impact lab](tools/impact/README.md) for controls, evidence and limits.
 
 ## Native foundation · 21 December 2026
 

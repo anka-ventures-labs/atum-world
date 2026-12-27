@@ -18,11 +18,15 @@ Open `living.tscn` in Godot 4.7.2 with Jolt. The opening 18-second drive still a
 
 The barrier uses the normal vehicle controller and starts at rest on the street. The car coasts from 10 m away with the NCAP reference mass. The corner barrier has a faceted 150 mm inside radius, approximating IIHS protocol VII. Its markings are illustrative. In a barrier trial the automatic driver applies the brake after 1.85 s. F5/F9 retain the selected barrier along with the settled scene. Save only after the crash has settled. Returning to 0 or R removes the fixture.
 
+A separate regression drives the same car into a 260 mm square post twice at 36 km/h. Peak crush grows from about 43 cm to 62 cm. A 50° glancing case uses the rigid response. The fixtures test continuity and energy limits, with no reference measurements for those two cases.
+
 The [free chassis](../../addons/anka_world/vehicles/README.md#progressive-frontal-contact) integrates loading on eligible fixed surfaces, and a constrained upper body follows the measured seat velocity. See [people](../../addons/anka_world/reacting/README.md#fixed-supports-and-seated-occupants). Pedestrians seek a brace against intact load-bearing surfaces. Their capsule can still meet moving fixtures. The wrists are fitted to the baked steering wheel. There is no airbag, occupant injury model or reaction force back onto the car.
 
 ### Three connected bays
 
 The centre piers share the shopfront with two shorter side spans. Losing a bearing transfers load to its neighbour. A failure can propagate to the next bay or stop after one. Each wing has four pier courses and five detachable bodies released in stages. The lintel, lettering, fixtures, glazing and upper floor follow the supports. Fixed masonry shields heat, sight and hand placement until the pieces detach. The outer returns, rear structure and surrounding district remain fixed. Failure thresholds, material fatigue and timings are estimates for play. This lab does not rebuild city navigation or acoustics.
+
+In this street, a walker approaching a blocked route sweeps a 24 cm radius capsule up to 1.1 m ahead and tries a short detour. An open path lets the walker head directly for the original destination. The existing collision solver still handles loose rubble. The live impact kit samples three rays from each new source to the camera through the same supports that shield heat. Full obstruction reduces the level by about 12 dB. A missing pier restores full gain. The rotated bay test checks both changes before and after restoring a save. These are local checks at the next step or sound onset. The review films use separate Foley.
 
 The main annealed pane retains edge pieces, the side windows use tempered fragments and upper panes tear in laminated strips. Flat panes use a planar Voronoi clipper, preserving 3D pieces for collision. The 4.0 and 5.0 comparison shop requests the general cutter to preserve its original contact order. The legacy tests caught a change in how the car met the cold case when shard contact order changed. See [window costs and limits](../../addons/anka_world/breaking/pane.md).
 
