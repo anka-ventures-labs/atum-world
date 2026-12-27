@@ -24,6 +24,7 @@ func check(good: bool, what: String) -> void:
 
 func _initialize() -> void:
 	test_coastal_ev()
+	test_leaving_charger()
 	test_invented_winter_trip()
 	test_100km_low_battery_assisted()
 	if ok:
@@ -133,6 +134,31 @@ func test_coastal_ev() -> void:
 	check(absf(t2.hour - t.hour) < 1e-4 and t2.day == t.day and t2.cash == t.cash and absf(t2.power - t.power) < 1e-4 and absf(t2.need_value("water") - t.need_value("water")) < 1e-4, "Snapshot and restore round-trip")
 
 
+func test_leaving_charger() -> void:
+	var t := Trip.new()
+	t.hour = 23.9
+	var duration := float(t.start_charge().duration)
+	t.step(0.0, 24.0)
+	check(t.is_charging() and t.distance_m == 0.0, "A zero frame leaves the plug alone")
+	t.step(180.0, 0.0)
+	check(t.day == 2 and absf(t.hour - (0.9 + duration / 60.0)) < 1e-6, "Only time connected accelerates the clock across midnight")
+	t.reset()
+	t.distance_m = 16093.44 - 50.0
+	t.start_charge()
+	t.step(1.0, 0.0)
+	var saved := t.snapshot()
+	var from := t.power
+	var before := t.hour
+	var leg := t.simulate_leg(100.0, 20.0)
+	check(not t.is_charging() and is_equal_approx(t.distance_m, saved.distance_m + leg.distance_m) and leg.road_pay == 600, "A departure counts the entire leg and credits the crossed pay boundary")
+	check(t.power < from and is_equal_approx(t.hour, before + 1.0 / 180.0), "A departure cannot charge on the way")
+	t.restore(saved)
+	t.step(1.0, 1.4, true)
+	check(t.is_charging() and t.power > from, "Walking away leaves the parked car charging")
+	t.step(1.0, 0.2, false, 1.0, false, 0.2)
+	check(not t.is_charging() and is_equal_approx(t.distance_m, saved.distance_m + 0.2), "Slow rolling counts after restoring a charge")
+
+
 func test_invented_winter_trip() -> void:
 	# Completely different region, currency (JPY, 0 decimals), 24h clock, fuel tank, and custom needs (warmth/hydration/stamina).
 	var hokkaido := {
@@ -208,3 +234,14 @@ func test_100km_low_battery_assisted() -> void:
 	for g in t.gauges():
 		check(float(g.value) > 0.0, "Arrived with %s > 0 (%.1f)" % [g.id, float(g.value)])
 	check(sim.road_pay == 3600, "100 km (62.1 mi = 6 x 10 mi) earned $36.00 road pay (got %d)" % sim.road_pay)
+
+	# A road that is skipped had its stops, too: what was low is lifted, what was better stays, and no money changes hands.
+	var after := Trip.new()
+	after.simulate_leg(700000.0, 24.0, {"on_highway": true})
+	check(after.power <= 0.0, "700 km without a stop empties the battery")
+	after.set_need("food", 80.0)
+	var purse := after.cash
+	after.raise_to({"battery": 60, "food": 55, "water": 55, "nothing": 50})
+	check(is_equal_approx(after.power, 60.0) and is_equal_approx(after.need_value("water"), 55.0), "raise_to lifts what lies below")
+	check(is_equal_approx(after.need_value("food"), 80.0) and after.cash == purse, "and leaves the rest and the purse alone")
+	check(after.collect_low_notices().size() == 0 or after.need_value("energy") < 20.0, "nothing lifted is called low")

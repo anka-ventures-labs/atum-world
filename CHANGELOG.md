@@ -11,6 +11,9 @@
 - `planting/hedges.gd`: a noted hedge grows a third of a piece in each frame. One of sixty metres at once had held a browser up for a tenth of a second.
 - `streets/signal_cycle.gd`: lights that change by the clock where nobody drives but the player.
 - `tests/anka_standing.gd` drives and walks into all of it in two towns, `tests/kerb_street.py` builds streets for them, one flat and driven on the left, one on hills.
+## Leaving a charger and coming back to a place · 28 December 2026
+
+Atum World counts the first moving frame of a trip even when the car began plugged in. A long frame only accelerates the clock for the part spent charging. Parcel overlays keep separate backing files, and a discarded parcel is fetched again. [Reproductions and scope](docs/trip-and-parcels.md).
 
 ## The rest of a folder can follow its first part · 28 December 2026
 
@@ -1359,4 +1362,6 @@ The country suite exposed two offline scan fixtures that still implemented the o
 ## Data-driven journey simulation (`journey/trip.gd`) · 28 December 2026
 
 - `addons/anka_world/journey/trip.gd`: pure `RefCounted` module in Basics (zero dependencies on other modules, zero place names or regional currencies). Models configurable biological needs, speed-scaled highway clock (`route_clock`), wallet and distance-based road pay, electric/fuel range with high-speed penalty, timed charging curve, consumables with capped caffeine decay, sleep/hotel breakfast, free empty-battery roadside assistance, edge-triggered low-need notices, deterministic `simulate_leg()` for riding ahead or assisted drives, and snapshot/restore.
+- `tests/anka_architecture.gd` knows the module's four shaders: `painted` and `sash` came with the brick and plaster street.
+- `trip.raise_to({id: level})`: after a road that was skipped, lifts needs and power that lie below a level and leaves the rest and the purse alone (28 December 2026).
 - `tests/anka_trip.gd`: 45 headless checks covering a coastal EV trip in USD, an invented Hokkaido winter trip in JPY with custom needs (`warmth`/`hydration`/`stamina`), and a 100 km assisted low-battery simulation starting at 12% charge.
