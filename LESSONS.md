@@ -374,3 +374,4 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Listen as well.** The browser build was silent, and nothing had complained.
 - **Look at a whole drive, from outside too.** Every number was good while trees lay across the road and all far cars were white. Six standing views had shown neither, and the owner saw both within minutes. A picture every five seconds, side by side on one sheet, shows it at a glance.
 - **What comes back at the same place is in the data.** Two drives with the fault at the same three points of the road ruled out chance, memory and the browser, and led to one number of each tree.
+- **Press every key in the browser too.** The guide behind "?" had never opened there, and no test in the app could know. A test that plays a trip in Chrome found it within a minute.

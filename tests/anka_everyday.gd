@@ -57,6 +57,13 @@ func keys() -> void:
 	check(k.pressed(press(KEY_SLASH), "car") == "wipers" and k.pressed(press(KEY_SLASH, true), "car") == "guide" and k.pressed(press(KEY_SLASH), "foot") == "", "with and without Shift")
 	check(k.pressed(press(KEY_F, false, true), "foot") == "" and k.pressed(press(KEY_F, true), "foot") == "enter", "a held key does not repeat, and Shift for running disturbs nothing")
 	check(k.pressed(press(KEY_KP_7), "car") == "photo", "either key")
+	# [what a key is called, where it lies, what it writes, what it is]: an app and a browser, an American, a German and a French keyboard.
+	for row in [[KEY_4, KEY_4, 0, KEY_4], [KEY_DOLLAR, KEY_4, 36, KEY_4], [KEY_QUESTION, KEY_SLASH, 63, KEY_SLASH], [KEY_SLASH, KEY_SLASH, 63, KEY_SLASH], [KEY_LESS, KEY_COMMA, 60, KEY_COMMA],
+			[KEY_QUESTION, KEY_MINUS, 63, KEY_SLASH], [KEY_Y, KEY_Z, 121, KEY_Y], [KEY_M, KEY_SEMICOLON, 109, KEY_M], [KEY_AMPERSAND, KEY_1, 38, KEY_1], [KEY_ESCAPE, KEY_ESCAPE, 0, KEY_ESCAPE], [KEY_F5, KEY_F5, 0, KEY_F5], [KEY_KP_7, KEY_KP_7, 55, KEY_KP_7], [KEY_SPACE, KEY_SPACE, 32, KEY_SPACE], [0, KEY_W, 0, KEY_W]]:
+		var e := press(row[1])
+		e.keycode = row[0]
+		e.unicode = row[2]
+		check(Keys.code(e) == row[3], "%s at %s is taken for %s" % [OS.get_keycode_string(row[0]), OS.get_keycode_string(row[1]), OS.get_keycode_string(Keys.code(e))])
 	var quit := press(KEY_W)
 	quit.meta_pressed = true
 	check(k.pressed(quit, "foot") == "", "the system's own shortcuts are left alone")

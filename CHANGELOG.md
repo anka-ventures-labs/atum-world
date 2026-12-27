@@ -1106,3 +1106,4 @@ Two mistakes of Godot 4.7's Compatibility renderer that a player saw in a browse
 - `tools/play/web/renderer.js` gives corners all four of their CUSTOM0 to CUSTOM3 when they come in bytes or halves. Only the first had arrived, so cars of `vehicles/distant.gd` were white and shrubs of `vegetation/` swayed and were shaded wrongly.
 - `interface/away.gd` tells a game in a browser that nobody looks at its page any more. `interface/photo.gd` hands a photograph over as a download there.
 - `planting/thicket.gd` lists the squares that it wants when the eye has moved a quarter of one, not in every frame: with 961 of them in reach that was one of the larger costs of a frame at rest.
+- `Keys.code(event)` in `interface/keys.gd` is the key itself for a game that has no list yet. A browser calls Shift and 4 "$" and Shift and / "?", so such a game's guide and shortcuts did nothing there.
