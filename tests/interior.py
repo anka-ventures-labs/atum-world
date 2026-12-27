@@ -111,7 +111,9 @@ def every_thing():
             w, d = footprint(thing)
             out = max(abs(p[:, 0] - HERE[0]).max() - w / 2, abs(p[:, 2] - HERE[1]).max() - d / 2)
             assert out < 0.1, (*what, f"{out:.3f} m beyond its footprint")
-        assert p[:, 1].max() < 2.801 and (item.kind == "prop" or p[:, 1].min() > -0.01), what
+        # A flight of stairs is the one thing that goes on through the ceiling, by its rise and a rail.
+        top = thing.get("params", {}).get("rise", 3.6) + 1.2 if item.id == "stair_flight" else 2.801
+        assert p[:, 1].max() < top and (item.kind == "prop" or p[:, 1].min() > -0.01), what
         count += 1
     for kind in (item for item in ARCHETYPES.values() if item.kind == "opening"):
         for style in kind.styles:

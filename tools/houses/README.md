@@ -65,6 +65,16 @@ as triangles: walls cut into squares so that baked shade can fall on them, casin
 [plain.py](plain.py). `holes` leaves an opening for a room that is modelled on its own. [`yard.py`](yard.py) has what stands beside such a house and hangs on it. The meshes are those of [tools/kerbside](../kerbside/README.md),
 and `tests/kerb_corner.py` tests them.
 
+## A house in a row
+
+[`terrace.py`](terrace.py) draws what `plain.py` cannot: the house of an inner town of about 1900, of which one sees the front and little else. `terrace.build(mesh, plan, at, along)`
+takes widths, storey heights, bays, windows, a ground storey and what hangs on the wall, all listed at the top of the file, and returns where the door, the porch's board and each window came to lie,
+for a sign, a lamp and lit panes. Stand in the street and look at the house: `along` points to your right, and places along the front count from your left. `open` and a ground opening of kind `gap`
+leave the wall out where a room is modelled on its own with [tools/interior](../interior/README.md). `sides` says how high each neighbour hides the party wall. `tests/terrace.py` builds three invented fronts
+and checks that nothing is inside out, empty or outside the house's box, and that every window asked for is marked.
+
+Not yet: fronts for a whole row from a town's outlines (each house is still one plan written by hand), brick and shiplap as relief, corner houses with two fronts, steps up to a door on a falling street.
+
 A roof over a skewed plan is best measured by hand: draw the laser's heights as a picture, read eaves and ridge off it, and write three boxes. The fit of `massing.py` made nine of a bungalow with a wing.
 
 ## What is measured and what is not
