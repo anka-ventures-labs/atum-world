@@ -70,6 +70,13 @@ def sound(m, name):
 
 
 def main():
+    # A square hipped roof ends at one point, with no ridge of its own.
+    square = Mesh()
+    plain.build(square, dict(at=[0, 0], yaw=0.4, parts=[dict(box=[-4, -4, 4, 4], roof="hip", way=0, eave=3, rise=2)]), 0, {})
+    sound(square, "square")
+    # The name in the README is a string.
+    with tempfile.TemporaryDirectory() as folder:
+        write(str(Path(folder) / "square.glb"), {"House": [(k, *v, None) for k, v in square.merged().items()]})
     for name, place in (("bend", BEND), ("quay", QUAY)):
         m, height, kerb, boxes = draw(place)
         sound(m, name)

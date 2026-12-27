@@ -17,6 +17,49 @@ class Slope:
 var failed := false
 
 
+class SlowFloor extends Node:
+	var blocks := {}
+	var calls := 0
+	func floor_height_at(_p: Vector3) -> float:
+		calls += 1
+		# The third call is the first person after a gathering has sorted two rows.
+		if calls in [1, 3]: OS.delay_msec(12)
+		return 1.0
+
+
+func interrupted() -> void:
+	var floor_ := SlowFloor.new()
+	root.add_child(floor_)
+	var rows := [{"at": [2, 3], "yaw": 0.0, "who": "lookout/m16"}, {"at": [4, 3], "yaw": 0.0, "who": "lookout/m16"}]
+	var visitors := Gathering.Visitors.new()
+	root.add_child(visitors)
+	visitors.set_down(rows, SHELF, floor_, true)
+	check(visitors.people.size() == 1 and visitors._late.size() == 1, "the first arrival cannot step while the second waits")
+	visitors.set_down([], SHELF, floor_)
+	await process_frame
+	check(visitors.people.is_empty() and floor_.blocks.is_empty(), "a cancelled arrival came back")
+	floor_.calls = 0
+	visitors.set_down(rows, SHELF, floor_, true)
+	floor_.free()
+	await process_frame
+	check(visitors.people.size() == 1, "a visitor arrived after the ground went away")
+	visitors.free()
+	var gathering := Gathering.new()
+	root.add_child(gathering)
+	floor_ = SlowFloor.new()
+	root.add_child(floor_)
+	gathering.set_down({"people": rows}, SHELF, floor_, true)
+	for i in 5:
+		if gathering.get_child_count(): break
+		await process_frame
+	check(gathering.get_child_count() == 1 and gathering.parties.is_empty(), "did not interrupt a half-built party")
+	gathering.set_down({}, SHELF, floor_)
+	for i in 3: await process_frame
+	check(gathering.get_child_count() == 0, "a cancelled party was left behind")
+	gathering.free()
+	floor_.free()
+
+
 func check(ok: bool, what: String) -> void:
 	if ok: return
 	failed = true
@@ -27,6 +70,7 @@ func _initialize() -> void: run.call_deferred()
 
 
 func run() -> void:
+	await interrupted()
 	things()
 	# The seat of whoever sits fits the chair.
 	for name in DirAccess.get_directories_at(SHELF + "/chairs"):

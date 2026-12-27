@@ -322,6 +322,13 @@ func ahead_coordinator() -> void:
 	expect(stub.calls.filter(func(c): return c[0] == "pending").size() == before_pending, "Ready cache still polled bridge")
 	coord.drop("dark")
 	expect(stub.calls.has(["over", "dark"]), "drop() did not call over()")
+	# Two occasions may use exactly the same program. Ending its only active owner also affects the other.
+	stub.counts["mist"] = 0
+	coord.ask("dark")
+	expect(coord.ready("mist"), "The shared program was not ready")
+	coord.drop("dark")
+	stub.counts["mist"] = 1
+	expect(not coord.ready("mist"), "A shared program was still ready after dropping its only active owner")
 	stub.counts["dark"] = 10
 	expect(not coord.ready("dark"), "drop() did not invalidate ready cache")
 	# Small jump (<= curtain_over) does not shut curtain, holds sky values until ready or hold_limit_ms.
@@ -354,6 +361,8 @@ func ahead_coordinator() -> void:
 	alpine.predict("trail", ["trail", "cave"], [])
 	expect(alpine_stub.calls.filter(func(c): return c[0] == "soon") == [["soon", "cave", false]], "Invented base_name was not skipped")
 	expect(alpine.wait_curtain("blizzard", false), "Custom curtain_over threshold not honoured")
+	clock2[0] += 5000
+	expect(not alpine.wait_curtain("blizzard", true) and not alpine.wait_curtain("blizzard", false), "A stalled compiler kept the curtain shut or shut it again")
 	expect(not alpine.wait_curtain("cave", false), "Cave below custom curtain_over should not shut curtain")
 	alpine.hold("trail", {"snow": 0.0, "fog": 0.1}, false)
 	var alpine_held := alpine.hold("cave", {"snow": 0.0, "fog": 0.9}, false)
