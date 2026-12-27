@@ -63,8 +63,9 @@ try {
 // The courier, with its worker in a room of its own: whole files, an answer that is not 200, a line that breaks and one that is given up.
 {
   const large = Buffer.alloc(900000, 7), held = []
+  let rest
   const server = createServer((r, a) => {
-    if (r.url === '/large') { a.writeHead(200); a.write(large.subarray(0, 400000)); setTimeout(() => a.end(large.subarray(400000)), 300) } else if (r.url === '/none') a.writeHead(404).end('no')
+    if (r.url === '/large') { a.writeHead(200); a.write(large.subarray(0, 400000)); rest = () => a.end(large.subarray(400000)) } else if (r.url === '/none') a.writeHead(404).end('no')
     else if (r.url === '/broken') { a.writeHead(200, { 'content-length': 10 }); a.write('half'); setTimeout(() => r.socket.destroy(), 50) } else { a.writeHead(200); a.write('x'); held.push(new Promise((then) => r.socket.once('close', () => then('closed')))) }
   }).listen(0, '127.0.0.1')
   await new Promise((then) => server.once('listening', then))
@@ -83,6 +84,7 @@ try {
   assert.equal(atumCourier.code(1), -1)
   await until(() => atumCourier.come(1) > 0)
   assert.ok(atumCourier.come(1) < large.length && atumCourier.code(1) === -1, 'it says that all is there too early')
+  rest()
   await until(() => atumCourier.code(1) >= 0 && atumCourier.code(2) >= 0 && atumCourier.code(3) >= 0)
   assert.deepEqual([1, 2, 3, 4].map(atumCourier.code), [200, 404, 0, -1])
   assert.ok(Buffer.from(atumCourier.take(1)).equals(large) && atumCourier.code(1) === 0, 'a file is not whole, or handed out twice')

@@ -1124,7 +1124,7 @@ A player saw rings on the road when driving toward a low sun. Laid beside the fu
 
 ## A shorter start in a browser · 27 December 2026
 
-- `tools/play/web/courier.js` fetches in a worker. A game that fetches by itself gets nothing while it sets itself up, which is ten seconds in Malibu. `onward/later.gd` uses it if the page has it, and `hurry()` begins with what was asked for before the next frame.
+- `tools/play/web/courier.js` fetches in a worker. A game that fetches by itself gets nothing while it sets itself up, which is ten seconds in Malibu. How much has come is told five times a second, beginning with the first bytes. `onward/later.gd` uses it if the page has it, and `hurry()` begins with what was asked for before the next frame.
 - `dressing/lighter.gd` keeps the lighter copies of a model's meshes in a file beside it, and `lighter_files.gd` writes them. `Bodywork.read` finds them by itself and makes them as before where there is none or the model has changed.
 - `Gathering.set_down(…, gently)` and `Crossers.prepare(gently)` bring one party or person in each frame, for people who arrive while somebody plays. Without it everything is as before.
 - `Simple.image_of(texture)` returns the picture that a script gave to a texture, if it kept it there, instead of reading it back from the graphics card.

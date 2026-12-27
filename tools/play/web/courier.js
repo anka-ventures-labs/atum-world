@@ -14,7 +14,7 @@ window.atumCourier = (() => {
         const answer = await fetch(address, { signal: line.signal })
         if (!answer.ok) { answer.body?.cancel(); return postMessage({ id, code: answer.status }) }
         const parts = [], from = answer.body.getReader()
-        let come = 0, said = 0
+        let come = 0, said = -Infinity
         for (let one; !(one = await from.read()).done;) {
           parts.push(one.value)
           come += one.value.length
