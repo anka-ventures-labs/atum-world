@@ -1142,3 +1142,8 @@ Before this landed, a review found and these tests now hold: a yesterday's save 
 - `tools/sound_bank.py` lays loops so that Godot plays their seam without a step: a run-up of one QOA frame before the beginning (`lead` in the index, read by `audio/bank.gd`), since the packing starts from nothing, and 64 samples past the end, where Godot looks before it turns back. **Upgrading:** pack a bank again to gain by it. Old banks play as before.
 - `"mend": true` in a clip's recipe takes cracks and pops out of a recording and lays the sound beside them in their place.
 - `tools/play/clicks.py TAPE.wav` counts holes and clicks in a recording of a game.
+
+## Panels for the screen of a game · 27 December 2026
+
+- `interface/` has a status bar, round buttons, a cue for what comes next, a map that turns with the traveller, a card about the place and a speedometer, all in one look with its own fonts and icons: `gauges.gd`, `tools.gd`, `cue.gd`, `chart.gd`, `card.gd`, `pace.gd`, `look.gd`. They come from the browser game Wanderlust, where they were HTML. First used in Wanderlust's Malibu and, with map and speed, in the starter.
+- `tools/fonts.gd` turns a font file into a resource. A `.woff2` has to be imported first, and until then every script that shows words fails: in a fresh checkout, in a test's light copy, on a build machine.
