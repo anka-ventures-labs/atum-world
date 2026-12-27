@@ -30,14 +30,19 @@ func fixture(folder: String) -> RefCounted:
 		wav.mix_rate = 22050
 		var pcm := PackedByteArray()
 		pcm.resize(size * 2)
-		for i in size: pcm.encode_s16(i * 2, int(8000 * sin(TAU * 220.0 * i / 22050.0)))
+		# A loop runs up to its beginning by a frame of QOA and a little past its end, as sound_bank.py lays it.
+		var lead := 5120 if row[2] else 0
+		size += lead
+		var tail := 64 if row[2] else 0
+		pcm.resize((size + tail) * 2)
+		for i in size + tail: pcm.encode_s16(i * 2, int(8000 * sin(TAU * 220.0 * (i - lead) / 22050.0)))
 		wav.data = pcm
 		var path := folder.path_join("clip.wav")
 		wav.save_to_wav(path)
 		var clip := AudioStreamWAV.load_from_file(path, {"compress/mode": 2})
 		if not index.clips.has(row[0]): index.clips[row[0]] = []
 		index.clips[row[0]].append({"at": at, "bytes": clip.data.size(), "frames": size, "rate": 22050,
-			"stereo": false, "loop": row[2], "peak": 2.0 if row[0] == "pass" else 0.0, "from": "x"})
+			"stereo": false, "loop": row[2], "lead": lead, "peak": 2.0 if row[0] == "pass" else 0.0, "from": "x"})
 		data.store_buffer(clip.data)
 		at += clip.data.size()
 	data.close()
@@ -54,7 +59,16 @@ func run() -> void:
 	var bank := fixture(folder)
 	check(bank != null, "bank opens")
 	var loop: AudioStreamWAV = bank.stream("bed")
-	check(loop.format == AudioStreamWAV.FORMAT_QOA and loop.loop_end == 22050 and absf(loop.get_length() - 1.0) < 0.01, "loop length survives packing")
+	check(loop.format == AudioStreamWAV.FORMAT_QOA and loop.loop_begin == 5120 and loop.loop_end - loop.loop_begin == 22050, "loop length survives packing")
+	# Round and round without a step: a 220 Hz tone at this level never moves by more than 0.016 from one sample to the next.
+	var play := loop.instantiate_playback()
+	play.start(0.0)
+	var most := 0.0
+	var last := Vector2.ZERO
+	for v in play.mix_audio(22050.0 / AudioServer.get_mix_rate(), int(AudioServer.get_mix_rate() * 3.0)).slice(1000):
+		if last != Vector2.ZERO: most = maxf(most, absf(v.x - last.x))
+		last = v
+	check(most < 0.02 and most > 0.001, "a loop's seam steps by %.3f" % most)
 	check(bank.stream("bed") == loop, "streams are shared")
 	var before = null
 	for i in 20:

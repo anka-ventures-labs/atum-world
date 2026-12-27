@@ -15,6 +15,12 @@ if (existsSync(join(folder, 'index.pck'))) {
   for (let i = 0; i * LARGE < all.length; i++) writeFileSync(join(folder, `index.pck.${String(i).padStart(2, '0')}`), all.subarray(i * LARGE, (i + 1) * LARGE))
   rmSync(join(folder, 'index.pck'))
 }
+// The sound that goes on when a picture comes late.
+const player = join(folder, 'index.audio.worklet.js')
+if (existsSync(player)) {
+  const bridge = readFileSync(new URL('bridge.js', import.meta.url), 'utf8'), own = readFileSync(player, 'utf8')
+  if (!own.startsWith(bridge)) writeFileSync(player, bridge + own)
+}
 const cut = readdirSync(folder).filter((f) => /^index\.pck\.\d\d$/.test(f)).sort()
 if (cut.length) list['index.pck'] = cut.map((f) => [f, statSync(join(folder, f)).size])
 for (const f of ['index.wasm', 'programs.json']) if (existsSync(join(folder, f))) list[f] = [[f, statSync(join(folder, f)).size]]
