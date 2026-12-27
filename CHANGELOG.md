@@ -1,5 +1,9 @@
 # Change log
 
+## An anchorage that steps in, and the seams of a tower · 28 December 2026
+
+`tools/streets/suspension.py`: an anchorage takes `steps`, `lifts` (the bands of its pours, finish `concrete_b`) and `ribs`; a tower with `cells` shows the seams of its riveted plates on the legs that somebody stands near (finish `seam`), as strands that fade by themselves from afar. Checked on the invented strait of `tests/suspension.py`.
+
 ## The murky water of a bay · 28 December 2026
 
 `sea.tint({"fades", "deep", "sand"})` makes a sea other than the clear one of an open coast, and a stretch passes on what `look.sea` says of them. First used below the Golden Gate, where the clear sea came out as a lagoon. Checked by `tests/anka_swell.gd`.

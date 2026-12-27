@@ -19,12 +19,14 @@ Lengths in metres. `s` runs along the bridge, `t` across it, heights `y` as surv
               "flare": [8, 16.5, 10.1]              the lowest metres widen to that at the foot. "notch": 0.7 cut out of each corner
               "struts": [[y, y], ...]               between the legs; "under": [[y, y]] below the road, "braces": [[y, y], ...] crossed panels
               "pier": {"top": 13, "foot": -8, "along": 19.7, "across": 40.7, "fender": {"along": 47, "across": 90, "top": 6, "wall": 3}}}]
+             A tower with "cells": {"wide": 1.07, "high": 10.0} shows the seams of its riveted cells on the legs' faces (finish `seam`): for the one that somebody stands near
   pylons    [{"s": [s, s], "foot": y, "top": y, "half": 17.4, "gate": 10.5, "steps": [[down, in], ...]}]   solid below the road, two shafts
              beside it above, stepping in towards the top
   arches    [{"s": [s, s], "spring": y, "crown": y, "deep": [crown, spring], "panels": 12}]   two ribs under the truss, their upper side at
              `crown` in the middle
   bents     [{"s": s, "foot": y}]                    pairs of legs under the truss, braced
-  anchorages [{"s": [s, s], "foot": y, "top": y, "half": 29}]
+  anchorages [{"s": [s, s], "foot": y, "top": y, "half": 29, "steps": [[down, in], ...], "lifts": 3.0, "ribs": 6.0}]   a block; stepping in towards its top,
+             banded by the days of its pouring (finish `concrete_b` beside `concrete`) and with upright strips on its long sides, if told
   lamps     {"step": 45.72, "high": 9.5, "from": s}  posts at both edges. Each lamp is a lit dot among the strands, as are the red lights for aircraft
             on the towers; where they are is also written out, for a game that wants real light there
   near      [s, s]   where somebody stands: there every bar is a box. Elsewhere a bar is a strand, two triangles that the shader turns to the eye,
@@ -45,7 +47,7 @@ import numpy as np
 from ..kerbside.mesh import Mesh, plain, unit, write
 
 MADE = "atum-world tools/streets/suspension"
-FINISHES = {"steel": "#a8402c", "concrete": "#b5ada0", "road": "#38383a", "walk": "#8a8884", "lamp": "#ffb45a", "beacon": "#ff2a1c"}
+FINISHES = {"steel": "#a8402c", "concrete": "#b5ada0", "concrete_b": "#a69e92", "seam": "#7a2c1e", "road": "#38383a", "walk": "#8a8884", "lamp": "#ffb45a", "beacon": "#ff2a1c"}
 
 
 def at(s, t, y):
@@ -232,6 +234,18 @@ class Hung:
         pts = [(-a + n, -b), (a - n, -b), (a - n, -b + n), (a, -b + n), (a, b - n), (a - n, b - n), (a - n, b), (-a + n, b), (-a + n, b - n), (-a, b - n), (-a, -b + n), (-a + n, -b + n)]
         return [(s + p, t + q) for p, q in pts] if n > 0 else [(s - a, t - b), (s + a, t - b), (s + a, t + b), (s - a, t + b)]
 
+    def seams(self, s, t, along, across, y0, y1, cells):
+        """The lines that a leg of riveted cells shows near the eye: upright ones `wide` apart on its four faces and level ones every `high`, as strands
+        of the finish `seam` a little before the plates. From afar they fade by themselves, as every strand does."""
+        wide, high, r = cells["wide"], cells.get("high", 10.0), cells.get("thick", 0.035)
+        for face in (-1, 1):
+            for size, other, swap in ((along, across, False), (across, along, True)):
+                out = face * (other / 2 + 0.03)
+                n = max(1, round(size / wide))
+                place = (lambda u, y: at(s + out, t + u, y)) if swap else (lambda u, y: at(s + u, t + out, y))
+                for i in range(1, n): self.strand(place(-size / 2 + i * size / n, y0), place(-size / 2 + i * size / n, y1), r, "seam")
+                for y in np.arange(y0 + high, y1 - 1.0, high): self.strand(place(-size / 2 + 0.2, y), place(size / 2 - 0.2, y), r, "seam")
+
     def tower(self, tw):
         s, half = tw["s"], self.sheet["cable"]["apart"] / 2
         stages = sorted(tw["stages"])
@@ -244,6 +258,7 @@ class Hung:
                     self.prism("steel", self.leg_ring(s, side, flare[1], flare[2], notch), y0, y0 + flare[0], s, top=False, ring1=self.leg_ring(s, side, along, across, notch))
                     y0 += flare[0]
                 self.prism("steel", self.leg_ring(s, side, along, across, notch), y0, y1, s)
+                if tw.get("cells"): self.seams(s, side, along, across, y0, y1, tw["cells"])
             # What the cable lies in, and a lamp for aircraft.
             along, across = stages[-1][1:]
             self.block("steel", [s - along * 0.75, s + along * 0.75], [side - across * 0.7, side + across * 0.7], [tw["top"], tw["top"] + 1.2], s)
@@ -324,6 +339,27 @@ class Hung:
                 y = top
                 if inn is not None: inset = inn
 
+    def anchorage(self, an):
+        """The block that holds a cable's end. With `steps` it steps in towards its top on all four sides, with `lifts` it shows the days of its
+        pouring as bands of two greys, and with `ribs` upright strips stand out of its long sides so many metres apart, up to its first step."""
+        (s0, s1), half, y, inset = an["s"], an["half"], an["foot"], 0.0
+        ribs, lifts = an.get("ribs"), an.get("lifts")
+        proud = 0.4 if ribs else 0.0
+        levels = [(an["top"] - down, inn) for down, inn in sorted(an.get("steps") or [], reverse=True)] + [(an["top"], None)]
+        for k, (top, inn) in enumerate(levels):
+            if k == 0 and ribs:
+                for i in range(max(1, int((s1 - s0) // ribs))):
+                    a = s0 + (i + 0.5) * (s1 - s0) / max(1, int((s1 - s0) // ribs)) - ribs * 0.2
+                    for side in (-1, 1):
+                        self.block("concrete", [a, a + ribs * 0.4], sorted([side * (half - proud), side * half]), [y, top - 1.0], None, sides="YzZ" + ("X" if side > 0 else "x"))
+            cuts = np.arange(y, top, lifts).tolist() + [top] if lifts else [y, top]
+            for j in range(len(cuts) - 1):
+                if cuts[j + 1] - cuts[j] < 1e-6: continue
+                self.block("concrete_b" if lifts and j % 2 else "concrete", [s0 + inset, s1 - inset], [-half + proud + inset, half - proud - inset], [cuts[j], cuts[j + 1]], None,
+                           sides="xXzZ" + ("Y" if j == len(cuts) - 2 else ""))
+            y = top
+            if inn is not None: inset = inn
+
     def arch(self, a):
         s0, s1 = a["s"]
         n = a.get("panels", 12)
@@ -389,8 +425,7 @@ class Hung:
         for p in sh.get("pylons", []): self.pylon(p)
         for a in sh.get("arches", []): self.arch(a)
         for b in sh.get("bents", []): self.bent(b)
-        for an in sh.get("anchorages", []):
-            self.block("concrete", an["s"], [-an["half"], an["half"]], [an["foot"], an["top"]], None, sides="xXYzZ")
+        for an in sh.get("anchorages", []): self.anchorage(an)
         self.lamp_posts()
         towers = sorted(sh["towers"], key=lambda t: t["s"])
         mid = (towers[0]["s"] + towers[-1]["s"]) / 2

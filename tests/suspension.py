@@ -36,12 +36,13 @@ STRAIT = {
     "hangers": {"step": 15.0, "radius": 0.04, "pair": 0.5},
     "towers": [{"s": s, "foot": 10.0, "top": 198.0, "stages": [[10.0, 12.0, 7.0], [110.0, 10.0, 6.0], [150.0, 8.0, 4.5]], "flare": [8.0, 15.0, 9.0], "notch": 0.6,
                 "struts": [[100.0, 110.0], [141.0, 150.0], [186.0, 194.0]], "under": [[60.0, 67.0]], "braces": [[12.0, 36.0], [36.0, 60.0]],
-                "pier": {"top": 10.0, "foot": -6.0, "along": 18.0, "across": 36.0, "fender": {"along": 40.0, "across": 80.0, "top": 5.0, "wall": 3.0}}} for s in (0, 900)],
+                "pier": {"top": 10.0, "foot": -6.0, "along": 18.0, "across": 36.0, "fender": {"along": 40.0, "across": 80.0, "top": 5.0, "wall": 3.0}},
+                **({"cells": {"wide": 1.0, "high": 10.0}} if s == 0 else {})} for s in (0, 900)],
     "pylons": [{"s": [-306, -296], "foot": 0.0, "top": 71.0, "half": 16.0, "gate": 10.0, "steps": [[3.0, 0.8], [1.5, 1.6]]},
                {"s": [-406, -396], "foot": 0.0, "top": 68.0, "half": 16.0, "gate": 10.0}],
     "arches": [{"s": [-396, -306], "spring": 10.0, "crown": 49.0, "deep": [3.0, 5.0], "panels": 12}],
     "bents": [{"s": -440, "foot": 6.0}, {"s": -480, "foot": 14.0}, {"s": -520, "foot": 30.0}],
-    "anchorages": [{"s": [-560, -500], "foot": 30.0, "top": 50.0, "half": 24.0}],
+    "anchorages": [{"s": [-560, -500], "foot": 30.0, "top": 50.0, "half": 24.0, "steps": [[6.0, 3.0], [2.0, 6.0]], "lifts": 3.0, "ribs": 6.0}],
     "lamps": {"step": 45.0, "high": 9.0},
     "near": [-560, -150],
 }
@@ -115,9 +116,25 @@ def one(name, sheet, out):
     bars = np.isclose(uv2[0::4, 0], web / 2 * 0.9, atol=1e-6)
     mid = -(a[:, 2] + b[:, 2]) / 2
     check(bars.sum() > 10 and not (bars & (mid > n0 + 1) & (mid < n1 - 1)).any(), f"{name}: strands for the far truss only")
+    # Seams of riveted cells only on the legs of a tower that asks for them, and a little before its plates.
+    seams = np.isclose(uv2[0::4, 0], 0.035, atol=1e-6)
+    asks = [t for t in sheet["towers"] if t.get("cells")]
+    check(seams.sum() == 0 if not asks else seams.sum() > 100, f"{name}: seams where a tower asks for them")
+    for t in asks:
+        widest = max(st[1] for st in t["stages"]) / 2 + 0.05
+        check((np.abs(mid[seams] - t["s"]) < widest).all() and (np.abs(a[seams][:, 0]).max() < sheet["cable"]["apart"] / 2 + max(st[2] for st in t["stages"]) / 2 + 0.05), f"{name}: seams on the legs alone")
     solid = np.concatenate([files[k]["plain"]["POSITION"] for k in ("near", "far")])
     check(abs(solid[:, 1].max() - (m["tower_top"] + 1.2)) < 1e-3, f"{name}: nothing solid above the towers' saddles")
     check(abs(np.abs(solid[:, 0]).max() - max(sheet["deck"]["edge"], *(v["half"] for v in sheet.get("pylons", []) + sheet.get("anchorages", [])), *(t.get("pier", {}).get("fender", {}).get("across", 0) / 2 for t in sheet["towers"]))) < 0.05, f"{name}: as broad as its broadest part")
+    # An anchorage that steps in is narrower at its top than at its foot by twice its last step, and its strips reach as far out as told.
+    for an in sheet.get("anchorages", []):
+        if not an.get("steps"): continue
+        s0, s1 = an["s"]
+        own = solid[(-solid[:, 2] > s0 - 0.01) & (-solid[:, 2] < s1 + 0.01) & (np.abs(solid[:, 0]) > sheet["deck"]["edge"] + 0.5)]
+        inn = max(i for _, i in an["steps"])
+        proud = 0.4 if an.get("ribs") else 0.0
+        check(abs(np.abs(own[:, 0]).max() - an["half"]) < 1e-3, f"{name}: an anchorage as wide as told")
+        check(abs(np.abs(solid[np.isclose(solid[:, 1], an["top"]) & (-solid[:, 2] > s0) & (-solid[:, 2] < s1), 0]).max() - (an["half"] - proud - inn)) < 1e-3, f"{name}: an anchorage steps in to its top")
     for node in ("near", "far", "bars"):
         q, nrm, f = (files[node]["plain"][k] for k in ("POSITION", "NORMAL", "faces"))
         tri = q[f.reshape(-1, 3)]
