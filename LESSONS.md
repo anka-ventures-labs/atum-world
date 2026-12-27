@@ -373,5 +373,8 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Test at the player's window size.** At 1280 by 720 all was well. On a Retina screen the game filled two thirds of the page.
 - **Listen as well.** The browser build was silent, and nothing had complained.
 - **Look at a whole drive, from outside too.** Every number was good while trees lay across the road and all far cars were white. Six standing views had shown neither, and the owner saw both within minutes. A picture every five seconds, side by side on one sheet, shows it at a glance.
+- **Drive toward the sun.** Every test drive had the sun behind it. The first player who drove toward it saw rings on the road within minutes. Go round each place at eight in the morning and at five, both ways.
+- **Compare at the player's pixels.** A dense screen takes another way through the renderer. All pictures at 1280 by 720 were right while a Retina screen had a flat grey sky.
+- **Prove a cause by making it worse.** More bias did not help against the rings, and less than none made them go. That told in one picture that the road lies upside down, after two good guesses had been wrong.
 - **What comes back at the same place is in the data.** Two drives with the fault at the same three points of the road ruled out chance, memory and the browser, and led to one number of each tree.
 - **Press every key in the browser too.** The guide behind "?" had never opened there, and no test in the app could know. A test that plays a trip in Chrome found it within a minute.

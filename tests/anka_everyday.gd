@@ -126,6 +126,40 @@ func saves(folder: String) -> void:
 	check(keep.write("auto", {"hour": 9.0}) and FileAccess.get_file_as_bytes(at + ".auto.old").size() > 60, "a damaged one never takes the place of the good one before")
 	DirAccess.remove_absolute(at + ".auto")
 	check(keep.has("auto") and keep.read("auto").hour == 7.5, "gone between two renames")
+	# All of them, the newest first, for a game that tries one after the other.
+	var many := Keep.new(at + "-many", 1)
+	many.write("hand", {"n": 1})
+	many.write("auto", {"n": 2})
+	many.write("auto", {"n": 3})
+	OS.delay_msec(1100)
+	many.write("hand", {"n": 4})
+	check(many.all(["auto", "hand"]).map(func(save): return [save.slot, save.data.n]).slice(0, 2) == [["hand", 4], ["auto", 3]] and many.all(["auto", "hand"]).size() == 4, "the newest is not the first")
+	# Saves from before the game used this, and half of one.
+	var past := FileAccess.open(at + "-many.auto", FileAccess.WRITE)
+	past.store_var({"n": 5})
+	past.close()
+	check(many.read("auto").n == 2, "a strange file was read")
+	many.foreign = Keep.stored_var
+	# The one before of one slot is newer than the last of another.
+	var both := Keep.new(at + "-both", 1)
+	both.write("hand", {"n": 1})
+	for n in [2, 3]: both.write("auto", {"n": n})
+	check(both.all(["auto", "hand"]).map(func(save): return save.data) == [{"n": 3}, {"n": 2}, {"n": 1}], "within one second: %s" % [both.all(["auto", "hand"])])
+	var hurt := FileAccess.open(at + "-both.auto", FileAccess.WRITE)
+	hurt.store_string("half")
+	hurt.close()
+	check(both.all(["auto", "hand"]).map(func(save): return save.data.n) == [2, 1], "yesterday's by hand goes before today's")
+	# One the game cannot go on with is laid aside, once, and saving goes on.
+	var odd: Dictionary = both.all(["hand"])[0]
+	for i in 2: check(both.aside(odd), "not laid aside")
+	for n in [7, 8, 9]: check(both.write("hand", {"n": n}), "nothing is saved any more")
+	var kept := Array(DirAccess.get_files_at(at.get_base_dir())).filter(func(name): return name.begins_with(at.get_file() + "-both.hand.") and name.ends_with(".aside"))
+	check(kept.size() == 1 and Keep.new(at + "-both").all([kept[0].trim_prefix(at.get_file() + "-both.")])[0].data == {"n": 1}, "it is lost: %s" % [kept])
+	check(many.read("auto").n == 5 and many.write("auto", {"n": 6}) and many.all(["auto"]).map(func(save): return save.data.n) == [6, 5], "an old save is lost")
+	past = FileAccess.open(at + "-many.auto", FileAccess.WRITE)
+	past.store_buffer(FileAccess.get_file_as_bytes(at + "-many.auto.old").slice(0, 9))
+	past.close()
+	check(many.read("auto").n == 5, "half an old save is not known for what it is")
 	# Versions.
 	var old := Keep.new(at, 1)
 	old.write("trip", {"hour": 3.0})

@@ -1107,3 +1107,31 @@ Two mistakes of Godot 4.7's Compatibility renderer that a player saw in a browse
 - `interface/away.gd` tells a game in a browser that nobody looks at its page any more. `interface/photo.gd` hands a photograph over as a download there.
 - `planting/thicket.gd` lists the squares that it wants when the eye has moved a quarter of one, not in every frame: with 961 of them in reach that was one of the larger costs of a frame at rest.
 - `Keys.code(event)` in `interface/keys.gd` is the key itself for a game that has no list yet. A browser calls Shift and 4 "$" and Shift and / "?", so such a game's guide and shortcuts did nothing there.
+
+## Rings on a sunlit road, a grey sky and black poles · 27 December 2026
+
+A player saw rings on the road when driving toward a low sun. Laid beside the full renderer at the player's own window size, a browser had four more faults, all of Godot 4.7's Compatibility renderer.
+
+- `tools/play/web/renderer.js`, **shade:** the step that keeps a surface from shading itself went the wrong way on whatever is stored upside down and drawn from both sides. A road drew rings on itself. It now goes toward the eye.
+- **bright:** on a dense screen the world was kept in a picture that holds nothing brighter than white, before the tone curve. The sky near the sun was one flat grey and sunlit things were dull. That picture now has halves. A card that cannot draw into them keeps the old one.
+- `Simple.tinted(material)`: a standard material with colours at the corners of a mesh is read as sRGB there, and poles, rails and lamp posts were several times too dark. `props/`, `streets/signals.gd` use it. `Grounding.convert(…, plain)` makes the copy, without the field.
+- `Simple.shade(material)`: a soft dark print, such as the shade under a car, was mixed as the screen shows it: too dark, too wide and violet.
+- `tools/play/web/publish.mjs` lays a page out so that a new one never disturbs somebody who plays the old one: every version has a folder of its own, and equal files take their room once. A version goes only 30 days after it was replaced (`--days`), since nobody can know who still has it open. `later.gd` asks `window.atumParts` where its files are.
+- `later.gd` has `bring(folder, then)`: a whole folder that comes as one parcel (`tools/play/parcel.gd`) and then lies where it always was. For whatever is far off when somebody starts, such as people on a beach.
+- `interface/keep.gd` has `all(slots)`, every save that can be read with the newest first, for a game that finds out only when it tries whether a place is still there, and `aside(save)`, which keeps one that the game cannot go on with while it goes on saving. Saves now know when they were made to the millionth of a second. `foreign` reads files from before a game used it, and `Keep.stored_var` those of Godot's `store_var`.
+
+**Upgrading:** shaders have changed, so write the list for `ahead.js` again.
+
+## A shorter start in a browser · 27 December 2026
+
+- `tools/play/web/courier.js` fetches in a worker. A game that fetches by itself gets nothing while it sets itself up, which is ten seconds in Malibu. How much has come is told five times a second, beginning with the first bytes. `onward/later.gd` uses it if the page has it, and `hurry()` begins with what was asked for before the next frame.
+- `dressing/lighter.gd` keeps the lighter copies of a model's meshes in a file beside it, and `lighter_files.gd` writes them. `Bodywork.read` finds them by itself and makes them as before where there is none or the model has changed.
+- `Gathering.set_down(…, gently)` and `Crossers.prepare(gently)` bring one party or person in each frame, for people who arrive while somebody plays. Without it everything is as before.
+- `Simple.image_of(texture)` returns the picture that a script gave to a texture, if it kept it there, instead of reading it back from the graphics card.
+
+Before this landed, a review found and these tests now hold: a yesterday's save by hand that came before today's reserve; a file replaced while it is being sent (`serve.mjs`); a graphics card that samples halves less often (`renderer.js` then leaves all as it is); a damaged file of lighter copies, which took the mesh with it; a parcel without its folder and an answer that is not 200, both taken for success; and downloads that went on after their loader was gone.
+
+## A game that arrives over a bad line, and a ceiling with a shape · 27 December 2026
+
+- `tools/play/web/steady.js` with `pack.mjs`: the large files of a page come in pieces, and a piece that breaks off or falls silent goes on where it stopped. Before, one break while loading left the player with an error and no game. The page says that it is trying again.
+- The Model Y's lining under the windscreen's edge reflected 0.15 % of the light, less than any real black. It has 2.5 % now, as black plastic has, so that one sees its shape from the driver's seat. All dark channels of the cabin share it.

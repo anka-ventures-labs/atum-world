@@ -1,4 +1,5 @@
 // node pack.mjs FOLDER: lays a Brotli copy (.br) beside every file of a page that gets smaller by it, for serve.mjs or any server that knows them. Files that have not changed keep theirs.
+// The game itself is cut into pieces before that, and pieces.js tells steady.js which: over a line that breaks a file of a hundred megabytes never arrives.
 import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { brotliCompress, constants as z } from 'node:zlib'
@@ -6,6 +7,18 @@ import { promisify } from 'node:util'
 
 const folder = process.argv[2]
 const squeeze = promisify(brotliCompress)
+const LARGE = 16 << 20
+const list = {}
+if (existsSync(join(folder, 'index.pck'))) {
+  for (const f of readdirSync(folder)) if (/^index\.pck\.\d\d(\.br)?$/.test(f)) rmSync(join(folder, f))
+  const all = readFileSync(join(folder, 'index.pck'))
+  for (let i = 0; i * LARGE < all.length; i++) writeFileSync(join(folder, `index.pck.${String(i).padStart(2, '0')}`), all.subarray(i * LARGE, (i + 1) * LARGE))
+  rmSync(join(folder, 'index.pck'))
+}
+const cut = readdirSync(folder).filter((f) => /^index\.pck\.\d\d$/.test(f)).sort()
+if (cut.length) list['index.pck'] = cut.map((f) => [f, statSync(join(folder, f)).size])
+for (const f of ['index.wasm', 'programs.json']) if (existsSync(join(folder, f))) list[f] = [[f, statSync(join(folder, f)).size]]
+writeFileSync(join(folder, 'pieces.js'), `window.atumPieces = ${JSON.stringify(list)}\n`)
 const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
 for (const f of files) if (f.endsWith('.br') && !existsSync(f.slice(0, -3))) rmSync(f)
 let plain = 0, packed = 0

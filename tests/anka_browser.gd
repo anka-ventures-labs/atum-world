@@ -17,7 +17,10 @@ func _init() -> void:
 	turning()
 	stacking()
 	pouring()
+	tinting()
+	shading()
 	leaving()
+	lighter()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -88,6 +91,41 @@ func pouring() -> void:
 		expect(not _around(FileAccess.get_file_as_string(path)), path + " fills a MultiMesh that has numbers and no colours without display/simple.gd, pour()")
 
 
+func tinting() -> void:
+	var was := Simple._needed
+	var paint := StandardMaterial3D.new()
+	paint.roughness = 0.3
+	for simple in [true, false]:
+		Simple._needed = simple
+		paint.vertex_color_use_as_albedo = false
+		expect(Simple.tinted(paint) == paint, "A material without colours at its corners was copied")
+		paint.vertex_color_use_as_albedo = true
+		for how in [BaseMaterial3D.SHADING_MODE_PER_PIXEL, BaseMaterial3D.SHADING_MODE_UNSHADED]:
+			paint.shading_mode = how
+			var out := Simple.tinted(paint)
+			expect((out != paint) == simple, "Colours at corners are left to the simple renderer" if simple else "The full renderer was given a copy")
+			if simple: expect(out.get_shader_parameter("vertex_tint") and is_equal_approx(out.get_shader_parameter("roughness"), 0.3) and out.shader.code.contains("ANKA_PLAIN"), "The copy lost something")
+	Simple._needed = was
+
+
+func shading() -> void:
+	var was := Simple._needed
+	var soft := StandardMaterial3D.new()
+	soft.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	soft.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	soft.albedo_color.a = 0.7
+	soft.albedo_texture = picture(16, Color8(16, 8, 18, 200))
+	Simple._needed = true
+	var out := Simple.shade(soft)
+	expect(out is ShaderMaterial and is_equal_approx(out.get_shader_parameter("strength"), 0.7), "A soft dark shade is left as it is")
+	soft.albedo_texture = picture(16, Color(0.7, 0.6, 0.2, 0.8))
+	expect(Simple.shade(soft) == soft, "A light print was taken for a shade")
+	soft.albedo_texture = picture(16, Color8(16, 8, 18, 200))
+	Simple._needed = false
+	expect(Simple.shade(soft) == soft, "The full renderer was given another shade")
+	Simple._needed = was
+
+
 func _around(text: String) -> bool:
 	return text.contains("use_custom_data = true") and not text.contains("use_colors = true") and RegEx.create_from_string("\\.buffer\\s*=[^=]").search(text) != null
 
@@ -134,6 +172,67 @@ var asked := []
 var silent := []
 
 
+## The lighter copies read from beside a model are those that would be made, and those of another model are left alone.
+func lighter() -> void:
+	const Lighter := preload("res://addons/anka_world/dressing/lighter.gd")
+	const Bodywork := preload("res://addons/anka_world/dressing/bodywork.gd")
+	var path := "user://body.glb.bin"
+	for turns in [48, 64]:
+		var ball := SphereMesh.new()
+		ball.radial_segments = turns
+		ball.rings = 32
+		var one := MeshInstance3D.new()
+		one.mesh = ArrayMesh.new()
+		one.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ball.get_mesh_arrays())
+		one.name = "body_paint"
+		var top := Node3D.new()
+		top.add_child(one)
+		one.owner = top
+		var state := GLTFState.new()
+		var doc := GLTFDocument.new()
+		doc.append_from_scene(top, state)
+		var bytes := doc.generate_buffer(state)
+		top.free()
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_buffer(bytes)
+		file.close()
+		# In the second turn the file beside it is still that of the first.
+		expect(Lighter.read(path, bytes).is_empty(), "Copies of a model that is not this one")
+		var made := _copies(Bodywork.read(path))
+		var again := GLTFState.new()
+		GLTFDocument.new().append_from_buffer(bytes, "", again)
+		expect(Lighter.write(path, again.get_meshes().map(func(entry): return entry.mesh)), "The copies are not written")
+		expect(Lighter.read(path, bytes).size() == 1, "The copies are not read")
+		var kept := _copies(Bodywork.read(path))
+		# A damaged file is none, and one that does not fit leaves the mesh alone.
+		var whole := FileAccess.get_file_as_bytes(Lighter.beside(path))
+		var bad := whole.duplicate()
+		bad[bad.size() / 2] ^= 255
+		for hurt in [bad, whole.slice(0, 40), PackedByteArray()]:
+			var into := FileAccess.open(Lighter.beside(path), FileAccess.WRITE)
+			into.store_buffer(hurt)
+			into.close()
+			expect(Lighter.read(path, bytes).is_empty(), "A damaged file of copies is read")
+		var into := FileAccess.open(Lighter.beside(path), FileAccess.WRITE)
+		into.store_buffer(whole)
+		into.close()
+		var mesh: ImporterMesh = again.get_meshes()[0].mesh
+		for strange in [[7], [[[1.0]]], [[[1.0, PackedInt32Array([0])]]], null]: expect(not Lighter.give(mesh, strange) and mesh.get_surface_count() == 1, "A mesh is lost to %s" % [strange])
+		expect(made.size() > 0 and kept == made, "%d copies were kept, and %d are made" % [kept.size(), made.size()])
+	DirAccess.remove_absolute(Lighter.beside(path))
+	DirAccess.remove_absolute(path)
+
+
+func _copies(top: Node3D) -> Array:
+	var out := []
+	for node in top.find_children("*", "MeshInstance3D", true, false):
+		var bare: ArrayMesh = node.mesh
+		for i in bare.get_surface_count():
+			for lod in RenderingServer.mesh_get_surface(bare.get_rid(), i).get("lods", []): out.append([lod.edge_length, lod.index_data])
+	top.free()
+	return out
+
+
 func serve() -> void:
 	while server.is_connection_available(): lines.append({"to": server.take_connection(), "head": ""})
 	for line in lines.duplicate():
@@ -146,6 +245,9 @@ func serve() -> void:
 		asked.append(path)
 		var body := path.to_utf8_buffer()
 		if path.contains("large"): body.resize(300000)
+		if path.ends_with("crowd.pck"): body = FileAccess.get_file_as_bytes("user://crowd.pck")
+		# Another folder than the one that was asked for comes the first time.
+		if path.ends_with("choir.pck"): body = FileAccess.get_file_as_bytes("user://crowd.pck" if asked.count(path) == 1 else "user://choir.pck")
 		# This one is answered with silence the first time.
 		if path.contains("silent") and asked.count(path) == 1:
 			silent.append(line.to)
@@ -194,13 +296,39 @@ func coming() -> void:
 		await process_frame
 	expect(come.has("half") and looks[0] == 2 and asked.count("/parts/data/half.bin") == 2, "What was refused is not fetched again")
 	expect(come.has("silent") and later.failed == 3 and later.waiting() == 0, "It waits for ever for a server that says nothing")
+	# A folder that comes as one file, and one that is there already.
+	var parcel := PCKPacker.new()
+	var word := FileAccess.open("user://crowd.txt", FileAccess.WRITE)
+	word.store_string("hello")
+	word.close()
+	parcel.pck_start("user://crowd.pck")
+	parcel.add_file("res://data/crowd/one/who.txt", "user://crowd.txt")
+	parcel.flush()
+	later.bring("res://addons/anka_world/onward", func(): come.there = true)
+	expect(come.has("there") and later.waiting() == 0, "A folder of the game does not come at once")
+	later.bring("res://data/crowd", func(): come.crowd = [DirAccess.get_directories_at("res://data/crowd"), FileAccess.get_file_as_string("res://data/crowd/one/who.txt")])
+	since = Time.get_ticks_msec()
+	while not come.has("crowd") and Time.get_ticks_msec() - since < 15000:
+		serve()
+		await process_frame
+	expect(come.get("crowd", []) == [PackedStringArray(["one"]), "hello"], "A parcel does not lie where its folder was: %s" % [come.get("crowd")])
+	parcel.pck_start("user://choir.pck")
+	parcel.add_file("res://data/choir/one/who.txt", "user://crowd.txt")
+	parcel.flush()
+	later.bring("res://data/choir", func(): come.choir = DirAccess.get_directories_at("res://data/choir"))
+	since = Time.get_ticks_msec()
+	while not come.has("choir") and Time.get_ticks_msec() - since < 15000:
+		serve()
+		await process_frame
+	expect(come.get("choir") == PackedStringArray(["one"]) and asked.count("/parts/data/choir.pck") == 2, "A parcel without the folder is taken for it")
 	# Nobody there at all.
+	var tries := later.failed
 	server.stop()
 	expect(not later.trouble(), "Trouble without any")
 	later.ask("res://data/gone.bin", func(_bytes): pass)
 	for i in 3:
 		since = Time.get_ticks_msec()
-		while later.failed < 4 + i and Time.get_ticks_msec() - since < 15000: await process_frame
+		while later.failed <= tries + i and Time.get_ticks_msec() - since < 15000: await process_frame
 		for row in later._wait.values(): row.not_before = 0
 	expect(later.trouble() and later.waiting() == 1, "Three failures are not called trouble")
 	later.queue_free()

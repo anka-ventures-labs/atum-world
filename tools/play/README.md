@@ -47,9 +47,14 @@ laptop. It suits somebody who is to look at a build today, without a package to 
 | `display/simple_files.gd` | Every shader file of a copy of the game, turned for the simple renderer |
 | `web/shell.html` | The page: how far the loading is, then the game |
 | `web/ahead.js` | Shaders made while the files travel, from a list that a run of the game wrote |
-| `web/renderer.js` | Three faults of the simple renderer, mended |
+| `web/renderer.js` | Five faults of the simple renderer, mended |
 | `web/pack.mjs`, `web/serve.mjs` | Brotli copies, and a small server that hands them out |
-| `onward/later.gd` | In the game: files that come while one plays |
+| `web/publish.mjs` | A page laid out by version, so that an update never mixes with a game that is being played |
+| `web/steady.js` | The game itself in pieces of 16 MB (`pack.mjs` cuts them), each asked for again until it is whole. Without it one break of the line while loading ends in no game |
+| `web/courier.js` | Fetches files in a worker, so they go on coming while the game sets itself up. `later.gd` uses it if the page has it |
+| `dressing/lighter_files.gd` | The lighter copies of large models, made beforehand instead of at every start |
+| `onward/later.gd` | In the game: files that come while one plays, and whole folders as one parcel |
+| `parcel.gd` | Makes such a parcel |
 
 **Shaders made ahead.** Godot makes a shader when something is first drawn with it and waits until it is there. In Malibu that froze a first visit for about a minute at the start, for ten seconds at dusk and up to six on the road. With the list, a fresh browser on an M2 with 8 GB stood still for 13 s at the start, which is the loading itself, and one drive of 30 s had one pause of 0.4 s. To write the list: open the page in Chrome, let the game show everything it has (every hour, rain, on foot), call `atumAhead.seen()` as soon as the first picture is there and save `atumAhead.list()` as `programs.json` beside the page. Do that once on an ordinary screen and once on a dense one, which draws in two steps and needs others: Malibu had 1,100 with the first alone and 2,200 with both. End with an ordinary drive from the beginning on the dense screen: the shaders are made in the order in which the last run asked for them. Write it again after shaders have changed. `atumAhead.missed` counts what the list lacks, `hurried` what was wanted before anyone had begun it. **Safari needs both to be 0:** it took a tenth of a second or more for each, and the same drive that went well in Chrome stood still there for up to 6 s. With 46 shaders of the mirrors added and the order of the drive, its longest pause was 0.2 s.
 

@@ -1,13 +1,14 @@
 // tools/play/web: the server and its packed copies over real HTTP, and the two scripts of the page on a graphics card made of words, with and without KHR_parallel_shader_compile.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { brotliDecompressSync } from 'node:zlib'
+import { publish } from '../tools/play/web/publish.mjs'
 import { handler, takes } from '../tools/play/web/serve.mjs'
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '../tools/play/web')
@@ -33,11 +34,134 @@ try {
   assert.equal((await ask('/')).body.toString(), '<p>here</p>')
   assert.equal((await ask('/', {}, 'POST')).code, 405)
   for (const path of ['/way-out', '/../secret', '/%2e%2e/secret', '/parts', '/nothing', '/%zz']) assert.equal((await ask(path)).code, 404, path)
+  // Three versions, one after another: the page that somebody has open keeps its own parts, and only what is new is laid anew.
+  const from = join(work, 'made'), place = join(work, 'place')
+  const make = (road, script) => {
+    mkdirSync(join(from, 'parts/data'), { recursive: true })
+    writeFileSync(join(from, 'index.html'), '<html><head><title>x</title></head></html>')
+    writeFileSync(join(from, 'index.js'), script)
+    writeFileSync(join(from, 'parts/data/r1.bin'), road)
+    writeFileSync(join(from, 'parts/data/same.bin'), 'the same')
+    return publish(from, place)
+  }
+  const one = make('old road', 'a'), out = createServer(handler((mkdirSync(place, { recursive: true }), place))).listen(0, '127.0.0.1')
+  await new Promise((then) => out.once('listening', then))
+  const get = async (path) => { const r = await fetch(`http://127.0.0.1:${out.address().port}/${path}`); return { code: r.status, words: await r.text(), kept: r.headers.get('cache-control') } }
+  writeFileSync(join(place, 'mine.txt'), 'stays')
+  const two = make('old road', 'b')
+  assert.deepEqual([one.fresh, two.fresh, one.now.parts === two.now.parts, one.now.page === two.now.page, make('old road', 'b').fresh], [[true, true], [true, false], true, false, [false, false]])
+  assert.ok((await get('')).words.includes(`<base href="${two.now.page}/">\n<script>window.atumParts = '../${two.now.parts}/'</script>`))
+  assert.deepEqual([(await get('')).kept, (await get(`${one.now.page}/index.js`)).kept], ['no-cache', 'public, max-age=31536000, immutable'])
+  const three = make('new road', 'b')
+  assert.deepEqual([three.fresh, three.gone], [[false, true], []])
+  assert.equal(statSync(join(place, two.now.parts, 'data/same.bin')).ino, statSync(join(place, three.now.parts, 'data/same.bin')).ino, 'what did not change is kept twice')
+  assert.deepEqual([(await get(`${two.now.parts}/data/r1.bin`)).words, (await get(`${three.now.parts}/data/r1.bin`)).words, (await get(`${one.now.page}/index.js`)).code, (await get('mine.txt')).words], ['old road', 'new road', 200, 'stays'])
+  // However many follow, a version goes only when it was replaced long ago; and an older page may come back.
+  for (const script of ['c', 'd', 'e', 'f']) assert.deepEqual(make('new road', script).gone, [])
+  const later = Date.now() + 31 * 86400e3, back = publish(from, place, 30, later)
+  assert.ok(back.gone.includes(one.now.page) && back.gone.includes(two.now.parts) && !back.gone.includes(back.now.parts))
+  assert.deepEqual([(await get(`${one.now.page}/index.js`)).code, (await get(`${back.now.parts}/data/same.bin`)).words, (await get('mine.txt')).words], [404, 'the same', 'stays'])
+  for (const wrong of [NaN, -1]) assert.throws(() => publish(from, place, wrong))
+  assert.equal(publish(relative(process.cwd(), from), relative(process.cwd(), place), 0).now.page, back.now.page)
+  // A page that takes a name while the old one is being sent: what is told and what is sent are the same file.
+  writeFileSync(join(place, 'swap.txt'), 'a'.repeat(3e6))
+  const swap = await new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path: '/swap.txt' }, (r) => {
+    let n = 0
+    writeFileSync(join(place, 'swap.new'), 'b'.repeat(4e6))
+    renameSync(join(place, 'swap.new'), join(place, 'swap.txt'))
+    r.on('data', (d) => { n += d.filter((c) => c === 97).length }).on('end', () => then([Number(r.headers['content-length']), n]))
+  }).end())
+  assert.deepEqual(swap, [3e6, 3e6])
+  out.close()
   server.close()
   assert.deepEqual(['br', 'gzip, br', '*', 'BR;Q=0.5', 'gzip, br;q=0', 'br; q=0.0', '*;q=0', 'gzip', undefined].map((said) => takes(said, 'br')), [true, true, true, true, false, false, false, false, false])
 } finally { rmSync(work, { recursive: true, force: true }) }
 
+// A game in pieces over a line that breaks in each of them, one that falls silent and one that brings something else first.
+{
+  const page = join(tmpdir(), `steady-${process.pid}`)
+  mkdirSync(page)
+  try {
+    const game = Buffer.concat(Array.from({ length: 9766 }, (_, i) => Buffer.alloc(4096, i % 251)))
+    for (const size of [game.length, 20e6]) {
+      writeFileSync(join(page, 'index.pck'), game.subarray(0, size))
+      writeFileSync(join(page, 'index.wasm'), 'engine')
+      execFileSync('node', [join(web, 'pack.mjs'), page])
+      const window = { fetch }
+      vm.runInNewContext(readFileSync(join(page, 'pieces.js'), 'utf8'), { window })
+      const names = window.atumPieces['index.pck'].map(([name]) => name)
+      assert.deepEqual([names.length, existsSync(join(page, 'index.pck')), readdirSync(page).filter((f) => /pck\.\d\d$/.test(f)).length], [Math.ceil(size / (16 << 20)), false, names.length])
+      const asked = {}
+      const server = createServer((r, a) => {
+        const name = r.url.slice(1), bytes = readFileSync(join(page, name)), turn = asked[name] = (asked[name] ?? 0) + 1
+        if (name === names[0] && turn === 1) return a.writeHead(503).end()
+        if (name === names[0] && turn === 2) { a.writeHead(200); return a.write('one moment') }
+        if (turn < 4) { a.writeHead(200, { 'content-length': bytes.length }); a.write(bytes.subarray(0, bytes.length * turn / 4 | 0)); return setTimeout(() => r.socket.destroy(), 30) }
+        a.writeHead(200).end(bytes)
+      }).listen(0, '127.0.0.1')
+      await new Promise((then) => server.once('listening', then))
+      vm.runInNewContext(readFileSync(join(web, 'steady.js'), 'utf8'), { window, setTimeout, clearTimeout, AbortController, Promise, Math, Object, Error, ReadableStream, Response })
+      Object.assign(window.atumSteady, { patience: 300, pause: 5 })
+      const at = `http://127.0.0.1:${server.address().port}/`
+      const got = await window.fetch(at + 'index.pck'), wasm = await window.fetch(at + 'index.wasm')
+      assert.ok(got.ok && wasm.headers.get('content-type') === 'application/wasm')
+      const bytes = Buffer.from(await got.arrayBuffer())
+      // The silent answer brought ten letters of something else, which nobody can tell from the game: only a line that breaks is mended here, not a server that lies.
+      assert.ok(bytes.length === size && bytes.subarray(10).equals(game.subarray(10, size)), 'the game is not whole')
+      assert.equal(await wasm.text(), 'engine')
+      assert.ok(window.atumSteady.broken >= names.length * 3 && !window.atumSteady.waits)
+      // One that never comes is given up in the end, and other files go their own way.
+      window.atumSteady.tries = 2
+      window.atumPieces.lost = [['lost', 5]]
+      server.removeAllListeners('request')
+      server.on('request', (r, a) => a.writeHead(404).end())
+      await assert.rejects((await window.fetch(at + 'lost')).arrayBuffer())
+      assert.equal((await window.fetch(at + 'other')).status, 404)
+      server.closeAllConnections()
+      server.close()
+    }
+  } finally { rmSync(page, { recursive: true, force: true }) }
+}
+
 // A graphics card that keeps count. A shader with BAD in it does not compile.
+// The courier, with its worker in a room of its own: whole files, an answer that is not 200, a line that breaks and one that is given up.
+{
+  const large = Buffer.alloc(900000, 7), held = []
+  let rest
+  const server = createServer((r, a) => {
+    if (r.url === '/large') { a.writeHead(200); a.write(large.subarray(0, 400000)); rest = () => a.end(large.subarray(400000)) } else if (r.url === '/none') a.writeHead(404).end('no')
+    else if (r.url === '/some') a.writeHead(206).end('half')
+    else if (r.url === '/broken') { a.writeHead(200, { 'content-length': 10 }); a.write('half'); setTimeout(() => r.socket.destroy(), 50) } else { a.writeHead(200); a.write('x'); held.push(new Promise((then) => r.socket.once('close', () => then('closed')))) }
+  }).listen(0, '127.0.0.1')
+  await new Promise((then) => server.once('listening', then))
+  class Worker {
+    constructor(text) {
+      const room = vm.createContext({ fetch, AbortController, performance, Uint8Array, Map, postMessage: (data) => setTimeout(() => this.onmessage({ data })) })
+      vm.runInContext(text, room)
+      this.postMessage = (data) => setTimeout(() => room.onmessage({ data }))
+    }
+  }
+  const window = {}
+  vm.runInNewContext(readFileSync(join(web, 'courier.js'), 'utf8'), { window, Worker, Map, Blob: class { constructor(parts) { this.text = parts.join('') } }, URL: { createObjectURL: (blob) => blob.text } })
+  const { atumCourier } = window, at = `http://127.0.0.1:${server.address().port}`
+  const until = async (done) => { for (let i = 0; i < 200 && !done(); i++) await new Promise((then) => setTimeout(then, 20)); assert.ok(done()) }
+  ;['large', 'none', 'broken', 'held'].forEach((name, i) => atumCourier.ask(i + 1, `${at}/${name}`))
+  assert.equal(atumCourier.code(1), -1)
+  await until(() => atumCourier.come(1) > 0)
+  assert.ok(atumCourier.come(1) < large.length && atumCourier.code(1) === -1, 'it says that all is there too early')
+  rest()
+  await until(() => atumCourier.code(1) >= 0 && atumCourier.code(2) >= 0 && atumCourier.code(3) >= 0)
+  assert.deepEqual([1, 2, 3, 4].map(atumCourier.code), [200, 404, 0, -1])
+  assert.ok(Buffer.from(atumCourier.take(1)).equals(large) && atumCourier.code(1) === 0, 'a file is not whole, or handed out twice')
+  atumCourier.drop(4)
+  atumCourier.ask(5, `${at}/some`)
+  await until(() => atumCourier.code(5) >= 0)
+  assert.equal(atumCourier.code(5), 206, 'a part of a file is taken for the whole')
+  assert.equal(await Promise.race([held[0], new Promise((then) => setTimeout(then, 3000))]), 'closed', 'what was given up goes on coming')
+  server.closeAllConnections()
+  server.close()
+}
+
 function browser(parallel, refuses = 'BAD') {
   const card = { compiled: 0, linked: 0, sent: [] }
   class WebGL2RenderingContext {
@@ -58,9 +182,13 @@ function browser(parallel, refuses = 'BAD') {
     getProgramInfoLog(p) { return p.linked ? '' : 'bad' }
     deleteProgram(p) { p.gone = true }
     vertexAttribPointer(...it) { card.corner = it }
+    texImage2D(...it) { card.store = it }
+    renderbufferStorageMultisample(...it) { card.store = it }
+    get canvas() { return { width: 2940, height: 1660 } }
     useProgram(p) { assert.ok(!p || p.linked, 'draws with what was never made'); card.using = p }
     getUniformLocation(p, name) { assert.ok(p.linked); return { p, name } }
-    getExtension(name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? { COMPLETION_STATUS_KHR: 'done' } : null) : name === 'EXT_known' ? {} : null }
+    getExtension(name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? { COMPLETION_STATUS_KHR: 'done' } : null) : name === 'EXT_known' || (name === 'EXT_color_buffer_float' && this.halves) ? {} : null }
+    getInternalformatParameter(_what, kind) { return Int32Array.from(kind === 0x881a ? { 4: [4, 2], 2: [2], 0: [] }[this.halves] : [4, 2]) }
   }
   for (const name of ['getActiveAttrib', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) WebGL2RenderingContext.prototype[name] = () => 0
   class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext(_kind, how) { this.how ??= how; return (this.gl ??= new WebGL2RenderingContext()) } }
@@ -72,6 +200,18 @@ function browser(parallel, refuses = 'BAD') {
 const wrong = 'frag_color.rgb *= exposure;\nadditive_light_color *= exposure;\nfrag_color.rgb += additive_light_color;'
 const vertex = (n) => `#version 300 es\n${'same\n'.repeat(40)}instance_color.zw = unpackHalf2x16(instance_color_custom_data_input.y);\n#define V ${n}\nvoid main() {}`
 const fragment = (n) => `#version 300 es\n${'same\n'.repeat(40)}#define F ${n}\nvoid main() {\n${wrong}\n}`
+{
+  // A road that is stored upside down: the way out of its own shadow goes toward the eye, in every word of that line.
+  const { canvas, scene, card } = browser(false), gl = canvas.getContext('webgl2'), s = gl.createShader(35633)
+  const ask = readFileSync(join(web, 'renderer.js'), 'utf8').match(/const ask = '(.*)'/)[1]
+  gl.shaderSource(s, `#version 300 es\nvoid main() {\n${ask}\n}`)
+  gl.compileShader(s)
+  gl.getShaderParameter(s, gl.COMPILE_STATUS)
+  const [turn, line] = card.sent.at(-1).split('\n').slice(2)
+  assert.ok(turn.startsWith('vec3 atum_way = dot(normal_interp, vertex_interp) > 0.0 ? -normal_interp'))
+  assert.ok(line.startsWith('vec3 base_normal_bias = normalize(atum_way)') && !line.includes('normal_interp'))
+  assert.deepEqual([scene.atumRenderer.shade, scene.atumRenderer.strange], [1, 0])
+}
 const make = (gl, v, f, out, mode = 7) => {
   const program = gl.createProgram()
   for (const [kind, text] of [[35633, v], [35632, f]]) {
@@ -119,6 +259,16 @@ for (const parallel of [true, false]) {
   for (const [given, got] of [[[6, 1, 5121, true, 40, 12], 4], [[7, 2, 5131, false, 40, 12], 4], [[9, 1, 5131, false, 40, 12], 2], [[22, 1, 5120, true, 40, 12], 4], [[6, 4, 5126, false, 40, 12], 4], [[6, 1, 5126, false, 40, 12], 1], [[3, 1, 5121, true, 40, 12], 1], [[10, 1, 5121, true, 40, 12], 1]]) {
     gl.vertexAttribPointer(...given)
     assert.deepEqual(next.card.corner, given.with(1, got))
+  }
+  // What keeps the world before it is enlarged holds the sun on a dense screen, and what is poured into it as well. The page's own picture, scans, depth and an ordinary screen stay as they are.
+  const plain = [3553, 0, 0x8059, 1470, 826, 0, 6408, 0x8368, null], whole = [3553, 0, 0x881a, 1470, 826, 0, 6408, 5131, null], many = [36161, 4, 0x8059, 1470, 826]
+  for (const [dense, can, given, got] of [[2, true, plain, whole], [2, true, many, many.with(2, 0x881a)], [2, true, plain.with(3, 2940), plain.with(3, 2940)], [2, true, plain.with(8, new Uint8Array(4)), plain.with(8, new Uint8Array(4))],
+    [2, true, many.with(2, 0x88f0), many.with(2, 0x88f0)], [1, true, plain, plain], [1, true, many, many], [2, false, plain, plain], [2, false, many, many], [2, 2, plain, plain], [2, 2, many, many], [2, 0, many, many], [2, true, many, many.with(2, 0x881a)]].map(([d, can, ...more]) => [d, can === true ? 4 : can, ...more])) {
+    next.scene.devicePixelRatio = dense
+    // How often a point may be sampled in halves. Less than what Godot counts on is as good as nothing.
+    gl.halves = can
+    gl[given.length === 9 ? 'texImage2D' : 'renderbufferStorageMultisample'](...given)
+    assert.deepEqual(next.card.store, got)
   }
   // Not on the list: made the old way out of one that is known and one that is not. A broken one is found where Godot looks for it.
   assert.ok(make(gl, vertex(1), fragment(9)).linked)
