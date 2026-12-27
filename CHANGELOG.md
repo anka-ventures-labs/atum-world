@@ -1218,3 +1218,13 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 ## What is heard in a place · 27 December 2026
 
 `audio/place_sound.gd` plays a place's own list of sounds: a fridge that hums, a cup set down every so often at one of the tables. First used by a café and a guest room of the road trip. Checked by `tests/anka_audio.gd` with two invented places.
+
+## Threadless road streaming and disposable staging · 27 December 2026
+
+- `onward/stretch.gd`: added `Stretch.Reader` for multi-frame incremental stretch loading without `WorkerThreadPool`, and clean reference release on `_exit_tree()`.
+- `onward/road.gd`: added `incremental` mode (default on web) and optional `later` + `manifest.json` remote staging into a disposable temp directory outside `user://` (no PCK per stretch), with `bring()`/`ready_stretch()`/`failed_stretch()`, late-reply dropping, and full temp directory truncation/cleanup on `_leave()` and `_exit_tree()`. Native threaded behavior is unchanged.
+- `onward/later.gd`: added `cancel(path)` and `Later.clear_dir(path)` for Emscripten MEMFS buffer reclamation.
+- `streets/town.gd`: added optional `later` + `remote_folder` on-demand `.glb.bin` section streaming (1 section parsed per frame, cancelled when far) and `incremental` mode without `WorkerThreadPool`.
+- `landscape/land.gd`: added `batch_size` (2 on web, 8 native) and `incremental` inline piece building for threadless web exports.
+- `environment/scanned.gd`: falls back to `Pictures.load_texture()` when a scan file exists on disk without an editor `.import`.
+- `display/panel.gd`: skips setting `SCREEN_SPACE_AA_SMAA` in `gl_compatibility` (avoids spurious 2× console warning).
