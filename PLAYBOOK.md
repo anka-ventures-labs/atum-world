@@ -348,6 +348,18 @@ A car that is hit should behave as people expect in a drive: see `vehicles/conta
 
 Keep shared light state authoritative across surfaces. A different city should change atmospheric inputs and materials without a second sun clock. Gameplay, character motion and vehicle interiors still require consumer work. Extract each proven capability as its own module when it can run independently.
 
+### A build for the browser
+
+One Godot project gives both an app with the full picture and a page that runs on the player's own computer. Start on this early: it shows which shaders ask for too much. [tools/play](tools/play/README.md#a-game-in-the-browser) has every tool named here.
+
+1. **Look first.** Export, open and lay the same six views beside the full renderer's.
+2. **Shaders.** Run `display/simple_files.gd` over a copy, and call `Simple.adapt` on what scripts write. Ground with more than about eight scans goes through `Stack.lean`. Say `ANKA_OWN` and use `Simple.tell` for numbers that differ from thing to thing.
+3. **Fewer things.** `join.py` and `slim.py`: Malibu's 3,967 pieces became 706. With the mirrors drawn less often, 5,047 draw calls at the café became 1,356.
+4. **What comes first.** Keep in the game what is needed everywhere. The place itself goes beside the page and comes through `onward/later.gd`, the nearest first. Whatever is set down on ground that has not come needs its heights written down beforehand. Until what is near has come, hold the world still.
+5. **Shaders ahead.** Record the list with a tour of everything, at an ordinary and a dense screen. Record an ordinary drive from the start last, because its order is the order they are made in. Nothing on a drive should be counted as `missed` or `hurried`.
+6. **Sound.** `audio/general/default_playback_type.web=0`, or a game that mixes by itself is silent, and about 130 ms of latency against crackling.
+7. **Test** in Chrome and WebKit, with nothing kept from before, at the player's window size, on the player's computer. Drive for minutes, not for a picture.
+
 ## 4. Prove equal or better quality
 
 Run these checks in each consuming project using its build tools. The foundation does not supply a universal world generator.

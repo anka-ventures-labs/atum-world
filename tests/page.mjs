@@ -38,13 +38,13 @@ try {
 } finally { rmSync(work, { recursive: true, force: true }) }
 
 // A graphics card that keeps count. A shader with BAD in it does not compile.
-function browser(parallel) {
+function browser(parallel, refuses = 'BAD') {
   const card = { compiled: 0, linked: 0, sent: [] }
   class WebGL2RenderingContext {
     COMPILE_STATUS = 1; LINK_STATUS = 2
     createShader(kind) { return { of: kind } }
     shaderSource(s, text) { s.text = text; card.sent.push(text) }
-    compileShader(s) { s.ok = !s.text.includes('BAD'); card.compiled++ }
+    compileShader(s) { s.ok = !s.text.includes('BAD') && !s.text.includes(refuses); card.compiled++ }
     getShaderParameter(s, what) { assert.equal(what, 1); return s.ok }
     getShaderInfoLog(s) { return s.ok ? '' : 'bad' }
     deleteShader() {}
@@ -120,20 +120,42 @@ for (const parallel of [true, false]) {
   assert.equal(make(gl, vertex(1), fragment('BAD')), 'bad')
   assert.equal(JSON.parse(atumAhead.list()).programs.length, 7)
 
-  // A shader on the list that does not compile here is not called sound, and is found out where Godot asks.
-  const odd = JSON.parse(list)
-  odd.lines = odd.lines.map((one) => one.replace('#define F 3', '#define F BAD'))
-  const third = browser(parallel), ahead = third.scene.atumAhead
-  ahead.begin(third.canvas, JSON.stringify(odd))
+  // Wanted before their turn: the one that is being made is waited for, the one that is not yet begun is made at once, and neither is made twice.
+  const long = JSON.parse(list), soon = browser(parallel)
+  long.first = 1
+  soon.scene.atumAhead.begin(soon.canvas, JSON.stringify(long))
+  soon.scene.atumAhead.seen()
+  const early = soon.canvas.getContext('webgl2', how)
+  for (const n of [1, 3]) assert.ok(early.getProgramParameter(make(early, vertex(n), fragment(n)), early.LINK_STATUS))
+  await soon.scene.atumAhead.ready
+  await new Promise((then) => setTimeout(then, 400))
+  game(early)
+  const { waited, hurried, missed, done } = soon.scene.atumAhead
+  assert.deepEqual([waited, hurried, missed, done], parallel ? [2, 0, 1, 1] : [1, 1, 1, 1])
+  assert.equal(soon.card.linked, 6)
+  // The next list begins with what this run asked for, in that order, and has all the rest.
+  const order = JSON.parse(soon.scene.atumAhead.list())
+  assert.equal(order.programs.length, 6)
+  assert.equal(order.shaders.length, 6)
+  assert.deepEqual(order.programs.slice(0, 2), [plan.programs[0], plan.programs[4]])
+
+  // A shader on the list that does not compile here is found out where Godot asks.
+  const third = browser(parallel, '#define F 3'), ahead = third.scene.atumAhead
+  ahead.begin(third.canvas, list)
   await ahead.ready
   await new Promise((then) => setTimeout(then, 200))
   const on3 = third.canvas.getContext('webgl2', how)
-  const bad = third.card.sent.find((text) => text.includes('BAD'))
+  const bad = third.card.sent.find((text) => text.includes('#define F 3'))
   const s3 = on3.createShader(35632)
   // As Godot would send it: before the page mends it.
-  on3.shaderSource(s3, fragment('BAD'))
+  on3.shaderSource(s3, fragment(3))
   on3.compileShader(s3)
   assert.ok(bad && !on3.getShaderParameter(s3, on3.COMPILE_STATUS) && on3.getShaderInfoLog(s3) === 'bad', 'a broken shader is called sound')
+  // And before anybody has tried it, its program says so.
+  const untried = browser(parallel, '#define F 3'), at = untried.canvas
+  untried.scene.atumAhead.begin(at, JSON.stringify({ ...plan, first: 0, programs: [...Array(12).fill(plan.programs[0]), ...plan.programs] }))
+  const broken = make(at.getContext('webgl2', how), vertex(3), fragment(3))
+  assert.ok(!at.gl.getProgramParameter(broken, at.gl.LINK_STATUS) && at.gl.getProgramInfoLog(broken) === 'bad', 'a broken program is called sound')
   // Linked again, a program answers for itself: with a broken part it is broken.
   const twice = make(on3, vertex(1), fragment(1))
   assert.ok(twice.ahead)

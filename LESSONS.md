@@ -365,3 +365,10 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **A clipped hedge is a roof to a laser.** Flat, dense and sharp at its rim. Only a photograph with infrared tells them apart, and only the laser tells a hedge from a lawn. Take both.
 - **Lay what was read over the photograph, a hundred metres to a row.** Seven such pictures showed every mistake in a minute that no count had shown: rims of trees, parked cars, a garage that no map has.
 - **What was seen beats what was made up.** An invented garage opened onto a real hedge seven metres before it. Whenever something measured is added, ask what invented things it stands in the way of.
+- **A browser is another renderer, not a slower one.** Our pictures came out dark because it takes colours as finished, not because it is weak. Lay the same views of both beside each other first, then look for speed.
+- **Freezes and slowness are different faults.** Malibu ran at 30 frames a second and still stood still for ten seconds at dusk, because a shader is made when it is first needed. Let the game show all it has once, by day, night and in the rain, write down what it asked for, and make that while the files travel. A dense screen asks for others: go round twice.
+- **Find out what a frame waits for before changing what it draws.** A quarter of the time went to a question to the graphics card that nobody needed, and to looking 170 times a frame for files that were not there.
+- **Safari waits a tenth of a second for each shader that comes too late, Chrome hardly at all.** The same page that passed in Chrome stood still for up to six seconds there. The list of shaders must be complete, down to what only the mirrors draw, and in the order in which a drive needs them. After that the longest pause was 0.2 s.
+- **While something is still coming, the world must stand still.** A curtain only hides. Behind it a car drove on and saved its trip.
+- **Test at the player's window size.** At 1280 by 720 all was well. On a Retina screen the game filled two thirds of the page.
+- **Listen as well.** The browser build was silent, and nothing had complained.

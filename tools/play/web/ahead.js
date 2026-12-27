@@ -2,23 +2,26 @@
 // there on the road. This makes all of them while the files are still travelling, many at a time as KHR_parallel_shader_compile lets it, and hands each one over when Godot asks for it.
 //
 // Which ones, only a run of the game can tell. `atumAhead.list()` in the console gives the list of all that were made so far; laid beside the page as programs.json it is what the next visit
-// makes ahead. A shader that is missing from the list, or has changed since, is made the old way and counted in `atumAhead.missed`. This goes before renderer.js, so that the list holds what
-// the graphics card really gets.
+// makes ahead. A shader that is missing from the list, or has changed since, is made the old way and counted in `atumAhead.missed`. One that Godot wants before its turn is counted in `waited`
+// when it was under way, and in `hurried` when it was not even begun. This goes before renderer.js, so that the list holds what the graphics card really gets.
 //
 // The game cannot begin without those that it needs at once: `atumAhead.ready` waits for them alone. The others are made while somebody plays. To tell them apart, call `atumAhead.seen()` in the
-// run that makes the list, as soon as the first picture is there.
+// run that makes the list, as soon as the first picture is there. The others follow in the order in which that run asked for them, so the last run that writes the list should be an ordinary
+// drive from the beginning: Safari takes a tenth of a second for each one that comes too late, and the game stands still for that long.
 (() => {
   const gl = WebGL2RenderingContext.prototype
   const { attachShader, compileShader, createProgram, createShader, deleteProgram, deleteShader, detachShader, getExtension, getProgramParameter, getShaderInfoLog, getShaderParameter, linkProgram, shaderSource, transformFeedbackVaryings } = gl
   const open = HTMLCanvasElement.prototype.getContext
   const TOGETHER = 24, LATER = 10
 
-  const lines = [], line = new Map(), shaders = [], known = new Map(), programs = [], listed = new Map(), asked = new Map(), early = new Set(), extensions = new Set()
+  const lines = [], line = new Map(), shaders = [], known = new Map(), programs = [], listed = new Map(), asked = new Map(), early = new Set(), extensions = new Set(), order = new Set()
   let given = null, watching = true
-  // What is ready, for the one picture (context) it was made in, and the shaders that are known to be sound there. Both are empty again if the graphics card forgets everything.
-  const made = new Map(), sound = new Set()
-  let home = null
-  const told = window.atumAhead = { all: 0, done: 0, taken: 0, missed: 0, list, begin, seen: () => { watching = false }, ready: Promise.resolve() }
+  // What is ready, for the one picture (context) it was made in, what is being made and what waits for its turn. All are empty again if the graphics card forgets everything.
+  const made = new Map(), under = [], waiting = []
+  // The shaders that are on the list, and those of them that this graphics card would not have.
+  const expected = new Set(), refused = new Set()
+  let home = null, settle = null, drop = null
+  const told = window.atumAhead = { all: 0, done: 0, taken: 0, waited: 0, hurried: 0, missed: 0, list, begin, seen: () => { watching = false }, ready: Promise.resolve() }
 
   const mark = (text) => {
     let a = 0xdeadbeef, b = 0x41c6ce57
@@ -39,7 +42,7 @@
   const read = (runs) => { const out = []; for (let i = 0; i < runs.length; i += 2) for (let k = 0; k < runs[i + 1]; k++) out.push(lines[runs[i] + k]); return out.join('\n') }
   const note = (kind, key, text) => {
     let at = known.get(key)
-    if (at === undefined) { at = shaders.push([kind, write(text)]) - 1; known.set(key, at) }
+    if (at === undefined) { at = shaders.push([kind, write(text), key]) - 1; known.set(key, at) }
     return at
   }
   const keep = (key, row) => { if (listed.has(key)) listed.get(key).push(row); else listed.set(key, [row]) }
@@ -50,7 +53,7 @@
   }
 
   function list() {
-    const rows = [...programs.filter((row) => early.has(row)), ...programs.filter((row) => !early.has(row))]
+    const rows = [...new Set([...programs.filter((row) => early.has(row)), ...order, ...programs, ...waiting])]
     return JSON.stringify({ context: given, extensions: [...extensions], first: early.size, lines, shaders, programs: rows })
   }
 
@@ -73,33 +76,33 @@
       live.set(i, it)
       return it
     }
-    plan.shaders.forEach(([kind, runs]) => shaders.push([kind, runs]))
+    plan.shaders.forEach((one) => { shaders.push(one); if (one[2]) expected.add(one[2]) })
     told.all = plan.first ?? plan.programs.length
     for (const row of plan.programs.slice(0, plan.first ?? 0)) early.add(row)
     given ??= plan.context
-    const waiting = [...plan.programs], under = []
+    waiting.push(...plan.programs)
     let finish
     told.ready = new Promise((then) => { finish = then })
     home = on
-    const forget = () => { home = null; made.clear(); sound.clear(); waiting.length = under.length = 0; finish() }
+    const forget = () => { home = null; made.clear(); expected.clear(); waiting.length = under.length = 0; finish() }
     canvas.addEventListener('webglcontextlost', forget)
     let ended = 0
+    drop = (parts) => {
+      told.done = Math.min(++ended, told.all)
+      for (const p of parts) { uses.set(p, uses.get(p) - 1); if (!uses.get(p) && live.has(p)) { deleteShader.call(on, live.get(p)); live.delete(p) } }
+    }
+    settle = ([program, key, parts]) => {
+      if (getProgramParameter.call(on, program, on.LINK_STATUS)) made.set(key, [...(made.get(key) ?? []), program])
+      else { deleteProgram.call(on, program); for (const p of parts) refused.add(keys[p]) }
+      drop(parts)
+    }
     // Whatever goes wrong here must not keep the game from beginning.
     const turn = () => { try { if (home === on) step() } catch (why) { console.warn('No more shaders ahead:', why); forget() } }
     const step = () => {
       if (on.isContextLost()) return forget()
-      for (let i = under.length - 1; i >= 0; i--) {
-        const [program, key, parts] = under[i]
-        if (side && !getProgramParameter.call(on, program, side.COMPLETION_STATUS_KHR)) continue
-        under.splice(i, 1)
-        ended++
-        told.done = Math.min(ended, told.all)
-        if (getProgramParameter.call(on, program, on.LINK_STATUS)) {
-          made.set(key, [...(made.get(key) ?? []), program])
-          for (const p of parts) sound.add(keys[p])
-        }
-        else deleteProgram.call(on, program)
-        for (const p of parts) { uses.set(p, uses.get(p) - 1); if (!uses.get(p)) { deleteShader.call(on, live.get(p)); live.delete(p) } }
+      // The oldest first, and no more questions after the first that is not ready: in Safari each one waits for the graphics card.
+      while (under.length && (!side || getProgramParameter.call(on, under[0][0], side.COMPLETION_STATUS_KHR))) {
+        settle(under.shift())
         if (!side) break
       }
       const began = performance.now()
@@ -116,7 +119,7 @@
         under.push([program, key, [v, f]])
       }
       if (ended >= told.all) finish()
-      if (waiting.length || under.length) setTimeout(turn, ended < told.all ? 4 : 15)
+      if (waiting.length || under.length) setTimeout(turn, ended < told.all ? 4 : 30)
     }
     turn()
   }
@@ -129,8 +132,8 @@
   gl.createShader = function (kind) { const it = createShader.call(this, kind); if (it) it.kind = kind; return it }
   gl.shaderSource = function (shader, text) { shader.words = text; shader.key = mark(text); shader.late = false }
   gl.compileShader = function (shader) {
-    // One that was made ahead is not made again, unless it turns out to belong to a program that was not.
-    if (this === home && sound.has(shader.key)) shader.late = true
+    // One that is on the list is made with its program, not here, where Godot would wait for it alone. If this graphics card does not have it after all, the program says so when it is linked.
+    if (this === home && expected.has(shader.key) && !refused.has(shader.key)) shader.late = true
     else now(this, shader)
   }
   const now = (on, shader) => { shader.late = false; shaderSource.call(on, shader, shader.words ?? read(shaders[known.get(shader.key)][1])); compileShader.call(on, shader) }
@@ -139,13 +142,33 @@
   gl.attachShader = function (program, shader) { (program.parts ??= []).push(shader); attachShader.call(this, program, shader) }
   gl.detachShader = function (program, shader) { program.parts = program.parts?.filter((s) => s !== shader); detachShader.call(this, program, shader) }
   gl.transformFeedbackVaryings = function (program, names, mode) { program.varyings = names; program.mode = mode; transformFeedbackVaryings.call(this, program, names, mode) }
+  // One that is ready; or one that is being made, which is sooner there than a new one; or none, and then nobody else begins it.
+  const hand = (key) => {
+    const ready = made.get(key)?.shift()
+    if (ready) return ready
+    const at = under.findIndex((one) => one[1] === key)
+    if (at >= 0) {
+      told.waited++
+      settle(under.splice(at, 1)[0])
+      return made.get(key)?.shift()
+    }
+    const next = waiting.findIndex(([v, f, varyings, mode]) => named(shaders[v][2], shaders[f][2], varyings, mode) === key)
+    if (next >= 0) {
+      told.hurried++
+      const [row] = waiting.splice(next, 1)
+      drop(row.slice(0, 2))
+      for (const i of row.slice(0, 2)) known.set(shaders[i][2], i)
+      programs.push(row)
+      keep(key, row)
+    }
+    else if (told.all) told.missed++
+  }
   gl.linkProgram = function (program) {
     // Linked a second time, it is another program.
     if (program.ahead) { deleteProgram.call(this, program.ahead); program.ahead = undefined }
-    const key = nameOf(program), ahead = this === home ? made.get(key)?.shift() : undefined, parts = program.parts ?? []
+    const key = nameOf(program), ahead = this === home ? hand(key) : undefined, parts = program.parts ?? []
     if (ahead) { told.taken++; program.ahead = ahead }
     else {
-      if (told.all) told.missed++
       for (const s of parts) if (s.late) now(this, s)
       linkProgram.call(this, program)
     }
@@ -158,7 +181,9 @@
       programs.push(row)
       keep(key, row)
     }
-    if (watching && listed.get(key)?.[turn]) early.add(listed.get(key)[turn])
+    const row = listed.get(key)?.[turn]
+    if (row) order.add(row)
+    if (row && watching) early.add(row)
     // Its words are on the list now, and can be read from there.
     for (const s of parts) if (known.has(s.key)) s.words = undefined
   }
