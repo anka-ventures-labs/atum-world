@@ -2,7 +2,7 @@
 // this only sends files. It listens on this computer alone unless told otherwise; `tailscale serve --bg --https=8450 http://127.0.0.1:8020` shows it to a private network.
 import { createServer } from 'node:http'
 import { closeSync, createReadStream, fstatSync, openSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, extname, join, sep } from 'node:path'
+import { extname, join, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 import { VERSION } from './publish.mjs'
@@ -21,19 +21,24 @@ export function handler(folder) {
     if (ask.method !== 'GET' && ask.method !== 'HEAD') return answer.writeHead(405).end()
     let file
     try {
-      const { pathname } = new URL(ask.url, 'http://x')
+      const { pathname, search } = new URL(ask.url, 'http://x')
       file = realpathSync(join(root, decodeURIComponent(pathname)))
       // More than one game may lie in the place, each in a folder with a page of its own.
       if ((file === root || file.startsWith(root + sep)) && statSync(file).isDirectory()) {
-        file = join(file, 'index.html')
-        if (!statSync(file).isFile()) throw 0
+        file = realpathSync(join(file, 'index.html'))
+        if (!file.startsWith(root + sep) || !statSync(file).isFile()) throw 0
         // Without the stroke at its end a page looks for its files one folder too high.
-        if (!pathname.endsWith('/')) return answer.writeHead(302, { location: `./${encodeURIComponent(basename(dirname(file)))}/` }).end()
+        if (!pathname.endsWith('/')) return answer.writeHead(302, { location: `./${pathname.split('/').at(-1)}/${search}` }).end()
       }
       if (!file.startsWith(root + sep) || !statSync(file).isFile()) throw 0
     } catch { return answer.writeHead(404).end() }
     // Opened once: what is told about a file and what is sent of it are one and the same, even if a new page takes its name meanwhile.
-    const open = (name) => { try { return openSync(name) } catch { return null } }
+    const open = (name) => {
+      try {
+        const path = realpathSync(name)
+        return path.startsWith(root + sep) && statSync(path).isFile() ? openSync(path) : null
+      } catch { return null }
+    }
     let from = takes(ask.headers['accept-encoding'], 'br') ? open(file + '.br') : null
     const packed = from !== null
     from ??= open(file)

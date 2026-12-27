@@ -22,7 +22,7 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	var folder: String = OS.get_cmdline_user_args()[0]
 	var places: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder + "/walking.json"))
-	for title in ["flat", "yard", "cracks"]:
+	for title in ["flat", "yard", "cracks", "turned hall"]:
 		the_grid(title, places[title])
 	rooms(places.flat)
 	yard(places.yard)
@@ -46,6 +46,7 @@ func build(place: Dictionary, walks := true) -> Walker:
 	var ground := Ground.new()
 	for f in place.floors:
 		ground.floors.append({"min_x": f.min[0], "max_x": f.max[0], "min_z": f.min[1], "max_z": f.max[1], "y": f.get("y", 0.0)})
+		if f.has("rotation"): ground.floors.back().rotation = f.rotation
 	for b in place.blocks:
 		ground.blocks[b.id] = {"at": Vector3(b.at[0], b.at[1], b.at[2]), "size": Vector3(b.size[0], b.size[1], b.size[2]), "kind": b.kind}
 		if b.has("rotation"): ground.blocks[b.id].rotation = b.rotation

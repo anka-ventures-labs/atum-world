@@ -187,6 +187,20 @@ def refused():
 
 if __name__ == "__main__":
     out = {}
+    # The long ends of a turned hall lie outside its old box. A kerb thinner than a cell cuts it in two.
+    for angle in [math.pi / 2, -0.65]:
+        turn = lambda x, z: (2 + math.cos(angle) * x + math.sin(angle) * z, 1 - math.sin(angle) * x + math.cos(angle) * z)
+        hall = dict(id="hall", min=[-1, 0], max=[5, 2], rotation=angle)
+        place = lone([hall], start=turn(-2, 0))
+        grid = walk_grid(**place)
+        def reached(grid, at):
+            i, j = np.rint((np.array(at) - grid["origin"]) / grid["cell"]).astype(int)
+            return decode(grid)[0][j, i]
+        assert reached(grid, turn(2, 0))
+        out["turned hall"] = dict(place, grid=grid)
+        x, z = turn(0.02, 0)
+        kerb = dict(id="kerb", min=[x - 0.005, z - 1.2], max=[x + 0.005, z + 1.2], rotation=angle, y=0.5)
+        assert not reached(walk_grid(**lone([kerb, hall], start=turn(-2, 0))), turn(2, 0)), "walked through a turned kerb"
     for name, make, reached in (("flat", flat, {"hall", "study"}), ("yard", yard, {"ledge", "terrace", "grass"}), ("cracks", cracks, {"near", "bridge", "far"}),
                                 ("cracks turned", lambda: cracks(True), {"near", "bridge", "far"}), ("narrow", narrow, {"corridor"}), ("narrow turned", lambda: narrow(True), {"corridor"})):  # fmt: skip
         place = make()

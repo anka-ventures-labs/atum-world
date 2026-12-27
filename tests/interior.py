@@ -452,6 +452,7 @@ def refused():
         (sets("shell", ceiling_height="2.7"), "expected number, got text"),
         (sets("shell", ceiling_height=1.5), "1.5 is below 2"),
         (sets("fixtures/sofa", type="soffa"), "no type 'soffa'. Did you mean sofa"),
+        (adds("fixtures", id="sink", room="main", pos=[1, 1], type="slab_vanity", params=dict(width=0.6, drawer_width=0.48)), "sink: no room for the basin"),
         (sets("fixtures/sofa", style="gilded"), "'gilded' is not one of"),
         (sets("fixtures/sofa", yaw_deg=45), "45 is not one of"),
         (sets("fixtures/sofa", pos=[1, True]), "expected number, got true or false"),
