@@ -34,7 +34,7 @@ var own := Rect2(-1e9, -1e9, 2e9, 2e9)
 ## Pieces built per follow() call; smaller on threadless web so no frame stalls.
 var batch_size := 1 if OS.has_feature("web") else 8
 ## Time budget per follow() call in incremental mode (milliseconds). 0 builds full batch_size pieces per frame.
-var step_budget_ms := 4.0 if OS.has_feature("web") else 0.0
+var step_budget_ms := 4.5 if OS.has_feature("web") else 0.0
 ## When true, build pieces incrementally on the main thread without WorkerThreadPool.
 var incremental := OS.has_feature("web")
 ## The heights alone, for whoever asks on another thread or longer than this land lasts.
@@ -287,6 +287,51 @@ func complete() -> bool:
 	return _left.is_empty() and _task < 0 and _builder == null
 
 
+## True when every unbuilt piece lies farther than `radius` metres from `at`.
+func near_complete(at: Vector3, radius: float) -> bool:
+	if _task >= 0: return false
+	var local_at := at - global_position if is_inside_tree() else at
+	var p := Vector2(local_at.x, local_at.z)
+	var span := piece_size * cell
+	if _builder != null:
+		var b := Rect2(x + _builder.first.x * cell, z + _builder.first.y * cell, span, span)
+		if p.distance_to(p.clamp(b.position, b.end)) <= radius: return false
+	for first in _left:
+		var b := Rect2(x + first.x * cell, z + first.y * cell, span, span)
+		if p.distance_to(p.clamp(b.position, b.end)) <= radius: return false
+	return true
+
+
+## Synchronously build only unbuilt pieces within `radius` metres of `at` (avoids multi-second full-stretch stalls on cross()).
+func fill_near(at: Vector3, radius: float) -> void:
+	_wait()
+	var local_at := at - global_position if is_inside_tree() else at
+	var p := Vector2(local_at.x, local_at.z)
+	var span := piece_size * cell
+	if _builder != null:
+		var b := Rect2(x + _builder.first.x * cell, z + _builder.first.y * cell, span, span)
+		if p.distance_to(p.clamp(b.position, b.end)) <= radius:
+			_builder.step(0)
+			var res := _builder.mesh
+			var first := _builder.first
+			_builder = null
+			if res != null:
+				var node := MeshInstance3D.new()
+				node.mesh = res
+				node.position = Vector3(x + first.x * cell, 0, z + first.y * cell)
+				node.material_override = material
+				add_child(node)
+				pieces[first] = node
+	var near_batch: Array[Vector2i] = []
+	var keep_left: Array[Vector2i] = []
+	for first in _left:
+		var b := Rect2(x + first.x * cell, z + first.y * cell, span, span)
+		if p.distance_to(p.clamp(b.position, b.end)) <= radius: near_batch.append(first)
+		else: keep_left.append(first)
+	_left = keep_left
+	if not near_batch.is_empty(): _make_inline(near_batch)
+
+
 ## Makes the nearest missing pieces on other threads and shows them when they are done.
 func follow(at: Vector3) -> void:
 	if _task >= 0:
@@ -351,7 +396,13 @@ func _make_inline(batch: Array) -> void:
 	var only := _only_rect()
 	var deep := water - 3.0
 	for first: Vector2i in batch:
-		var res := _piece(first, heights, _taken, _blind, only, deep, piece_size, _compat)
+		var res: Resource = null
+		if _compat and not _blind:
+			var b := _PieceBuilder.begin(first, heights, _taken, only, deep, piece_size)
+			b.step(0)
+			res = b.mesh
+		else:
+			res = _piece(first, heights, _taken, _blind, only, deep, piece_size, _compat)
 		if res == null: continue
 		var node := MeshInstance3D.new()
 		node.mesh = res.get_mesh() if _blind else res

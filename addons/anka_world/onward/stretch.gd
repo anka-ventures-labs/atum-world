@@ -362,25 +362,29 @@ class Reader:
 				_bed_row = 0
 				_phase = 5
 			5:
-				# Phase 5: bed R16F texture built in 64-row bands within 4 ms budget.
+				# Phase 5: bed R16F texture built in 64-row bands within 4 ms budget; upload runs on its own step.
 				var t0 := Time.get_ticks_usec()
 				var heights: Land.Heights = _out.town.land.heights
 				var cols := heights.columns
 				var rows := heights.rows
-				var band := 64
-				while _bed_row < rows:
-					var take := mini(band, rows - _bed_row)
-					var chunk := Image.create_from_data(cols, take, false, Image.FORMAT_RF, heights.y.slice(_bed_row * cols, (_bed_row + take) * cols).to_byte_array())
-					chunk.convert(Image.FORMAT_RH)
-					_bed_half.append_array(chunk.get_data())
-					_bed_row += take
-					if budget_usec > 0 and Time.get_ticks_usec() - t0 >= budget_usec:
-						_note("bed_tex", t0)
-						return false
+				if _bed_row < rows:
+					var band := 64
+					while _bed_row < rows:
+						var take := mini(band, rows - _bed_row)
+						var chunk := Image.create_from_data(cols, take, false, Image.FORMAT_RF, heights.y.slice(_bed_row * cols, (_bed_row + take) * cols).to_byte_array())
+						chunk.convert(Image.FORMAT_RH)
+						_bed_half.append_array(chunk.get_data())
+						_bed_row += take
+						if budget_usec > 0 and Time.get_ticks_usec() - t0 >= budget_usec:
+							_note("bed_tex", t0)
+							return false
+					_note("bed_tex", t0)
+					if budget_usec > 0: return false
+					t0 = Time.get_ticks_usec()
 				var image := Image.create_from_data(cols, rows, false, Image.FORMAT_RH, _bed_half)
 				_bed_half = PackedByteArray()
 				_out.bed = ImageTexture.create_from_image(image)
-				_note("bed_tex", t0)
+				_note("bed_upload", t0)
 				# If plants are enabled (local native/desktop), open full Growth now that heights exist.
 				if _later == null and not _out.has("growth") and _has_file("growth.json"):
 					var t1 := Time.get_ticks_usec()
@@ -858,7 +862,17 @@ func light(outside: Vector3, sun: Vector3, lit: float) -> void:
 	if houses: houses.light(outside, sun, lit)
 
 
-func complete(eye: Vector3) -> bool: return land.complete() and town.complete(eye) and (houses == null or houses.ready_far())
+func complete(eye: Vector3) -> bool:
+	if houses != null and not houses.ready_far(): return false
+	if land.incremental: return land.complete() and town.complete_near(eye, 400.0)
+	return land.complete() and town.complete(eye)
+
+
+## Synchronously build only immediate ground around `eye` (for incremental cross() without a multi-second full-stretch stall).
+func fill_near(eye: Vector3, radius := 256.0) -> void:
+	if houses:
+		while not houses.ready_far(): houses.step_far()
+	land.fill_near(eye, radius)
 
 
 ## All that is in sight, at once: behind a curtain.
@@ -870,18 +884,30 @@ func fill(eye: Vector3) -> void:
 
 
 func follow(dt: float, eye: Vector3) -> void:
+	var t0 := Time.get_ticks_usec()
+	var th := 0
 	if houses and not houses.ready_far():
 		houses.step_far()
+		th = Time.get_ticks_usec() - t0
+	var tt0 := Time.get_ticks_usec()
 	town.follow(eye)
+	var tt := Time.get_ticks_usec() - tt0
+	var tf0 := Time.get_ticks_usec()
 	if houses and houses.ready_far(): houses.follow(eye - position)
+	var tf := Time.get_ticks_usec() - tf0
+	var tl0 := Time.get_ticks_usec()
 	land.follow(eye)
+	var tl := Time.get_ticks_usec() - tl0
 	if sea: sea.show_at(dt, eye)
 	for fall in falls: if fall.visible: fall.show_at(dt)
 	var far := away(eye)
 	if far < NEARER and _to_come: _to_come.pop_front().call()
-	if far > CLOSE: return
-	if parked: parked.sync(eye - position)
-	if visitors: visitors.step(dt, eye - position)
+	if far <= CLOSE:
+		if parked: parked.sync(eye - position)
+		if visitors: visitors.step(dt, eye - position)
+	var tot := Time.get_ticks_usec() - t0
+	if OS.has_feature("web") and tot > 25000:
+		print("SLOW_STRETCH %s %.1f ms (houses_far=%.1f town=%.1f houses_near=%.1f land=%.1f)" % [id, tot * 0.001, th * 0.001, tt * 0.001, tf * 0.001, tl * 0.001])
 
 
 ## Release heavy CPU/GPU references immediately on eviction (before queue_free completes).

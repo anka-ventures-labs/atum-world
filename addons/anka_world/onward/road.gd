@@ -361,9 +361,10 @@ func cross(body: Vector3) -> bool:
 	for go in 2:
 		for one: Stretch in stretches.values():
 			if one == here or one.away(body) > 0.0: continue
-			# Somebody was faster than the threads. A pause is better than no ground.
+			# Somebody was faster than the threads. On web build only the ground underfoot so crossing never freezes for seconds.
 			if _hidden.has(one.id):
-				one.fill(body)
+				if incremental: one.fill_near(body, 256.0)
+				else: one.fill(body)
 				_hidden.erase(one.id)
 				_show(one)
 			var by := Vector3(origin.x - one.at.x, 0, origin.y - one.at.y)
