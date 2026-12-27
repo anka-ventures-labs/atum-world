@@ -8,6 +8,9 @@ const RETURN := .14 # normal rebound speed fraction, estimated
 const RUB := .28 # estimated tangential friction coefficient
 var active := false
 var hits := 0
+var count := 0
+var peak := 0
+var total_work := 0.
 var work := 0.
 var other_work := 0.
 var applied := 0.
@@ -32,6 +35,7 @@ var _delay := 0.
 var _frame := -1
 
 func _init(lower:CollisionShape3D) -> void:
+	if lower==null: return # a per-contact end copies its parent's dimensions
 	_half=lower.shape.size*.5
 	_mid=lower.position
 
@@ -45,20 +49,20 @@ static func _inverse(body:RigidBody3D,at:Vector3,axis:Vector3) -> float:
 	var torque:=(at-body.to_global(body.center_of_mass)).cross(axis)
 	return 1./body.mass+torque.dot(body.get_inverse_inertia_tensor()*torque)
 
-# Sweep the lower boxes on the four horizontal separating axes. Very
-# oblique hits, vertical misses and existing overlaps stay with Jolt.
-func _find(a,b,dt:float) -> bool:
+# Sweep the lower boxes on the four horizontal separating axes. The
+# result packs the inward contact normal and the time of first overlap.
+func _sweep(a,b) -> Array:
 	var q=b.pair
 	var ua:Basis=a.global_basis
 	var ub:Basis=b.global_basis
 	var ca:Vector3=a.to_global(_mid)
 	var cb:Vector3=b.to_global(q._mid)
 	var delta:=ca-cb
-	if absf(delta.y)>.38 or minf(ua.y.y,ub.y.y)<.95: return false
+	if absf(delta.y)>.38 or minf(ua.y.y,ub.y.y)<.95: return []
 	var va:=_velocity(a,ca)
 	var vb:=_velocity(b,cb)
 	var start:=-INF
-	var stop:=dt
+	var stop:=INF
 	var n:=Vector3.ZERO
 	for axis:Vector3 in [ua.x,ua.z,ub.x,ub.z]:
 		var u:=axis.slide(Vector3.UP).normalized()
@@ -66,15 +70,29 @@ func _find(a,b,dt:float) -> bool:
 		var r:float=_radius(ua,u)+q._radius(ub,u)
 		var rate:float=(va-vb).dot(u)
 		if absf(rate)<.0001:
-			if absf(d)>r: return false
+			if absf(d)>r: return []
 			continue
 		var near:=(-signf(rate)*r-d)/rate
 		if near>start:
 			start=near
 			n=-signf(rate)*u
 		stop=minf(stop,(signf(rate)*r-d)/rate)
-		if start>stop: return false
-	if start<-.003 or stop<0.: return false
+		if start>stop: return []
+	if stop<0.: return []
+	return [n,start]
+
+func _find(a,b,dt:float) -> bool:
+	var hit:=_sweep(a,b)
+	if hit.is_empty() or hit[1]>dt or hit[1]<-.003: return false
+	var start:float=hit[1]
+	var n:Vector3=hit[0]
+	var q=b.pair
+	var ua:Basis=a.global_basis
+	var ub:Basis=b.global_basis
+	var ca:Vector3=a.to_global(_mid)
+	var cb:Vector3=b.to_global(q._mid)
+	var va:=_velocity(a,ca)
+	var vb:=_velocity(b,cb)
 	var forward_a:=absf(ua.z.dot(n))
 	var forward_b:=absf(ub.z.dot(n))
 	if maxf(forward_a,forward_b)<.94: return false
@@ -108,6 +126,8 @@ func _find(a,b,dt:float) -> bool:
 func _begin(a,b,n:Vector3,p:Vector3,lp:Vector3,speed:float,wide:float) -> void:
 	hits+=1
 	active=true
+	count=1
+	peak=1
 	peer_id=b.get_instance_id()
 	a._recent[peer_id]=a.REBOUND
 	elapsed=0.
@@ -121,6 +141,10 @@ func _begin(a,b,n:Vector3,p:Vector3,lp:Vector3,speed:float,wide:float) -> void:
 	normal=n
 	local_point=lp
 	_direction=a.global_basis.inverse()*n
+	# Singular diagonal corners must choose the same material on a
+	# mirrored launch. Float roundoff can otherwise flip front to side.
+	if a.multi_crush and absf(absf(_direction.z)-absf(_direction.x))<.00001:
+		_direction.z=signf(_direction.z)*absf(_direction.x)
 	face=Wreck.face_of(_direction)
 	_wide=wide
 	var name:String=Wreck.NAMES[face]
@@ -138,17 +162,22 @@ func _begin(a,b,n:Vector3,p:Vector3,lp:Vector3,speed:float,wide:float) -> void:
 func release(a) -> void:
 	if not active: return
 	active=false
+	count=0
 	var b=instance_from_id(peer_id)
 	if not is_instance_valid(b): return
 	if _owner: a.remove_collision_exception_with(b)
 	else: b.remove_collision_exception_with(a)
-	if b.pair: b.pair.active=false
+	if b.pair:
+		b.pair.active=false
+		b.pair.count=0
 
-func _press(a,part:float) -> void:
+func _press(a,part:float,batch:=false) -> void:
 	if part<=0.: return
 	work+=part
-	a.car.wreck.press(local_point,_direction,part,{"wide":_wide,"low":.19,"high":.87,"plastic":true})
-	a.skin.update()
+	total_work+=part
+	a.car.wreck.press(local_point,_direction,part,{"wide":_wide,"low":.19,"high":.87,
+		"plastic":true,"batch":batch and a.pair.count>1})
+	if not batch: a.skin.update()
 
 func _report(a) -> void:
 	if applied<=0.: return
@@ -230,7 +259,7 @@ func step(a,dt:float) -> void:
 	if not active:
 		if a.freeze or not a.car.wreck or (a.pulse and is_instance_valid(a.pulse.wall)): return
 		for b in a.get_tree().get_nodes_in_group(a.CARS):
-			if a==b or b.freeze or not b.pair or b.pair.active: continue
+			if a==b or b.freeze or not b.pair or b.multi_crush or b.pair.active: continue
 			if not is_instance_valid(b.car) or not b.car.wreck: continue
 			if not (a.collision_mask & b.collision_layer) or not (b.collision_mask & a.collision_layer): continue
 			if b.get_world_3d()!=a.get_world_3d() or b.pair._frame==frame: continue

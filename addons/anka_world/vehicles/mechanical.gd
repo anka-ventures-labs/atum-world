@@ -5,6 +5,8 @@ extends RefCounted
 const HUB_WORK := 395000. # J of effective impact work centred on one corner
 const DRIVE_WORK := 500000. # J at the centre of the front subframe
 const WHEEL_MASS := 31. # kg
+const TIE_ROD := .40 # of local capacity, estimates
+const BEARING := .59
 var loose := {} # wheel id -> world-space RigidBody3D
 var damage := {} # estimated wear of that wheel's suspension and axle, 0..1
 var power := 1. # available fraction of drive force
@@ -25,12 +27,46 @@ var _base_mass := 0.
 var _links := false
 var bend := {}
 var drop := {}
+# A broken tie rod no longer follows the rack. A seized bearing must
+# slide in either direction, even if the ABS would release the brake.
+var broken := {} # front wheel id -> retained angle from centre, radians
+var locked := {} # attached wheel id -> true
+var drag := 0. # N at the current ground contact of a trailing cover
+var _failures := false
+
+
+func skid(w: Dictionary, v: Vector2, grip: float, quarter: float, dt: float) -> Vector2:
+	w.tread = 0.
+	w.slip = -v.x / maxf(absf(v.x), 3.)
+	# Isotropic sliding friction. Bound the impulse near rest, including
+	# when moving backwards or crossing the road sideways.
+	w.force = (-v * (.6 * quarter / dt)).limit_length(.88 * grip)
+	return w.force
+
+
+# The cover probe determines whether it touches. Oppose the velocity
+# of that point, including yaw, so the force can never drive a spin.
+func scrape(shell, state: PhysicsDirectBodyState3D) -> void:
+	drag = 0.
+	if not shell.dragging or not _failures: return
+	var arm: Vector3 = shell.scrape_at - state.transform.origin
+	var offset_to_centre: Vector3 = arm - state.transform.basis * shell.center_of_mass
+	var v: Vector3 = state.linear_velocity + state.angular_velocity.cross(offset_to_centre)
+	v = v.slide(Vector3.UP)
+	var speed := v.length()
+	if speed < .02: return
+	# Estimate 8 kg of plastic plus clip preload increasing under drag.
+	# Limit the edge impulse close to rest and apply it at the torn end.
+	drag = minf(42. + 170. * smoothstep(0., 14., speed), shell.mass * .08 * speed / state.step)
+	state.apply_force(-v * (drag / speed), arm)
 
 
 func setup(shell) -> void:
 	_base_mass = shell.mass
 	_split = shell.dynamics6
 	_links = shell.pair_crush
+	_failures = _links and _split and shell.multi_crush
+	if shell.car.wreck: shell.car.wreck.fold_corners = _failures
 	for key in shell.wheels:
 		damage[key] = 0.
 		if _links:
@@ -68,7 +104,7 @@ func _refresh(shell) -> void:
 	power = 0.
 	for key in shell.wheels:
 		var w: Dictionary = shell.wheels[key]
-		var enabled: bool = not (w.failed or loose.has(key) or _pending.has(key) or damage[key] > .68)
+		var enabled: bool = not (w.failed or loose.has(key) or _pending.has(key) or locked.has(key) or damage[key] > .68)
 		var scale: float = axle_power[0 if w.at.z < 0. else 1.] * (1. - damage[key]) if enabled else 0.
 		_available[key] = scale
 		power += .25 * scale
@@ -120,6 +156,7 @@ func impact(shell, point: Vector3, normal: Vector3, work: float) -> void:
 		var strain := smoothstep(.04, .345, shift.length())
 		damage[key] = minf(1., maxf(damage[key] + local, strain))
 		if _links: _fold(key, at, normal, local)
+		if _failures: _fail(shell, key, at)
 		if damage[key] >= 1.:
 			# Preserve the wheel's last visible spin, position and camber,
 			# even when saved from the collision signal before release.
@@ -129,6 +166,23 @@ func impact(shell, point: Vector3, normal: Vector3, work: float) -> void:
 				_mounts[key] = Transform3D(wheel.basis, at)
 			_pending[key] = shell._before + shell._spin.cross(shell.global_basis * (at - shell.center_of_mass))
 	if _split: _refresh(shell)
+
+
+func _fail(shell, key: String, at: Vector3) -> void:
+	var wear: float = damage[key]
+	if wear >= 1.:
+		broken.erase(key)
+		locked.erase(key)
+		return
+	if wear >= TIE_ROD and at.z < 0. and not broken.has(key):
+		# The disconnected stub retains some of its last rack angle,
+		# plus toe from the damaged suspension applied in the tyre path.
+		var tangent := tan(float(shell.steering))
+		var rack := atan2(tangent, 1. + at.x * tangent / shell.car.axle)
+		broken[key] = clampf(rack * (1. - wear) - signf(at.x) * .24 * wear, -.38, .38)
+	if wear >= BEARING:
+		locked[key] = true
+		shell.wheels[key].tread = 0.
 
 
 func step(shell) -> void:
@@ -142,6 +196,12 @@ func step(shell) -> void:
 		if loose.has(key): continue
 		var by: Vector3 = shell.car.wreck.wheel(key) if shell.car.wreck else Vector3.ZERO
 		if _links: by = offset(key, by)
+		if broken.has(key):
+			# Keep the visual hub disconnected even while off the ground.
+			var tangent := tan(float(shell.steering))
+			var rack := atan2(tangent, 1. + w.at.x * tangent / shell.car.axle)
+			var camber: float = shell.car.wreck.alignment(by, w.at.x).y if shell.car.wreck else 0.
+			w.deflect = broken[key] - rack * (1. - .75 * absf(camber) / .25)
 		var centre: Vector3 = w.center + by + Vector3.UP * (.055 * damage[key] + (.057 if w.failed else 0.))
 		if _links: centre.y += drop[key]
 		if w.stop.position != centre: w.stop.position = centre
@@ -220,6 +280,9 @@ func state() -> Dictionary:
 	# panel_lost can save while step() is still iterating pending wheels.
 	# The detached body already carries the complete pose and mass change.
 	for key in out: snapshot.pending.erase(key)
+	if _failures:
+		snapshot.broken = broken.duplicate()
+		snapshot.locked = locked.keys()
 	if _split: snapshot.axles = _axles
 	if _links:
 		snapshot.bend = bend.duplicate()
@@ -242,7 +305,10 @@ func restore(shell, data: Dictionary) -> void:
 			# The restored car can be parked even if take() launched it at speed.
 			# A handoff can also read power before the first suspension tick.
 			var w: Dictionary = shell.wheels[key]
-			w.tread = -shell.global_basis.z.dot(shell.linear_velocity)
+			if _failures:
+				if data.get("broken", {}).has(key): broken[key] = data.broken[key]
+				if data.get("locked", []).has(key): locked[key] = true
+			w.tread = 0. if locked.has(key) else -shell.global_basis.z.dot(shell.linear_velocity)
 			w.slip = 0.
 			var wreck = shell.car.wreck
 			var by: Vector3 = wreck.wheel(key) if wreck else Vector3.ZERO
@@ -262,6 +328,9 @@ func restore(shell, data: Dictionary) -> void:
 
 
 func reset(shell) -> void:
+	broken.clear()
+	locked.clear()
+	drag = 0.
 	for key in loose:
 		if is_instance_valid(loose[key]): loose[key].queue_free()
 		for mesh in shell.car.body.parts.get(key, []): mesh.visible = true

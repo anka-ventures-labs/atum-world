@@ -106,7 +106,7 @@ func advance(run,dt:float,camera:Camera3D) -> void:
 			if flat and step_number%6==0:
 				report(run,"tyre",q,.68)
 				if wheel.failed: arc(q,v*.21,5)
-			if slip<1.7 and not flat and (car.brake<.82 or speed<4.): continue
+			if slip<1.7 and not flat and (car.brake<.82 or speed<4.) and not (car.mechanics and car.mechanics.locked.has(key)): continue
 			mark((prev+q)*.5,delta,.218,false)
 			report(run,"skid",q,clampf(speed*.085,.1,.74))
 			if step_number%6==0 and _puffs.size()<budget:

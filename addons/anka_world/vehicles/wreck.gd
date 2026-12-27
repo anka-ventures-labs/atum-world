@@ -57,6 +57,8 @@ var folder := ""
 ## Weight the actual footprint on a loaded nose. Opt in before pressing or
 ## restoring a wreck. Keep it stable for the lifetime of a saved vehicle.
 var continuous_front := false
+var fold_corners := false # vertical crease where an end and a flank both compress
+var _pending_bend := false
 var loading_front := false # the current update already represents one physical increment
 var form: Dictionary
 ## Metres that the nose, tail, left, right and roof are in, at most.
@@ -87,6 +89,7 @@ func setup(of: String) -> void:
 
 ## Whole again.
 func heal() -> void:
+	_pending_bend = false
 	_k.clear()
 	for face in 5:
 		var none := PackedFloat32Array()
@@ -169,15 +172,31 @@ func _point(at: Vector3, way: Vector3, energy: float, came: Dictionary, pierces 
 ## Something comes into the car along `way` at `at` and leaves `energy` joules in it. `patch`: `wide` metres to each side (INF: a wall), `low` and `high` above the road, `normal` of its face
 ## towards the car if it stands askew. Returns the metres that it went in further than before.
 func press(at: Vector3, way: Vector3, energy: float, patch := {}, came := {"broke": [], "flat": []}) -> float:
-	var further := _press(at, way, energy, patch, came)
-	if further > 0.0:
+	var batch: bool = patch.get("plastic",false) and patch.get("batch",false)
+	if _pending_bend and not batch: flush_batch()
+	var further := _press(at, way, energy, patch, came, batch)
+	if further > 0.0 and not batch:
 		loading_front = patch.get("plastic",false)
 		changed.emit()
 		loading_front = false
 	return further
 
 
-func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: Dictionary) -> float:
+## Simultaneous plastic loads share the same pre-contact surface. The
+## solver advances each column's work immediately, then samples the
+## resulting surface once for all the panes, tyres and visible geometry.
+## Call after the last load on this body, before reporting any collision.
+func flush_batch(came := {"broke": [], "flat": []}) -> void:
+	if not _pending_bend: return
+	_pending_bend = false
+	_bend()
+	_judge(came)
+	loading_front = true
+	changed.emit()
+	loading_front = false
+
+
+func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: Dictionary, batch := false) -> float:
 	if not energy > 0.0 or form.is_empty() or not (at.is_finite() and way.is_finite()) or way.length() < 0.1: return 0.0
 	var face := face_of(way)
 	var many := _columns(face)
@@ -227,7 +246,7 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 		for row in rows: if lead - row[3] + row[1] < 0.03: was = maxf(was, row[4])
 		if energy <= POPS: return 0.0
 		least = maxf(minf(sqrt(was * was + 2.0 * (energy - POPS) / SKIN), DOOR), was)
-		return _pushed(face, rows, least, lead, came)
+		return _pushed(face, rows, least, lead, came, batch)
 	# What springs back again.
 	var width := {}
 	for row in rows: if row[1] < 0.35: width[row[0] % many.x] = row[5]
@@ -248,10 +267,10 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 			if c > row[4]: work += row[2] * (law[0] * (c - row[4]) + 0.5 * law[1] * (c * c - row[4] * row[4]))
 		if work < left: least = mid
 		else: most = mid
-	return _pushed(face, rows, least, lead, came)
+	return _pushed(face, rows, least, lead, came, batch)
 
 
-func _pushed(face: int, rows: Array, deep: float, lead: float, came: Dictionary) -> float:
+func _pushed(face: int, rows: Array, deep: float, lead: float, came: Dictionary, batch: bool) -> float:
 	var further := 0.0
 	for row in rows:
 		var c: float = (deep + row[3] - lead - row[1]) * row[5]
@@ -260,6 +279,9 @@ func _pushed(face: int, rows: Array, deep: float, lead: float, came: Dictionary)
 		_k[face][row[0]] = maxf(_k[face][row[0]], _deep(c, row[1], face))
 		depth[face] = maxf(depth[face], c)
 	if further <= 0.0: return 0.0
+	if batch:
+		_pending_bend = true
+		return further
 	_bend()
 	_judge(came)
 	return further
@@ -370,6 +392,7 @@ func _bend() -> void:
 		var k := _dragged(face)
 		var near: PackedFloat32Array = form.near[face]
 		var pitch := step[a]
+		var corner := fold_corners and a == 0 and maxf(depth[FRONT],depth[REAR]) > .02
 		for col in k.size():
 			var deep := k[col]
 			if deep < 0.002: continue
@@ -383,6 +406,13 @@ func _bend() -> void:
 			var fold := minf(deep / reach, 1.0) * smoothstep(0.0, 0.1, deep)
 			var low := 1. - smoothstep(.29, .61, up)
 			var by := lerpf(0.65, 1.0, smoothstep(0.6, 0.85, side))
+			# A wing squeezed across both axes buckles along a diagonal
+			# near the corner. Estimated length and height, in metres.
+			var edge := .0
+			var height := .0
+			if corner:
+				edge = .50 - .68 * mini(i, n.z - 1 - i) * step.z
+				if edge > -.28: height = smoothstep(.28,.78,up) * (1. - smoothstep(1.12,1.5,up))
 			for q in n[a]:
 				var d: float = q * pitch
 				var share := 1.0 - d / reach
@@ -391,6 +421,12 @@ func _bend() -> void:
 				var cell := Vector3i(i, j, slice) if a == 2 else Vector3i(slice, j, i) if a == 0 else Vector3i(i, slice, j)
 				var at_ := (cell.x + (cell.y + cell.z * n.y) * n.x) * 4
 				_field[at_ + a] += sign_ * deep * share
+				if height > 0. and absf(d - edge) < .28:
+					# Each end is already integrated into the field. Only
+					# fold the shorter of the two local displacements.
+					var crush := minf(deep * share, absf(_field[at_ + 2]))
+					var ridge := 1. - absf(d - edge) / .28
+					_field[at_ + 1] += minf(.105, .56 * crush) * ridge * height
 				if a == 2:
 					# The plastic of a bumper springs back, and the bonnet has its one great fold. The wings take the rest.
 					# Torn lower clips leave the skirt hanging below the impact.

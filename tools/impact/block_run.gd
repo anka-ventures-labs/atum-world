@@ -10,6 +10,8 @@ const Street := preload("block_set.gd")
 const Shop := preload("store.gd")
 var generation5 := false
 var pair_response := false
+var express := false
+var multi_response := false
 var front_seats := false
 var living := false
 var street: Street
@@ -96,6 +98,7 @@ func vehicle(tint:String,p:Vector3,yaw:float,speed:float,model:=MODEL,kg:=1980.)
 	var shell:=Chassis.new()
 	shell.adaptive=generation5
 	shell.pair_crush=pair_response
+	if multi_response: shell.multi_crush=true
 	if living:
 		shell.dynamics6=true
 		shell.yield_mask=8
@@ -113,7 +116,9 @@ func vehicle(tint:String,p:Vector3,yaw:float,speed:float,model:=MODEL,kg:=1980.)
 		shell.angular_velocity=row.spin
 		shell.restore_panels(row.missing)
 	else:
-		shell.take(car,-car.global_basis.z*speed,kg)
+		# Higher centre for the tall SUV on both motorway comparisons.
+		# Estimated unladen height. Preserve earlier trials unchanged.
+		shell.take(car,-car.global_basis.z*speed,kg,.76 if express and model.ends_with("defender_110") else .56)
 	shell.collision.connect(crash.bind(shell))
 	shell.panel_lost.connect(detach)
 	cars.append(shell)

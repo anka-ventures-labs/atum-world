@@ -171,7 +171,7 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_cable.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA CABLE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
-for case_id in impact_response impact_audio bending released eruption landing panes fragments repair street_flight panel_damage furniture store heat severe_damage debris_budget vehicle_store mechanical skin structure5 response5 after5 street6 shop6 dynamics6 cut6 living6 impact7 occupants7 materials7 bays7 controls7 pairs8 suspension8 restraints8 junction8 debris8; do
+for case_id in impact_response impact_audio bending released eruption landing panes fragments repair street_flight panel_damage furniture store heat severe_damage debris_budget vehicle_store mechanical skin structure5 response5 after5 street6 shop6 dynamics6 cut6 living6 impact7 occupants7 materials7 bays7 controls7 pairs8 suspension8 restraints8 junction8 debris8 pairs9 mechanics9 occupants9 fragments9 pileup9; do
   "${GODOT:-godot}" --headless --fixed-fps 60 --path . --quit-after 1900 --script "tests/anka_$case_id.gd" >"$log" 2>&1 || { cat "$log"; exit 1; }
   cat "$log"
   grep -q '^ANKA .* OK' "$log"

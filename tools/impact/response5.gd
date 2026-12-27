@@ -12,9 +12,15 @@ const WRIST := Vector3(.158,-.235,-.402)
 const HIP := Vector3(0.,-.535,-.045)
 const NECK := Vector3(0.,-.17,.09) # people/seated.gd
 const DELAY := .22 # seconds, estimate after reacting/README.md
+const Curtain:=preload("side_curtain.gd")
 const Bag:=preload("frontal_bag.gd")
 const Seated:=preload("res://addons/anka_world/people/seated.gd")
 var advanced:=false
+var lateral:=false
+var curtain:Curtain
+var peak_lateral:=0.
+var peak_brace:=0.
+var peak_side_load:=0.
 var deployed:=false
 var travel:=0.
 var max_belt:=0.
@@ -42,9 +48,9 @@ var _eyes := Vector3.ZERO
 # Skin the baked driving pose once. The image atlas's last 16 rows
 # carry the steering wheel. The baked green channel is the neck mask.
 # Blend the elbows out toward the wrists so both hands hold the rim.
-static func _weight(source: Mesh, arms := false, rider:=false) -> ArrayMesh:
+static func _weight(source: Mesh, arms := false, rider:=false, lift:=false) -> ArrayMesh:
 	var key := &"_steering" if arms else &"_belted"
-	if rider: key=&"_rider"
+	if rider: key=&"_lift" if lift else &"_rider"
 	if source.has_meta(key): return source.get_meta(key)
 	var arrays := source.surface_get_arrays(0)
 	if rider:
@@ -70,6 +76,10 @@ static func _weight(source: Mesh, arms := false, rider:=false) -> ArrayMesh:
 			if rider: side=maxf(side,smoothstep(.215,.32,-v.z))
 			var sleeve:=side*(1.-smoothstep(-.105,.065,v.z))*smoothstep(-.43,-.36,v.y)
 			sleeve*=1.-smoothstep(-.215,-.14,v.y)
+			if rider and lift:
+				# On f05 the tips extend above the sleeve. Bind the whole
+				# hand to the same moving wrist as the cuff when bracing.
+				sleeve=maxf(sleeve,smoothstep(.218,.31,-v.z)*smoothstep(-.49,-.386,v.y))
 			if sleeve>0. and neck==0.:
 				var arm:=3 if v.x<0. else 5
 				var fore:=smoothstep(.17,.27,-v.z)
@@ -139,12 +149,14 @@ func attach(shell) -> void:
 		driver.get_parent().add_child(seat)
 		passenger=get_script().new()
 		passenger.advanced=true
+		passenger.lateral=lateral
 		passenger._bind(shell,seat,true)
 
 func attach_other(shell) -> void:
 	if other or not shell.car.driver: return
 	other=get_script().new()
 	other.advanced=advanced
+	other.lateral=lateral
 	other._bind(shell,shell.car.driver,false)
 
 func _bind(shell,driver:MeshInstance3D,rider:bool) -> void:
@@ -168,7 +180,11 @@ func _bind(shell,driver:MeshInstance3D,rider:bool) -> void:
 		restraint.frontal=true
 		restraint.passenger=rider
 		if rider: restraint.slack=.032
-	driver.mesh=_weight(driver.mesh,restraint!=null,rider)
+		if lateral:
+			restraint.window=-signf(_eyes.x)
+			curtain=Curtain.new(_eyes,shell.car.sheet.size)
+			driver.add_child(curtain)
+	driver.mesh=_weight(driver.mesh,restraint!=null,rider,lateral)
 	# The original look() turns the head about this shader's neck pivot.
 	# Give this driver its own pivot as the torso moves.
 	_shirt=driver.material_override.duplicate()
@@ -198,6 +214,11 @@ func _occupant(shell,dt:float) -> void:
 			_centre=shell.linear_velocity
 			restraint.advance(delta,dt,central)
 			bag.inflate(restraint)
+			if lateral:
+				curtain.inflate(restraint)
+				peak_lateral=maxf(peak_lateral,absf(restraint.skull.y))
+				peak_side_load=maxf(peak_side_load,restraint.side_load)
+				peak_brace=maxf(peak_brace,restraint.brace)
 			deployed=restraint.deployed
 		else: restraint.advance(delta,dt)
 		travel=maxf(travel,restraint.skull.length())
@@ -224,6 +245,11 @@ func _arm(chest:Transform3D, index:int, side:float) -> Vector3:
 	var hinge:=ELBOW*mirror
 	var wrist:=WRIST*mirror
 	var goal:=Vector3(side*.105,-.505,-.242) if _rider else wrist
+	if lateral and _rider:
+		# Passenger lifts forearms from the lap while the driver braces
+		# on the wheel. A filling frontal bag pushes the hands back down.
+		var ready:=restraint.brace*(1.-restraint.pressure)
+		goal=goal.lerp(Vector3(side*.129,-.255,-.289),ready)
 	var root:=chest*start
 	var upper:=hinge-start
 	var lower:=hinge-wrist
@@ -238,6 +264,8 @@ func _arm(chest:Transform3D, index:int, side:float) -> Vector3:
 		# The expanding cushion pushes the forearms apart. Keep both
 		# segment lengths and the baked wheel grip during the deflection.
 		pole=(pole+Vector3(side*.98,0.,0.).slide(axis)*restraint.pressure).normalized()
+	if lateral and not _rider:
+		pole=(pole+Vector3(side*.46,.24,0.).slide(axis)*restraint.brace).normalized()
 	var joint:=root+axis*along+pole*height
 	var a:=Basis(Quaternion(upper.normalized(),(joint-root).normalized()))
 	var b:=Basis(Quaternion(lower.normalized(),(joint-goal).normalized()))
@@ -277,6 +305,11 @@ func occupants() -> Array:
 			"deployed":seat.deployed,"pretensioned":seat.restraint.pretensioned,
 			"travel":seat.travel,"pressure":seat.restraint.pressure,
 			"belt":seat.restraint.tension,"peak_belt":seat.max_belt,"head":seat.restraint.skull.length()})
+		if seat.lateral:
+			out.back().merge({"side_deployed":seat.restraint.side_deployed,
+				"side_pressure":seat.restraint.side_pressure,"peak_side_load":seat.peak_side_load,
+				"lateral":seat.restraint.skull.y,"peak_lateral":seat.peak_lateral,
+				"brace":seat.restraint.brace,"peak_brace":seat.peak_brace})
 	return out
 
 # Settled snapshots keep the spent cartridge and maximum values but no
@@ -296,6 +329,13 @@ func restore_bags(saved:Array) -> void:
 		state.pretensioned=row.get("pretensioned",state.deployed)
 		state.take_up=float(state.pretensioned)
 		if state.deployed: state.age=1.
+		if seat.lateral:
+			state.window=-signf(seat._eyes.x)
+			state.side_deployed=row.get("side_deployed",false)
+			if state.side_deployed: state.side_age=6.
+			seat.peak_lateral=row.get("peak_lateral",0.)
+			seat.peak_side_load=row.get("peak_side_load",0.)
+			seat.peak_brace=row.get("peak_brace",0.)
 		seat.restraint=state
 		seat.max_belt=row.get("peak_belt",0.)
 		seat.travel=row.get("travel",0.)
@@ -304,8 +344,34 @@ func restore_bags(saved:Array) -> void:
 		seat.bag.visible=state.deployed
 		seat._occupant(seat._car,0.)
 
+# Approaching body in the front or side field of view. Predict the
+# closest approach from actual velocities, never a known impact time.
+static func _warning(shell,cars:Array) -> bool:
+	if shell.brake>.52 and shell.linear_velocity.length()>7.: return true
+	for car in cars:
+		if car==shell: continue
+		var offset:Vector3=car.global_position-shell.global_position
+		if offset.dot(shell.global_basis.z)>1.6 or absf(offset.y)>1.7: continue
+		var closing:Vector3=shell.linear_velocity-car.linear_velocity
+		if closing.length_squared()<16.: continue
+		var time:=offset.dot(closing)/closing.length_squared()
+		if time<=0. or time>.72: continue
+		var gap:=offset-closing*time
+		if gap.length_squared()>=3.9*3.9: continue
+		# An adjacent lane can be inside the detection sphere. Project
+		# both half-widths and allow a 20 cm margin for near misses.
+		if absf(shell.global_basis.z.dot(car.global_basis.z))>.98:
+			var margin:float=(shell.car.sheet.size[1]+car.car.sheet.size[1])*.5+.20
+			if absf(gap.dot(shell.global_basis.x))>margin: continue
+		return true
+	return false
+
 func tick(run,dt:float) -> void:
 	if dt<=0.: return
+	if lateral and advanced and is_instance_valid(_pose):
+		restraint.threat=_warning(run.player,run.cars)
+		if passenger: passenger.restraint.threat=restraint.threat
+		if other: other.restraint.threat=_warning(other._car,run.cars)
 	if is_instance_valid(_pose): _occupant(run.player,dt)
 	if passenger and is_instance_valid(passenger._pose): passenger._occupant(passenger._car,dt)
 	if other and is_instance_valid(other._pose): other._occupant(other._car,dt)

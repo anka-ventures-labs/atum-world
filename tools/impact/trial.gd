@@ -24,7 +24,7 @@ var swerving := false
 
 func _ready() -> void:
 	var set_piece:=Site.new()
-	set_piece.layout=mode
+	set_piece.layout="pileup" if express else mode
 	street=set_piece
 	add_child(street)
 	add_child(sounds)
@@ -37,10 +37,11 @@ func _ready() -> void:
 		shop=Shop.new()
 		shop.progressive=generation5
 		if living: shop.urban=true
+		if express: shop.transform=frontage()
 		add_child(shop)
 		shop.fracture.connect(fracture)
 		shop.fell.connect(func(p): record("collapse",p))
-		for s in [-1.,1.]:
+		for s in ([] if express else [-1.,1.]):
 			prop("bin",Vector3(s*3.74,0.,1.05))
 			prop("fence",Vector3(s*5.55,0.,2.54))
 			prop("sign",Vector3(s*5.48,.1,10.54))
@@ -77,6 +78,9 @@ func _ready() -> void:
 	for shell in cars:
 		heat.register(shell,"vehicle")
 	if generation5: reactions.attach(player)
+
+func frontage() -> Transform3D:
+	return Transform3D.IDENTITY
 
 func _fuel_scene() -> void:
 	player=vehicle("41596d",Vector3(-1.8,0.,28.),0.,18.5)

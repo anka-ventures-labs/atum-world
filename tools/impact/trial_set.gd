@@ -23,9 +23,9 @@ func _ready() -> void:
 				var road:=ShaderMaterial.new()
 				road.shader=preload("freeway.gdshader")
 				road.set_shader_parameter("tar",obj.material_override.get_shader_parameter("tar"))
-				road.set_shader_parameter("freeway",layout=="queue")
+				road.set_shader_parameter("freeway",layout in ["queue","pileup"])
 				obj.material_override=road
-		if layout=="queue": highway()
+		if layout in ["queue","pileup"]: highway()
 		else: parking()
 		for s in [-1.,1.]:
 			for i in 14:
@@ -55,7 +55,7 @@ func _ready() -> void:
 			node.environment.fog_density=.0039
 		if node is DirectionalLight3D:
 			node.light_energy=1.06
-			node.rotation_degrees=Vector3(-38.,-27. if layout in ["queue","pillar"] else 23.,0.)
+			node.rotation_degrees=Vector3(-38.,-27. if layout in ["queue","pillar","pileup"] else 23.,0.)
 			node.directional_shadow_max_distance=49.
 
 func parking() -> void:
@@ -98,12 +98,18 @@ func parking() -> void:
 func highway() -> void:
 	for side in [-1.,1.]:
 		var x:float=side*6.78
-		var p:=Vector3(x,.39,0.)
-		solid(p,Vector3(.43,.78,220.))
-		box(p,Vector3(.43,.78,220.),"817e74")
-		box(p+Vector3(0.,.38,0.),Vector3(.46,.06,220.),"ded8c3")
+		var plaza:bool=layout=="pileup" and side>0.
+		var spans:=[[ -110.,-36.],[20.,110.]] if plaza else [[-110.,110.]]
+		for span in spans:
+			var p:=Vector3(x,.39,(span[0]+span[1])*.5)
+			var length:float=span[1]-span[0]
+			solid(p,Vector3(.43,.78,length))
+			box(p,Vector3(.43,.78,length),"817e74")
+			box(p+Vector3(0.,.38,0.),Vector3(.46,.06,length),"ded8c3")
+		if plaza: shoulder()
 		for k in 72:
 			var at:=Vector3(x,.68,-107.+k*3.)
+			if plaza and at.z>=-36. and at.z<=20.: continue
 			box(at,Vector3(.44,.126,.114),"f8b740")
 			box(at+Vector3(0.,-.28,1.),Vector3(.434,.80,.035),"645d51")
 			if k%4==0:
@@ -127,3 +133,19 @@ func highway() -> void:
 			box(p,Vector3(5.29,2.20,.24),"12574e")
 			sign_at(Transform3D.IDENTITY,p+Vector3(0.,.31,.13),["CENTRO","PUERTO"][i],.54,"fff4df")
 			sign_at(Transform3D.IDENTITY,p+Vector3(0.,-.53,.13),["↓      ↓","↗"][i],.43,"fff4df")
+
+# Nominal dimensions for the service road. Each painted island has the
+# same visible and physical extent. A sideways tyre can trip on the edge.
+func shoulder() -> void:
+	for side in [-1.,1.]:
+		var z:float= -8.+side*13.
+		for i in 7:
+			var x:=6.55+.42*i
+			var at:=Vector3(x,.009,z+side*float(i)*.82)
+			box(at,Vector3(.14,.01,2.5),"dddbc8")
+	for i in 20:
+		box(Vector3(6.49,.125,4.5-i),Vector3(.46,.25,1.),"e9dfcd" if i%2==0 else "b64b30")
+	solid(Vector3(6.49,.125,-5.),Vector3(.46,.25,20.))
+	for j in 2:
+		var p:=Vector3(8.02,.01,8.+3.*j)
+		box(p,Vector3(1.05,.01,.095),"f2dda1")

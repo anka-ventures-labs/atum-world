@@ -3,6 +3,7 @@ extends Node
 ## share LivingRun. The crash lab can still run as its own scene.
 const Live:=preload("living_run.gd")
 const Cross:=preload("junction.gd")
+const Pile:=preload("pileup.gd")
 const Rig:=preload("living_camera.gd")
 const Meter:=preload("living_meter.gd")
 const Store:=preload("aftermath.gd")
@@ -12,6 +13,7 @@ const Motor:=preload("res://addons/anka_world/audio/car_sound.gd")
 const Voices:=preload("res://addons/anka_world/audio/voices.gd")
 const SAMPLES:="res://assets/sounds/everyday/sounds"
 const DT:=1./60.
+@export var open_pileup:=false
 @export var open_junction:=false
 var run:Live
 var cam:Rig
@@ -23,6 +25,7 @@ var lab:Node
 var reduced:=false
 var slow:=false
 var save_path:=Live.SAVE
+var pile_path:="user://pileup-9.save"
 var cross_path:="user://junction-8.save"
 var _rate:=1.
 
@@ -32,7 +35,8 @@ func _ready() -> void:
 func build() -> void:
 	_rate=Engine.time_scale
 	shelf=Bank.open(SAMPLES+".json",SAMPLES+".bin")
-	if open_junction: crossing()
+	if open_pileup: crossing(4)
+	elif open_junction: crossing()
 	else: start()
 	get_tree().physics_frame.connect(_step)
 
@@ -63,7 +67,13 @@ func start(auto:=true,restored:={},test_speed:=0.,barrier_mode:=0,cross:=0,revis
 	cam.fresh=true
 	cam.make_current()
 	var incident:Dictionary=restored.get("incident",{})
-	if cross or incident.get("junction",false):
+	if cross in [4,5] or incident.get("pileup",false):
+		var highway:=Pile.new()
+		highway.squeeze=incident.get("squeeze",cross==5)
+		highway.latest=incident.get("latest",revised)
+		run=highway
+		cam.view=Rig.ROAD
+	elif cross or incident.get("junction",false):
 		var trial:=Cross.new()
 		trial.mirror=incident.get("mirror",cross==2)
 		trial.swap=incident.get("swap",cross==3)
@@ -120,6 +130,10 @@ func _step() -> void:
 		"horn":Input.is_physical_key_pressed(KEY_J),"load":absf(run.player.drive_force)/13200.})
 	dash.queue_redraw()
 
+func snapshot_path()->String:
+	if run is Pile: return pile_path
+	return cross_path if run is Cross else save_path
+
 func _input(event:InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	var key:int=event.physical_keycode
@@ -153,8 +167,13 @@ func _input(event:InputEvent) -> void:
 			dash.notice(Live.Barrier.NAMES[mode]+"   •   T for slow motion")
 		KEY_6,KEY_7,KEY_8:
 			crossing(int(key-KEY_6)+1,run.revised if run is Cross else true)
+		KEY_9:
+			crossing(4,run.latest if run is Pile else true)
+		KEY_M:
+			crossing(5,run.latest if run is Pile else true)
 		KEY_V:
-			if run is Cross: crossing(2 if run.mirror else (3 if run.swap else 1),not run.revised)
+			if run is Pile: crossing(5 if run.squeeze else 4,not run.latest)
+			elif run is Cross: crossing(2 if run.mirror else (3 if run.swap else 1),not run.revised)
 			else: crossing()
 		KEY_H:
 			dash.visible=true
@@ -174,9 +193,9 @@ func _input(event:InputEvent) -> void:
 					if car.pair and car.pair.active:
 						dash.notice("Wait for contact to end")
 						return
-			dash.notice("Street saved" if Store.save(run,"living",cross_path if run is Cross else save_path) else "Save failed")
+			dash.notice("Street saved" if Store.save(run,"living",snapshot_path()) else "Save failed")
 		KEY_F9:
-			var data:=Store.read(cross_path if run is Cross else save_path)
+			var data:=Store.read(snapshot_path())
 			if data.get("mode")=="living": start(false,data)
 			else: dash.notice("No valid street snapshot")
 		KEY_N:

@@ -1,5 +1,63 @@
 # Atum impact review
 
+## Motorway 9.0
+
+Run `pileup.tscn` in Godot 4.7.2 with Jolt. Both trials use the existing three-lane road and Mercado shop with an opening in the barrier. This is a synthetic test track. The road geometry, velocities, steering decisions and reaction times are test inputs. The cars receive no scheduled crash impulses, forced rotations or commands to break a window.
+
+| Key | Trial or action |
+| --- | --- |
+| 9 | Replay the motorway drive with five cars |
+| M | Two Volvos approach opposite corners of a stopped Defender at 32° |
+| V | Replay the same trial from the same camera with 8.0 or 9.0 enabled |
+| T / L | Slow time or reduce effects |
+| C / B / N / I | Cycle views, driver, front seats or damage |
+| WASD / Space / J | Take over, brake or sound the horn |
+| F5 / F9 | Save or restore stationary damage in the current mode |
+| H / F2 | Help or hide display |
+| 6–8 / 0 | Return to the earlier intersection tests or the market drive |
+
+On the motorway the orange Model Y starts at 120 km/h. The blue Defender starts at 13 m/s with a 0.19 rad slip angle. Its estimated centre of mass is 0.76 m above the road in **both** versions. The 0.25 m raised island runs along the inside of the service area. Traffic checks projected gaps up to 1.18 s ahead, waits 0.54 s and tests the next lane before turning. It can abandon a manoeuvre during that delay. These are local responses without routes or lane planning. The two motorway scenarios share `user://pileup-9.save` and can restore each other's snapshots. Save after the wrecks settle. Motion, fire and transient restraint forces do not resume.
+
+The 8.0 comparison runs the older pair, suspension and occupant settings on the new road. All the same cars launch from the same poses. The comparison includes the previously available wheel damage and rigid contact fallback. The 9.0 trial enables [simultaneous and glancing contacts](../../addons/anka_world/vehicles/pair_crush.md), [corner creases and mechanical failures](../../addons/anka_world/vehicles/suspension.md) and [anticipation and side restraints](../../addons/anka_world/reacting/README.md). Each feature can be tested independently.
+
+`debris_contact.gd` follows detached wheels and broken street fixtures. It reads Jolt contact impulses and previous velocities. Estimated transferable work is limited by the incoming momentum of the piece. It can dent a missed car panel or strike retained glass. Bolts still fail through the normal fixture solver. Repeated contacts stay quiet until the pair separates for 0.20 s. The cutoffs of 3 m/s and 10 J are estimates. This extra pass excludes generic flying chips. Jolt handles their normal collisions. The separate wheel test sends four wheels into two cars, one bin and one pane and checks that reactions occur once.
+
+### Comparing the runs
+
+Recorded at 60 physics updates per second. Each recording restarts the trial. The clips use sampled images, frame holds for slow motion and offline event-driven effects. Later contacts with moving debris can vary. The tilt in the five-car recording is the largest angle from upright across the cars. In both 9.0 takes the Defender reached the largest tilt.
+
+| Measurement | 8.0 | 9.0 |
+| --- | ---: | ---: |
+| Cars hit in the motorway run | 5 | 5 |
+| Peak tilt, overhead take | 34° | 124° |
+| Peak tilt, roadside take | 31° | 119° |
+| Broken shop panes, overhead take | 1 | 2 |
+| Driver side curtain, orange car | Unavailable | Fired |
+| Peak progressive contacts on the centre car, M trial | 0 | 2 |
+| Centre vehicle peak crush, M trial | 200 mm | 254 mm |
+
+The two 32° strikes in the M trial load the centre car together on ticks 9–13. In 8.0 both contacts use Jolt's rigid response at this angle. The motorway test also uses Jolt when a car has rolled too far for the horizontal sweep. The torso and arms have limited fitted movement and the curtain is an approximate surface. Body panels can intersect at extreme crush. The deformation grid, tyre rays and failure thresholds are game approximations.
+
+### Reproduction
+
+From the project root, use an empty output folder for each recording. Substitute `dash`, `shop` or `cabin` for `high`, or omit the camera option for the roadside. The headless log records every tick. A capture at 30 fps saves every second tick. Use 60 fps for the double impact.
+
+```sh
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- pileup old to 210 log /tmp/motorway8
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- pileup to 210 log /tmp/motorway9
+godot --fixed-fps 60 --resolution 768x432 --path . --script tools/impact/junction_proof.gd -- pileup squeeze high record /tmp/double9 to 64
+godot --headless --fixed-fps 60 --path . --script tests/anka_pairs9.gd -- sweep
+godot --headless --fixed-fps 60 --path . --script tests/anka_pileup9.gd
+```
+
+Each `cars` entry contains X, Z in metres, horizontal velocity components in m/s, yaw in degrees, peak depth in mm, drive fraction, maximum corner damage fraction and detached wheel count. `tilt` is in degrees. `wear` gives broken steering links, locked wheels and drag in newtons. `energy` is cumulative work from progressive contacts on each car in joules. Rigid impacts are separate. `seats` gives restraint state with travel in metres and force in newtons. The JSON `timings` array gives median, 95th percentile and maximum wall times between callbacks in milliseconds.
+
+### Timing on the shared worker
+
+Six headless 210-tick motorway drives ran in the order 8, 9, 9, 8, 8, 9 after closing the video recorders. The median callback interval was 6.6–9.0 ms for 8.0 and 7.3–9.7 ms for 9.0. The 95th percentiles were 14.6–17.3 ms and 15.3–19.4 ms. The worst single intervals ranged from 30 to 161 ms and 48 to 128 ms respectively. These include scheduling and exclude graphics. The ranges overlap and cannot establish an overall speedup. A busy crash can still exceed 16.7 ms. No target GPU was tested.
+
+The [isolated double impact](../../addons/anka_world/vehicles/pair_crush.md#angled-collisions-and-pileups) compares grid updates before and after combining simultaneous presses. All 126 comparisons matched. The three-body sweep excludes ground forces, damping and wheel detachment so momentum and energy can be checked across the three cars alone.
+
 ## Mercado junction 8.0
 
 Open `junction.tscn` in Godot 4.7.2 with Jolt. The orange Defender coasts towards a blue Volvo. The launch positions, braking policy, pedestrian routes and camera moves are authored. The cars receive no scripted spin, wheel loss or kick towards the shop. You can take over with the normal driving inputs. The separate `living.tscn` still opens on the earlier market drive.

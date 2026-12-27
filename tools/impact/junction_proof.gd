@@ -1,11 +1,12 @@
 extends SceneTree
-## -- [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
+## -- [pileup] [squeeze] [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
 ## Capture one frame per draw. For all collision samples use --fixed-fps 60.
 const Scene:=preload("junction.gd")
 const Rig:=preload("living_camera.gd")
 const DT:=1./60.
 var camera:=Rig.new()
-var street:=Scene.new()
+const Motorway:=preload("pileup.gd")
+var street:Scene
 var args:=OS.get_cmdline_user_args()
 var folder:=""
 var begin:=1
@@ -26,7 +27,13 @@ func start()->void:
 	if "dash" in args: camera.view=Rig.DASH
 	if "shop" in args: camera.view=Rig.SHOP
 	root.add_child(camera)
-	street.revised="old" not in args
+	if "pileup" in args:
+		street=Motorway.new()
+		street.squeeze="squeeze" in args
+		street.latest="old" not in args
+	else:
+		street=Scene.new()
+		street.revised="old" not in args
 	street.swap="swap" in args
 	street.mirror="mirror" in args
 	street.detail="low" not in args
@@ -56,6 +63,18 @@ func advance()->void:
 		"bag":street.reactions.deployed,"head":street.reactions.travel,
 		"glass":street.shop.panes.filter(func(g):return g.shattered).size(),
 		"stress":maxf(street.shop.stress.x,street.shop.stress.y),"brakes":street.blocked}
+	if street is Motorway:
+		row.cars=street.cars.map(reading)
+		row.tilt=street.cars.map(func(body):return rad_to_deg(acos(clampf(body.basis.y.y,-1.,1.))))
+		row.wear=street.cars.map(func(body):return [body.mechanics.broken.size(),body.mechanics.locked.size(),body.mechanics.drag])
+		row.concurrent=street.player.pair.count if street.latest else int(street.player.pair.active)
+		row.connections=street.player.pair.peak if street.latest else mini(street.player.pair.hits,1)
+		row.energy=street.cars.map(func(body):return body.pair.total_work)
+		row.seats=street.reactions.occupants()
+		row.peak=rad_to_deg(street.max_tilt)
+		row.impacted=street.impacted.size()
+		row.swerves=street.swerves
+		row.debris=street.loose_hits.hits
 	trace.append(row)
 	if folder=="" and tick==last: finish()
 
@@ -82,7 +101,11 @@ func finish()->void:
 	var stats:=[times[times.size()/2],times[floori(times.size()*.95)],times.back()] if times else []
 	var data:={"frames":trace,"fps":60,"view":camera.view,"version":8 if street.revised else 7,
 		"events":street.events,"ticks":drawing,"contacts":street.contacts,"timings":stats}
-	if folder:
+	if street is Motorway: data.version=9 if street.latest else 8
+	if folder or "log" in args:
+		if not folder:
+			folder=args[args.find("log")+1]
+			DirAccess.make_dir_recursive_absolute(folder)
 		var file:=FileAccess.open(folder+"/trace.json",FileAccess.WRITE)
 		file.store_string(JSON.stringify(data))
 		file.close()

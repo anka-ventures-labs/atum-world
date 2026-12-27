@@ -38,6 +38,7 @@ func _draw() -> void:
 	var factor:=clampf(minf(size.x/1100.,size.y/620.),.48,1.36)
 	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*factor)
 	var extent:=size/factor
+	var highway:bool=run.mode=="pileup"
 	var crossing:bool=run.mode=="junction"
 	var car=run.player
 	var speed:float=car.linear_velocity.length()*3.6
@@ -49,8 +50,8 @@ func _draw() -> void:
 	var signal_color:=MINT if power>.92 else GOLD if power>.3 else RED
 	panel(24,22,260,44)
 	panel(24,22,5,44,MINT)
-	label(44,50,"ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO",18)
-	label(238,50,"8.0" if crossing and run.revised else "7.0",16,MINT)
+	label(44,50,"ATUM    /    PILEUP" if highway else ("ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO"),18)
+	label(238,50,"9.0" if highway and run.latest else ("8.0" if highway or (crossing and run.revised) else "7.0"),16,MINT)
 	if run.clock<until:
 		panel(24,73,260,35)
 		label(43,97,text,15,GOLD)
@@ -72,6 +73,21 @@ func _draw() -> void:
 	panel(24,y-32,200,28)
 	var mode:="BRAKE" if automatic and run.brake_trial else ("DEMO" if automatic else "MANUAL")
 	label(39,y-12,mode+"    /    "+VIEWS[cam.view].to_upper(),13)
+	if highway and not guide:
+		var top:=116. if run.clock<until else 74.
+		panel(24,top,260,99)
+		label(42,top+22,"DOUBLE IMPACT    /    32°" if run.squeeze else "MOTORWAY    /    120 km/h",14,GOLD)
+		if run.squeeze:
+			var hits:int=car.pair.peak if run.latest else mini(car.pair.hits,1)
+			label(42,top+45,"Concurrent crush pairs    %d"%hits,14)
+		else: label(42,top+45,"%d / 5 cars hit      %d braking"%[run.impacted.size(),run.blocked],14)
+		label(42,top+66,"Max tilt    %d°      Glass    %d"%[roundi(rad_to_deg(run.max_tilt)),run.broken_panes()],14,MUTED)
+		var issue:="Front bags fired" if run.reactions.deployed else "Front bags armed"
+		if run.latest:
+			if car.mechanics.locked: issue="Wheel seized"
+			elif car.mechanics.broken: issue="Steering link broken"
+			elif car.mechanics.drag>0.: issue="Panel dragging"
+		label(42,top+87,issue,14,GOLD)
 	if crossing and not guide:
 		var top:=116. if run.clock<until else 74.
 		panel(24,top,260,79)
@@ -87,6 +103,7 @@ func _draw() -> void:
 		label(42,140,"NOSE    %3d mm     /    %s"%[roundi(car.car.wreck.depth[0]*1000.),run.Barrier.NAMES[run.barrier_mode]],14,GOLD)
 	if not guide:
 		var help:="WASD   Drive     3–5   Crash tests     H   Controls" if automatic else "Space   Brake     0   Demo     H   Controls"
+		if highway: help="9 / M   Trials     V   Compare     C   Views     B / N   Cabin     H   Help"
 		if crossing: help="6–8   Replay     V   Compare     B / N   Cabin     H   Controls"
 		var w:=regular.get_string_size(help,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+32.
 		panel(extent.x-24.-w,y+40,w,40)
@@ -96,13 +113,14 @@ func _draw() -> void:
 		["W  /  S","Accelerate or reverse"],["A  /  D","Steer"],["Space  /  J","Brake or sound horn"],
 		["R  /  0","From rest or replay demo"],["1  /  2","Brake from 100 or 120 km/h"],
 		["3 / 4 / 5","Wall, left or right corner"],
-		["6 / 7 / 8","Crossing, mirror, swap cars"],["V","Replay crossing in 7.0 or 8.0"],
+		["6 / 7 / 8","Crossing, mirror, swap cars"],["9 / M","Motorway or double impact"],
+		["V","Compare physics versions"],
 		["C","Chase, street, overhead, shop"],
 		["B / N / I","Driver, both seats or damage"],["T  /  L","Slow motion or reduce effects"],
 		["F5  /  F9","Save or restore damage"],["Tab","Switch to or from Crash Lab 5"],
 		["F2  /  Esc","Hide display or quit"]]
 	var x:=extent.x-442.
-	panel(x,73,418,460)
+	panel(x,73,418,490)
 	label(x+22,111,"STREET CONTROLS",18,MINT)
 	label(x+309,111,"H  Close",15,MUTED)
 	for i in lines.size():

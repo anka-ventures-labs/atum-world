@@ -1,5 +1,11 @@
 # Change log
 
+## Living physics 9.0 · 27 December 2026
+
+Atum World can now load more than one contact on an upright vehicle at once. Sliding impacts update their contact location. Adjacent corner damage creases the body. A damaged front wheel can lose steering, seize or detach. Front occupants can brace and receive support from a side curtain. These are optional features of the free chassis and seated restraint model.
+
+The [motorway trials](tools/impact/README.md#motorway-90) place a five-car pileup and a three-car double impact on the service road. Detached wheels and roadside hardware can damage panels and glazing. The local avoidance policy and fixture rules stay in this test until another road needs the same behaviour. Five new test scripts cover contact balance, failures, occupants, debris and the playable controller. The simultaneous calculation saves some deformation work. Whole-scene timing can still exceed a frame budget.
+
 ## Living physics 8.0 · 27 December 2026
 
 The [Mercado junction](tools/impact/README.md#mercado-junction-80) compares a moving side impact at matched launch speeds. The free chassis can now distribute crush between cars over successive updates and retain bent suspension links after a second strike or a reload. Reusing unchanged collision hulls and skipping empty deformation columns reduces the cost of repeated damage.

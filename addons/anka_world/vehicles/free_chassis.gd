@@ -26,7 +26,9 @@ var yield_mask := 0
 const Pulse := preload("crush_pulse.gd")
 var pulse: Pulse
 const PairCrush := preload("pair_crush.gd")
+const MultiCrush := preload("multi_crush.gd")
 var pair_crush := false # both cars opt in before take()
+var multi_crush := false # simultaneous and oblique contacts when both cars enable pair_crush
 var pair: PairCrush
 var road_mask := 1
 var breakable_mask := 0 # opt in to bumper sweeps against Breakable layers
@@ -115,7 +117,7 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 		skin = ContactSkin.new()
 		skin.reuse=pair_crush
 		skin.bind(lower, upper, car.wreck)
-		if pair_crush: pair=PairCrush.new(lower)
+		if pair_crush: pair=MultiCrush.new(lower) if multi_crush else PairCrush.new(lower)
 	if latch_failure:
 		prepare_panels(car)
 		if dynamics6: Fascia.warm(car)
@@ -289,6 +291,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if mechanics:
 			var bias := -signf(mount.x) * .24 * wear
 			wheel.deflect = bias - steer * wear
+			if multi_crush and mechanics.broken.has(key): wheel.deflect = mechanics.broken[key] - steer
 			steer += wheel.deflect
 		var fwd := (-t.basis.z).rotated(up, steer + angle.x).slide(n).normalized()
 		var side := fwd.cross(n)
@@ -299,6 +302,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			var resistance := (.085 if flat else .017) + .10 * jam + .10 * wear
 			var request := 0. if wheel.failed else drive_force*.25*mechanics.connected(key)
 			var force := tyres.contact(wheel,Vector2(along,v.dot(side)),request,brake,resistance,grip,mass*.25,state.step)
+			if multi_crush and mechanics.locked.has(key): force = mechanics.skid(wheel,Vector2(along,v.dot(side)),grip,mass*.25,state.step)
 			state.apply_force(n*load + fwd*force.x + side*force.y, arm)
 			continue
 		var braking := clampf(along*mass*.25/state.step,-load,load)
@@ -310,7 +314,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			drive *= mechanics.power * (1. - wear)
 		var tyre := side*(-v.dot(side)*mass*3.5) + fwd*(drive - braking*drag)
 		state.apply_force(n * load + tyre.limit_length(grip),arm)
-	if dragging:
+	if multi_crush and pair_crush and tyres and mechanics:
+		mechanics.scrape(self,state)
+	elif dragging:
 		var slip := state.linear_velocity.slide(up)
 		state.apply_force(-slip.limit_length(1.) * 95., scrape_at - t.origin)
 	for id in _recent.keys():
@@ -342,7 +348,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if _recent.has(id):
 			# A continuing manifold after pair handoff is still the same
 			# strike. Let the ordinary rebound window expire in a real gap.
-			if pair and id==pair.peer_id: _recent[id]=maxf(_recent[id],2.*state.step)
+			if pair and (id==pair.peer_id or (multi_crush and other and other.get_script()==get_script())): _recent[id]=maxf(_recent[id],2.*state.step)
 			if braking_hard and other and not other.freeze and other.mass > mass*.015 and other.mass < mass*.25:
 				var push := state.get_contact_impulse(i).dot(normal)
 				var closing := -normal.dot(_before)
