@@ -249,7 +249,7 @@ static func _piece(first: Vector2i, from: Heights, taken_: PackedByteArray, blin
 	# Compatibility (GLES3/WebGL2) does not draw mesh LODs; build ArrayMesh directly to avoid ImporterMesh shadow copies and dead LOD index buffers.
 	if compat and not blind:
 		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_COMPRESS_DEFAULT)
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		return am
 	var mesh := ImporterMesh.new()
 	mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
