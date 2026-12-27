@@ -1,5 +1,17 @@
 # Change log
 
+## A download that has no line can be told early · 28 December 2026
+
+`onward/later.gd` tries again for ever, which is right for what lies far off and wrong for somebody who waits behind a dark curtain. `silent()` gives the seconds in which nothing at all came although something failed. A slow line is never silent. The browser test covers it.
+
+## People are let go with their place · 28 December 2026
+
+People at the wheel and people who stand about were kept in memory for the whole game. They now go when nobody of that folder is left, about 56 MB for a café in a browser. A fleet keeps whoever drove one of its cars for as long as it exists, so that traffic that comes and goes reads nobody twice. `tests/anka_car.gd` holds both.
+
+## Retry a rejected download · 28 December 2026
+
+Atum World now forgets a remote stretch whose staged files could not be read. Both a direct start and an incremental neighbour load leave the manifest entry available for another `bring(id)`. Local roads retain their existing handling of unreadable stretches. The headless browser test covers both failures and checks that each retry requests fresh files.
+
 ## Native foundation · 21 December 2026
 
 Extracted the independent chassis response and added a camera and image measurement lab. Godot 4.7.2 on Apple Silicon passed the headless chart, camera and two chassis fixtures. No world content included.
@@ -1259,6 +1271,15 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 
 First used for 3.5 km of Santa Monica: 939 trees of the city's list, 1,548 more and 245 shrubs that the laser saw, 76 hedges and 117 garden walls.
 
+## Lighter browser roads: GPU-packed ground, streamed scans, zero-MEMFS staging, incremental dash · 28 December 2026
+
+- `pictures.gd` & `pictures_pack.gd`: added `--bptc`, `--pad4`, and `--out-ext` options; `load_image()`/`load_texture()` read ATEX payloads directly without duplicating via `slice()`, plus `supported_packed_file()` and `texture_from_bytes()`.
+- `landscape/ground.gd`: `Ground.picture()` loads ATEX (in-place or side-by-side `.atex` when supported by the GPU, falling back to `.webp`), covering `ground.webp`, `floor.webp`, and far hills; `Ground.surface()` requests only `diff`/`nor_gl` via `scans.picture()` instead of unused `arm` maps.
+- `environment/scanned.gd`: caches loaded `ImageTexture`s across tinted variants (eliminating duplicate 2048×2048 VRAM copies), adds `has()`, `image()`, `picture()`, `put_bytes()` (direct streaming from `later.ask()` without MEMFS parcels), and `release_raw()`.
+- `planting/growth.gd` & `onward/stretch.gd`: added `Growth.open_floor()` so roads without `"plants"` skip downloading and decompressing `growth.bin`; banded `Stretch.picture()` avoids a 74 MB float32 temporary copy; `Stretch.Reader` and `drop_staged_core()` truncate and unlink consumed staged files immediately.
+- `onward/road.gd`: skips staging `growth.bin` when `"plants"` is absent, picks `.atex` vs `.webp` fallback by GPU feature support, clears `_stage_failed` on explicit `bring()` retries, and passes `consume_staged` to `Stretch.Reader`.
+- `landscape/land.gd`: uses `piece_size = 128` (`batch_size = 1`) on web to cut WebGL buffer / Metal allocation count 4× with identical geometry.
+- `streets/dash.gd`: added `step_budget_ms` (4 ms on web, 0 synchronous native) so laying street map ribbons never stalls a crossing or boot frame.
 ## The ground in a browser · 28 December 2026
 
 The open ground of `landscape/` was plain grey in a browser: with sixteen pictures of its own no room was left for the renderer's, and the shader did not compile. Its scans now lie in two layered pictures in every renderer, unchanged in size and packing (`Stack.piled`), shared by all stretches of a road. `tests/shader_pictures.py` counts the pictures of every shader, eleven at most.
@@ -1269,8 +1290,27 @@ The open ground of `landscape/` was plain grey in a browser: with sixteen pictur
 - `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
 - `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
 
+## Lower Compatibility heap and GPU buffer overhead · 28 December 2026
+
+- `landscape/land.gd`: in `gl_compatibility` (which does not render mesh LODs), builds `ArrayMesh` directly without `ImporterMesh` shadow copies or `generate_lods()`, cutting GPU buffer allocation and WASM `meshoptimizer` peaks with identical geometry; `close()` clears `_taken`, `_y`, and `heights` immediately.
+- `landscape/heights.gd`: clears compressed and temporary decode buffers immediately during `Heights.read()`.
+- `dressing/bodywork.gd`: skips `Lighter` LOD generation/loading in `gl_compatibility`.
+- `pictures.gd` & `pictures_pack.gd`: added optional `--raw` (`FLAG_RAW`) ATEX payload mode so large streamed GPU-compressed textures can rely on HTTP `.br` compression without holding a second compressed buffer in WASM during decode.
+- `people/standing.gd` & `people/seated.gd`: store weak references in `_seen` (matching `Grove`, `Pictures`, `Ground`, and `Fronts`) so person textures and meshes release when all instances of that person leave the scene (~56 MB VRAM freed when leaving a café).
 ## Browser road jumps and eviction · 28 December 2026
 
 A jump cancels the previous stretch download, and a town leaving the tree releases its section requests. Otherwise Later kept the old callbacks and a return to the same path could wait forever. The shared fix covers every streamed road and town. Both failures were reproduced in the headless browser tests, which now pass.
 
 The country suite exposed two offline scan fixtures that still implemented the old material interface. They now supply images and test sharing both layered textures across independent readers with four scans and with the optional fifth.
+
+## A café at work · 28 December 2026
+
+`assets/sounds/cafe`: a small and a larger group talking, a full house, steam wand, grinder, table silver and plates, out of nine CC0 recordings of FSD50K, for `audio/place_sound.gd`. Bubuey's in Santa Monica needed them, and any café or restaurant can use them.
+## A town house in a row, its lobby and a second storey · 28 December 2026
+
+- `tools/houses/terrace.py`: `build(mesh, plan, at, along)` draws the front of a house that stands wall to wall with its neighbours: storeys, sash windows set into the wall with a room and curtains behind, three-sided bays with pointed or flat roofs, cornices, a railing, a stepped parapet, an iron fire escape, a porch, and a ground storey of doors, windows, shop fronts, garages or gaps for a room modelled on its own. It returns where door, porch and windows came to lie. The first one, a hotel of four storeys 7 m wide, is 4,900 triangles and 333 KB. `tests/terrace.py` builds an inn, a corner house with a shop turned by 130 degrees, and a bare wall.
+- `tools/houses/row.py`: plans for a whole street of such fronts from a town's `fronts`, heights and uses and a style of the region, each house seeded by its id; `detail: far` draws a front in about 2,100 triangles, and `palettes` folds everything painted into one finish that points into a small picture of the palettes. `tests/terrace.py` dresses a street that falls by a metre in ten and a level one with garages.
+- `tools/interior/hotel.py`: `reception_desk` (with an `order` to use), `key_rack`, `fireplace`, `stair_flight` (with a `climb`; `stair_steps()` gives the same treads to whoever makes floors of them), `lift_cage` and `wicker_chair`. New roles: `accent.shade`, `accent.tag`, `accent.marble`, `accent.soot`, `accent.log`, `accent.fire`, `accent.wicker`. 123 archetypes.
+- A room may name the finish of its own ceiling: `finishes.ceiling`. A stair well names one that the game leaves out.
+- `walking/ground.gd` knows storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so that a room may lie over another. `Ground.STOREYS` tells a host that it does. Floors without them are what they were. The way-finding grid still sees one storey: see the walking README.
+
