@@ -1257,3 +1257,11 @@ The country suite exposed two offline scan fixtures that still implemented the o
 ## A café at work · 28 December 2026
 
 `assets/sounds/cafe`: a small and a larger group talking, a full house, steam wand, grinder, table silver and plates, out of nine CC0 recordings of FSD50K, for `audio/place_sound.gd`. Bubuey's in Santa Monica needed them, and any café or restaurant can use them.
+## A town house in a row, its lobby and a second storey · 28 December 2026
+
+- `tools/houses/terrace.py`: `build(mesh, plan, at, along)` draws the front of a house that stands wall to wall with its neighbours: storeys, sash windows set into the wall with a room and curtains behind, three-sided bays with pointed or flat roofs, cornices, a railing, a stepped parapet, an iron fire escape, a porch, and a ground storey of doors, windows, shop fronts, garages or gaps for a room modelled on its own. It returns where door, porch and windows came to lie. The first one, a hotel of four storeys 7 m wide, is 4,900 triangles and 333 KB. `tests/terrace.py` builds an inn, a corner house with a shop turned by 130 degrees, and a bare wall.
+- `tools/houses/row.py`: plans for a whole street of such fronts from a town's `fronts`, heights and uses and a style of the region, each house seeded by its id; `detail: far` draws a front in about 2,100 triangles, and `palettes` folds everything painted into one finish that points into a small picture of the palettes. `tests/terrace.py` dresses a street that falls by a metre in ten and a level one with garages.
+- `tools/interior/hotel.py`: `reception_desk` (with an `order` to use), `key_rack`, `fireplace`, `stair_flight` (with a `climb`; `stair_steps()` gives the same treads to whoever makes floors of them), `lift_cage` and `wicker_chair`. New roles: `accent.shade`, `accent.tag`, `accent.marble`, `accent.soot`, `accent.log`, `accent.fire`, `accent.wicker`. 123 archetypes.
+- A room may name the finish of its own ceiling: `finishes.ceiling`. A stair well names one that the game leaves out.
+- `walking/ground.gd` knows storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so that a room may lie over another. `Ground.STOREYS` tells a host that it does. Floors without them are what they were. The way-finding grid still sees one storey: see the walking README.
+

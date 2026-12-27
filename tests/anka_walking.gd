@@ -31,6 +31,7 @@ func _initialize() -> void:
 	small(places)
 	caught()
 	chance(places.worlds)
+	storeys()
 	feet()
 	last.call_deferred()
 
@@ -795,3 +796,43 @@ func leaps() -> void:
 		check(rig.get_bone_global_pose(rig.find_bone(leg[0][2])).basis.is_equal_approx(Basis()), "and the shoe stays level")
 	check(rig.to_global(rig.get_bone_global_pose(rig.find_bone("LCalf")).origin).z > 0.1, "Knees bend forwards")
 	figure.free()
+
+
+# A flat over a shop, invented: 4 by 6 m, the stair along the east wall goes up to the south, twelve risers of 0.25 m. Upstairs a wall
+# stands across the middle of the shop below, and a landing lies over the shop's back. Somebody below must not feel that wall, and
+# somebody above must not fall through the landing. A floor without storeys under it all goes on counting at every height.
+func storeys() -> void:
+	var g := Ground.new()
+	check(Ground.STOREYS, "this copy does not say that it knows storeys")
+	g.floors.append({"min_x": 0.0, "max_x": 3.0, "min_z": 0.0, "max_z": 6.0, "y": 0.0, "low": -1.2, "high": 1.2})
+	for i in 12:
+		var y := 0.25 * (i + 1)
+		g.floors.append({"min_x": 3.0, "max_x": 4.0, "min_z": 0.5 + 0.28 * i, "max_z": 0.5 + 0.28 * (i + 1), "y": y, "low": y - 1.2, "high": y + 1.2})
+	g.floors.append({"min_x": 3.0, "max_x": 4.0, "min_z": 0.0, "max_z": 0.5, "y": 0.0, "low": -1.2, "high": 1.2})
+	g.floors.append({"min_x": 0.0, "max_x": 4.0, "min_z": 3.86, "max_z": 6.0, "y": 3.0, "low": 1.8, "high": 4.2})
+	g.floors.append({"min_x": 0.0, "max_x": 3.0, "min_z": 0.0, "max_z": 3.86, "y": 3.0, "low": 1.8, "high": 4.2})
+	g.blocks["upstairs wall"] = {"at": Vector3(1.5, 4.2, 3.0), "size": Vector3(3.0, 2.4, 0.1), "low": 3.0, "high": 5.4}
+	g.blocks["counter"] = {"at": Vector3(1.0, 0.5, 5.0), "size": Vector3(1.6, 1.0, 0.6), "low": 0.0, "high": 1.0}
+	check(is_equal_approx(g.floor_height_at(Vector3(1.5, 0.0, 5.0)), 0.0), "the shop's floor is not at 0 below the landing")
+	check(is_equal_approx(g.floor_height_at(Vector3(1.5, 3.0, 5.0)), 3.0), "the landing is not at 3 over the shop")
+	check(is_nan(g.floor_height_at(Vector3(1.5, 1.5, 5.0))), "somebody between two storeys stands on one of them")
+	check(g.opens(Vector3(1.5, 0.0, 2.0), Vector3(1.5, 0.0, 4.0), 0.25, 0.3), "the wall upstairs stops somebody in the shop")
+	check(not g.opens(Vector3(1.5, 3.0, 2.0), Vector3(1.5, 3.0, 4.0), 0.25, 0.3), "the wall upstairs lets somebody through who is upstairs")
+	check(not g.opens(Vector3(1.0, 0.0, 4.0), Vector3(1.0, 0.0, 5.6), 0.25, 0.3), "the counter lets somebody through in the shop")
+	check(g.opens(Vector3(1.0, 3.0, 4.2), Vector3(1.0, 3.0, 5.6), 0.25, 0.3), "the counter below stops somebody on the landing")
+	# Up the stair, a tread at a time, and from its head onto the landing.
+	var at := Vector3(3.5, 0.0, 0.25)
+	var climbed := true
+	for i in 12:
+		var next := Vector3(3.5, at.y, 0.5 + 0.28 * (i + 0.5))
+		if not g.opens(at, next, 0.2, 0.3): climbed = false
+		at = Vector3(next.x, g.floor_height_at(next), next.z)
+	check(climbed and is_equal_approx(at.y, 3.0), "nobody gets up the stair: stopped at %.2f" % at.y)
+	check(g.opens(at, Vector3(3.5, at.y, 4.4), 0.2, 0.3), "nobody steps from the stair's head onto the landing")
+	check(not g.opens(Vector3(2.6, 0.0, 2.0), Vector3(3.5, 0.0, 2.0), 0.2, 0.3), "somebody steps from the shop onto the stair half way up")
+	# What knows no storeys counts everywhere, as before.
+	var old := Ground.new()
+	old.floors.append({"min_x": 0.0, "max_x": 4.0, "min_z": 0.0, "max_z": 4.0, "y": 0.0})
+	old.blocks["post"] = {"at": Vector3(2.0, 1.0, 2.0), "size": Vector3(0.3, 2.0, 0.3)}
+	check(is_equal_approx(old.floor_height_at(Vector3(1.0, 7.0, 1.0)), 0.0), "a floor without storeys no longer counts at every height")
+	check(not old.opens(Vector3(2.0, 7.0, 1.0), Vector3(2.0, 7.0, 3.0), 0.2, 0.3), "a box without storeys no longer stops at every height")
