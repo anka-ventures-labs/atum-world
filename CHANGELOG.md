@@ -1,5 +1,9 @@
 # Change log
 
+## Unchanged parts keep their address across versions · 28 December 2026
+
+`tools/play/web/publish.mjs` now hashes each folder and `.pck` parcel under `parts/` into its own immutable `part-<hash>/` folder and publishes a map in `window.atumParts`, read by `onward/later.gd` (with string fallback preserved). Updating one place or script leaves unchanged stretches and parcels at the same URL and on-disk folder so browsers and mirrors do not re-download them. `tests/page.mjs` covers per-group reuse, hard-linking inside changed folders, expiry and URL resolution.
+
 ## The rest of a folder can follow its first part · 28 December 2026
 
 `Later.bring()` took a folder that was there for whole. With `proof`, a file in it, a page can carry the light copy of a car from the start and fetch the whole car for the street where one walks beside it. The browser test covers it.
