@@ -23,6 +23,7 @@ window.atumCourier = (() => {
         const whole = new Uint8Array(come)
         let at = 0
         for (const part of parts) { whole.set(part, at); at += part.length }
+        parts.length = 0
         postMessage({ id, come, code: 200, bytes: whole.buffer }, [whole.buffer])
       } catch { postMessage({ id, code: 0 }) } finally { under.delete(id) }
     }
@@ -34,7 +35,16 @@ window.atumCourier = (() => {
     ask(id, address) { rows.set(id, { come: 0, code: -1, bytes: null }); worker.postMessage({ id, address }) },
     come: (id) => rows.get(id)?.come ?? 0,
     code: (id) => rows.get(id)?.code ?? 0,
-    take(id) { const { bytes } = rows.get(id); rows.delete(id); return bytes },
+    head(id, n = 16) {
+      const b = rows.get(id)?.bytes
+      if (!b || b.byteLength < n) return null
+      return b.slice(0, n)
+    },
+    take(id, offset = 0) {
+      const { bytes } = rows.get(id)
+      rows.delete(id)
+      return offset > 0 && bytes ? bytes.slice(offset) : bytes
+    },
     drop(id) { if (rows.delete(id)) worker.postMessage({ id }) },
   }
 })()

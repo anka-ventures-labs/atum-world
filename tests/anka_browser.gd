@@ -500,6 +500,67 @@ func road_light_helpers() -> void:
 	var h := Heights.new({"cell": 2.0, "x": 0.0, "z": 0.0, "columns": 4, "rows": 300}, vals)
 	var bed := Stretch.picture(h)
 	expect(bed != null and bed.get_width() == 4 and bed.get_height() == 300, "Banded Stretch.picture failed")
+	# 6. Pictures.texture_from_atex_parts() decodes split header+payload without slice() copy.
+	var raw_atex := Pictures.encode_image(raw_img, Image.COMPRESS_S3TC, false, false, "", true)
+	expect(Pictures.is_packed(raw_atex), "Raw ATEX encode failed")
+	var split_tex := Pictures.texture_from_atex_parts(raw_atex.slice(0, Pictures.HEADER_SIZE), raw_atex.slice(Pictures.HEADER_SIZE))
+	expect(split_tex != null and split_tex.get_width() == 16 and split_tex.get_height() == 16, "Pictures.texture_from_atex_parts failed")
+	# 7. Footing sparse _lay_over() matches ground heights and bridge overrides without copying ground.y.
+	const Footing := preload("res://addons/anka_world/streets/footing.gd")
+	var foot := Footing.new()
+	foot.open_from_bytes({"kerb": 0.1, "cell": 1.0, "section": 32.0, "sections": [], "slope": {"over": "land", "x": 0.0, "z": 0.0, "cell": 2.0, "columns": 4, "rows": 300, "points": [5, 10], "y": [42.5, 99.25]}}, root_dir, PackedByteArray(), PackedByteArray(), h)
+	expect(foot._heights.is_empty() and is_equal_approx(foot.base(2.0, 2.0), 42.5) and is_equal_approx(foot.base(0.0, 0.0), vals[0]), "Sparse Footing _lay_over mismatch")
+	foot.release_memory()
+	# 8. Heights.Decoder budgeted stepping produces identical heights and taken bytes.
+	var raw_bytes := PackedByteArray()
+	raw_bytes.resize(4 * 4 * 2 + 3 * 3)
+	raw_bytes.encode_s16(0, 10)
+	for c in range(1, 16): raw_bytes.encode_s16(c * 2, 1)
+	raw_bytes[32] = 1
+	var comp := raw_bytes.compress(FileAccess.COMPRESSION_DEFLATE)
+	var hmeta := {"file": "land.bin", "cell": 2.0, "x": 0.0, "z": 0.0, "columns": 4, "rows": 4, "unit": 0.5, "first": 0.0}
+	var dec := Heights.Decoder.begin_bytes(hmeta, comp, Heights)
+	while not dec.step(1): pass
+	var sync_h := Heights.read_bytes(hmeta, comp)
+	expect(dec.result.heights.y == sync_h.heights.y and dec.result.taken == sync_h.taken, "Budgeted Heights.Decoder diverged from read_bytes")
+	# 9. Dash._simplify_2d prunes 2D collinear elevation samples while preserving corners and endpoints.
+	const Dash := preload("res://addons/anka_world/streets/dash.gd")
+	var straight := PackedVector3Array([Vector3(0, 0, 0), Vector3(10, 5, 0), Vector3(20, 12, 0), Vector3(30, 8, 0), Vector3(30, 8, 25)])
+	var simp := Dash._simplify_2d(straight, 0.05)
+	expect(simp.size() == 3 and simp[0] == Vector2(0, 0) and simp[1] == Vector2(30, 0) and simp[2] == Vector2(30, 25), "Dash._simplify_2d unexpected result: %s" % [simp])
+	# 10. Road.max_stretches evicts behind stretch before starting ahead stretch.
+	var mroad := Road.new()
+	mroad.max_stretches = 2
+	mroad.incremental = true
+	mroad.fetch = 500.0
+	mroad.drop = 5000.0
+	mroad.list = [
+		{"id": "s0", "at": [0, 0], "own": [-100, -100, 100, 100], "ends": [3]},
+		{"id": "s1", "at": [0, 200], "own": [-100, -100, 100, 100], "ends": [1, 3]},
+		{"id": "s2", "at": [0, 400], "own": [-100, -100, 100, 100], "ends": [1]},
+	]
+	mroad._manifest = {"s2": ["town/town.json"]}
+	var mock_later := Later.new()
+	mroad.later = mock_later
+	var st0 := Stretch.new()
+	st0.id = "s0"; st0.at = Vector2i(0, 0); st0.own = Rect2(-100, -100, 200, 200)
+	var st1 := Stretch.new()
+	st1.id = "s1"; st1.at = Vector2i(0, 200); st1.own = Rect2(-100, -100, 200, 200)
+	mroad.add_child(st0); mroad.add_child(st1)
+	mroad.stretches = {"s0": st0, "s1": st1}
+	mroad.here = st1
+	mroad.origin = Vector2i(0, 200)
+	st0.position = Vector3(0, 0, -200); st1.position = Vector3.ZERO
+	# Near s0 (z=-80): s0 is 20m away, s2 is 180m away -> must NOT evict s0 or start s2.
+	expect(not mroad._next(Vector3(0, 0, -80)) and mroad.stretches.size() == 2 and mroad._reader == null, "Evicted near behind stretch prematurely")
+	# Past midpoint toward s2 (z=+80): s0 is 180m behind, s2 is 20m ahead -> evicts s0 BEFORE reading s2.
+	expect(not mroad._next(Vector3(0, 0, 80)) and not mroad.stretches.has("s0") and mroad._reader == null and mroad._evict_wait == 2, "Did not evict behind stretch before starting ahead stretch")
+	# Next call after eviction starts s2 cleanly with <= 2 stretches.
+	expect(mroad._next(Vector3(0, 0, 80)) and mroad._reader != null and mroad.stretches.size() == 1, "Did not start ahead stretch after evicting behind")
+	mroad._reader.cancel()
+	mroad._reader = null
+	mroad.free()
+	mock_later.free()
 	Later.clear_dir(root_dir)
 
 

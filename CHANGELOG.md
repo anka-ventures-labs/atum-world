@@ -1,5 +1,9 @@
 # Change log
 
+## Two-stretch cap, piecewise streaming, and 4 ms join budgeting · 28 December 2026
+
+`onward/road.gd` caps live stretches on web at two (`max_stretches = 2`), evicting the stretch behind and releasing its memory two frames before starting the stretch ahead. `onward/stretch.gd` and `onward/later.gd` stream remote stretches piecewise directly to GPU textures and structs via `Later.ask_texture()` + `Pictures.texture_from_atex_parts()` (zero MEMFS for big files and zero WASM `slice()` copy), with a 4 ms per-frame CPU budget across `Heights.Decoder`, banded `bed` conversion, `Footing` wall sorting, `Network.Loader`, `Land._PieceBuilder` (inlined vertex emission), `Fronts` deferred far/box build, and `Dash._simplify_2d` (5 cm 2D collinearity prune). `streets/footing.gd` stores sparse bridge overrides over `Heights` instead of duplicating the 20–35 MB height grid. Covered by `tests/anka_browser.gd`.
+
 ## Compact triangle-strip terrain buffers for Compatibility · 28 December 2026
 
 `landscape/land.gd` now compacts piece vertices to only cells inside `own`, not `taken`, and with at least one corner above `water - 3 m`, and emits a stitched vertical `PRIMITIVE_TRIANGLE_STRIP` in `gl_compatibility` whose triangles, diagonals and winding match the triangle list bit-for-bit at ~3× smaller index buffers (~35–45% smaller GPU terrain buffers with zero visual change). Covered by `tests/anka_underfoot.gd`.
