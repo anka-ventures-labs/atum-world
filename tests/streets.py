@@ -381,6 +381,25 @@ def along_a_route(folder, town, out, rules, at, lat, lon):
     assert area < 0.75 * sum(Polygon(t).area for t in ground_of(town)), area
 
 
+def a_flush_yard(folder, out, rules, at, lat, lon):
+    """A yard beside the street that lies as low as it does."""
+    plane = Plane(lat, lon)
+    ring = [[plane.lon + at(x, z)[0] / plane.east, plane.lat - at(x, z)[1] / plane.north] for x, z in ((-34, 3), (-6, 3), (-6, 30), (-34, 30))]
+    def look():
+        town = json.loads((out / "town.json").read_text())
+        n, data = round(town["section"] / town["cell"]), (out / "levels.bin").read_bytes()
+        x, z = at(-15, 20)
+        for s in town["sections"]:
+            if 0 <= x - s["at"][0] < town["section"] and 0 <= z - s["at"][1] < town["section"]:
+                rows = np.frombuffer(zlib.decompress(data[s["levels"][0]:sum(s["levels"])]), "u1").reshape(n, n)
+                return rows[int((z - s["at"][1]) / town["cell"]), int((x - s["at"][0]) / town["cell"])]
+    builder.build(folder, out, rules)
+    before = look()
+    builder.build(folder, out, rules, dict(flush=[ring]))
+    after = look()
+    assert (before, after) == (RAISED, FLUSH), (before, after)
+
+
 def ground_of(out):
     return [t[:, [0, 2]] for name, (corners, _) in surfaces(out).items() if name in ("road", "pavement", "ground", "grass", "path", "water", "roof") for t in corners]
 
@@ -400,6 +419,8 @@ if __name__ == "__main__":
     judge(work / "hill", work / "town_left", dict(side="left"), at, True)
     along_a_route(work / "level", work / "town_right", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
     along_a_route(work / "hill", work / "town_left", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
+    a_flush_yard(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
+    a_flush_yard(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
 
     surveyed_roofs(work / "level", work / "town_roofs", dict(side="right"), lambda x, z: (x, z))
     surveyed_roofs(work / "hill", work / "town_roofs", dict(side="left"), at)
