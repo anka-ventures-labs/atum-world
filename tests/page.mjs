@@ -1,0 +1,118 @@
+// tools/play/web: the server and its packed copies over real HTTP, and the two scripts of the page on a graphics card made of words, with and without KHR_parallel_shader_compile.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer, request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
+import { brotliDecompressSync } from 'node:zlib'
+import { handler } from '../tools/play/web/serve.mjs'
+
+const web = join(dirname(fileURLToPath(import.meta.url)), '../tools/play/web')
+const work = mkdtempSync(join(tmpdir(), 'page-'))
+try {
+  mkdirSync(join(work, 'page/parts/far away'), { recursive: true })
+  const words = 'road '.repeat(20000)
+  writeFileSync(join(work, 'page/index.html'), '<p>here</p>')
+  writeFileSync(join(work, 'page/parts/far away/r1.bin'), words)
+  writeFileSync(join(work, 'secret'), 'no')
+  symlinkSync(join(work, 'secret'), join(work, 'page/way-out'))
+  assert.match(execFileSync('node', [join(web, 'pack.mjs'), join(work, 'page')], { encoding: 'utf8' }), /before the game begins/)
+  const server = createServer(handler(join(work, 'page'))).listen(0, '127.0.0.1')
+  await new Promise((then) => server.once('listening', then))
+  const ask = (path, headers = {}, method = 'GET') => new Promise((then, fail) => {
+    request({ port: server.address().port, host: '127.0.0.1', path, headers, method }, (r) => { const all = []; r.on('data', (d) => all.push(d)).on('end', () => then({ code: r.statusCode, heads: r.headers, body: Buffer.concat(all) })) }).on('error', fail).end()
+  })
+  const plain = await ask('/parts/far%20away/r1.bin'), packed = await ask('/parts/far%20away/r1.bin', { 'accept-encoding': 'gzip, br' })
+  assert.equal(plain.body.toString(), words)
+  assert.equal(packed.heads['content-encoding'], 'br')
+  assert.ok(packed.body.length < 1000 && brotliDecompressSync(packed.body).toString() === words)
+  assert.equal((await ask('/parts/far%20away/r1.bin', { 'accept-encoding': 'br', 'if-none-match': packed.heads.etag })).code, 304)
+  assert.equal((await ask('/')).body.toString(), '<p>here</p>')
+  assert.equal((await ask('/', {}, 'POST')).code, 405)
+  for (const path of ['/way-out', '/../secret', '/%2e%2e/secret', '/parts', '/nothing', '/%zz']) assert.equal((await ask(path)).code, 404, path)
+  server.close()
+} finally { rmSync(work, { recursive: true, force: true }) }
+
+// A graphics card that keeps count. A shader with BAD in it does not compile.
+function browser(parallel) {
+  const card = { compiled: 0, linked: 0, sent: [] }
+  class WebGL2RenderingContext {
+    COMPILE_STATUS = 1; LINK_STATUS = 2
+    createShader(kind) { return { of: kind } }
+    shaderSource(s, text) { s.text = text; card.sent.push(text) }
+    compileShader(s) { s.ok = !s.text.includes('BAD'); card.compiled++ }
+    getShaderParameter(s, what) { assert.equal(what, 1); return s.ok }
+    getShaderInfoLog(s) { return s.ok ? '' : 'bad' }
+    deleteShader() {}
+    createProgram() { return { with: [] } }
+    attachShader(p, s) { p.with.push(s) }
+    transformFeedbackVaryings(p, names) { p.out = names }
+    linkProgram(p) { p.linked = p.with.length === 2 && p.with.every((s) => s.ok); p.polls = 0; card.linked++ }
+    getProgramParameter(p, what) { return what === 'done' ? p.polls++ > 1 : p.linked }
+    getProgramInfoLog(p) { return p.linked ? '' : 'bad' }
+    deleteProgram(p) { p.gone = true }
+    useProgram(p) { assert.ok(!p || p.linked, 'draws with what was never made'); card.using = p }
+    getUniformLocation(p, name) { assert.ok(p.linked); return { p, name } }
+    getExtension(name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? { COMPLETION_STATUS_KHR: 'done' } : null) : name === 'EXT_known' ? {} : null }
+  }
+  for (const name of ['getActiveAttrib', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) WebGL2RenderingContext.prototype[name] = () => 0
+  class HTMLCanvasElement { id = 'canvas'; getContext(_kind, how) { this.how ??= how; return (this.gl ??= new WebGL2RenderingContext()) } }
+  const scene = vm.createContext({ WebGL2RenderingContext, HTMLCanvasElement, performance, setTimeout, console })
+  scene.window = scene
+  for (const script of ['ahead.js', 'renderer.js']) vm.runInContext(readFileSync(join(web, script), 'utf8'), scene)
+  return { scene, card, canvas: new HTMLCanvasElement() }
+}
+const wrong = 'frag_color.rgb *= exposure;\nadditive_light_color *= exposure;\nfrag_color.rgb += additive_light_color;'
+const vertex = (n) => `#version 300 es\n${'same\n'.repeat(40)}instance_color.zw = unpackHalf2x16(instance_color_custom_data_input.y);\n#define V ${n}\nvoid main() {}`
+const fragment = (n) => `#version 300 es\n${'same\n'.repeat(40)}#define F ${n}\nvoid main() {\n${wrong}\n}`
+const make = (gl, v, f, out) => {
+  const program = gl.createProgram()
+  for (const [kind, text] of [[35633, v], [35632, f]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, text)
+    gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return gl.getShaderInfoLog(s)
+    gl.attachShader(program, s)
+  }
+  if (out) gl.transformFeedbackVaryings(program, out, 7)
+  gl.linkProgram(program)
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) gl.useProgram(program)
+  return program
+}
+const how = { alpha: false, antialias: false }
+const game = (gl) => { make(gl, vertex(1), fragment(1)); make(gl, vertex(1), fragment(2)); make(gl, vertex(1), fragment(2)); make(gl, vertex(2), fragment(1), ['moved']) }
+for (const parallel of [true, false]) {
+  // The run that writes the list: nothing is made ahead, everything works as ever.
+  const first = browser(parallel), on = first.canvas.getContext('webgl2', how)
+  on.getExtension('EXT_known')
+  on.getExtension('EXT_strange')
+  game(on)
+  assert.equal(first.scene.atumRenderer.strange, 0)
+  assert.ok(first.card.sent.every((text) => text.includes('atum_base') || text.includes('instance_color = vec4(1.0)')), 'the page did not mend the shaders')
+  first.scene.atumAhead.seen()
+  make(on, vertex(3), fragment(3))
+  const list = first.scene.atumAhead.list(), plan = JSON.parse(list)
+  assert.deepEqual([plan.first, plan.programs.length, plan.shaders.length, plan.context, plan.extensions], [4, 5, 6, how, ['EXT_known']])
+  assert.ok(plan.lines.length < 40, 'lines that are the same are kept once')
+  // The next visit.
+  const next = browser(parallel), { atumAhead } = next.scene
+  atumAhead.begin(next.canvas, list)
+  await atumAhead.ready
+  assert.ok(next.card.linked >= 4 && atumAhead.done === 4)
+  await new Promise((then) => setTimeout(then, 200))
+  const gl = next.canvas.getContext('webgl2', how), before = { ...next.card }
+  assert.deepEqual(next.canvas.how, how)
+  game(gl)
+  make(gl, vertex(3), fragment(3))
+  assert.deepEqual([atumAhead.taken, atumAhead.missed, next.card.compiled, next.card.linked], [5, 0, before.compiled, before.linked])
+  // Not on the list: made the old way out of one that is known and one that is not. A broken one is found where Godot looks for it.
+  assert.ok(make(gl, vertex(1), fragment(9)).linked)
+  assert.equal(atumAhead.missed, 1)
+  assert.equal(make(gl, vertex(1), fragment('BAD')), 'bad')
+  assert.equal(JSON.parse(atumAhead.list()).programs.length, 6)
+}
+console.log('PASS page')
+process.exit()

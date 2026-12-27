@@ -1093,4 +1093,5 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 - `onward/later.gd` brings files after the game has begun, the nearest first, from beside the page or from the app itself.
 - `tools/play/join.py` and `slim.py` join the many small pieces of a scene and store them no finer than one can see. `tools/play/web` packs the page, serves it, and mends two faults of the renderer: the sun is added after the tone curve, and rows of instances without colour are black.
 - The seat, mirrors, people and far trees no longer rely on what only the full renderer can do.
-- Work in progress: tests of the new parts and the review are to come.
+- `tools/play/web/ahead.js` makes shaders while the files travel, from a list that a run of the game wrote. No more freezes when the sun sets or a new thing comes into view.
+- Work in progress: the review is to come.

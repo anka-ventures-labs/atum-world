@@ -1,0 +1,130 @@
+extends SceneTree
+## What a browser build stands on: shaders turned for the simple renderer, many pictures in one, and files that come after the game has begun, from a server that fails at first.
+
+const Simple := preload("res://addons/anka_world/display/simple.gd")
+const Stack := preload("res://addons/anka_world/display/stack.gd")
+const Later := preload("res://addons/anka_world/onward/later.gd")
+var failed := 0
+
+
+func expect(ok: bool, what: String) -> void:
+	if ok: return
+	failed += 1
+	push_error(what)
+
+
+func _init() -> void:
+	turning()
+	stacking()
+	await coming()
+	if failed == 0: print("ANKA BROWSER OK")
+	quit(1 if failed else 0)
+
+
+func turning() -> void:
+	var wall := """shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D paint : source_color, repeat_enable;
+uniform sampler2D bumps : hint_normal;
+uniform vec3 tint : source_color = vec3(0.5);
+vec3 twice(sampler2D of, vec2 at) { return texture(of, at).rgb * 2.0; }
+void fragment() {
+	if (UV.x > 2.0) { ALBEDO = tint; return; }
+	NORMAL_MAP = texture(bumps, UV).rgb;
+	ALBEDO = twice(paint, UV * vec2(textureLod(paint, UV, 0.0).r, 1.0)) * tint;
+}
+"""
+	var out := Simple.turned(wall)
+	expect(out.contains("anka_to_light(texture(of, at))"), "A function that is only given colours is not turned inside")
+	expect(out.contains("anka_to_light(textureLod(paint, UV, 0.0)).r"), "A colour read inside a call is missed")
+	expect(out.contains("NORMAL_MAP = texture(bumps, UV).rgb"), "Directions were taken for a colour")
+	expect(out.contains("uniform vec3 tint : source_color"), "The colour's own line was touched")
+	expect(out.count("anka_to_light(tint)") == 2, "A plain colour is not turned wherever it is used")
+	expect(out.count("ALBEDO = anka_to_screen(ALBEDO)") == 2, "One of two ways out is not turned")
+	expect(out.find("#include") > out.find("render_mode"), "The help stands before the lines that must come first")
+	expect(Simple.turned(out) == out, "Turned twice")
+	var sky := "shader_type sky;\nuniform sampler2D deck : source_color;\nvoid sky() {\n\tCOLOR = texture(deck, SKY_COORDS).rgb;\n}\n"
+	expect(Simple.turned(sky).contains("COLOR = anka_to_screen(COLOR)") and Simple.turned(sky).contains("anka_to_light(texture(deck, SKY_COORDS))"), "The sky is not turned")
+	for own in ["shader_type spatial;\nvoid fragment() {\n\tALBEDO = OUTPUT_IS_SRGB ? vec3(1.0) : vec3(0.5);\n}\n", "shader_type canvas_item;\nuniform vec4 c : source_color;\nvoid fragment() {\n\tCOLOR = c;\n}\n"]:
+		expect(Simple.turned(own) == own, "A shader that looks after itself was touched")
+	# What it writes must be a shader. The headless renderer reads none, so its uniforms are asked of the file it is given.
+	expect(Simple.adapt(wall) == wall or Simple.needed(), "The full renderer was given a turned shader")
+
+
+func picture(side: int, colour: Color) -> ImageTexture:
+	var image := Image.create_empty(side, side, false, Image.FORMAT_RGBA8 if colour.a < 1.0 else Image.FORMAT_RGB8)
+	image.fill(colour)
+	return ImageTexture.create_from_image(image)
+
+
+func stacking() -> void:
+	var ground := ShaderMaterial.new()
+	ground.shader = Shader.new()
+	ground.shader.code = "shader_type spatial;\nuniform sampler2D sand : source_color, repeat_enable;\nuniform sampler2D rock : source_color, repeat_enable;\nuniform sampler2D ripples : repeat_enable;\nvoid fragment() {\n\tvec2 at = UV + texture(ripples, UV * 3.0).xy;\n\tALBEDO = texture(sand, at).rgb + textureGrad(rock, (at + texture(rock, at).xy), dFdx(UV), dFdy(UV)).rgb;\n}\n"
+	ground.set_shader_parameter("sand", picture(64, Color.RED))
+	ground.set_shader_parameter("rock", picture(128, Color.BLUE))
+	ground.set_shader_parameter("ripples", picture(32, Color.GREEN))
+	expect(Stack.lean(ground, ["sand", "rock"], ["ripples"], 96), "Two colours and one direction do not stack")
+	var code := ground.shader.code
+	expect(code.contains("texture(anka_stack_colour, vec3( at, 0.0))") and code.contains("textureGrad(anka_stack_colour, vec3( (at + texture(anka_stack_colour, vec3( at, 1.0)).xy), 1.0), dFdx(UV), dFdy(UV))"), "Reads inside reads: " + code)
+	expect(code.contains("texture(anka_stack_plain, vec3( UV * 3.0, 0.0))") and code.count("sampler2D ") == 0, "A picture is left: " + code)
+	# A second material with see-through layers and no numbers, and one that lacks a picture.
+	var leaves := ShaderMaterial.new()
+	leaves.shader = Shader.new()
+	leaves.shader.code = "shader_type spatial;\nuniform sampler2D near : source_color;\nuniform sampler2D far : source_color;\nvoid fragment() {\n\tALBEDO = textureLod(near, UV, 1.0).rgb;\n\tALPHA = texture(far, UV).a;\n}\n"
+	leaves.set_shader_parameter("near", picture(16, Color(0, 1, 0, 0.5)))
+	expect(not Stack.lean(leaves, ["near", "far"]), "It stacks a picture that is not there")
+	leaves.set_shader_parameter("far", picture(16, Color(1, 1, 0)))
+	expect(Stack.lean(leaves, ["near", "far"]), "See-through layers do not stack")
+	var one := Stack.layered([picture(16, Color.RED), picture(64, Color(0, 0, 1, 0.5))], 32)
+	expect(one.get_layers() == 2 and one.get_width() == 32 and one.get_format() == Image.FORMAT_RGBA8, "The layers have another shape")
+
+
+# A server of a few lines: the first ask of all is refused, and what it hands out says for which file it was.
+var server := TCPServer.new()
+var lines := []
+var asked := []
+
+
+func serve() -> void:
+	while server.is_connection_available(): lines.append({"to": server.take_connection(), "head": ""})
+	for line in lines.duplicate():
+		line.to.poll()
+		var n: int = line.to.get_available_bytes()
+		if n > 0: line.head += line.to.get_string(n)
+		if not line.head.contains("\r\n\r\n"): continue
+		lines.erase(line)
+		var path: String = line.head.get_slice(" ", 1)
+		asked.append(path)
+		var body := path.to_utf8_buffer()
+		if path.contains("large"): body.resize(300000)
+		var good: bool = asked.size() > 1
+		line.to.put_data(("HTTP/1.1 %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % ["200 OK" if good else "503 Busy", body.size()]).to_utf8_buffer())
+		line.to.put_data(body)
+		line.to.disconnect_from_host()
+
+
+func coming() -> void:
+	expect(server.listen(0, "127.0.0.1") == OK, "No port")
+	var later := Later.new()
+	later.from = "http://127.0.0.1:%d/parts" % server.get_local_port()
+	later.together = 1
+	root.add_child(later)
+	var come := {}
+	# What lies in the game is there at once, without a word to the server.
+	later.ask("res://addons/anka_world/onward/later.gd", func(bytes): come.here = bytes.size())
+	expect(come.get("here", 0) > 100 and later.waiting() == 0, "A file of the game does not come at once")
+	later.ask("res://data/far away.bin", func(bytes): come.far = bytes, 900.0)
+	later.ask("res://data/large.bin", func(bytes): come.large = bytes, 500.0)
+	later.ask("res://data/near.bin", func(bytes): come.near = bytes, 10.0)
+	# Asked again from nearer by: it goes first now, and comes once.
+	later.ask("res://data/far away.bin", func(_bytes): come.twice = true, 1.0)
+	var since := Time.get_ticks_msec()
+	while come.size() < 4 and Time.get_ticks_msec() - since < 20000:
+		serve()
+		await process_frame
+	expect(come.get("far", PackedByteArray()).get_string_from_utf8() == "/parts/data/far%20away.bin", "The refused one did not come: %s" % [asked])
+	expect(come.get("large", PackedByteArray()).size() == 300000, "The large one is not whole")
+	expect(asked.slice(0, 3) == ["/parts/data/far%20away.bin", "/parts/data/near.bin", "/parts/data/large.bin"], "Not the nearest first: %s" % [asked])
+	expect(not come.has("twice") and later.waiting() == 0 and later.failed == 1, "Counted wrongly")
+	later.queue_free()
