@@ -1153,7 +1153,7 @@ Before this landed, a review found and these tests now hold: a yesterday's save 
 
 Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab and graphics process together.
 
-- `pictures.gd` reads pictures that were packed for the graphics card beforehand, and any PNG, JPEG or WebP as before: `Pictures.load_texture(path)`. `pictures_pack.gd` packs a folder of them. A card without that format gets them unpacked. All loaders of the addon use it.
+- `pictures.gd` reads pictures that were packed for the graphics card beforehand, and any PNG, JPEG or WebP as before: `Pictures.load_texture(path)`. `pictures_pack.gd` packs a folder of them. A card without that format gets them unpacked. Leave skies out (`--skip NAME`): clouds come out in shreds. All loaders of the addon use it.
 - `tools/play/web/ahead.js` lets go of a shader's parts once it is linked, of its own list once all are made, and in Chrome of programs that nobody asked for, after it has made each once. **To write a list, set `window.atumAheadRecord = true` first.**
 - `tools/play/web/pack.mjs` and `shell.html`: a second pack, `boot.pck`, for what is read once at the start. The game loads it, and removes it when it has what it needs.
 - `onward/later.gd`: `drop_pack(folder)` removes a parcel once all in it has been read. `worn.gd`, `bodywork.gd` and `lot_cars.gd` keep less.
