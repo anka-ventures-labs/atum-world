@@ -53,6 +53,11 @@ if __name__ == "__main__":
     out = WORK / "body.glb"
     # Preserve bends and shading normals where a clear coat reflects long lines.
     mirrors = {m: dict(error=.00022, turn=.14) for m in ("paint", "windscreen", "roof", "rearscreen", "pane-l", "pane-r")}
+    # Weight surface direction on the body, preserving smooth shading
+    # across the narrow triangles left along the bonnet ridges.
+    mirrors["paint"].update(turn=.28, keep_slivers=True)
+    # Reflected bands on a broad, nearly flat pane show every bend.
+    mirrors["roof"].update(error=.000022, turn=.56, keep_slivers=True)
     pack.write(
         H, str(out), mirrors=mirrors, error=TOL, turn=dict.fromkeys(clear, 0.02), tone={"paint": 0.003, "black": 0.0015, "trim": 0.001}, rounded=CURVED,
         shade=dict(clear=GLASS, ground=[-0.93, -2.25, 0.93, 2.2], alone=["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"], samples=int(os.environ.get("SAMPLES", 128))), kept=kept or fast, seams=dict(paint=0.006, black=0.006), tmp=str(WORK / ("bake-none" if fast else "bake-body")),

@@ -12,7 +12,16 @@ from vehicles.visibility import depth
 
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "assets/cars/vinfast_vf7"
 sheet = json.loads((folder / "sheet.json").read_text())
-body = {(part, finish): (v, f) for part, finish, v, n, f, shade in far.rows(folder / "body.glb.bin")}
+body, rubber = {}, {}
+for part, finish, v, normals, f, shade in far.rows(folder / "body.glb.bin"):
+    body[part, finish] = v, f
+    if (part, finish) == ("body", "paint"):
+        paint_normals = normals
+    if (part, finish) == ("body", "roof"):
+        centre = (np.abs(v[:, 0]) < .4) & (v[:, 2] >= 0) & (v[:, 2] <= 1.14)
+        assert centre.any() and normals[centre, 1].min() > .95, "Sharp normal on roof glass"
+    if finish == "rubber":
+        rubber[part] = normals
 
 # Stay well within the daylight opening, avoiding the frit, seal and antenna.
 x, z = np.linspace(-.42, .42, 85), np.linspace(-.16, 1.17, 134)
@@ -42,6 +51,33 @@ for end in "fr":
         points = body[part, "rubber"][0] - pivot
         assert abs(np.linalg.norm(points[:, 1:], axis=1).max() - wheel["radius"]) < .001
         assert np.abs(points[:, 0]).max() <= .125
+        outward = 1 if side == "r" else -1
+        wall = outward * points[:, 0] > .119
+        assert wall.any() and (outward * rubber[part][wall, 0]).mean() > .8, f"Inverted sidewall on {part}"
+
+# The glass must crown gently across the car. Both shoulders should
+# sit below its centre. The height is an estimate, checked at 134 stations.
+crown = glass[:, len(x) // 2, None] - glass[:, [2, -3]]
+print(f"VF 7 roof crown at ±400 mm: {1000*crown.min():.1f} to {1000*crown.max():.1f} mm")
+assert (crown > 0).all() and (crown < .015).all(), "Roof dent or excessive crown"
+
+# Across the shallow central bonnet even the two ridges face up.
+# A normal pointing sideways here throws an isolated spike in the reflection.
+x_body, y_body, z_body = body["body", "paint"][0].T
+bonnet = (np.abs(x_body) < .58) & (np.abs(z_body + 1.68) < .34) & (y_body > .82)
+assert bonnet.any() and paint_normals[bonnet, 1].min() > .7, "Bonnet normal points sideways"
+
+# Look down through the corners of the screen, header and A-pillars.
+# Test the body alone so a headliner cannot hide a gap between panels.
+for side in (-1, 1):
+    across = np.sort(np.linspace(.50, .66, 161) * side)
+    along = np.linspace(-.38, -.21, 86)
+    top = np.maximum.reduce([
+        depth(v, f, across, along) for (part, finish), (v, f) in body.items()
+        if v[:, 1].max() > 1.31
+    ])
+    print(f"VF 7 header gaps {side:+d}: {(top < 1.31).sum()} / {top.size} points")
+    assert (top >= 1.31).all(), "Opening between windscreen, roof and pillar"
 
 # Test the actual tray and liner against the right and left swept shoulders.
 # Ignore the lip around the outside of the arch. That is beyond the tyre

@@ -44,17 +44,25 @@ to compare a packed export against exactly the same photo traces.
 3. Fit the wall, bonnet, glass and roof from the existing measured lines. Cut the roof channel through the
    hatch seam. Round and inset the whole glass opening before mirroring the halves. Sample the seal at most
    15 mm apart before mapping it back to the roof. The black ceramic border and seal widths are estimates.
+   A side outline gives the highest point at each station but leaves the height between the rails uncertain.
+   Sample that height on the first fit. Fit again with fewer crosswise control points and 18 soft sections
+   spaced 80 mm apart. Their parabolic guides fall 10 mm at 400 mm from the centre. This curvature is an
+   estimate. The guides share weight with the photo evidence, so the resulting sections vary. Follow both
+   fitted edges for the windscreen seal and turn its ends back under the rails beside the A-pillars.
 4. Build the front projector as a recess, bezel, reflector and curved optic. Faces and surrounds use traces
    from g4, g5 and far. The g7 wheel casting has five bolt pockets. Internal depths and material response are
    visual estimates. The cabin retains the measured layout and fits to the regenerated glass edges.
 5. Check the export. The roof test samples 11,390 points 10 mm apart and checks the backing within 30 mm and cabin trim within 60 mm.
+   Compare the glass centre to the height 400 mm either side at 134 stations. Check both upper windscreen
+   corners with the doors shut and cabin absent, every 1 mm across and 2 mm along the car. Also check the
+   four outer sidewalls point away from the hubs before evaluating the appearance of the rubber.
    The head-on projector test samples every 2 mm and requires more than 80% of each beam to be visible.
    `godot --headless --path . --script tests/vf7.gd` also checks the running car at 13 steering inputs.
    It measures actual tyre vertices against the inner walls at normal ride height. The box swept in step 2
    includes the empty space at the rounded shoulder, so its prediction is conservative.
    The shoulder check compares neighbouring heights in 51 cross sections a side at 1 mm spacing across
    the bonnet and wing. A stiffer early fit left a visible dark step of 35 mm. Keep it below 15 mm.
-   The packed version measures 9.4 and 9.5 mm. The original measured 8.9 and 9.2 mm.
+   The packed version measures 8.4 and 9.5 mm. The previous benchmark measured 9.4 and 9.5 mm.
    Thin creases and panel boundaries are included. A reflected stripe is still worth checking.
 6. The first prototype went to 3,097 triangles in the distance. Its middle copy stayed byte-identical
    when `--far-limit .00065` brought its far copy down to 2,499. This recipe keeps that limit. Individual facets
@@ -65,9 +73,12 @@ to compare a packed export against exactly the same photo traces.
 
 - **Cameras.** A mark misses by 1 to 3.5 pixels in the middle in most photographs of 3,840, about 1 to 4 mm on the car; 5 in `blue`, a wide lens close by. One
   green car was left out: its lens would not solve.
-- **Finished outline** against 23 traced outlines in five photographs (`check.py`): 4.9 mm median, 21.5 mm at the 90th percentile in the packed body. The old packed body measured 4.8 and 21.1 mm with the same sampling. The aggregate uses 660 samples across 22 traces, excluding the uncertain roof edge in `far`. In the middle of
-  each outline the aim of 15 mm is kept by all but two: the front bumper's lower corners seen from ahead (26 mm) and the black blades beside the tail glass (26 mm). Worst single
-  places: 47 mm near the rear lamp (also 47 mm on the previous packed body), 36 mm at the rear end of the roof.
+- **Finished outline** against the photo traces (`check.py`). The packed model has a median error of
+  4.7 mm and a 90th percentile of 21.3 mm, previously 4.9 and 21.5 mm on `f419f50`. Such small differences
+  are within the uncertainty of the photographs. The aggregate uses 660 samples on 22 of 23 traces in
+  five pictures. It excludes the unreliable roof edge in `far`. The median still exceeds 15 mm at the front
+  bumper corners and the black blades by the rear glass. The worst point by the rear lamp measures
+  49 mm, previously 47 mm. One point at the back of the roof misses by 36 mm.
 - **A lesson about one camera.** The top of the screen stood 62 mm off. No Hanoi photograph was wrong: a guessed middle of its upper edge stood 4 cm too high, and the
   straight-ahead picture `far` seemed to agree. Its camera was solved on marks at the nose alone, so it is not to be trusted 1.6 m further back.
 - **Lower edge of the rear bumper.** It stood 4 cm too high in the middle and 3 at 0.7 m, since its section had been drawn between two marks and not traced, and from a chase camera one saw road below the car where there is none.
@@ -96,14 +107,30 @@ to compare a packed export against exactly the same photo traces.
 - **Invented:** underside, wheel wells, brakes, tyre tread, seat shapes behind the front, door jambs, boot, headliner details, belts.
 - **Missing:** the small air deflectors ahead of the wheels, washer jets, the door's inner edge, the charge port behind its flap.
 
-### Packed geometry in the benchmark
+### Exporting the glass and paint
 
-| Mesh | Previous triangles | Rebuilt triangles | Previous bytes | Rebuilt bytes |
+Use the fitted surface directions when reducing paint and roof glass. For the roof only, use a
+22 µm reduction setting and a turn weight of 0.56. The glass has 10,545 triangles. The first export of
+the refitted pane kept 2,298. On the central 800 by 1,140 mm of that pane the largest sampled change
+in reflected direction fell from 0.73° to 0.11°. This compares exports to the fitted surface at the
+same points. The reduction setting does not guarantee a maximum error.
+
+On the painted shell the turn weight goes from 0.14 to 0.28. Both finishes preserve smooth normals on
+very narrow triangles. To check reflections, cast parallel rays down on the detailed cut bonnet and the
+packed paint, spaced every 2 mm at cell centres over |X| < 580 mm and −2020 < Z < −1340 mm.
+Interpolate and normalise the normals and compare the angles between the two reflections of the upward
+unit vector. On 197,200 points, the 95th percentile went from 1.15° to 0.77° and the count over 5°
+fell from 55 to zero. These figures describe export fidelity in that region.
+The four outer tyre sidewalls now face outwards before baking. Their material is unchanged.
+
+### Packed geometry relative to the first benchmark (`f419f50`)
+
+| Mesh | Previous triangles | Current triangles | Previous bytes | Current bytes |
 | --- | ---: | ---: | ---: | ---: |
-| Body | 320,263 | 313,458 | 12,362,004 | 12,041,072 |
-| Cabin | 184,532 | 185,147 | 4,689,544 | 4,702,256 |
-| Middle distance | 12,000 | 11,998 | 562,176 | 565,420 |
-| Far distance | 2,551 | 2,499 | 168,196 | 172,844 |
+| Body | 313,458 | 329,666 | 12,041,072 | 12,581,736 |
+| Cabin | 185,147 | 185,223 | 4,702,256 | 4,704,168 |
+| Middle distance | 11,998 | 11,999 | 565,420 | 570,120 |
+| Far distance | 2,499 | 2,498 | 172,844 | 171,980 |
 
 File size and triangle counts do not predict
 frame time. The comparison needs an on-device run before applying the recipe to other vehicles.

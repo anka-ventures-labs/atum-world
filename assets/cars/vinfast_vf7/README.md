@@ -16,7 +16,8 @@ car.open("res://assets/cars/vinfast_vf7", {"inside": true, "pigment": "#5a5f66"}
 - **How the paint leans** on either side of shoulder, handle line, tail and bonnet: read off what it mirrors in up to six photographs. The step across the tail and the bonnet's ridges are partly estimated.
 - **Estimated:** the middle of the bonnet between two measured points, the depth of the lamps and of the diffuser's recesses, the pattern's size on the seats, wiper spindles, the eye.
 - **VF 7 benchmark.** A 2.840 m wheelbase and 245/45 R20 tyres set the platform. The estimated track is 1.604 m. The front liners clear the swept tyre section by 15 mm at 0.63 rad. The roof is a separate pane in a cut frame. The front projector has an estimated reflector, bezel and optic under the clear cover.
+- **Glass curvature.** The panoramic roof follows the measured outline with a gentle estimated crown. The model uses fitted sections for the glass and an estimated seal between the rail and front pillar.
 - **Estimated or invented:** undertray and liner sections, brakes, tread, door jambs, boot, belts, the back seat's and the linings' exact shapes.
 - **Known faults:** the screen's upper edge is up to 3 cm off one side view. A thin step shows where bonnet and wing meet on the shoulder.
 - **Missing:** the port behind the charge flap, the small air deflectors ahead of the wheels. Front doors open, rear doors and tailgate do not.
-- Light copies for the distance: `mid.glb.bin` 11,998 triangles, `far.glb.bin` 2,499.
+- Light copies for the distance: `mid.glb.bin` 11,999 triangles, `far.glb.bin` 2,498.

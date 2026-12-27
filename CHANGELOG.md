@@ -1360,3 +1360,9 @@ sampler for exported meshes. Paint and glazing take per-finish settings with unc
 The VF 7 uses these tools for a fresh build from the photo measurements, with an undertray, wheel liners,
 an open panoramic roof, revised lamps and wheel details. Other vehicles retain their existing assets.
 The VF 7 also checks the height step along both bonnet shoulders and softens the glass reflections.
+
+## VF 7 glass, paint and tyres · 27 December 2026
+
+Refitted the panoramic pane using estimated cross sections, joined the windscreen corners to the rails,
+and turned all four tyre sidewalls outwards before baking. The vehicle packer can now preserve agreeing
+normals on narrow triangles. Only the VF 7 opts in. The export tests cover all three surfaces and the seals.

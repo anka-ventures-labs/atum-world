@@ -274,6 +274,22 @@ assert size[1] > 2 * size[0], f"tone keeps a soft shadow round: {size}"
 corner, way = pack.mend(v, bent, tri, kept)
 assert (way[..., 1] > 0.98).all(), "a thinned face keeps its own direction, not its hem's"
 
+# A sliver left on a smooth panel can face sideways even as the three
+# source normals agree. A real rolled edge must still go through repair.
+skinny = np.array([[0., 0., 0.], [.03, .0003, .00005], [.06, 0., 0.]])
+flat = np.tile([0., 1., 0.], (3, 1))
+sliver = np.array([[0, 1, 2]])
+_, plain = pack.mend(skinny, flat, sliver, sliver.ravel())
+assert plain[0, 0, 1] < .2
+_, smooth = pack.mend(skinny, flat, sliver, sliver.ravel(), keep_slivers=True)
+np.testing.assert_allclose(smooth, flat[sliver])
+edge = flat.copy()
+edge[1] = [0., 0., -1.]
+_, repaired = pack.mend(skinny, edge, sliver, sliver.ravel(), keep_slivers=True)
+assert repaired[0, 0, 1] < .2, "a hem is still repaired"
+_, wall_way = pack.mend(skinny[:, [1, 0, 2]], flat[:, [1, 0, 2]], sliver, sliver.ravel(), keep_slivers=True)
+np.testing.assert_allclose(wall_way, flat[:, [1, 0, 2]][sliver])
+
 # A corner under another part takes its shade from outside, not from its darkness.
 under = np.hypot(v[:, 0], v[:, 2]) < 0.05
 dark = np.where(under, 0.0, 0.8)[:, None] * np.ones(2)

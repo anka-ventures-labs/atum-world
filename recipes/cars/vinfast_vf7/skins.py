@@ -56,6 +56,30 @@ def screen(tell=True,ztop=-.44,ytop=1.487,bow=.012):
     best=(0,bow) if bow is not None else min(((float(np.median(np.abs(skim.touch(S:=make(c),out)[0]))),c) for c in np.arange(0,.045,.003))); S=make(best[1]); t=skim.touch(S,out)[0]
     if tell: print('windscreen bow',round(best[1],3),'edge',round(edge,3),'outline med',round(float(np.median(t))*1000,1),'worst',round(float(np.abs(t).max())*1000),'edge line miss',(S.foot(e)[2]*1000).max().round(1),'corner',(S.foot((X3['wt_l']*[-1,1,1])[None])[2]*1000).round(1))
     return S
+def roof_sections(sheet):
+    """Soft cross-sections for the panoramic pane, in metres.
+
+    The measured rail and side-view outlines constrain the height of the
+    highest point at each station. They do not tell us where it is across
+    the glass. Use the first fit to estimate that height, then ask for a
+    gentle arch with its high point at the centre. The 10 mm drop at
+    400 mm is an estimate.
+    """
+    from vehicles.shapes import grid
+    from vehicles.visibility import depth
+
+    # Stay inside the rails and away from the screen and hatch seams.
+    z = -.091 + .080 * np.arange(18)
+    x = .001 + .002 * np.arange(270)
+    v, _, f = grid(sheet.P.reshape(*sheet.shape, 3))
+    top = depth(v, f, x, z).max(axis=1)
+    if not np.isfinite(top).all():
+        raise ValueError("Missing roof section")
+    across, along = np.meshgrid(np.linspace(0, .400, 5), z)
+    height = top[:, None] - .010 * (across / .400) ** 2
+    return np.column_stack((across.ravel(), height.ravel(), along.ravel()))
+
+
 def roof():
     r=L3['rail'][np.argsort(L3['rail'][:,2])]; r=r[r[:,2]>-.12]; zz=(r[:,2]-.8)/.9; r=np.c_[np.polyval(np.polyfit(np.r_[zz,-1.26,-1.26],np.r_[r[:,0],.642,.642],3),zz),np.polyval(np.polyfit(zz,r[:,1],6),zz),r[:,2]]  # sideways a trace is only good to 2 cm
     r=np.vstack([[(.640,1.480,-.335)],r,[(.655,1.36,1.78),(.648,1.372,1.86)]])
@@ -67,7 +91,13 @@ def roof():
         rows.append(np.stack([g*e[0],c[1]+(e[1]-c[1])*g**4,c[2]+(e[2]-c[2])*g**2],1))
     pts=[(r[1:-2],1),(resamp(L3['hatchT'],.03),1),(top[[0]],1),([(.47,1.44,1.931),(.218,1.438,1.945),(0,1.440,1.955)],1),(X3['wt_l']*[-1,1,1],1),([(.476,1.503,1.57)],1)]
     O['wsR']['tr']['g7+']=O['wsR']['tr']['g7'][4:]; o=[('wsR','g7+',(2000,1025),anyw),('roofS','g7',(2000,1025),anyw),('roofR','g7',(2700,1050),anyw),('roofH','g7',(3200,1130),anyw),('roofB','g9',(1450,930),lambda P:P[:,2]>1),('roofC','g9',(1700,930),anyw),('roof5','g5',(2850,980),anyw),('roofF','g4',(2150,890),lambda P:P[:,2]<.8)]
-    return rows_fit(rows,[0,.45,.8,1],[0,.3,.6,.85,1],pts,o,centre=('u0',),verbose='roof',stiff=4e-3)
+    along = [0, .3, .6, .85, 1]
+    settings = dict(centre=('u0',), stiff=.004)
+    first = rows_fit(rows, [0, .45, .8, 1], along, pts, o, verbose='roof outline', **settings)
+    # One broad span over the glass. Keep the outer knot for the rail.
+    guides = roof_sections(first)
+    return rows_fit(rows, [0, .8, 1], along, pts + [(guides, 3)], o, verbose='roof', **settings)
+
 def side():
     """Distance from the middle over height and length, of low order: window glass bends evenly. Through the belt, the roof's edge, the pillar and the last window."""
     be=L3['belt']; ra=L3['rail']; ra=ra[(ra[:,2]>-.05)&(ra[:,2]<1.5)]; q=L3['quarter']

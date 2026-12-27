@@ -278,7 +278,10 @@ rfull=full(RF); UR,VR=RF.F.pu[-1],RF.F.pv[-1]
 SP = clean(RF.tr('spoil', 'g9', 30))
 SP = SP[np.argsort(SP[:,0])]
 hatch = sg.Polygon(np.vstack([[0,0], [0,SP[0,1]], SP, [SP[-1,0]+.3,SP[-1,1]-.02], [3,0]])).buffer(0)
-probes = dict(lid=ur(.2,1.48,1.75), side=ur(.62,1.50,.4), center=ur(.2,1.56,.4))
+# Pick the side strip halfway from its channel to the outer edge. A fixed
+# world position can land on the boundary after refitting the roof.
+channel_x, channel_z = ditch[len(ditch) // 2]
+probes = dict(lid=ur(.2,1.48,1.75), side=((channel_x + UR) / 2, channel_z), center=ur(.2,1.56,.4))
 assembly.canopy(H, RF, hatch, ext(ditch,.05), ext(np.vstack([[0,seam[0,1]],seam]),0,.05),
                 rfull, probes, (ur(.2,1.55,-.24)[1], ur(.2,1.52,1.42)[1]), cut, back, CAP)
 dc=RF.at(ext(ditch,.0,-.0),-.001); dc=resamp(dc,.02); H.put('body','trim',tube(dc,oval(.0085,.0035,10,3),up=(0,1,0)))
@@ -310,9 +313,26 @@ qt=L3['quarter'][np.argsort(L3['quarter'][:,2])]; qt=qt[qt[:,2]<1.34]; H.put('bo
 # pillar beside the screen, over to the side sheet's front edge
 e=np.linspace(0,1,40); a_=WS.at(np.c_[np.full(40,U_),e*V_]); b_=SG.at(np.c_[np.zeros(40)+.0,np.zeros(40)]) 
 ap=resamp(np.vstack([[(.857,1.112,-.90)],[(.845,1.140,-.855)],APL]),.01); ap=ap[np.linspace(0,len(ap)-1,40).astype(int)]
-m_=lerp(a_,ap,.5)+A([.014,.010,-.014])*np.sin(np.pi*np.clip(np.linspace(.12,1.0,40),0,1))[:,None]; H.put('body','black',face(skin([a_+[.002,-.004,.004],a_+[.001,.003,-.003],m_,ap+[.001,0,0],ap+[.0,-.008,.02]],[1,6,6,1]),(60,10,-60)))
-# header between screen and roof
-hd=np.stack([WS.at(np.c_[np.linspace(0,U_,30),np.full(30,V_)]),RF.at(np.c_[np.linspace(0,RF.F.pu[-1]*.86,30),np.zeros(30)])],1); H.put('body','black',face(skin([hd[:,0],lerp(hd[:,0],hd[:,1],.5)-[0,.003,0],hd[:,1]-[0,.002,0]],[2,2]),(0,30,-30)))
+m_=lerp(a_,ap,.5)+A([.014,.010,-.014])*np.sin(np.pi*np.clip(np.linspace(.12,1.0,40),0,1))[:,None]; H.put('body','black',face(skin([a_+[-.005,-.006,.004],a_+[.001,.003,-.003],m_,ap+[.001,0,0],ap+[.0,-.008,.02]],[1,6,6,1]),(60,10,-60)))
+# Follow both fitted edges to the corner. Tuck the seal under the screen
+# and the paint so their rolled lips cannot leave a slit after thinning.
+u = np.linspace(0, 1, 48)
+screen = WS.at(np.c_[u * U_, np.full_like(u, V_)])
+roof = RF.at(np.c_[u * UR, np.zeros_like(u)])
+header = skin([screen - [0, .006, .005], screen,
+               lerp(screen, roof, .5) - [0, .003, 0],
+               roof - [0, .002, 0], roof + [0, -.008, .009]], [1, 2, 2, 1])
+H.put('body', 'black', face(header, (0, 30, -30)))
+# The top edge of the pillar runs diagonally past the roof corner.
+# Return the black surround inwards beneath the painted rail.
+rail = RF.at(np.c_[np.full(80, UR), np.linspace(0, .18, 80)])
+t = np.linspace(0, 1, 20)
+pillar = lerp(screen[-1] - [0, .009, .008], ap[-1], t[:, None])
+inner = np.stack([np.interp(pillar[:, 2], rail[:, 2], axis) for axis in rail.T], 1)
+inner[:, 2] = pillar[:, 2]
+seal = skin([inner - [.018, .005, 0], pillar - [.001, .003, 0],
+             pillar + [.009, -.012, 0]], [3, 1])
+H.put('body', 'black', face(seal, (30, 50, -10)))
 # ------------------------------------------------------------------ tail glass, its black blades, the spoiler's underside
 hs3=np.vstack([[(.640,1.352,1.690)],L3['hatchS'][np.argsort(L3['hatchS'][:,2])]]); hs3=hs3[hs3[:,2]<1.985]; hs3=resamp(hs3,.005); hs3=hs3[np.linspace(0,len(hs3)-1,40).astype(int)]
 x_=np.linspace(0,1,30); lo=np.stack([x_*.618,1.150+.050*x_**3,2.108-.128*x_**2.6],1); hi_=np.stack([x_*.560,1.436-.008*x_**2,1.862-.062*x_**2],1)
@@ -402,7 +422,11 @@ def wheel(part,s,z):
     put('black',wheels.relief(sg.Point(0,0).buffer(.0305,40),lambda q:np.full(len(q),-.0055),wall=.010))
     vq=affinity.rotate(sg.Polygon(vR+[0,.049]),0,origin=(0,0)); vq=affinity.scale(vq,.42,.42,origin=(0,0)); put('chrome',wheels.relief(poly(A(vq.exterior.coords)),lambda q:np.full(len(q),-.004),wall=.002,cell=.004,step=.003))
     ax=lambda m:(m[0][:,[0,1,2]],m[1],m[2])
-    put('rim',wheels.barrel(Rr,GEAR.rim_width+.017),True); put('rubber',wheels.tyre(GEAR.section_mm,GEAR.aspect,GEAR.rim_inches,GEAR.rim_width,-(GEAR.rim_width/2+.0085)),True)
+    put('rim', wheels.barrel(Rr, GEAR.rim_width + .017), True)
+    tyre = wheels.tyre(GEAR.section_mm, GEAR.aspect, GEAR.rim_inches, GEAR.rim_width, -(GEAR.rim_width / 2 + .0085))
+    # The tread must face away from the axle before the wheel is mirrored
+    # and baked. Winding alone cannot detect an inside-out tyre.
+    put('rubber', wheels.orient(tyre, lambda v: np.c_[np.zeros(len(v)), v[:, 1:]]), True)
     put('metal',wheels.disc(.170 if part.startswith('wheel-f') else .153),True)
 def outw(m):
     v,n,f=m; g=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]); return (v,n,f) if np.einsum('ij,ij->',g,n[f[:,0]])>0 else (v,n,f[:,::-1])
