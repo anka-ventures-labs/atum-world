@@ -130,6 +130,23 @@ class Mesh:
         return sum(len(r[3]) for rows in self.parts.values() for r in rows)
 
 
+def plain(merged, colours, name="plain"):
+    """Finishes that are one plain colour each, folded into one surface whose points carry it: `merged` as `Mesh.merged()` gives it,
+    `colours` {finish: "#rrggbb"}. Twenty finishes are twenty draws, and as many again in every shadow map; this is one. The
+    game's material takes the points' colour for its own. Other finishes pass as they are."""
+    out, rows = {}, []
+    for finish, (p, n, uv, f) in merged.items():
+        if finish not in colours:
+            out[finish] = (p, n, uv, f)
+            continue
+        rgb = [int(colours[finish][i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        rows.append((p, n, np.c_[uv[:, :2], np.zeros((len(p), 2)), np.tile([*rgb, 1.0], (len(p), 1))], f))
+    if rows:
+        base = np.cumsum([0] + [len(r[0]) for r in rows])
+        out[name] = (*(np.concatenate([r[i] for r in rows]) for i in range(3)), np.concatenate([r[3] + b for r, b in zip(rows, base)]))
+    return out
+
+
 def write(path, groups):
     """``groups``: {node: [(finish, points, normals, uv, faces, light or None)]}. Returns bytes written."""
     blob, views, access, nodes, meshes, names = bytearray(), [], [], [], [], []

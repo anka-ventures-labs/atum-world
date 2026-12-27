@@ -75,4 +75,16 @@ if __name__ == "__main__":
     counts = {"hill": case("hill", lambda x, z: 12.0 - x / 8 + 0.03 * z, (4.0, -2.0), (16.0, 3.0)),
               "yard": case("yard", lambda x, z: 300.0, (-50.0, 80.0), (-50.0, 68.0))}
     assert max(counts.values()) < 1200, counts
+    # Plain colours folded into one surface: the same triangles, each point with its finish's colour, the rest untouched.
+    from tools.kerbside.mesh import plain
+    m = Mesh()
+    things.hydrant(m, 0.0, 0.0, 0.0)
+    things.sign(m, 2.0, 0.0, 0.0)
+    whole = m.merged()
+    folded = plain(whole, {"hydrant.body": "#ff0000", "hydrant.cap": "#0000ff", "meter.post": "#808080"})
+    assert set(folded) == {"plain", "sign.face"} and folded["sign.face"][0] is whole["sign.face"][0], sorted(folded)
+    p, n, uv, f = folded["plain"]
+    assert len(f) == sum(len(whole[k][3]) for k in ("hydrant.body", "hydrant.cap", "meter.post")) and f.max() == len(p) - 1
+    reds = (uv[:, 4:8] == [1, 0, 0, 1]).all(1)
+    assert reds.sum() == len(whole["hydrant.body"][0]) and np.allclose(p[reds], whole["hydrant.body"][0]), "a point lost its colour"
     print("KERB THINGS OK", counts)

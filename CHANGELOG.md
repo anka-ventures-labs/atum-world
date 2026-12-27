@@ -1234,6 +1234,7 @@ A street of fronts read as a model in one flat paint. The mesh now tells the sha
 - `tools/houses/row.py`: `near` names the houses one walks up to, `shaded` gives far ones the same paint and glass, `skins` and `skin_of` say what walls are rendered with (smooth, brick, stucco, boards), `fixed` what somebody saw of a house on a photograph. `painted()` folds a house's paint into one finish for the shader, and `build(..., near=)` puts those houses into a mesh of their own.
 - `architecture/painted.gdshader`, `sash.gdshader`, `painted.gd`: the wall (brick, scanned stucco, lapped boards, runoff under ledges, splash at the foot) and the window (curtains, blinds, slats, a room, a lamp, a mirror of the sky), one draw each for a street, three pictures between them.
 - `kerbside/pavement.gdshader`: a town's pavement scored into squares along its street, each of its own tone, with stains and gum, on a scan. Two pictures.
+- `tools/kerbside/mesh.py`: `plain()` folds finishes of one plain colour into one surface. A hotel's front and its row went from 24 surfaces to 6, each drawn again in every shadow map.
 - `tools/kerbside/things.py`: `strip`, `cover`, `lid`, `apron`, `hydrant`, `parking_meter`, `sign`.
 - `tools/interior/schema.py`: an arch may carry a `curtain`, for a bay that the house's front draws.
 - `tools/interior/build.py`: `save(knee=)` hands the bake's knee on. A lobby with a fire had walls of a dozen light steps and showed patches at night.
