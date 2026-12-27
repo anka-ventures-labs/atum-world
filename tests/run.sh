@@ -156,6 +156,9 @@ fi
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_browser.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA BROWSER OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --script res://tests/anka_trip.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA TRIP OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 100 --script tests/anka_display.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA DISPLAY OK' "$log"

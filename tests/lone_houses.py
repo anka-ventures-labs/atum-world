@@ -292,6 +292,16 @@ def in_a_town(work):
     assert unary_union([Polygon([(a, b), (c, b), (c, d), (a, d)]) for a, b, c, d in boxes]).buffer(1e-6).contains(ring)
 
 
+def between():
+    """A garden wall stands on its own ground with a level top, on a hill as on the flat."""
+    wall = {"from": [2, 0], "to": [8, 0], "high": 1.5}
+    for climbs, x in ((0.0, 0), (0.1, 0), (-0.2, 40)):
+        said = scattered.bordered({"edges": [{**wall, "from": [2 + x, 0], "to": [8 + x, 0]}], "hedges": [{"line": []}]}, lambda x, z: 5 + climbs * np.asarray(x))
+        (one,), rise = said["edges"], abs(climbs) * 6
+        low = 5 + min(climbs * (2 + x), climbs * (8 + x))
+        assert abs(one["base"] - low) < 0.011 and abs(one["high"] - 1.5 - rise / 2) < 0.011 and said["hedges"] == [{"line": []}], (climbs, one)
+
+
 def main(work):
     in_a_town(work)
     dice = np.random.default_rng(11)
@@ -455,6 +465,7 @@ def main(work):
     else: raise AssertionError("a house without a place is taken")
     towers(work, dice)
     bent(work, dice)
+    between()
     print("PASS houses that stand alone, round ones too, on a hill and on a plain")
 
 
