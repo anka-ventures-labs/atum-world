@@ -44,6 +44,7 @@ var _task := -1
 var _batch: Array[Vector2i] = []
 var _made: Array = []
 var _blind := DisplayServer.get_name() == "headless"
+var _compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 
 
 func open(what: Dictionary, folder: String) -> bool: return take(Heights.read(what, folder))
@@ -72,6 +73,9 @@ func close() -> void:
 	for one in pieces.values(): one.queue_free()
 	pieces.clear()
 	_left.clear()
+	_taken = PackedByteArray()
+	_y = PackedFloat32Array()
+	heights = null
 
 
 func _exit_tree() -> void:
@@ -146,7 +150,7 @@ func _make_inline(batch: Array) -> void:
 	var only := _only_rect()
 	var deep := water - 3.0
 	for first: Vector2i in batch:
-		var res := _piece(first, heights, _taken, _blind, only, deep, piece_size)
+		var res := _piece(first, heights, _taken, _blind, only, deep, piece_size, _compat)
 		if res == null: continue
 		var node := MeshInstance3D.new()
 		node.mesh = res.get_mesh() if _blind else res
@@ -163,13 +167,14 @@ func _make(batch: Array) -> void:
 	var from := heights
 	var taken_ := _taken
 	var blind := _blind
+	var compat := _compat
 	var only := _only_rect()
 	var ps := piece_size
 	# Nobody sees through that much water, and waves never bare it.
 	var deep := water - 3.0
 	_batch = batch
 	_made = made
-	_task = WorkerThreadPool.add_group_task(func(k): made[k] = _piece(batch[k], from, taken_, blind, only, deep, ps), batch.size())
+	_task = WorkerThreadPool.add_group_task(func(k): made[k] = _piece(batch[k], from, taken_, blind, only, deep, ps, compat), batch.size())
 
 
 ## All of it at once: for a first picture, behind a curtain.
@@ -202,7 +207,7 @@ func _show() -> void:
 		pieces[_batch[k]] = node
 
 
-static func _piece(first: Vector2i, from: Heights, taken_: PackedByteArray, blind: bool, only: Rect2i, deep: float, ps := 64) -> Resource:
+static func _piece(first: Vector2i, from: Heights, taken_: PackedByteArray, blind: bool, only: Rect2i, deep: float, ps := 64, compat := false) -> Resource:
 	var columns_ := from.columns
 	var rows_ := from.rows
 	var cell_ := from.cell
@@ -241,6 +246,11 @@ static func _piece(first: Vector2i, from: Heights, taken_: PackedByteArray, blin
 	arrays[Mesh.ARRAY_VERTEX] = at
 	arrays[Mesh.ARRAY_NORMAL] = up
 	arrays[Mesh.ARRAY_INDEX] = index
+	# Compatibility (GLES3/WebGL2) does not draw mesh LODs; build ArrayMesh directly to avoid ImporterMesh shadow copies and dead LOD index buffers.
+	if compat and not blind:
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_COMPRESS_DEFAULT)
+		return am
 	var mesh := ImporterMesh.new()
 	mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.generate_lods(25.0, 60.0, [])

@@ -10,6 +10,7 @@ extends SceneTree
 #   --pad4             resize non-multiple-of-4 dimensions up to the next multiple of 4
 #   --bptc             compress with BC7 (Image.COMPRESS_BPTC) instead of S3TC
 #   --out-ext EXT      write side-by-side output with extension EXT (e.g. .atex) instead of overwriting in place
+#   --raw              store raw GPU-compressed blocks without inner zstd (cuts WASM decode peak when HTTP serves .br)
 #   --zstd PATH        optional zstd CLI path for level-9 compression
 
 const Pictures := preload("pictures.gd")
@@ -20,6 +21,7 @@ var _resizes := {}
 var _pad4 := false
 var _mode := Image.COMPRESS_S3TC
 var _out_ext := ""
+var _raw := false
 var _zstd := ""
 
 
@@ -69,6 +71,8 @@ func _initialize() -> void:
 			"--out-ext":
 				i += 1
 				if i < args.size(): _out_ext = args[i]
+			"--raw":
+				_raw = true
 			"--zstd":
 				i += 1
 				if i < args.size(): _zstd = args[i]
@@ -120,7 +124,7 @@ func _initialize() -> void:
 		if base.ends_with(".png.bin") and img.detect_alpha() != Image.ALPHA_NONE:
 			img.fix_alpha_edges()
 		var dark := _is_dark(img)
-		var out := Pictures.encode_image(img, _mode, dark, flipped, _zstd)
+		var out := Pictures.encode_image(img, _mode, dark, flipped, _zstd, _raw)
 		if out.is_empty():
 			skipped += 1
 			continue

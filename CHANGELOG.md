@@ -1256,3 +1256,10 @@ The open ground of `landscape/` was plain grey in a browser: with sixteen pictur
 - `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
 - `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
 - `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
+
+## Lower Compatibility heap and GPU buffer overhead · 28 December 2026
+
+- `landscape/land.gd`: in `gl_compatibility` (which does not render mesh LODs), builds `ArrayMesh` directly without `ImporterMesh` shadow copies or `generate_lods()`, cutting GPU buffer allocation and WASM `meshoptimizer` peaks with identical geometry; `close()` clears `_taken`, `_y`, and `heights` immediately.
+- `landscape/heights.gd`: clears compressed and temporary decode buffers immediately during `Heights.read()`.
+- `dressing/bodywork.gd`: skips `Lighter` LOD generation/loading in `gl_compatibility`.
+- `pictures.gd` & `pictures_pack.gd`: added optional `--raw` (`FLAG_RAW`) ATEX payload mode so large streamed GPU-compressed textures can rely on HTTP `.br` compression without holding a second compressed buffer in WASM during decode.

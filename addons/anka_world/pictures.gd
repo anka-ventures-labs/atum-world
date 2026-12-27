@@ -21,6 +21,7 @@ const MAGIC := [0x41, 0x54, 0x45, 0x58]
 const HEADER_SIZE := 16
 const FLAG_DARK := 1
 const FLAG_FLIPPED := 2
+const FLAG_RAW := 4
 
 ## True when `bytes` begins with an ATEX packed texture header.
 static func is_packed(bytes: PackedByteArray) -> bool:
@@ -42,7 +43,8 @@ static func decode_image(bytes: PackedByteArray) -> Image:
 		var w := bytes.decode_u16(8)
 		var h := bytes.decode_u16(10)
 		var raw_len := bytes.decode_u32(12)
-		var raw := bytes.slice(HEADER_SIZE).decompress(raw_len, FileAccess.COMPRESSION_ZSTD)
+		var is_raw := (bytes[7] & FLAG_RAW) != 0
+		var raw := bytes.slice(HEADER_SIZE) if is_raw else bytes.slice(HEADER_SIZE).decompress(raw_len, FileAccess.COMPRESSION_ZSTD)
 		if raw.size() != raw_len: return null
 		return _image_from_atex(w, h, mips, fmt, raw)
 	var image := Image.new()
@@ -87,13 +89,19 @@ static func _read_file_image(path: String, mipmaps := true) -> Array:
 			var fmt := head[5]
 			var mips := head[6] != 0
 			var dark := (head[7] & FLAG_DARK) != 0
+			var is_raw := (head[7] & FLAG_RAW) != 0
 			var w := head.decode_u16(8)
 			var h := head.decode_u16(10)
 			var raw_len := head.decode_u32(12)
-			var payload := f.get_buffer(total - HEADER_SIZE)
-			f.close()
-			var raw := payload.decompress(raw_len, FileAccess.COMPRESSION_ZSTD)
-			payload.clear()
+			var raw: PackedByteArray
+			if is_raw:
+				raw = f.get_buffer(total - HEADER_SIZE)
+				f.close()
+			else:
+				var payload := f.get_buffer(total - HEADER_SIZE)
+				f.close()
+				raw = payload.decompress(raw_len, FileAccess.COMPRESSION_ZSTD)
+				payload.clear()
 			if raw.size() != raw_len: return [null, true, dark]
 			var img := _image_from_atex(w, h, mips, fmt, raw)
 			raw.clear()
@@ -137,7 +145,7 @@ static func texture_from_bytes(bytes: PackedByteArray, mipmaps := true) -> Image
 
 ## Build-time encoder (editor / headless): compress `image` into an ATEX buffer.
 ## Returns empty PackedByteArray if dimensions are not divisible by 4 or compression fails.
-static func encode_image(image: Image, compress_mode := Image.COMPRESS_S3TC, dark := false, flipped := false, zstd_bin := "") -> PackedByteArray:
+static func encode_image(image: Image, compress_mode := Image.COMPRESS_S3TC, dark := false, flipped := false, zstd_bin := "", uncompressed := false) -> PackedByteArray:
 	var w := image.get_width()
 	var h := image.get_height()
 	if w < 16 or h < 16 or (w % 4) != 0 or (h % 4) != 0: return PackedByteArray()
@@ -148,25 +156,28 @@ static func encode_image(image: Image, compress_mode := Image.COMPRESS_S3TC, dar
 	if copy.compress(compress_mode, Image.COMPRESS_SOURCE_GENERIC) != OK: return PackedByteArray()
 	var raw := copy.get_data()
 	var packed: PackedByteArray
-	if not zstd_bin.is_empty():
-		var tmp := OS.get_temp_dir().path_join("atex-%d.bin" % randi())
-		var f := FileAccess.open(tmp, FileAccess.WRITE)
-		if f:
-			f.store_buffer(raw)
-			f.close()
-			var out := []
-			if OS.execute(zstd_bin, ["-9", "-f", "-q", tmp, "-o", tmp + ".zst"], out) == 0:
-				packed = FileAccess.get_file_as_bytes(tmp + ".zst")
-			DirAccess.remove_absolute(tmp)
-			DirAccess.remove_absolute(tmp + ".zst")
-	if packed.is_empty(): packed = raw.compress(FileAccess.COMPRESSION_ZSTD)
+	if uncompressed:
+		packed = raw
+	else:
+		if not zstd_bin.is_empty():
+			var tmp := OS.get_temp_dir().path_join("atex-%d.bin" % randi())
+			var f := FileAccess.open(tmp, FileAccess.WRITE)
+			if f:
+				f.store_buffer(raw)
+				f.close()
+				var out := []
+				if OS.execute(zstd_bin, ["-9", "-f", "-q", tmp, "-o", tmp + ".zst"], out) == 0:
+					packed = FileAccess.get_file_as_bytes(tmp + ".zst")
+				DirAccess.remove_absolute(tmp)
+				DirAccess.remove_absolute(tmp + ".zst")
+		if packed.is_empty(): packed = raw.compress(FileAccess.COMPRESSION_ZSTD)
 	var head := PackedByteArray()
 	head.resize(HEADER_SIZE)
 	for i in 4: head[i] = MAGIC[i]
 	head[4] = 1
 	head[5] = copy.get_format()
 	head[6] = 1 if copy.has_mipmaps() else 0
-	head[7] = (FLAG_DARK if dark else 0) | (FLAG_FLIPPED if flipped else 0)
+	head[7] = (FLAG_DARK if dark else 0) | (FLAG_FLIPPED if flipped else 0) | (FLAG_RAW if uncompressed else 0)
 	head.encode_u16(8, w)
 	head.encode_u16(10, h)
 	head.encode_u32(12, raw.size())
