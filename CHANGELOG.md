@@ -1080,3 +1080,20 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 
 - `vehicles/rear_camera.gd`, from Wanderlust: the picture behind a car for its screen, eighteen times a second and only in reverse, mirrored, with lines on the ground that turn with the wheels. For any car: lens, breadth of the way and distance to the rear axle are numbers. `tests/anka_vehicle.gd` checks the lines against the world for a saloon and a high van.
 - Costs what one more view of 480 x 320 costs. Lines lie on flat ground. The gear and what is in the way stay with the game.
+
+## First steps in a browser · 27 December 2026
+
+- `smaller.gdshaderinc`, `ANKA_SMALLER(map, uv)`: how small a picture is drawn, also in the simple renderer (Compatibility), which has no `textureQueryLod`. Leaves, far plants and hair cards use it. Before, they were white there. In Forward+ it is the same call as before.
+- Car glass leaves `PREMUL_ALPHA_FACTOR` out in the simple renderer, which does not know it.
+- **Open:** three ground shaders take 19 to 22 pictures where a browser allows 16. Per-instance numbers run out at 1024 / 16 = 64 things with WebGL 2. Tones of paving are too bright.
+
+## A browser build that looks like the full game · 27 December 2026
+
+- `display/simple.gd` turns every shader of a project for the Compatibility renderer, which takes colours for sRGB and leaves scans undecoded where the full one reckons in light. `Simple.tell` keeps a number per thing without instance uniforms, of which a browser has 64. `display/stack.gd` puts repeating scans into arrays, because a browser has 16 pictures for a surface.
+- `onward/later.gd` brings files after the game has begun, the nearest first, from beside the page or from the app itself.
+- `tools/play/join.py` and `slim.py` join the many small pieces of a scene and store them no finer than one can see. `tools/play/web` packs the page, serves it, and mends two faults of the renderer: the sun is added after the tone curve, and rows of instances without colour are black.
+- The seat, mirrors, people and far trees no longer rely on what only the full renderer can do.
+- `tools/play/web/ahead.js` makes shaders while the files travel, from a list that a run of the game wrote. No more freezes when the sun sets or a new thing comes into view.
+- `display/panel.gd` leaves the window's size to the page in a browser. On a Retina screen the game had filled only a part of it.
+- After a review: `later.gd` fetches again what is refused or falls silent, and `trouble()` tells a game that it should say so. `ahead.js` hands over only what is proven, in the picture it was made for. Seats keep their lighter copies for distance.
+- `ahead.js` no longer makes Safari stop. The list carries the mark of each shader, so Godot is not made to wait for the vertex part, the fragment part and the program one after another. What is wanted before its turn is taken over instead of made twice, and the list keeps the order of the last run that wrote it. `waited`, `hurried` and `missed` tell which came too late. A list from before today works, but counts all of its late shaders as before: write it again. If the graphics card forgets everything, the list stays whole. When a program fails, its log also has what the shader's compiler said.
