@@ -1225,12 +1225,20 @@ Made for the drive through Santa Monica with which Wanderlust begins.
 - `walking/ground.gd` knows storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so that a room may lie over another. `Ground.STOREYS` tells a host that it does. Floors without them are what they were. The way-finding grid still sees one storey: see the walking README.
 
 
-## Paint that knows what it lies on, and rooms behind glass · 28 December 2026 (in work)
+## Paint that knows what it lies on, and rooms behind glass · 28 December 2026
+
+A street of fronts read as a model in one flat paint. The mesh now tells the shader what it cannot know.
 
 - `tools/kerbside/mesh.py`: a point may say more than two map coordinates: columns 2 and 3 become a second layout, 4 to 7 its colour. `quad(extra=)` takes them for its corners.
-- `tools/houses/terrace.py`: a house that is not `far` tells of each point of its wall how high it is over the foot and how far below the ledge that sheds rain on it; its glass is one quad a window with size, seed, lamp and kind. Doors in alcoves, garage doors of pressed panels, awnings, rain pipes, meters, a fire brigade's inlet, bells, blocks under the cornice, deeper reveals.
-- `tools/houses/row.py`: `near` names the houses one walks up to, `skins` what walls are rendered with, `fixed` what somebody saw of a house on a photograph. `painted()` folds a house's paint into one finish for the shader, and `build(..., near=)` puts those houses into a mesh of their own.
-- `architecture/painted.gdshader`, `sash.gdshader`, `painted.gd`: the wall (scanned stucco, lapped boards, runoff under ledges, splash at the foot) and the window (curtains, blinds, slats, a room, a mirror of the sky), one draw each for a street.
+- `tools/houses/terrace.py`: a house that is not `far`, or is `shaded`, tells of each point of its wall how high it is over the foot and how far below the ledge that sheds rain on it; its glass is one quad a window with size, seed, lamp and kind. Doors in alcoves, garage doors of pressed panels (`marks["garages"]`), awnings, rain pipes, meters, a fire brigade's inlet, bells, blocks under the cornice, deeper reveals.
+- `tools/houses/row.py`: `near` names the houses one walks up to, `shaded` gives far ones the same paint and glass, `skins` and `skin_of` say what walls are rendered with (smooth, brick, stucco, boards), `fixed` what somebody saw of a house on a photograph. `painted()` folds a house's paint into one finish for the shader, and `build(..., near=)` puts those houses into a mesh of their own.
+- `architecture/painted.gdshader`, `sash.gdshader`, `painted.gd`: the wall (brick, scanned stucco, lapped boards, runoff under ledges, splash at the foot) and the window (curtains, blinds, slats, a room, a lamp, a mirror of the sky), one draw each for a street, three pictures between them.
+- `kerbside/pavement.gdshader`: a town's pavement scored into squares along its street, each of its own tone, with stains and gum, on a scan. Two pictures.
+- `tools/kerbside/things.py`: `strip`, `cover`, `lid`, `apron`, `hydrant`, `parking_meter`, `sign`.
+- `tools/interior/schema.py`: an arch may carry a `curtain`, for a bay that the house's front draws.
+- `tools/interior/build.py`: `save(knee=)` hands the bake's knee on. A lobby with a fire had walls of a dozen light steps and showed patches at night.
+- Checks: `tests/terrace.py` (two invented streets as the shaders want them, two fitted houses, the file read back), `tests/kerb_things.py` (a hill and a yard).
+
 ## Judge the browser's light in the browser · 27 December 2026
 
 A lesson written down: desktop Compatibility burns out in the sun, the page does not. No code.

@@ -22,7 +22,9 @@ heights there. ``style`` belongs to the region and says what its houses are like
   detail     "far" unless somebody stands before these houses: see terrace.py
   out        how far the front stands before the line a-b, 0.0: 0.32 puts a skin before a town's own boxes, which then
              are the rooms' back walls, the sides and the roof
-  skins      {"stucco": 3, "boards": 2, "smooth": 1}: what a wall is rendered with, by weight. A shader shows it
+  skins      {"stucco": 3, "boards": 2, "smooth": 1}: what a wall is rendered with, by weight; also "brick". A shader shows it
+  skin_of    {palette: skin}: a palette that is always one thing, as a red one is brick
+  shaded     true: far houses, too, tell a shader of their walls and glass, and `build(..., near=)` paints them with the near ones
   near       [id, ...]: houses that somebody walks up to. They are drawn in full, whatever `detail` says, and get what a
              street hangs on its houses: rain pipes, meters, a brass plate of bells, awnings over shops, doors in alcoves
   fixed      {id: {"palette", "kind", "skin", "roof", "escape": true | false, "door": slot, "ground": {slot: kind},
@@ -43,9 +45,9 @@ from . import terrace
 from ..kerbside.mesh import Mesh
 
 STYLE = dict(ground=4.0, storey=3.3, pitch=3.5, kinds={"bays": 3, "flat": 2, "mixed": 2}, ground_use={"shop": 2, "garage": 2, "window": 1}, uses={},
-             escape=0.5, palettes=["plain"], low=5.5, out=0.0, detail="far", skins={"stucco": 1}, near=(), fixed={})
+             escape=0.5, palettes=["plain"], low=5.5, out=0.0, detail="far", skins={"stucco": 1}, skin_of={}, near=(), fixed={}, shaded=False)
 PAINTED = ("wall", "trim", "band", "roof.bay", "door", "shop.frame", "garage", "window.frame", "awning")
-SKINS = {"smooth": 0.0, "stucco": 0.5, "boards": 1.0}
+SKINS = {"smooth": 0.0, "brick": 0.25, "stucco": 0.5, "boards": 1.0}
 
 
 def pick(rng, weights):
@@ -98,7 +100,7 @@ def plan(front, style, seed=0):
             if near and seen.get("awning", more.random() < 0.45): ground[-1]["awning"] = dict(out=more.choice([0.9, 1.1, 1.3]), drop=more.choice([0.5, 0.7]))
         elif kind == "garage": ground.append(dict(kind="garage", at=u, wide=min(2.7, pitch - 0.6), high=min(2.4, head)))
         else: ground.append(dict(kind="window", at=u, wide=min(2.0, pitch - 1.2), low=up + 0.8, high=head, panes=rng.choice([1, 2, 3]), transom=rng.choice([0.0, 0.45])))
-    one = dict(width=wide, depth=0.0, detail="near" if near else st["detail"], floors=floors, ground=ground, seed=rng.randrange(1 << 30), foot=max(0.3, -min(lift(0.0), lift(wide)) + 0.3),
+    one = dict(width=wide, depth=0.0, detail="near" if near else st["detail"], shaded=bool(st["shaded"]), floors=floors, ground=ground, seed=rng.randrange(1 << 30), foot=max(0.3, -min(lift(0.0), lift(wide)) + 0.3),
                band=dict(high=0.3, out=rng.choice([0.15, 0.25, 0.3])), cornice=dict(high=rng.choice([0.35, 0.5, 0.7]), out=rng.choice([0.3, 0.45, 0.6])))
     storeys = len(floors) - 1
     if storeys:
@@ -134,7 +136,8 @@ def plan(front, style, seed=0):
     normal = np.array([-along[1], along[0]])            # towards the street: terrace.Face has n = cross(along, up)
     at = a + normal * out
     palette = seen.get("palette", rng.choice(st["palettes"]))
-    return one, (float(at[0]), float(floor), float(at[1])), (float(along[0]), float(along[1])), palette, seen.get("skin", pick(more, st["skins"]))
+    skin = pick(more, st["skins"])
+    return one, (float(at[0]), float(floor), float(at[1])), (float(along[0]), float(along[1])), palette, seen.get("skin", st["skin_of"].get(palette, skin))
 
 
 def plans(fronts, style, seed=0):
@@ -164,8 +167,8 @@ def build(mesh, houses, palettes=None, near=None):
     """Every house of `plans` into `mesh`. What takes paint is named after the house's palette: "wall@cream". With `palettes`, a list of
     their names, all of it is one finish instead, "paint", whose texture coordinates point into a picture of len(PAINTED) by len(palettes)
     points: across by the part (PAINTED), down by the palette. A street of nine palettes is then one draw and not sixty.
-    With `near`, another mesh, the houses that are not "far" go there as `painted` has them, for the shaders that show what a wall is
-    made of and what is behind its glass. Returns {id: marks of terrace.build}."""
+    With `near`, another mesh, the houses that are not "far" or are `shaded` go there as `painted` has them, for the shaders that show
+    what a wall is made of and what is behind its glass. Returns {id: marks of terrace.build}."""
     marks = {}
     for h in houses:
         own = Mesh()
@@ -173,7 +176,7 @@ def build(mesh, houses, palettes=None, near=None):
         own.step = 1e6          # no baked shade falls on these: a wall is one piece between its openings
         marks[h["id"]] = terrace.build(own, h["plan"], at=h["at"], along=h["along"])
         marks[h["id"]]["palette"] = h["palette"]
-        if near is not None and not far and palettes is not None:
+        if near is not None and palettes is not None and (not far or h["plan"].get("shaded")):
             seed = (zlib.crc32(str(h["id"]).encode()) % 251) / 251
             for finish, (p, n, uv, f) in painted(own, palettes.index(h["palette"]), len(palettes), h.get("skin", "stucco"), seed).items(): near.add(finish, p, n, uv, f)
             continue

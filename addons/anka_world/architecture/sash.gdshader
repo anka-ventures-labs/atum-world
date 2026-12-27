@@ -12,7 +12,7 @@ shader_type spatial;
 // What the sky sends from overhead and from low down, and what the street across sends, in the scene's own units.
 uniform vec3 sky_top = vec3(0.25, 0.42, 0.8);
 uniform vec3 sky_low = vec3(0.75, 0.82, 0.9);
-uniform vec3 street = vec3(0.3, 0.29, 0.27);
+uniform vec3 street = vec3(0.14, 0.135, 0.13);
 // 1 by day, 0 at night. `lamps` is how brightly lit rooms show, 0 by day.
 uniform float daylight = 1.0;
 uniform float lamps = 0.0;
@@ -49,12 +49,24 @@ void fragment() {
 	vec3 wall_tone = mix(vec3(0.62, 0.58, 0.5), vec3(0.5, 0.56, 0.6), h5);
 	float into = clamp(min(min(far.x + 0.6, size.x + 0.6 - far.x), min(far.y + 0.9, size.y + 0.5 - far.y)) * 2.0, 0.0, 1.0);
 	// Past its side walls or ceiling the ray has met them nearer to the glass: they are in more light.
-	vec3 room = wall_tone * mix(0.5, 0.22, into);
+	// A room gets a few hundredths of the day outside: seen from the street it is dark, darkest at its back.
+	vec3 room = wall_tone * mix(0.11, 0.035, into);
+	bool shop = kind > 0.25 && kind < 0.75;
+	// What stands in it: shelves across a shop, the dark shapes of furniture along the floor of a home.
+	float things = 1.0;
+	if (shop) {
+		things = mix(0.72, 1.0, step(0.32, fract(far.y / 0.42)) * step(far.y, size.y * 0.62)) * mix(0.7, 1.0, step(0.06, fract(far.x / 1.1 + h1)));
+		things *= 0.8 + 0.4 * hash(floor(far.x / 0.55) + floor(far.y / 0.42) * 13.0 + seed * 7.0);
+	} else {
+		things = mix(0.45, 1.0, smoothstep(0.0, 0.25, far.y - size.y * (0.1 + 0.35 * hash(floor(far.x * 1.7) + seed * 31.0))));
+	}
+	room *= things;
 	float glow = 0.0;
 	if (lit) {
-		// A lamp somewhere under the ceiling, brightest on the wall beside it.
+		// A lamp somewhere under the ceiling, brightest on the wall beside it; a shop has a row of them.
 		vec2 lamp_at = vec2(size.x * (0.25 + 0.5 * h4), size.y * 0.85);
-		glow = (0.35 + 0.9 * exp(-length(far - lamp_at) * 0.9)) * mix(1.0, 0.75, into);
+		glow = shop ? 0.55 + 0.45 * smoothstep(0.0, size.y, far.y) : 0.3 + 0.9 * exp(-length(far - lamp_at) * 0.9);
+		glow *= mix(1.0, 0.7, into) * things;
 	}
 
 	// What hangs in the window.
@@ -86,7 +98,7 @@ void fragment() {
 			if (edge < 0.0) {
 				cover = 1.0;
 				float fold = sin(at.x * 70.0 + 2.5 * sin(at.y * 2.3 + seed * 9.0));
-				cloth = tone * (0.72 + 0.2 * fold);
+				cloth = tone * (0.66 + 0.18 * fold);
 				thin = 0.3;
 			} else if (h4 < 0.4) {
 				cover = 0.75;
@@ -96,7 +108,8 @@ void fragment() {
 		}
 	}
 	float facing = clamp(ray.z, 0.0, 1.0);
-	vec3 lamp_light = lamp_colour * lamps * glow;
+	// Most lamps are warm, some rooms have a cold tube or a screen.
+	vec3 lamp_light = mix(lamp_colour, vec3(0.82, 0.9, 1.0), step(0.82, h2) * 0.7) * lamps * glow * (0.6 + 0.8 * h1);
 	vec3 through = mix(room, cloth, cover);
 	// Light behind: on the room's walls, and through cloth.
 	vec3 shine = lit ? mix(wall_tone * lamp_light, cloth * lamp_light * thin * 1.6, cover) : vec3(0.0);
@@ -108,10 +121,10 @@ void fragment() {
 	float up = (INV_VIEW_MATRIX * vec4(mirrored, 0.0)).y;
 	vec3 mirror = mix(street * daylight, mix(sky_low, sky_top, clamp(up * 1.6, 0.0, 1.0)), smoothstep(-0.02, 0.12, up));
 	float f = 1.0 - facing;
-	float fresnel = 0.12 + 0.88 * f * f * f * f * f;
+	float fresnel = 0.08 + 0.92 * f * f * f * f * f;
 
 	// What is behind the glass is lit as any wall is, less what the glass turns back.
-	ALBEDO = through * (1.0 - fresnel) * mix(1.0, 0.55, step(cover, 0.01));
+	ALBEDO = through * (1.0 - fresnel);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	EMISSION = mirror * fresnel + shine * (1.0 - fresnel);

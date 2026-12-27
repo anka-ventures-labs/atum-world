@@ -3,9 +3,9 @@ shader_type spatial;
 //
 // UV      metres along the face and up
 // UV2     for a wall: metres over its foot and metres below the ledge that sheds rain on it, each plus 1. 0: not known
-// COLOR   rg: where its paint lies in `palette`. b: what it is rendered with, 0 smooth paint, 0.5 stucco, 1 boards. a: the house's seed
+// COLOR   rg: where its paint lies in `palette`. b: what it is rendered with, 0 smooth paint, 0.25 brick, 0.5 stucco, 1 boards. a: the house's seed
 //
-// Stucco takes its grain from a scanned surface, boards are laid by rule, 115 mm each. What rain and years do to paint is
+// Stucco takes its grain from a scanned surface, boards and bricks are laid by rule: 115 mm a board, 215 by 75 mm a brick with its joint. What rain and years do to paint is
 // said in wall.gdshaderinc, as for every other wall.
 #include "wall.gdshaderinc"
 
@@ -51,9 +51,21 @@ void fragment() {
 	} else if (skin > 0.25) {
 		vec2 at = UV / metres + seed * 3.7;
 		vec3 scan = texture(relief, at).rgb;
-		normal = mix(normal, scan, 0.85);
+		normal = mix(normal, scan, 0.6);
 		colour *= mix(vec3(1.0), texture(grain, at).rgb / max(mean_colour, vec3(0.05)), 0.55);
 		rough = 0.86;
+	} else if (skin > 0.12) {
+		// Bricks in running bond, each fired a little differently, in joints of grey mortar.
+		vec2 b = UV / vec2(0.215, 0.075);
+		b.x += 0.5 * mod(floor(b.y), 2.0);
+		vec2 f = fract(b);
+		vec2 wide = fwidth(b);
+		float fine = clamp(1.0 - max(wide.x, wide.y) * 1.5, 0.0, 1.0);
+		float joint = max(1.0 - smoothstep(0.0, 0.05 + wide.x, min(f.x, 1.0 - f.x)), 1.0 - smoothstep(0.0, 0.13 + wide.y, min(f.y, 1.0 - f.y)));
+		colour *= 1.0 + fine * 0.3 * (anka_wall_hash(floor(b) + seed * 17.0) - 0.5);
+		colour = mix(colour, vec3(0.5, 0.48, 0.44), joint * mix(0.2, 0.85, fine));
+		normal.y = 0.5 + 0.12 * fine * (smoothstep(0.75, 1.0, f.y) - smoothstep(0.25, 0.0, f.y));
+		rough = 0.9;
 	} else {
 		colour *= 0.97 + 0.06 * anka_wall_noise(UV * 7.0 + seed * 13.0);
 	}

@@ -32,6 +32,7 @@ on the floor of the ground storey; ``along`` is where its right end lies from th
   escape     {"at": middle, "wide": 2.2, "deep": 0.9, "floors": [1, 2, 3], "drop": true}: balconies of iron with ladders between
   seed       which windows are curtained and which are lit
   detail     "far" for a house that nobody stands before: windows without depth, rails and ladders of fewer bars
+  shaded     true for a far house that tells a shader as much of its walls and glass as a near one does (see below)
   reveal     how far a window stands back in the flat wall, 0.2
   brackets   metres between the blocks under the top cornice, 0.55, or 0 for none
   fittings   [{"kind": "pipe" | "meter" | "standpipe" | "plate", "at": place along the front}]: a rain pipe from the roof down,
@@ -40,7 +41,7 @@ on the floor of the ground storey; ``along`` is where its right end lies from th
 A ground opening may also say "recess" (a door that stands so far back in an alcove with a step), "awning" ({"out": 1.1,
 "drop": 0.6}: cloth over a shop on its arms) and, for a garage, "panels" across each of its four sections.
 
-A house that is not "far" tells a shader more of each point (kerbside/mesh.py has where it goes). On `wall`, beside its metres
+A house that is not "far", or is `shaded`, tells a shader more of each point (kerbside/mesh.py has where it goes). On `wall`, beside its metres
 along the face and up: how high it is over the wall's foot, and how far below the ledge that sheds water on it, a sill, a
 course, a cornice, each plus 1, so that 0 says nothing is known. Its glass is one finish, `window`, a quad a window: metres
 across and up in it, its size, and as a colour a seed, whether a lamp burns behind it, and its kind (0 a sash, 0.5 a shop
@@ -65,6 +66,7 @@ class Face:
     """A flat piece of front: ``p(u, y, o)`` is u metres along it, y up, o out of it towards the street."""
 
     far = False
+    told = True         # walls say where their ledges are, and glass is one quad a window
     foot = 0.0          # how far the wall goes on below y = 0
 
     def __init__(self, at, along, length=None):
@@ -83,14 +85,14 @@ class Face:
         a = self.p(u0, 0, o0)
         b = self.p(u1, 0, o1)
         g = Face(a, ((b - a)[0], (b - a)[2]))
-        g.far, g.foot = self.far, self.foot
+        g.far, g.foot, g.told = self.far, self.foot, self.told
         return g
 
     def quad(self, m, finish, u0, u1, y0, y1, o=0.0, back=False, top=None):
         """``top``: the ledge over this piece, from which rain runs down it."""
         if u1 - u0 < 1e-4 or y1 - y0 < 1e-4: return
         extra = None
-        if top is not None and not self.far:
+        if top is not None and self.told:
             low, high = [y0 + self.foot + 1, top - y0 + 1], [y1 + self.foot + 1, top - y1 + 1]
             extra = [low, low, high, high]
         m.quad(finish, self.p(u0, y0, o), self.p(u1, y0, o), self.p(u1, y1, o), self.p(u0, y1, o), -self.n if back else self.n, at=(u0, y0), extra=extra)
@@ -138,8 +140,9 @@ def sash(m, f, hole, rng, o=-0.1, bars=1, lit=None, marks=None, frame="window.fr
         for a, b, c, d in ((u0, u0 + t, y0, y1), (u1 - t, u1, y0, y1), (u0 + t, u1 - t, y0, y0 + t), (u0 + t, u1 - t, y1 - t, y1), (u0 + t, u1 - t, (y0 + y1) / 2 - t / 2, (y0 + y1) / 2 + t / 2)):
             f.quad(m, frame, a, b, c, d, o + 0.03)
         is_lit = rng.random() < 0.45 if lit is None else lit
-        f.quad(m, "window.lit" if is_lit else "window.pane", u0, u1, y0, y1, o)
-        if rng.random() < 0.8:
+        if f.told: f.glass(m, u0, u1, y0, y1, o, rng.random(), is_lit)
+        else: f.quad(m, "window.lit" if is_lit else "window.pane", u0, u1, y0, y1, o)
+        if not f.told and rng.random() < 0.8:
             wide = (u1 - u0) * rng.uniform(0.18, 0.34)
             f.quad(m, "window.curtain", u0 + t, u0 + wide, y0 + t, y1 - t, o + 0.004)
             f.quad(m, "window.curtain", u1 - wide, u1 - t, y0 + t, y1 - t, o + 0.004)
@@ -267,7 +270,7 @@ def ground_opening(m, f, one, rng, marks, thick, name):
     hole = (u0, u1, y0, y1)
     kind = one["kind"]
     if kind == "gap": return hole
-    near = not f.far
+    near = f.told
     deep = max(thick, one.get("recess", 0.0)) if kind == "door" else thick
     reveal(m, f, "wall" if deep > thick + 0.2 else "trim", hole, deep)
     if kind == "door":
@@ -293,7 +296,7 @@ def ground_opening(m, f, one, rng, marks, thick, name):
     elif kind == "garage":
         o = -thick * 0.5
         f.quad(m, "garage", u0, u1, y0, y1, o)
-        rows, across = 4, one.get("panels", 4) if near else 0
+        rows, across = 4, one.get("panels", 4) if not f.far else 0
         for k in range(1, rows): f.box(m, "trim.dark", u0, u1, y0 + (y1 - y0) * k / rows - 0.01, y0 + (y1 - y0) * k / rows + 0.01, o, o + 0.01, sides="yYZ")
         # Each section of a door that rolls up is pressed into raised panels.
         for k in range(rows):
@@ -322,7 +325,7 @@ def ground_opening(m, f, one, rng, marks, thick, name):
                 u = u0 + (u1 - u0) * k / (panes * 2)
                 f.box(m, frame, u - 0.012, u + 0.012, split, y1, o - 0.01, o + 0.03, sides="xXZ")
         f.box(m, "trim", u0 - 0.1, u1 + 0.1, y0 - 0.08, y0, 0.0, 0.08, sides="xXyYZ")
-        if f.far and (kind == "shop" or not one.get("room", False)): f.quad(m, "window.room", u0 - 0.2, u1 + 0.2, y0 - 0.2, y1 + 0.2, o - 0.9)
+        if not f.told and (kind == "shop" or not one.get("room", False)): f.quad(m, "window.room", u0 - 0.2, u1 + 0.2, y0 - 0.2, y1 + 0.2, o - 0.9)
         marks["windows"].append([*np.round(f.p(one["at"], (y0 + y1) / 2, o), 3).tolist(), round(u1 - u0, 3), round(y1 - y0, 3), True])
     awning = one.get("awning")
     if awning:
@@ -385,6 +388,7 @@ def build(mesh, plan, at=(0, 0, 0), along=(1, 0)):
     f = Face(at, along)
     f.far = plan.get("detail") == "far"
     f.foot = plan.get("foot", 0.6)
+    f.told = not f.far or plan.get("shaded", False)
     wide, thick, foot = plan["width"], plan.get("thick", 0.3), plan.get("foot", 0.6)
     levels = [0.0]
     for h in plan["floors"]: levels.append(levels[-1] + h)

@@ -40,7 +40,9 @@ func light(sky_top: Color, sky_low: Color, daylight: float, lamps: float, street
 
 
 static func dress(scene: Node, looks: Dictionary) -> void:
-	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+	var nodes := scene.find_children("*", "MeshInstance3D", true, false)
+	if scene is MeshInstance3D: nodes.append(scene)
+	for node: MeshInstance3D in nodes:
 		for i in node.mesh.get_surface_count():
 			var finish: String = node.mesh.surface_get_material(i).resource_name
 			if looks.has(finish): node.set_surface_override_material(i, looks[finish])
