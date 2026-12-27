@@ -46,8 +46,11 @@ func titles(args: PackedStringArray) -> void:
 	check(left[0] == 0, "titles: a tap elsewhere left")
 	press(on, on._button().get_center())
 	check(left[0] == 1, "titles: the button did not leave")
+	rows[1][0].title = "Another chapter"
+	on.callv("show_title", rows[1])
+	check("Another chapter" in on.text, "titles: changing the same card left the old words")
 	on.show_title({})
-	check(not on.visible, "titles: nothing to say, and still there")
+	check(not on.visible and on.text.is_empty(), "titles: nothing to say, and still there")
 	on.queue_free()
 
 

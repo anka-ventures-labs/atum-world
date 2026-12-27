@@ -403,7 +403,7 @@ def a_flush_yard(folder, out, rules, at, lat, lon):
 def a_hole(folder, out, rules, at, lat, lon):
     """A place that brings its own ground: nothing of the town is in it, not even a house, everything beside it stays, and cars know the way through."""
     plane = Plane(lat, lon)
-    corners = [at(x, z) for x, z in ((-40, -20), (10, -20), (10, 34), (-40, 34))]
+    corners = [at(x, z) for x, z in ((-40, -35), (10, -35), (10, 34), (-40, 34))]
     hole = Polygon(corners)
     builder.build(folder, out, rules)
     beside = lambda: sum(Polygon(t).difference(hole).area for t in ground_of(out))
@@ -416,6 +416,7 @@ def a_hole(folder, out, rules, at, lat, lon):
     left = json.loads((out / "buildings.json").read_text())
     assert inside < 0.01, inside
     assert len(left) < len(houses) and {h["id"] for h in left} < {h["id"] for h in houses}
+    assert not json.loads((out / "town.json").read_text())["trees"], "the town planted a tree inside the hole"
     assert json.loads((out / "network.json").read_text()) == ways
 
 
@@ -426,8 +427,41 @@ def ground_of(out):
 def builder_turns(lanes, one, two): return [l for l in lanes if "junction" in l and lanes[l["from"]]["name"] == one and lanes[l["next"][0]]["name"] == two]
 
 
+def sparse(work):
+    # Long lanes with no intermediate survey points, well away from a high-latitude town's origin.
+    folder = work / "sparse"
+    folder.mkdir()
+    plane = Plane(70, -30)
+    degrees = lambda x, z: [plane.lon + x / plane.east, plane.lat - z / plane.north]
+    (folder / "town.json").write_text(json.dumps(dict(latitude=plane.lat, longitude=plane.lon)))
+    lanes = [dict(points=[i, 0, 4000, j, 0, 4000], name="Way", who=["car"], next=[1 - k], speed=12, kind="primary")
+             for k, (i, j) in enumerate([(0, 500), (500, 0)])]
+    (folder / "network.json").write_text(json.dumps(dict(lanes=lanes)))
+    for start in [0, 130]:
+        route = ways(folder, degrees(start, 4000), degrees(500 - start, 4000))
+        for one, first in zip(route, [start, 500 - start]):
+            assert all(abs(plane.metres(*p)[1] - 4000) < 0.01 for p in one["line"]), "route moved from the street"
+            assert abs(plane.metres(*one["line"][0])[0] - first) < 0.01 and one["metres"] == 500 - 2 * start, "started at the wrong end of a lane"
+    lanes[0]["next"] = []
+    (folder / "network.json").write_text(json.dumps(dict(lanes=lanes[:1])))
+    refuses(lambda: ways(folder, degrees(0, 4000), degrees(500, 4000)), "No way by car")
+    (folder / "map.json").write_text("{}")
+    points = [(-100, 0), (100, 0), (-90, -90), (90, -90), (90, 90), (-90, 90)]
+    nodes = "".join(f'<node id="{i}" lon="{lon}" lat="{lat}"/>' for i, (lon, lat) in enumerate(degrees(*p) for p in points))
+    (folder / "map.osm").write_text(f'<osm>{nodes}<way id="1"><nd ref="0"/><nd ref="1"/><tag k="highway" v="primary"/></way>'
+                                    '<way id="2"><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="2"/><tag k="leisure" v="park"/></way></osm>')
+    kept = strip(folder, work / "narrow", [[degrees(0, -20), degrees(0, 20)]], wide=10, houses=5)
+    assert kept["ways"] == 2 and kept["nodes"] == 6, "lost a crossing street or surrounding park with no vertices inside"
+    # The road cuts both arms of a bend without any survey point on either arm.
+    town = builder.Map(folder / "map.osm", {})
+    town.place([69.999, -30.01, 70.001, -29.99], {"route": [[degrees(x, z) for x, z in [(-50, -40), (-50, 40), (50, 40), (50, -40)]]], "wide": 10})
+    town.moved("right", folder / "bend.osm")
+    assert len(town.drawn) == 2 and all(abs(LineString(p).length - 20) < 2 for p in town.drawn.values()), town.drawn
+
+
 if __name__ == "__main__":
     work = Path(sys.argv[1])
+    sparse(work)
     at = quarter(work / "level", 12.0, 30.0, 0)
     judge(work / "level", work / "town_right", dict(side="right"), at, False)
     at = quarter(work / "hill", -41.0, -70.0, 27)

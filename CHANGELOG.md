@@ -1197,3 +1197,21 @@ Made for the drive through Santa Monica with which Wanderlust begins.
 - `"sheet": true`: all ground of a section in one surface. `tools/streets/coloured.py` gives it the colours of a photograph without what stands and drives on it, `cracks.py` draws cracks, sealed seams and patches, and `streets/sheet.gd` shows it.
 - `"houses": false` leaves the plain boxes out.
 - Tried in `tests/traced.py` and `tests/anka_sheet.gd` on an avenue where one drives on the right, with a photograph, and on a bending lane on the left without one.
+- `tools/play/web/serve.mjs` hands out more than one game: a folder in the place with a page of its own, `publish.mjs PAGE PLACE/story`.
+## A café's inside, and cars in the Compatibility renderer · 27 December 2026
+
+- `tools/interior/cafe.py`: six more archetypes, 106 in all. `shelf_goods` (a row of cups, jars, bags and cans for the width of a shelf, ten to forty triangles a thing), `till`, `ceiling_fan`, `basket_lamp`, `skylight` and `pipe_run`. `service_counter` learned `returns` (a leg that turns the corner at the right end, with a `corner` to put things on), `slab` (how thick the top is), `handmade` and `tile_height` (tiles that stand out of line, in two glazes, square if wanted). Its old numbers draw what they drew.
+- `vehicles/distant.gd` and its shader: a far car's finish and colour are now eight bytes in its two pairs of texture coordinates. They were a custom channel and the corner's colour, and the Compatibility renderer hands neither to a shader that draws many instances: every far and parked car was black in a browser. `Distant.LOOKS` says which way a copy of the engine writes them. Forward+ draws what it drew (tests/anka_lot.gd, and a bus side by side in both renderers).
+
+## A café and its court · 27 December 2026
+
+- `tools/interior/cafe.py`: twelve archetypes for a place that sells coffee and for the yard before it. Inside: `service_counter` (a slab on a body whose front is tiled in running bond, with an `order` to use and four places to put things), `pastry_case`, `menu_board`, `espresso_machine`, `coffee_urn`, `bracket_shelf` and `longboard` (leaning or hung). Outside: `picnic_table` (A-frame, two benches, four seats), `director_chair`, `planter_box`, `glazed_pot` (tall, bowl, urn, drum) and `picket_fence`. All take their sizes in metres and their colours by finish, as the rest of the catalogue does. First used for a café in Santa Monica in Wanderlust, where the court is one wide room with `indoors: false` whose walls the game leaves out.
+- New roles in `finishes.py`: `accent.soil`, `accent.concrete`, `accent.grout`, `accent.bake`, `accent.crust`, `accent.board`.
+- Boards, pickets and tiles are plain boxes: a rounded edge of 3 mm cost 110 triangles a box and nobody saw it. A counter of 260 tiles went from 30,000 triangles to 3,300.
+
+## Review of streets, rooms and the browser · 27 December 2026
+
+- Atum World now cancels unfinished arrivals when a crowd changes and checks the ground after each wait. The headless test interrupts a party, replaces visitors and frees their ground.
+- Browser preparation releases cancelled waits and the last claimed source, hands refused links back to Godot and gives up a stalled parallel link after 60 seconds. The curtain uses the existing hold limit. Game folder redirects keep the requested name and query. A title can be edited in place or cleared.
+- Routes use the town's projection and the travelled parts of directed lanes. A strip keeps roads that cross between survey points, including both arms of a bend. Replacement ground excludes the town's trees. A sparse solve fills large roof gaps and missing values beside a second survey leave the old ground alone.
+- The walking grid uses the same turned floors as the walker, including edges thinner than a cell. A square hip roof has one peak. The kerb mesh writer accepts a filename and the room check refuses drawers that leave no width for the basin.
