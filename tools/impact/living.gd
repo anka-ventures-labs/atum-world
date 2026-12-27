@@ -2,6 +2,7 @@ extends Node
 ## Main controller for the playable street. All live inputs and the recorder
 ## share LivingRun. The crash lab can still run as its own scene.
 const Live:=preload("living_run.gd")
+const Cross:=preload("junction.gd")
 const Rig:=preload("living_camera.gd")
 const Meter:=preload("living_meter.gd")
 const Store:=preload("aftermath.gd")
@@ -11,6 +12,7 @@ const Motor:=preload("res://addons/anka_world/audio/car_sound.gd")
 const Voices:=preload("res://addons/anka_world/audio/voices.gd")
 const SAMPLES:="res://assets/sounds/everyday/sounds"
 const DT:=1./60.
+@export var open_junction:=false
 var run:Live
 var cam:Rig
 var dash:Meter
@@ -21,6 +23,7 @@ var lab:Node
 var reduced:=false
 var slow:=false
 var save_path:=Live.SAVE
+var cross_path:="user://junction-8.save"
 var _rate:=1.
 
 func _ready() -> void:
@@ -29,7 +32,8 @@ func _ready() -> void:
 func build() -> void:
 	_rate=Engine.time_scale
 	shelf=Bank.open(SAMPLES+".json",SAMPLES+".bin")
-	start()
+	if open_junction: crossing()
+	else: start()
 	get_tree().physics_frame.connect(_step)
 
 func _silence() -> void:
@@ -37,7 +41,15 @@ func _silence() -> void:
 	if is_instance_valid(voices): voices.silence(true)
 	if is_instance_valid(run): run.sounds.stop()
 
-func start(auto:=true,restored:={},test_speed:=0.,barrier_mode:=0) -> void:
+func crossing(kind:=1,revised:=true) -> void:
+	# Keep a chosen review angle across replays and version changes.
+	var prior:=cam.view if cam and run is Cross else Rig.ROAD
+	start(true,{},0.,0,kind,revised)
+	cam.view=prior
+	cam.fresh=true
+	cam.track(run,DT)
+
+func start(auto:=true,restored:={},test_speed:=0.,barrier_mode:=0,cross:=0,revised:=true) -> void:
 	if lab:
 		lab.free()
 		lab=null
@@ -50,7 +62,15 @@ func start(auto:=true,restored:={},test_speed:=0.,barrier_mode:=0) -> void:
 	cam.view=Rig.CHASE
 	cam.fresh=true
 	cam.make_current()
-	run=Live.new()
+	var incident:Dictionary=restored.get("incident",{})
+	if cross or incident.get("junction",false):
+		var trial:=Cross.new()
+		trial.mirror=incident.get("mirror",cross==2)
+		trial.swap=incident.get("swap",cross==3)
+		trial.revised=incident.get("revised",revised)
+		run=trial
+		cam.view=Rig.ROAD
+	else: run=Live.new()
 	run.driving=auto
 	run.barrier_mode=clampi(restored.get("incident",{}).get("barrier",barrier_mode),0,3)
 	if run.barrier_mode:
@@ -96,7 +116,7 @@ func _step() -> void:
 		dash.notice("Stuck   •   WASD or R to reset")
 	cam.track(run,dt)
 	voices.listener=cam.global_position
-	motor.sync(dt,cam.global_position,{"inside":cam.view==Rig.BELT,"awake":true,
+	motor.sync(dt,cam.global_position,{"inside":cam.view in [Rig.BELT,Rig.DASH],"awake":true,
 		"horn":Input.is_physical_key_pressed(KEY_J),"load":absf(run.player.drive_force)/13200.})
 	dash.queue_redraw()
 
@@ -131,6 +151,11 @@ func _input(event:InputEvent) -> void:
 			var mode:=int(key-KEY_3)+1
 			start(true,{},0.,mode)
 			dash.notice(Live.Barrier.NAMES[mode]+"   •   T for slow motion")
+		KEY_6,KEY_7,KEY_8:
+			crossing(int(key-KEY_6)+1,run.revised if run is Cross else true)
+		KEY_V:
+			if run is Cross: crossing(2 if run.mirror else (3 if run.swap else 1),not run.revised)
+			else: crossing()
 		KEY_H:
 			dash.visible=true
 			dash.guide=not dash.guide
@@ -144,11 +169,21 @@ func _input(event:InputEvent) -> void:
 			Engine.time_scale=.35 if slow else _rate
 			dash.notice("Slow motion" if slow else "Normal speed")
 		KEY_F5:
-			dash.notice("Street saved" if Store.save(run,"living",save_path) else "Save failed")
+			if run is Cross:
+				for car in run.cars:
+					if car.pair and car.pair.active:
+						dash.notice("Wait for contact to end")
+						return
+			dash.notice("Street saved" if Store.save(run,"living",cross_path if run is Cross else save_path) else "Save failed")
 		KEY_F9:
-			var data:=Store.read(save_path)
+			var data:=Store.read(cross_path if run is Cross else save_path)
 			if data.get("mode")=="living": start(false,data)
 			else: dash.notice("No valid street snapshot")
+		KEY_N:
+			if run is Cross:
+				cam.view=Rig.ROAD if cam.view==Rig.DASH else Rig.DASH
+				cam.fresh=true
+				dash.notice(dash.VIEWS[cam.view])
 		KEY_B,KEY_I,KEY_C:
 			match key:
 				KEY_B: cam.view=Rig.CHASE if cam.view==Rig.BELT else Rig.BELT

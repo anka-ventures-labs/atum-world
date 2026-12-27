@@ -361,7 +361,7 @@ func move(dt: float, to_speed: float, wheels: float, rain := 0.0, lever := 0.56)
 	_place(dt)
 
 
-func _place(dt: float, sprung := true) -> void:
+func _place(dt: float, sprung := true, links = null) -> void:
 	if _crumple < 1. and dt > 0.:
 		_crumple = minf(1., _crumple + dt / CRUMPLE_SECONDS)
 		var progress := 1. - (1. - _crumple) * (1. - _crumple)
@@ -388,6 +388,7 @@ func _place(dt: float, sprung := true) -> void:
 				if wreck:
 					var wheel: String = key.replace("hub", "wheel")
 					shift = wreck.wheel(wheel)
+					if links: shift = links.offset(wheel, shift)
 					angle = Wreck.alignment(shift, at.x)
 					if wreck.flat.has(wheel): shift.y -= Wreck.SAG
 				var steer := atan2(across, along) * (1. - .75 * absf(angle.y) / .25)

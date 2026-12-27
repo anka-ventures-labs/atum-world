@@ -1,0 +1,92 @@
+extends SceneTree
+## -- [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
+## Capture one frame per draw. For all collision samples use --fixed-fps 60.
+const Scene:=preload("junction.gd")
+const Rig:=preload("living_camera.gd")
+const DT:=1./60.
+var camera:=Rig.new()
+var street:=Scene.new()
+var args:=OS.get_cmdline_user_args()
+var folder:=""
+var begin:=1
+var last:=210
+var tick:=0
+var done:=false
+var trace:=[]
+var times:=[]
+var prev:=0
+var drawing:=[]
+
+func _initialize()->void: start.call_deferred()
+
+func start()->void:
+	if args.has("from"): begin=int(args[args.find("from")+1])
+	if args.has("to"): last=int(args[args.find("to")+1])
+	camera.view=Rig.HIGH if "high" in args else (Rig.BELT if "cabin" in args else Rig.ROAD)
+	if "dash" in args: camera.view=Rig.DASH
+	if "shop" in args: camera.view=Rig.SHOP
+	root.add_child(camera)
+	street.revised="old" not in args
+	street.swap="swap" in args
+	street.mirror="mirror" in args
+	street.detail="low" not in args
+	street.sounds.enabled=false
+	root.add_child(street)
+	street.camera_at(camera,camera.view)
+	if args.has("record"):
+		folder=args[args.find("record")+1]
+		DirAccess.make_dir_recursive_absolute(folder)
+		RenderingServer.frame_post_draw.connect(snap)
+	physics_frame.connect(advance)
+
+func advance()->void:
+	if done or tick>=last: return
+	var now:=Time.get_ticks_usec()
+	if prev: times.append((now-prev)*.001)
+	prev=now
+	tick+=1
+	street.step(DT,camera)
+	street.camera_at(camera,camera.view)
+	var a=street.player
+	var b=street.traffic
+	var pair=a.pair
+	var row:={"tick":tick,"t":tick*DT,"speed":a.linear_velocity.length(),"flat":a.car.wreck.flat.size(),
+		"cars":[reading(a),reading(b)],"pair":pair.hits if pair else 0,
+		"steps":pair.ticks if pair else 0,"joules":[pair.work,pair.other_work] if pair else [0.,0.],
+		"bag":street.reactions.deployed,"head":street.reactions.travel,
+		"glass":street.shop.panes.filter(func(g):return g.shattered).size(),
+		"stress":maxf(street.shop.stress.x,street.shop.stress.y),"brakes":street.blocked}
+	trace.append(row)
+	if folder=="" and tick==last: finish()
+
+func reading(car)->Array:
+	var p:Vector3=car.position
+	var v:Vector3=car.linear_velocity
+	return [p.x,p.z,v.x,v.z,rad_to_deg(car.rotation.y),Array(car.car.wreck.depth).max()*1000.,
+		car.mechanics.power,car.mechanics.damage.values().max(),car.mechanics.loose.size()]
+
+func snap()->void:
+	if done or tick<begin: return
+	var img:=root.get_texture().get_image()
+	img.convert(Image.FORMAT_RGB8)
+	if img.save_jpg(folder+"/%04d.jpg"%tick,.969)!=OK:
+		done=true
+		quit(1)
+		return
+	drawing.append(tick)
+	if tick>=last: finish()
+
+func finish()->void:
+	done=true
+	times.sort()
+	var stats:=[times[times.size()/2],times[floori(times.size()*.95)],times.back()] if times else []
+	var data:={"frames":trace,"fps":60,"view":camera.view,"version":8 if street.revised else 7,
+		"events":street.events,"ticks":drawing,"contacts":street.contacts,"timings":stats}
+	if folder:
+		var file:=FileAccess.open(folder+"/trace.json",FileAccess.WRITE)
+		file.store_string(JSON.stringify(data))
+		file.close()
+	print("JUNCTION ",JSON.stringify(trace.back())," timing ",stats)
+	var ok:=last<66 or street.first>0.
+	if ok: print("ANKA JUNCTION OK")
+	quit(int(not ok))

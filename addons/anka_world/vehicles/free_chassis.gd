@@ -25,6 +25,9 @@ var tyres: Tyres
 var yield_mask := 0
 const Pulse := preload("crush_pulse.gd")
 var pulse: Pulse
+const PairCrush := preload("pair_crush.gd")
+var pair_crush := false # both cars opt in before take()
+var pair: PairCrush
 var road_mask := 1
 var breakable_mask := 0 # opt in to bumper sweeps against Breakable layers
 var brake := 0.0
@@ -107,11 +110,12 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 	_last_velocity = velocity
 	if car.wreck: car.wreck.changed.connect(_service)
 	if adaptive and car.wreck:
-		if yield_mask:
-			pulse=Pulse.new()
-			car.wreck.continuous_front=true
+		if yield_mask or pair_crush: car.wreck.continuous_front=true
+		if yield_mask: pulse=Pulse.new()
 		skin = ContactSkin.new()
+		skin.reuse=pair_crush
 		skin.bind(lower, upper, car.wreck)
+		if pair_crush: pair=PairCrush.new(lower)
 	if latch_failure:
 		prepare_panels(car)
 		if dynamics6: Fascia.warm(car)
@@ -136,6 +140,9 @@ func restore_mechanical(data: Dictionary) -> void:
 ## Call just before handing the car to another controller if the body
 ## will be freed later. A queued exit must not change the new tyre state.
 func retire_mechanics() -> void:
+	if pair:
+		pair.release(self)
+		pair=null
 	if pulse:
 		pulse.release(self)
 		pulse=null
@@ -149,6 +156,7 @@ func retire_mechanics() -> void:
 # The car can outlive this controller. Restore its unsplit cover and rest
 # angle while retaining the persistent crush grid and any detached parts.
 func _exit_tree() -> void:
+	if pair: pair.release(self)
 	if not is_instance_valid(car) or car.is_queued_for_deletion(): return
 	retire_mechanics()
 	if dangling.is_empty() and not _bumper_cover.side: return
@@ -246,11 +254,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var wear: float = mechanics.damage[key] if mechanics else 0.
 		var mount: Vector3 = wheel.at
 		var shift := car.wreck.wheel(key) if car.wreck else Vector3.ZERO
+		if pair_crush and mechanics: shift = mechanics.offset(key,shift)
 		mount += shift
 		var flat: bool = car.wreck != null and car.wreck.flat.has(key)
 		wheel.failed = shift.length() >= Car.Wreck.FAILURE or wear > .68
 		var rest := mount.y - (.075 if flat else 0.) - (.057 if wheel.failed else 0.)
 		if mechanics: rest -= .055 * wear
+		if pair_crush and mechanics: rest -= mechanics.drop[key]
 		query.from = t * mount
 		query.to = query.from - up * (rest+DROOP)
 		var hit := state.get_space_state().intersect_ray(query)
@@ -258,6 +268,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if not hit or up.dot(hit.normal)<.4: continue
 		var x := clampf(rest-query.from.distance_to(hit.position),-DROOP,TRAVEL)
 		wheel.travel = x + (.057 if wheel.failed else 0.) + .055 * wear
+		if pair_crush and mechanics: wheel.travel += mechanics.drop[key]
 		var arm: Vector3 = hit.position - t.origin
 		var v := state.linear_velocity + state.angular_velocity.cross(arm-t.basis*center_of_mass)
 		var n:Vector3 = hit.normal
@@ -329,6 +340,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var id := _target(collider)
 		var other := collider as RigidBody3D
 		if _recent.has(id):
+			# A continuing manifold after pair handoff is still the same
+			# strike. Let the ordinary rebound window expire in a real gap.
+			if pair and id==pair.peer_id: _recent[id]=maxf(_recent[id],2.*state.step)
 			if braking_hard and other and not other.freeze and other.mass > mass*.015 and other.mass < mass*.25:
 				var push := state.get_contact_impulse(i).dot(normal)
 				var closing := -normal.dot(_before)
@@ -428,7 +442,10 @@ func _target(collider: Object) -> int:
 	return collider.get_instance_id()
 
 func _physics_process(dt:float) -> void:
-	if not is_instance_valid(car): return
+	if not is_instance_valid(car):
+		if pair: pair.release(self)
+		return
+	if pair: pair.step(self,dt)
 	if pulse and car.wreck: pulse.step(self,dt)
 	if skin: skin.update()
 	if mechanics: mechanics.step(self)
@@ -460,7 +477,7 @@ func _physics_process(dt:float) -> void:
 	car.wheel_angle = steering
 	# Jolt already supplies pitch and roll. Only add the wheel compression.
 	if tyres: tyres.place(car, wheels, dt)
-	car._place(dt, false)
+	car._place(dt, false, mechanics if pair_crush else null)
 	for key in wheels:
 		for part in [key, key.replace("wheel","hub")]:
 			for mesh in car.body.parts.get(part,[]):

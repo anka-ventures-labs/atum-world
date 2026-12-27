@@ -337,17 +337,27 @@ func _dragged(face: int) -> PackedFloat32Array:
 		var from := out.duplicate()
 		var n: int = many[pass_]
 		var by := 1 if pass_ == 0 else many.x
-		for i in out.size():
+		# A source propagates only while its linear falloff is positive.
+		# Keep the input frozen for the whole pass, as for the gather.
+		var fall := lose[pass_]
+		var reach := mini(n-1,ceili(1.0/fall))
+		for i in from.size():
+			var value := from[i]
+			if value <= 0.0: continue
 			var here: int = i % many.x if pass_ == 0 else i / many.x
-			for other in n:
-				var pulled := from[i + (other - here) * by] * (1.0 - absf(other - here) * lose[pass_])
-				if pulled > out[i]: out[i] = pulled
+			for offset in range(maxi(-here,-reach),mini(n-here,reach+1)):
+				var dest := i + offset*by
+				var pulled := value * (1.0 - absf(offset)*fall)
+				if pulled > out[dest]: out[dest] = pulled
 	return out
 
 
 # The grid from what was pressed.
 func _bend() -> void:
 	var n: Vector3i = form.many
+	var step: Vector3 = form.step
+	var origin: Vector3 = form.from
+	var half: float = form.size.x * .5
 	_field.resize(n.x * n.y * n.z * 4)
 	_field.fill(0.0)
 	var any := false
@@ -358,6 +368,8 @@ func _bend() -> void:
 		var a := _along(face)
 		var sign_ := 1.0 if face in [FRONT, LEFT] else -1.0
 		var k := _dragged(face)
+		var near: PackedFloat32Array = form.near[face]
+		var pitch := step[a]
 		for col in k.size():
 			var deep := k[col]
 			if deep < 0.002: continue
@@ -365,8 +377,14 @@ func _bend() -> void:
 			var j := col / many.x
 			var reach := _reach(deep, face)
 			var struck: bool = _k[face][col] > 0.0
+			var up := origin.y + j * step.y
+			var side := absf(origin.x + i * step.x) / half
+			var loose_start := smoothstep(.14, .35, deep)
+			var fold := minf(deep / reach, 1.0) * smoothstep(0.0, 0.1, deep)
+			var low := 1. - smoothstep(.29, .61, up)
+			var by := lerpf(0.65, 1.0, smoothstep(0.6, 0.85, side))
 			for q in n[a]:
-				var d: float = q * form.step[a]
+				var d: float = q * pitch
 				var share := 1.0 - d / reach
 				if share <= 0.0: break
 				var slice := q if sign_ > 0.0 else n[a] - 1 - q
@@ -375,15 +393,13 @@ func _bend() -> void:
 				_field[at_ + a] += sign_ * deep * share
 				if a == 2:
 					# The plastic of a bumper springs back, and the bonnet has its one great fold. The wings take the rest.
-					var up: float = form.from.y + j * form.step.y
-					var side: float = absf(form.from.x + i * form.step.x) / (form.size.x * 0.5)
 					# Torn lower clips leave the skirt hanging below the impact.
 					# Keep it attached at the belt line and clear of the road.
-					var loose := smoothstep(.14, .35, deep) * (1. - smoothstep(.08, .48, d))
-					_field[at_ + 1] -= .125 * loose * (1. - smoothstep(.29, .61, up))
-					var soft := lerpf(0.22, 1.0, smoothstep(0.15, 0.4, d)) if up < 0.8 else lerpf(0.65, 1.0, smoothstep(0.6, 0.85, side))
-					_field[at_ + 3] = maxf(_field[at_ + 3], minf(deep / reach, 1.0) * smoothstep(0.0, 0.1, deep) * soft)
-				elif struck and d < form.near[face][col] + form.step[a] * 1.5: _field[at_ + 3] = minf(_field[at_ + 3], -minf(deep * 6.0, 1.0))
+					var loose := loose_start * (1. - smoothstep(.08, .48, d))
+					_field[at_ + 1] -= .125 * loose * low
+					var soft := lerpf(0.22, 1.0, smoothstep(0.15, 0.4, d)) if up < 0.8 else by
+					_field[at_ + 3] = maxf(_field[at_ + 3], fold * soft)
+				elif struck and d < near[col] + pitch * 1.5: _field[at_ + 3] = minf(_field[at_ + 3], -minf(deep * 6.0, 1.0))
 		if a == 2: _fold(face, k)
 	if not any: _field.clear()
 

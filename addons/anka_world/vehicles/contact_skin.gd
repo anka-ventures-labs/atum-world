@@ -10,6 +10,12 @@ const WHOLE := [-1.,1.]
 var dirty := false
 var active := false
 var revisions := 0
+## Avoid notifying Jolt about unchanged cells when neighbouring damage
+## grows over successive ticks. The cache contains local hull points.
+var reuse := false
+var writes := 0
+var reused := 0
+var _previous: Array[PackedVector3Array] = []
 var cells: Array[CollisionShape3D] = []
 var _stock: Array[CollisionShape3D] = []
 var _used := 0
@@ -77,10 +83,17 @@ func _cell(points: PackedVector3Array) -> void:
 		cell.shape=hull
 		_stock[0].get_parent().add_child(cell)
 		cells.append(cell)
+		writes+=1
+		_previous.append(points if reuse else PackedVector3Array())
 	else:
 		cell=cells[_used]
-		cell.shape.points=points
-		cell.disabled=false
+		if reuse and _previous[_used]==points:
+			reused+=1
+		else:
+			cell.shape.points=points
+			writes+=1
+			_previous[_used]=points if reuse else PackedVector3Array()
+		if cell.disabled: cell.disabled=false
 	_used+=1
 
 func point(p: Vector3) -> Vector3:

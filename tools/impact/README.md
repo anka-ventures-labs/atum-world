@@ -1,5 +1,56 @@
 # Atum impact review
 
+## Mercado junction 8.0
+
+Open `junction.tscn` in Godot 4.7.2 with Jolt. The orange Defender coasts towards a blue Volvo. The launch positions, braking policy, pedestrian routes and camera moves are authored. The cars receive no scripted spin, wheel loss or kick towards the shop. You can take over with the normal driving inputs. The separate `living.tscn` still opens on the earlier market drive.
+
+| Key | Action |
+| --- | --- |
+| 6 / 7 / 8 | Replay the junction, mirror the approach or exchange models and masses |
+| V | Repeat this crossing using the other version, retaining the current view |
+| C / B / N / I | Cycle cameras, see the driver, see both seats or inspect the damage |
+| T / L | Slow time or reduce effects |
+| WASD / Space / J | Drive, brake or sound the horn |
+| H / F2 | Controls or hide the overlay |
+| F5 / F9 | Save or restore settled damage in the current mode |
+| R / 0 / 1–5 | Restart at rest, return to the market drive or run the earlier brake and barrier trials |
+
+Both sides of the comparison use the new junction and the same inputs. The 7.0 setting keeps the rigid car contact, original suspension and belted driver. Version 8.0 adds [progressive contact](../../addons/anka_world/vehicles/pair_crush.md), [permanent suspension damage](../../addons/anka_world/vehicles/suspension.md), two front seats in the player car and a belted driver in the other car. The [front restraint model](../../addons/anka_world/reacting/README.md#front-seats-in-moving-collisions) uses estimated loads and a fitted bag surface. No side bags, injury prediction or full fabric solver. Each upright car can participate in one progressive contact at a time. Jolt handles other simultaneous contacts, rollovers and glancing hits outside the supported range.
+
+The commuters anticipate closing gaps. Their first brake inputs can precede the crash. Standing pedestrians can evade cars and respond to approaching wheels, broken props and moving chunks of at least 150 g. A short horizontal approach test predicts up to 180 ms ahead and checks for solid cover. A close hit transfers a limited impulse to the person and the opposite impulse to the loose object. This approximates the walker with a vertical capsule. Purely vertical falls, fragment rotation and lighter chips are outside this test. The default street run shows avoidance. See `anka_debris8.gd` for a wheel strike, cover, recovery and a busy fragment list.
+
+The crossing uses its own `user://junction-8.save`. Wait for debris to settle before saving. F5 refuses a partial snapshot while the two cars are exchanging load. F9 restores damage and spent bags with traffic at rest. The player can drive again and encounter new shards. Active fire, midair motion and ragdoll poses do not resume.
+
+### Recorded crossing
+
+The 2,350 kg Defender starts at 22.2 m/s and the 2,040 kg Volvo at 9 m/s. These are test inputs. The following are measurements from two 196-tick runs, with the last sample at 3.267 s. The heading change is measured from the Volvo's initial −90° heading. Pier stress is the game’s damage fraction for the affected support.
+
+| Measurement | 7.0 | 8.0 |
+| --- | ---: | ---: |
+| Volvo heading change | 83.7° | 138.2° |
+| Defender peak crush | 381 mm | 333 mm |
+| Volvo peak crush | 617 mm | 588 mm |
+| Peak driver head travel relative to seat | 241 mm | 234 mm |
+| Right pier stress | 27% | 44% |
+
+The 8.0 pair deformed over four updates, assigning 45.8 kJ to the Defender and 114.5 kJ to the Volvo. The Volvo lost its front right wheel. The cars met again at 1.18 s and glass broke at 1.33 s. The shop stayed up. One flat tyre and reduced drive remained on the Defender. The two front airbags fired in the Defender. The Volvo driver's frontal bag stayed stowed through the initial side strike. The footage uses sampled Godot frames, held in slow motion and mixed with separate event-driven Foley. Camera angles were recorded on repeated runs. Contact order and loose pieces can vary across builds.
+
+From the project root, run the following commands. The proof script prints final measurements and median, 95th percentile and maximum wall time in milliseconds between physics callbacks. Use `-- old` for 7.0 and `-- mirror`, `-- swap` or `-- low` to vary the trial. Use an empty output directory for each recording.
+
+```sh
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- to 196
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- old to 196
+godot --path . --fixed-fps 60 --resolution 768x432 --script tools/impact/junction_proof.gd -- cabin record /tmp/atum-cabin from 40 to 92
+```
+
+Other camera arguments are `high`, `shop` and `dash`. Omit the camera argument for the street. The JSON file records every physics sample. Its `ticks` list identifies the saved frames. `cars` stores X and Z in metres, horizontal velocities in m/s, yaw in degrees, maximum crush in mm, drive fraction, maximum wheel damage fraction and detached wheel count. Head travel is in metres. Run `tests/anka_junction8.gd` through the same headless command for keyboard control, restoration, traffic, mirror, mass swap and hull reuse checks.
+
+### Cost
+
+Three runs per version on a shared four-core Linux worker used the order 7, 8, 8, 7, 7, 8. Median callback intervals were 6.9–7.3 ms in 7.0 and 8.5–11.1 ms in 8.0. The respective 95th percentiles were 16.7–17.5 ms and 18.5–28.1 ms. The slowest intervals reached 42 ms and 86 ms. These are headless wall times including scheduling. The 60 Hz simulation can still miss a frame budget. No target GPU measurement is available.
+
+The revised hull skips unchanged cells. The standard drive reused 35 cells alongside 89 writes on the Defender. Grid deformation also skips unused columns and reuses weights. Two isolated runs comparing the old and revised deformation calculations gave identical results across 540 checks. With two damaged faces, the median press fell from 6.0–7.5 ms to 3.5–4.0 ms. With five, it fell from 12.0–17.6 ms to 5.8–6.8 ms. These isolate one operation and exclude rendering.
+
 The four earlier review reels use the Model Y in `assets/cars/model_y`. Each shot runs for four seconds followed by a half-speed replay, except for the six-second building shot and its eight-second replay. The yard, paint, cameras, lighting, speeds and blast settings are test inputs. The yard has no traffic AI routes or save data. The sound mix is original synthesized Foley, shared across the comparison and added offline. The game's optional spatial sounds have a separate test.
 
 ## Mercado 7.0

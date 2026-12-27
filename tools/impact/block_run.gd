@@ -9,6 +9,8 @@ const PEOPLE := "res://assets/walkers/rocketbox/"
 const Street := preload("block_set.gd")
 const Shop := preload("store.gd")
 var generation5 := false
+var pair_response := false
+var front_seats := false
 var living := false
 var street: Street
 var shop: Shop
@@ -84,13 +86,16 @@ func vehicle(tint:String,p:Vector3,yaw:float,speed:float,model:=MODEL,kg:=1980.)
 	var car:=Chassis.Car.new()
 	add_child(car)
 	var options:={"pigment":tint,"throws":false}
-	if generation5 and cars.is_empty() and model==MODEL: options.driver="res://assets/people/rocketbox/m08"
+	if front_seats and cars.size()<2:
+		options.driver="res://assets/people/rocketbox/m08" if cars.is_empty() else "res://assets/people/rocketbox/m09"
+	elif generation5 and cars.is_empty() and model==MODEL: options.driver="res://assets/people/rocketbox/m08"
 	car.open(model,options)
 	car.wear(Chassis.Car.Wreck.new(model))
 	car.position=p
 	car.rotation.y=yaw
 	var shell:=Chassis.new()
 	shell.adaptive=generation5
+	shell.pair_crush=pair_response
 	if living:
 		shell.dynamics6=true
 		shell.yield_mask=8

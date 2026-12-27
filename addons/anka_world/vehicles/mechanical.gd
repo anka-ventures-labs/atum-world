@@ -16,13 +16,48 @@ var _split := false
 var axle_power := Vector2.ONE
 var _available := {}
 var _pending := {}
+var _mounts := {} # transform at the last attached pose, in chassis space
 var _base_mass := 0.
+# Additional plastic arm travel in the chassis frame and loss of free spring
+# length in metres. The sheet deformation and a bent link can drive the same
+# movement. Resolve each axis once, and never offset an already bent wheel
+# twice for one strike.
+var _links := false
+var bend := {}
+var drop := {}
+
 
 func setup(shell) -> void:
 	_base_mass = shell.mass
 	_split = shell.dynamics6
-	for key in shell.wheels: damage[key] = 0.
+	_links = shell.pair_crush
+	for key in shell.wheels:
+		damage[key] = 0.
+		if _links:
+			bend[key] = Vector3.ZERO
+			drop[key] = 0.
 	if _split: _refresh(shell)
+
+
+func offset(key: String, sheet: Vector3) -> Vector3:
+	if not _links: return sheet
+	var link: Vector3 = bend[key]
+	if absf(link.x) > absf(sheet.x): sheet.x = link.x
+	if absf(link.z) > absf(sheet.z): sheet.z = link.z
+	return sheet
+
+
+# Direct impact work bends the wishbone along the incoming force. Scale by
+# the measured corner height. The yield and travel curves are estimates.
+func _fold(key: String, at: Vector3, normal: Vector3, share: float) -> void:
+	var arm: Vector3 = bend[key]
+	var push := normal.slide(Vector3.UP).normalized()
+	# A blow from another direction can kink this arm further. Accumulated
+	# plastic set cannot be straightened by an opposite hit.
+	for axis in [0, 2]:
+		if arm[axis] * push[axis] < 0.: push[axis] = -push[axis]
+	bend[key] = (arm + push * share * at.y * .86).limit_length(at.y * .78)
+	drop[key] = at.y * .18 * smoothstep(.11, .79, damage[key])
 
 
 # A connected drive unit can only send torque to surviving wheels.
@@ -84,7 +119,14 @@ func impact(shell, point: Vector3, normal: Vector3, work: float) -> void:
 		# the larger of the two estimates. Later hits add new work.
 		var strain := smoothstep(.04, .345, shift.length())
 		damage[key] = minf(1., maxf(damage[key] + local, strain))
+		if _links: _fold(key, at, normal, local)
 		if damage[key] >= 1.:
+			# Preserve the wheel's last visible spin, position and camber,
+			# even when saved from the collision signal before release.
+			if _links and shell.car.body.parts.get(key):
+				var wheel: MeshInstance3D = shell.car.body.parts[key][0]
+				at = wheel.transform * at
+				_mounts[key] = Transform3D(wheel.basis, at)
 			_pending[key] = shell._before + shell._spin.cross(shell.global_basis * (at - shell.center_of_mass))
 	if _split: _refresh(shell)
 
@@ -94,11 +136,14 @@ func step(shell) -> void:
 		var wheel := _release(shell, key, _pending[key])
 		shell.panel_lost.emit(key, wheel)
 	_pending.clear()
+	_mounts.clear()
 	for key in shell.wheels:
 		var w: Dictionary = shell.wheels[key]
 		if loose.has(key): continue
 		var by: Vector3 = shell.car.wreck.wheel(key) if shell.car.wreck else Vector3.ZERO
+		if _links: by = offset(key, by)
 		var centre: Vector3 = w.center + by + Vector3.UP * (.055 * damage[key] + (.057 if w.failed else 0.))
+		if _links: centre.y += drop[key]
 		if w.stop.position != centre: w.stop.position = centre
 	if _split: _refresh(shell)
 
@@ -142,7 +187,13 @@ func _release(shell, key: String, carried: Vector3, restoring := false) -> Rigid
 		mesh.visible = false
 	var side: Vector3 = shell.global_basis.x * signf(at.x)
 	var spin: Vector3 = shell.global_basis.x * carried.dot(shell.global_basis.z) / radius
-	wheel.transform = Transform3D(shell.global_basis, shell.to_global(at) + side * .10)
+	if _mounts.has(key):
+		var hub: Transform3D = _mounts[key]
+		at = hub.origin
+		wheel.transform = shell.global_transform * hub
+		if _split: spin = wheel.transform.basis.x * (-w.tread / radius)
+	else:
+		wheel.transform = Transform3D(shell.global_basis, shell.to_global(at) + side * .10)
 	# Most forward motion is spent in the collision. A sideways impulse
 	# separates the wheel from the arch, with a small recoil on the car.
 	var velocity: Vector3 = shell.linear_velocity + shell.angular_velocity.cross(shell.global_basis * (at - shell.center_of_mass))
@@ -166,7 +217,14 @@ func state() -> Dictionary:
 	# A caller can save from the collision signal, one physics step
 	# before it is safe to spawn the released wheel.
 	var snapshot := {"drive":_drive, "damage":damage.duplicate(), "pending":_pending.duplicate(), "loose":out}
+	# panel_lost can save while step() is still iterating pending wheels.
+	# The detached body already carries the complete pose and mass change.
+	for key in out: snapshot.pending.erase(key)
 	if _split: snapshot.axles = _axles
+	if _links:
+		snapshot.bend = bend.duplicate()
+		if _mounts and snapshot.pending: snapshot.mounts = _mounts.duplicate()
+		snapshot.drop = drop.duplicate()
 	return snapshot
 
 
@@ -177,6 +235,9 @@ func restore(shell, data: Dictionary) -> void:
 	power = 1. - smoothstep(.035, 1., _drive)
 	for key in damage:
 		damage[key] = data.get("damage", {}).get(key, 0.)
+		if _links:
+			bend[key] = data.get("bend", {}).get(key, Vector3.ZERO)
+			drop[key] = data.get("drop", {}).get(key, 0.)
 		if _split:
 			# The restored car can be parked even if take() launched it at speed.
 			# A handoff can also read power before the first suspension tick.
@@ -184,9 +245,14 @@ func restore(shell, data: Dictionary) -> void:
 			w.tread = -shell.global_basis.z.dot(shell.linear_velocity)
 			w.slip = 0.
 			var wreck = shell.car.wreck
-			w.failed = damage[key] > .68 or (wreck != null and wreck.wheel(key).length() >= wreck.FAILURE)
-		if data.get("pending", {}).has(key): _pending[key] = data.pending[key]
-		if not data.get("loose", {}).has(key): continue
+			var by: Vector3 = wreck.wheel(key) if wreck else Vector3.ZERO
+			if _links: by = offset(key, by)
+			w.failed = damage[key] > .68 or (wreck != null and by.length() >= wreck.FAILURE)
+		if not data.get("loose", {}).has(key):
+			if data.get("pending", {}).has(key):
+				_pending[key] = data.pending[key]
+				if _links and data.get("mounts", {}).has(key): _mounts[key] = data.mounts[key]
+			continue
 		var row: Array = data.loose[key]
 		var wheel := _release(shell, key, Vector3.ZERO, true)
 		wheel.global_transform = row[0]
@@ -202,11 +268,15 @@ func reset(shell) -> void:
 		shell.wheels[key].stop.disabled = false
 	for key in damage:
 		damage[key] = 0.
+		if _links:
+			bend[key] = Vector3.ZERO
+			drop[key] = 0.
 		shell.wheels[key].failed = false
 		shell.wheels[key].erase("deflect")
 		shell.wheels[key].stop.position = shell.wheels[key].center
 	loose.clear()
 	_pending.clear()
+	_mounts.clear()
 	shell.mass = _base_mass
 	_drive = 0.
 	_axles = Vector2.ZERO

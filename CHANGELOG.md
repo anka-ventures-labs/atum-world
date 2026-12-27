@@ -1,5 +1,11 @@
 # Change log
 
+## Living physics 8.0 · 27 December 2026
+
+The [Mercado junction](tools/impact/README.md#mercado-junction-80) compares a moving side impact at matched launch speeds. The free chassis can now distribute crush between cars over successive updates and retain bent suspension links after a second strike or a reload. Reusing unchanged collision hulls and skipping empty deformation columns reduces the cost of repeated damage.
+
+The junction adds driver and passenger frontal airbags, a second driver, following traffic, pedestrian reactions to flying debris, a separate save and paired camera views. Mirror the approach, swap the cars or switch back to 7.0 for comparison. Five new tests cover collision order and momentum, suspension, restraints, debris and keyboard trials. Large impacts can still stall a frame.
+
 ## Living physics 7.0 · 26 December 2026
 
 Atum World gained progressive fixed-barrier loading, continuous frontal contact weights, a two-mass seated restraint, configurable walker supports, planar window cuts, tempered and laminated fracture, and persistent local fatigue in timber and masonry. A new optional gain callback lets the game muffle an impact behind a wall. Tests cover mirrored strikes, repeat impacts on a post, a glancing blow, a second vehicle, two body contexts, material response, saved damage and releases.

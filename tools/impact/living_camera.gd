@@ -6,11 +6,17 @@ const HIGH := 2
 const SHOP := 3
 const BELT := 4
 const INSPECT := 5
+const DASH := 6
 var _shot := -1
 var _heading := 0.
 var _boom := 6.9
 
 func track(run,dt:float) -> void:
+	if run.mode=="junction" and view in [ROAD,HIGH,SHOP,BELT,DASH]:
+		run.camera_at(self,view)
+		_shot=view
+		fresh=false
+		return
 	var car=run.player
 	var p:Vector3=car.position
 	var v:Vector3=car.linear_velocity

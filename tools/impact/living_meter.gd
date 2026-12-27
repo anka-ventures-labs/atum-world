@@ -1,6 +1,6 @@
 extends Control
 ## Dashboard painted in viewport pixels. The clean camera remains available with F2.
-const VIEWS:=["Chase","Street cameras","Overhead","Market","Passenger","Damage"]
+const VIEWS:=["Chase","Street cameras","Overhead","Market","Driver","Damage","Both seats"]
 const BASE:=Color("0a151fe4")
 const WHITE:=Color("fcf9ed")
 const MUTED:=Color("b4c7d1")
@@ -38,6 +38,7 @@ func _draw() -> void:
 	var factor:=clampf(minf(size.x/1100.,size.y/620.),.48,1.36)
 	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*factor)
 	var extent:=size/factor
+	var crossing:bool=run.mode=="junction"
 	var car=run.player
 	var speed:float=car.linear_velocity.length()*3.6
 	var power:float=car.mechanics.power
@@ -48,8 +49,8 @@ func _draw() -> void:
 	var signal_color:=MINT if power>.92 else GOLD if power>.3 else RED
 	panel(24,22,260,44)
 	panel(24,22,5,44,MINT)
-	label(44,50,"ATUM    /    MERCADO",18)
-	label(238,50,"7.0",16,MINT)
+	label(44,50,"ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO",18)
+	label(238,50,"8.0" if crossing and run.revised else "7.0",16,MINT)
 	if run.clock<until:
 		panel(24,73,260,35)
 		label(43,97,text,15,GOLD)
@@ -71,11 +72,22 @@ func _draw() -> void:
 	panel(24,y-32,200,28)
 	var mode:="BRAKE" if automatic and run.brake_trial else ("DEMO" if automatic else "MANUAL")
 	label(39,y-12,mode+"    /    "+VIEWS[cam.view].to_upper(),13)
+	if crossing and not guide:
+		var top:=116. if run.clock<until else 74.
+		panel(24,top,260,79)
+		var scenario:="Mirrored" if run.mirror else ("Swapped" if run.swap else "Crossing")
+		label(42,top+22,scenario+"    /    "+("VOLVO" if run.swap else "DEFENDER"),14,GOLD)
+		var dent:=roundi(Array(car.car.wreck.depth).max()*1000.)
+		var side:=roundi(Array(run.traffic.car.wreck.depth).max()*1000.)
+		label(42,top+45,"Peak crush    %d  /  %d mm"%[dent,side],14)
+		var belt:="Bags deployed" if run.reactions.deployed else ("Bags armed" if run.revised else "Belts only")
+		label(42,top+66,belt+"    •    "+("Glass broken" if run.shop.panes[0].shattered else "Glass intact"),14,MUTED)
 	if run.barrier_mode and not guide:
 		panel(24,115,260,39)
 		label(42,140,"NOSE    %3d mm     /    %s"%[roundi(car.car.wreck.depth[0]*1000.),run.Barrier.NAMES[run.barrier_mode]],14,GOLD)
 	if not guide:
 		var help:="WASD   Drive     3–5   Crash tests     H   Controls" if automatic else "Space   Brake     0   Demo     H   Controls"
+		if crossing: help="6–8   Replay     V   Compare     B / N   Cabin     H   Controls"
 		var w:=regular.get_string_size(help,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+32.
 		panel(extent.x-24.-w,y+40,w,40)
 		label(extent.x-8.-w,y+66,help)
@@ -84,14 +96,15 @@ func _draw() -> void:
 		["W  /  S","Accelerate or reverse"],["A  /  D","Steer"],["Space  /  J","Brake or sound horn"],
 		["R  /  0","From rest or replay demo"],["1  /  2","Brake from 100 or 120 km/h"],
 		["3 / 4 / 5","Wall, left or right corner"],
+		["6 / 7 / 8","Crossing, mirror, swap cars"],["V","Replay crossing in 7.0 or 8.0"],
 		["C","Chase, street, overhead, shop"],
-		["B  /  I","Passenger or damage view"],["T  /  L","Slow motion or reduce effects"],
+		["B / N / I","Driver, both seats or damage"],["T  /  L","Slow motion or reduce effects"],
 		["F5  /  F9","Save or restore damage"],["Tab","Switch to or from Crash Lab 5"],
 		["F2  /  Esc","Hide display or quit"]]
 	var x:=extent.x-442.
-	panel(x,73,418,454)
+	panel(x,73,418,460)
 	label(x+22,111,"STREET CONTROLS",18,MINT)
 	label(x+309,111,"H  Close",15,MUTED)
 	for i in lines.size():
-		label(x+22,150+i*31,lines[i][0],15,GOLD)
-		label(x+143,150+i*31,lines[i][1],15)
+		label(x+22,145+i*28,lines[i][0],15,GOLD)
+		label(x+143,145+i*28,lines[i][1],15)

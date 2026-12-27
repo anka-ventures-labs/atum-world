@@ -93,7 +93,9 @@ func advance(run,dt:float,camera:Camera3D) -> void:
 			if car.mechanics and car.mechanics.loose.has(key): continue
 			var wheel:Dictionary=car.wheels[key]
 			if wheel.travel<-.11: continue
-			var q:Vector3=car.to_global(wheel.at+wreck.wheel(key))
+			var shift:Vector3=wreck.wheel(key)
+			if car.pair_crush: shift=car.mechanics.offset(key,shift)
+			var q:Vector3=car.to_global(wheel.at+shift)
 			q.y=.01
 			var tag:String=str(car.get_instance_id())+key
 			var prev:Vector3=old.get(tag,q)

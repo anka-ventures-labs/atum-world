@@ -1,5 +1,7 @@
 # vehicles
 
+For moving car impacts, see [progressive contact](pair_crush.md) and [permanent suspension damage](suspension.md). Both are opt-in features of the free chassis. The [Mercado junction](../../../tools/impact/README.md#mercado-junction-80) exercises the complete setup.
+
 Cars as whole things: drawn, lit, sprung, rained on, driven and knocked about. Metres, X right, Y up, -Z forward, seconds, yaw in radians. A car is a folder with
 `body.glb.bin`, `sheet.json` and, for whoever may sit in it, `cabin.glb.bin` and `scans/`. `assets/cars/model_y` is one. `tools/vehicles/` builds others, from
 photographs or from somebody's openly licensed model.
