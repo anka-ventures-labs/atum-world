@@ -1206,3 +1206,15 @@ First used at the bend before that room. [tools/streets](tools/streets/README.md
 - Browser preparation releases cancelled waits and the last claimed source, hands refused links back to Godot and gives up a stalled parallel link after 60 seconds. The curtain uses the existing hold limit. Game folder redirects keep the requested name and query. A title can be edited in place or cleared.
 - Routes use the town's projection and the travelled parts of directed lanes. A strip keeps roads that cross between survey points, including both arms of a bend. Replacement ground excludes the town's trees. A sparse solve fills large roof gaps and missing values beside a second survey leave the old ground alone.
 - The walking grid uses the same turned floors as the walker, including edges thinner than a cell. A square hip roof has one peak. The kerb mesh writer accepts a filename and the room check refuses drawers that leave no width for the basin.
+
+## Judge the browser's light in the browser · 27 December 2026
+
+A lesson written down: desktop Compatibility burns out in the sun, the page does not. No code.
+
+## The car's map, laid once · 27 December 2026
+
+`streets/dash.gd` drew every street line by line each half metre, and one frame in twenty took two. The streets are a mesh now, made when the car gets its screen. Checked by `tests/anka_ride.gd`.
+
+## What is heard in a place · 27 December 2026
+
+`audio/place_sound.gd` plays a place's own list of sounds: a fridge that hums, a cup set down every so often at one of the tables. First used by a café and a guest room of the road trip. Checked by `tests/anka_audio.gd` with two invented places.
