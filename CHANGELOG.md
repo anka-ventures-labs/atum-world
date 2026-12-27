@@ -1172,3 +1172,18 @@ Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab an
 - `holes` among them: a place that brings its own street, ground and houses. `footing.places` tells feet and wheels how high it is there, and `level` in the plan of the ground takes a better survey of that place as `heights`, so that town and place meet.
 - Floors of `walking/ground.gd` may be turned, for a house that does not stand on the compass. Tried in `tests/anka_walking.gd` on four bearings.
 - The plain colours of `streets/town.gd` are as light as worn asphalt and old concrete are. The darker ones before turned black in the shade of a house.
+## A guest room, and cloth that has fallen · 27 December 2026
+
+First used in the room where Wanderlust's road trip begins.
+
+- `tools/interior/guest.py`: eleven archetypes for guest rooms, inns and rented flats, among them a bed of boards on steel tube, slatted blinds, sliding closet doors, a chest of drawers, a task chair and a bath cabinet with an oval basin. `examples/inn.json` is a second, invented room with a narrow bed that uses them.
+- `tools/interior/cloth.py`: `drape` lets a sheet fall on boxes and gives back its folds, the same ones for the same seed. `hemmed` gives it thickness, `pillow` is a filled pillow.
+
+## The kerb of a street that somebody stands on · 27 December 2026
+
+First used at the bend before that room. [tools/streets](tools/streets/README.md) goes on building whole towns.
+
+- `tools/kerbside`: cycle lanes with their buffers, green paint, arrows and cyclists from lines traced over an aerial photograph, posts that give way, wooden poles with cross-arms and wires that sag, street lamps, and `light.py`, which bakes the sun of three hours and the open sky into the points of a place that is drawn without shadow maps.
+- `tools/houses/plain.py` draws the walls, eaves, windows, doors and garage doors of the few houses that somebody stands before, from the bodies of `massing.py`. `yard.py` adds what hangs on them and stands beside them: bins, downspouts, a gable vent, an electric meter, a lantern.
+- `tests/kerb_corner.py` draws a bend in California and a quay in a northern winter.
+- `planting/{far.gdshaderinc,leaf.gdshader,stem.gdshader}`: a plant that trades its near form for its far one gives up its pixels after its pictures are read, not before. In the simple renderer a rectangle of dots stood round the crown, since a pixel given up early leaves its neighbours without the step from which the size of the copy is found.
