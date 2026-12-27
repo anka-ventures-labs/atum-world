@@ -383,3 +383,4 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **What is on the glass is half of the picture.** Of two versions of one place the older looked better to its player, though its houses were boxes: it had a map, a speedometer, a card with a photograph
   and one hand in its type, and the newer had lines of white text. Put the panels in before you judge the scenery, and judge both in one picture.
 - **A box as round as it is wide has a seam.** A `StyleBoxFlat` whose corners meet draws a line down the middle. Draw a circle.
+- **Try it in a fresh checkout.** Fonts worked on the machine that made them, since the editor had imported them there long ago. Nothing else had. What an engine ships should load as it lies there.
