@@ -1210,3 +1210,7 @@ First used at the bend before that room. [tools/streets](tools/streets/README.md
 ## Judge the browser's light in the browser · 27 December 2026
 
 A lesson written down: desktop Compatibility burns out in the sun, the page does not. No code.
+
+## The car's map, laid once · 27 December 2026
+
+`streets/dash.gd` drew every street line by line each half metre, and one frame in twenty took two. The streets are a mesh now, made when the car gets its screen. Checked by `tests/anka_ride.gd`.
