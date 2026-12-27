@@ -146,7 +146,16 @@ def lane(work):
     check(abs(s - 77) < 0.3 and abs(o - 1.5) < 0.05, "a place along the line and back")
 
 
+def slits():
+    from shapely.geometry import box
+    from tools.streets.ground import unslit
+    road = box(0, 0, 40, 20).difference(box(10, 5, 10.3, 12)).difference(box(20, 5, 21.2, 12)).difference(box(30, -1, 30.7, 0.5))
+    got = unslit(road)
+    check([got.covers(box(10, 5, 10.3, 12)), got.intersects(box(20.1, 6, 21.1, 11)), got.intersects(box(30.1, 0, 30.6, 0.4))] == [True, False, False], "a strip between two traces closes, an island and a notch in the edge stay")
+
+
 def main():
+    slits()
     work = Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="traced"))
     try:
         avenue(work)

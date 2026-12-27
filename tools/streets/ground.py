@@ -76,6 +76,13 @@ class Slope:
         for piece in shapely.intersection(shape, halves[shapely.intersects(shape, halves)]): yield from polygons(piece)
 
 
+def unslit(drive, wide=0.8):
+    """Where the trace of one street ends beside that of another, a strip of nothing may stay open, and would become a kerb in the middle of a crossing. Asphalt without such strips; a notch in its edge stays."""
+    slits = less(drive.buffer(wide / 2, join_style="mitre").buffer(-wide / 2, join_style="mitre"), drive)
+    around = lambda p: less(p.buffer(0.05), p)
+    return join([drive, *(p.buffer(0.02) for p in polygons(slits) if p.area > 0.002 and less(around(p), drive).area < 0.15 * around(p).area)])
+
+
 def compose(town, made, houses, rules):
     """One owner for every spot: buildings, then road, then pavement, then what the map says, then plain ground."""
     solid = join([h["shape"] for h in houses])
@@ -114,6 +121,8 @@ def compose(town, made, houses, rules):
         side = [r.strip(r.half) for r in made["roads"].values() if not r.foot and not ours & set(r.ways) and r.line.distance(one["asphalt"]) < 0.5]
         drive = join([drive, one["asphalt"], *(mouth(one["asphalt"], s, min(one["corner"], s.area / max(s.length / 2, 1.0) * 1.2)) for s in side)])
         walk += one["walks"]
+    if anew:
+        drive = close(unslit(drive))
     if islands: drive = less(drive, join([i for i, _ in islands]))
     walk = less(join(walk), drive)
     road = less(cut(drive, town.own), solid)
