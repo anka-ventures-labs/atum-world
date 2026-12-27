@@ -62,12 +62,21 @@ void vertex() {
 	NORMAL = out_;
 	float n = floor(INSTANCE_CUSTOM.x + 0.5);
 	float across = floor(INSTANCE_CUSTOM.z + 0.5);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	float blue = floor(across / 64.0);
+	across = mod(across, 64.0);
+#endif
 	UV = (vec2(mod(n, across) * 3.0 + picture, floor(n / across)) + clamp(at, 0.004, 0.996)) / cells;
 	vec4 dice = anka_plant_dice(root);
 	tint = mix(vec3(0.86, 0.9, 0.84), vec3(1.14, 1.08, 1.02), dice.x) * mix(0.9, 1.08, dice.y);
 	if (toned) {
 		float told = INSTANCE_CUSTOM.w;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		// It keeps numbers of half the length: thicket.gd, _grow().
+		tint = mix(vec3(1.0), tint, 0.5) * vec3((floor(told / 64.0) + 0.5) / 16.0, (mod(told, 64.0) + 0.5) / 32.0, (blue + 0.5) / 16.0);
+#else
 		tint = mix(vec3(1.0), tint, 0.5) * vec3(floor(told / 65536.0), mod(floor(told / 256.0), 256.0), mod(told, 256.0)) / 128.0;
+#endif
 	}
 	// Another form draws all of it: no pane needs to be filled.
 	if (share.x <= 0.0 || share.y >= 1.0 || level > 0.0 && UV2.x > 0.5) VERTEX = root;

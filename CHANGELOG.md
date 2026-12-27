@@ -1086,3 +1086,11 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 - `smaller.gdshaderinc`, `ANKA_SMALLER(map, uv)`: how small a picture is drawn, also in the simple renderer (Compatibility), which has no `textureQueryLod`. Leaves, far plants and hair cards use it. Before, they were white there. In Forward+ it is the same call as before.
 - Car glass leaves `PREMUL_ALPHA_FACTOR` out in the simple renderer, which does not know it.
 - **Open:** three ground shaders take 19 to 22 pictures where a browser allows 16. Per-instance numbers run out at 1024 / 16 = 64 things with WebGL 2. Tones of paving are too bright.
+
+## A browser build that looks like the full game · 27 December 2026
+
+- `display/simple.gd` turns every shader of a project for the Compatibility renderer, which takes colours for sRGB and leaves scans undecoded where the full one reckons in light. `Simple.tell` keeps a number per thing without instance uniforms, of which a browser has 64. `display/stack.gd` puts repeating scans into arrays, because a browser has 16 pictures for a surface.
+- `onward/later.gd` brings files after the game has begun, the nearest first, from beside the page or from the app itself.
+- `tools/play/join.py` and `slim.py` join the many small pieces of a scene and store them no finer than one can see. `tools/play/web` packs the page, serves it, and mends two faults of the renderer: the sun is added after the tone curve, and rows of instances without colour are black.
+- The seat, mirrors, people and far trees no longer rely on what only the full renderer can do.
+- Work in progress: tests of the new parts and the review are to come.
