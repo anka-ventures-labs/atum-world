@@ -73,7 +73,13 @@ for a sign, a lamp and lit panes. Stand in the street and look at the house: `al
 leave the wall out where a room is modelled on its own with [tools/interior](../interior/README.md). `sides` says how high each neighbour hides the party wall. `tests/terrace.py` builds three invented fronts
 and checks that nothing is inside out, empty or outside the house's box, and that every window asked for is marked.
 
-Not yet: fronts for a whole row from a town's outlines (each house is still one plan written by hand), brick and shiplap as relief, corner houses with two fronts, steps up to a door on a falling street.
+[`row.py`](row.py) writes such plans for a whole street: `row.plans(fronts, style, seed)` takes the `fronts` of a town's `buildings.json` (left end, right end, height, use, and the pavement's height at both ends)
+and a style of the region: storey heights, how many metres of front one bay takes, how often a front is all bays, all plain windows or both in turn, what stands beside the door, how many fire escapes, the palettes.
+`row.build(mesh, houses)` draws them into one mesh and names what takes paint after each house's palette (`wall@cream`). A house keeps its plan while its id and the seed stay. Its floor lies on the pavement at its door;
+further up the street an opening begins that much higher, and a garage is only put where a car gets in level. `detail` is "far" unless told otherwise: flat windows, rails of fewer bars, walls in one piece, about 2,100 triangles
+a front instead of 7,800. `out: 0.32` sets the fronts as a skin before a town's own boxes, which then are the back of the rooms, the sides and the roof: cut the town's outlines back by as much.
+
+Not yet: brick and shiplap as relief, corner houses whose two fronts belong together, steps up to a door on a falling street, a ground storey that steps with the street inside one long house.
 
 A roof over a skewed plan is best measured by hand: draw the laser's heights as a picture, read eaves and ridge off it, and write three boxes. The fit of `massing.py` made nine of a bungalow with a wing.
 

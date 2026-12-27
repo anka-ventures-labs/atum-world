@@ -31,6 +31,7 @@ on the floor of the ground storey; ``along`` is where its right end lies from th
   parapet    [[share of the width, metres above the roof], ...]: its outline from left to right, such as a stepped gable. Or none
   escape     {"at": middle, "wide": 2.2, "deep": 0.9, "floors": [1, 2, 3], "drop": true}: balconies of iron with ladders between
   seed       which windows are curtained and which are lit
+  detail     "far" for a house that nobody stands before: windows without depth, rails and ladders of fewer bars
 
 Finishes are names: wall, wall.side, wall.inside, trim, band, window.frame, window.pane, window.lit, window.room, window.curtain,
 door, door.glass, shop.frame, roof.bay, roof.flat, iron, garage. ``marks`` says where things came to lie, in the mesh's metres:
@@ -49,6 +50,8 @@ UP = np.array([0.0, 1.0, 0.0])
 class Face:
     """A flat piece of front: ``p(u, y, o)`` is u metres along it, y up, o out of it towards the street."""
 
+    far = False
+
     def __init__(self, at, along, length=None):
         self.at = np.asarray(at, float)
         a = np.array([along[0], 0.0, along[1]], float)
@@ -64,7 +67,9 @@ class Face:
         """Another face that runs from (u0, o0) to (u1, o1) in this one's plan."""
         a = self.p(u0, 0, o0)
         b = self.p(u1, 0, o1)
-        return Face(a, ((b - a)[0], (b - a)[2]))
+        g = Face(a, ((b - a)[0], (b - a)[2]))
+        g.far = self.far
+        return g
 
     def quad(self, m, finish, u0, u1, y0, y1, o=0.0, back=False):
         if u1 - u0 < 1e-4 or y1 - y0 < 1e-4: return
@@ -75,7 +80,7 @@ class Face:
         m.box(finish, self.p((u0 + u1) / 2, (y0 + y1) / 2, (o0 + o1) / 2), (u1 - u0, y1 - y0, abs(o1 - o0)), yaw=self.yaw, sides=sides)
 
     def bar(self, m, finish, a, b, r, k=5):
-        m.tube(finish, [self.p(*a), self.p(*b)], r, k=k)
+        m.tube(finish, [self.p(*a), self.p(*b)], r, k=min(k, 3) if self.far else k)
 
 
 def panel(m, f, finish, u0, u1, y0, y1, holes=(), o=0.0, back=False):
@@ -104,6 +109,19 @@ def sash(m, f, hole, rng, o=-0.1, bars=1, lit=None, marks=None, frame="window.fr
     """A window that slides up: a frame, two sashes that meet in the middle, glass, and behind it a room with curtains."""
     u0, u1, y0, y1 = hole
     t = 0.045
+    if f.far:
+        # Seen from across a street: flat strips for the frame, glass, curtains, a sill. A fifth of the triangles.
+        for a, b, c, d in ((u0, u0 + t, y0, y1), (u1 - t, u1, y0, y1), (u0 + t, u1 - t, y0, y0 + t), (u0 + t, u1 - t, y1 - t, y1), (u0 + t, u1 - t, (y0 + y1) / 2 - t / 2, (y0 + y1) / 2 + t / 2)):
+            f.quad(m, frame, a, b, c, d, o + 0.03)
+        is_lit = rng.random() < 0.45 if lit is None else lit
+        f.quad(m, "window.lit" if is_lit else "window.pane", u0, u1, y0, y1, o)
+        if rng.random() < 0.8:
+            wide = (u1 - u0) * rng.uniform(0.18, 0.34)
+            f.quad(m, "window.curtain", u0 + t, u0 + wide, y0 + t, y1 - t, o + 0.004)
+            f.quad(m, "window.curtain", u1 - wide, u1 - t, y0 + t, y1 - t, o + 0.004)
+        if casing: f.box(m, trim, u0 - 0.1, u1 + 0.1, y0 - 0.07, y0, 0.0, 0.07, sides="YZ")
+        if marks is not None: marks["windows"].append([*np.round(f.p((u0 + u1) / 2, (y0 + y1) / 2, o), 3).tolist(), round(u1 - u0, 3), round(y1 - y0, 3), bool(is_lit)])
+        return
     for a, b, c, d in ((u0, u0 + t, y0, y1), (u1 - t, u1, y0, y1), (u0, u1, y0, y0 + t), (u0, u1, y1 - t, y1), (u0, u1, (y0 + y1) / 2 - t / 2, (y0 + y1) / 2 + t / 2)):
         f.box(m, frame, a, b, c, d, o - 0.02, o + 0.03, sides="xXyYZ")
     for k in range(1, bars):
@@ -135,7 +153,7 @@ def railing(m, f, u0, u1, y, o, high=1.0, every=0.13, ends=True, finish="iron"):
     for (a, oa), (b, ob) in runs:
         length = math.hypot(b - a, ob - oa)
         for h in (0.08, high): f.bar(m, finish, (a, y + h, oa), (b, y + h, ob), 0.016)
-        n = max(1, round(length / every))
+        n = max(1, round(length / (every * 2.5 if f.far else every)))
         for i in range(n + 1):
             s = i / n
             f.bar(m, finish, (a + (b - a) * s, y + 0.08, oa + (ob - oa) * s), (a + (b - a) * s, y + high, oa + (ob - oa) * s), 0.007, k=4)
@@ -155,17 +173,17 @@ def bay(m, f, one, levels, window, rng, marks, thick, open_storeys=()):
             w = face - 0.3 if k == 1 else min(window["side"], length - 0.24)
             hole = (length / 2 - w / 2, length / 2 + w / 2, base + window["sill"], base + window["head"])
             panel(m, g, "wall", 0, length, base, top, [hole])
-            panel(m, g, "wall.inside", 0, length, base, top, [hole], o=-thick * 0.6, back=True)
+            if not f.far: panel(m, g, "wall.inside", 0, length, base, top, [hole], o=-thick * 0.6, back=True)
             reveal(m, g, "trim", hole, thick * 0.6)
             sash(m, g, hole, rng, o=-0.08, marks=marks, casing=False)
             g.box(m, "trim", hole[0] - 0.06, hole[1] + 0.06, hole[2] - 0.06, hole[2], 0.0, 0.05, sides="xXyYZ")
             # A sunk panel below each window, and a string course at each floor.
-            g.box(m, "trim", hole[0], hole[1], base + 0.16, hole[2] - 0.16, 0.0, 0.02, sides="xXyYZ")
+            g.box(m, "trim", hole[0], hole[1], base + 0.16, hole[2] - 0.16, 0.0, 0.02, sides="Z" if f.far else "xXyYZ")
             g.box(m, "wall", hole[0] + 0.06, hole[1] - 0.06, base + 0.22, hole[2] - 0.22, 0.02, 0.03, sides="Z")
-            g.box(m, "trim", -0.02, length + 0.02, base - 0.05, base + 0.06, 0.0, 0.04, sides="xXyYZ")
+            g.box(m, "trim", -0.02, length + 0.02, base - 0.05, base + 0.06, 0.0, 0.04, sides="YZ" if f.far else "xXyYZ")
         # Corner posts.
-        g.box(m, "trim", -0.03, 0.05, y0, y1, 0.0, 0.03, sides="xXZ")
-        g.box(m, "trim", length - 0.05, length + 0.03, y0, y1, 0.0, 0.03, sides="xXZ")
+        g.box(m, "trim", -0.03, 0.05, y0, y1, 0.0, 0.03, sides="Z" if f.far else "xXZ")
+        g.box(m, "trim", length - 0.05, length + 0.03, y0, y1, 0.0, 0.03, sides="Z" if f.far else "xXZ")
         cornice(m, g, "trim", 0, length, y1 - 0.3, 0.3, 0.16, ends="")
     ring = [f.p(u, 0, o) for u, o in plan]
     for y, out, finish in ((y0, -UP, "trim"), ):
@@ -176,7 +194,7 @@ def bay(m, f, one, levels, window, rng, marks, thick, open_storeys=()):
         a, b = ring[i] + UP * y0, ring[i + 1] + UP * y0
         m.quad("trim", foot[i], foot[i + 1], b, a, sides[i].n - UP * 0.5)
     # Floors and ceilings inside it, for a room that looks into it.
-    for storey in range(first, last + 1):
+    for storey in range(first, last + 1) if not f.far else ():
         for y, out, finish in ((levels[storey] + 0.001, UP, "floor.inside"), (levels[storey + 1] - 0.3, -UP, "wall.inside")):
             inner = [f.p(u, y, o - (thick * 0.6 if 0 < i < 3 else 0)) for i, (u, o) in enumerate(plan)]
             inner = [f.p(plan[0][0], y, -thick), *inner, f.p(plan[3][0], y, -thick)]
@@ -214,7 +232,7 @@ def escape(m, f, one, levels, reach=0.0):
             for o in (deep * 0.3, deep * 0.3 + 0.5):
                 f.bar(m, "iron", (a, y, o), (b, top, o), 0.016)
                 f.bar(m, "iron", (a, y + 0.9, o), (b, top + 0.9, o), 0.012)
-            n = max(3, round((top - y) / 0.24))
+            n = max(3, round((top - y) / (0.5 if f.far else 0.24)))
             for k in range(1, n):
                 s = k / n
                 f.box(m, "iron.grate", a + (b - a) * s - 0.1, a + (b - a) * s + 0.1, y + (top - y) * s - 0.012, y + (top - y) * s, deep * 0.3, deep * 0.3 + 0.5)
@@ -222,7 +240,7 @@ def escape(m, f, one, levels, reach=0.0):
         y = levels[floors[0]] + 0.1
         u = u1 - 0.3
         for du in (-0.2, 0.2): f.bar(m, "iron", (u + du, y + 1.0, deep + 0.03), (u + du, y - 1.9, deep + 0.03), 0.012)
-        for k in range(9): f.bar(m, "iron", (u - 0.2, y + 0.8 - k * 0.3, deep + 0.03), (u + 0.2, y + 0.8 - k * 0.3, deep + 0.03), 0.008, k=4)
+        for k in range(0, 9, 2 if f.far else 1): f.bar(m, "iron", (u - 0.2, y + 0.8 - k * 0.3, deep + 0.03), (u + 0.2, y + 0.8 - k * 0.3, deep + 0.03), 0.008, k=4)
 
 
 def ground_opening(m, f, one, rng, marks, thick, name):
@@ -296,6 +314,7 @@ def porch(m, f, one, marks):
 def build(mesh, plan, at=(0, 0, 0), along=(1, 0)):
     m, rng = mesh, random.Random(plan.get("seed", 1))
     f = Face(at, along)
+    f.far = plan.get("detail") == "far"
     wide, thick, foot = plan["width"], plan.get("thick", 0.3), plan.get("foot", 0.6)
     levels = [0.0]
     for h in plan["floors"]: levels.append(levels[-1] + h)
@@ -316,7 +335,7 @@ def build(mesh, plan, at=(0, 0, 0), along=(1, 0)):
             reveal(m, f, "trim", hole, thick * 0.5)
             sash(m, f, hole, rng, o=-thick * 0.4, marks=marks)
     panel(m, f, "wall", 0, wide, -foot, roof, holes)
-    panel(m, f, "wall.inside", 0, wide, 0, roof, holes, o=-thick, back=True)
+    if not f.far: panel(m, f, "wall.inside", 0, wide, 0, roof, holes, o=-thick, back=True)
     band = plan.get("band")
     if band:
         y = levels[1] - band.get("high", 0.35)

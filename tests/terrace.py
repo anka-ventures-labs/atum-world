@@ -1,7 +1,7 @@
 # Fronts of houses in a row, in two invented cases that share nothing: python3 tests/terrace.py [WORK]
 #   inn     7 m wide, four storeys, two bays with pointed roofs, a fire escape, a porch, a stepped parapet, along +x
 #   corner  12 m wide, three storeys over a shop and a garage, one flat-roofed bay, plain windows, no parapet, turned by 130 degrees
-# and a third that is a bare wall. Checks: nothing inside out, no empty triangle, everything inside the house's box and what may
+# and a third that is a bare wall. Then two invented streets of such houses out of tools/houses/row.py. Checks: nothing inside out, no empty triangle, everything inside the house's box and what may
 # hang before it, every window marked where glass is, the door on the floor. With WORK, writes terrace-inn.glb and terrace-corner.glb.
 import math
 import sys
@@ -69,6 +69,51 @@ def check(name, plan, at, yaw):
     return m, marks, total
 
 
+def rows():
+    """Two invented streets dressed by row.py: one that falls by a metre in ten, askew, with shops; one level with garages and no bays."""
+    from tools.houses import row
+
+    def street(start, yaw, widths, heights, fall, uses):
+        a, d, out = np.asarray(start, float), np.array([math.cos(yaw), math.sin(yaw)]), []
+        for i, (w, h) in enumerate(zip(widths, heights)):
+            b = a + d * w
+            out.append(dict(id=f"h{i}", a=a.tolist(), b=b.tolist(), height=h, use=uses[i % len(uses)], ya=20.0 - fall * float((a - start) @ d), yb=20.0 - fall * float((b - start) @ d)))
+            a = b
+        return out
+
+    hill = street((5.0, -3.0), math.radians(25), [6.0, 7.5, 14.0, 2.0, 22.0, 4.2], [11.0, 14.5, 4.6, 9.0, 18.0, 7.8], 0.1, ["retail", None])
+    flat = street((-40.0, 60.0), math.radians(200), [8.0, 8.0, 9.5], [7.2, 10.4, 7.5], 0.0, [None])
+    total = 0
+    for name, fronts, style in (("hill", hill, dict(palettes=["cream", "rose", "sage"], uses={"retail": {"shop": 1}}, out=0.32)),
+                                ("flat", flat, dict(palettes=["grey"], kinds={"flat": 1}, ground_use={"garage": 1}, escape=0.0, detail="near"))):
+        houses = row.plans(fronts, style, seed=5)
+        assert len(houses) == sum(math.dist(f["a"], f["b"]) >= 2.4 for f in fronts), f"{name}: {len(houses)} houses"
+        m = Mesh()
+        marks = row.build(m, houses)
+        for h, f in zip(houses, [f for f in fronts if math.dist(f["a"], f["b"]) >= 2.4]):
+            p, at = h["plan"], np.asarray(h["at"])
+            assert abs(sum(p["floors"]) - max(f["height"], 3.0)) < 0.01, f"{name} {h['id']}: {sum(p['floors'])} m high, the town says {f['height']}"
+            door = np.asarray(marks[h["id"]]["door"])
+            share = float((door[[0, 2]] - np.asarray(f["a"])) @ np.asarray(h["along"])) / p["width"]
+            assert abs(door[1] - (f["ya"] + (f["yb"] - f["ya"]) * share)) < 0.03, f"{name} {h['id']}: the door's sill is not on the pavement"
+            for g in p["ground"]:
+                # No opening begins below the pavement where it stands, and a garage is level with it.
+                low = min(f["ya"] + (f["yb"] - f["ya"]) * (g["at"] + e * g["wide"] / 2) / p["width"] for e in (-1, 1)) - at[1]
+                high = max(f["ya"] + (f["yb"] - f["ya"]) * (g["at"] + e * g["wide"] / 2) / p["width"] for e in (-1, 1)) - at[1]
+                if g["kind"] == "garage": assert high < 0.13 and low > -0.26, f"{name} {h['id']}: a garage {low:.2f}..{high:.2f} m off the pavement"
+                elif g["kind"] != "door": assert g["low"] > high, f"{name} {h['id']}: a {g['kind']} begins under the pavement"
+            assert 0.4 < g["at"] < p["width"] - 0.4
+        again = Mesh()
+        row.build(again, row.plans(list(reversed(fronts)), style, seed=5))
+        assert again.triangles() == m.triangles(), f"{name}: the order of the fronts changed the houses"
+        names = set(m.merged())
+        assert all(f"wall@{c}" in names for c in {h["palette"] for h in houses}), names
+        if name == "flat": assert not any("bays" in h["plan"] or "escape" in h["plan"] for h in houses) and any(g["kind"] == "garage" for h in houses for g in h["plan"]["ground"])
+        if name == "hill": assert all(g["kind"] in ("door", "shop") for h in houses[::2] for g in h["plan"]["ground"]) and m.triangles() / len(houses) < 4000, m.triangles()
+        total += m.triangles()
+    return total
+
+
 if __name__ == "__main__":
     work = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     counts = {}
@@ -82,4 +127,5 @@ if __name__ == "__main__":
     terrace.build(a, INN); terrace.build(b, INN)
     assert all(np.array_equal(x[0], y[0]) for x, y in zip(a.merged().values(), b.merged().values())), "the same plan gave two houses"
     assert counts["inn"] < 9000 and counts["corner"] < 9000, counts
+    counts["rows"] = rows()
     print("TERRACE OK", counts)
