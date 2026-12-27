@@ -54,6 +54,10 @@ const MOST := 2.5 # m/s2 that broken wheels hold it back at most: it can always 
 const ENDS := 0.3 # metres into the front after which it drives no more. ESTIMATE: airbags fire far below that, and an electric car then cuts its battery off
 
 var folder := ""
+## Weight the actual footprint on a loaded nose. Opt in before pressing or
+## restoring a wreck. Keep it stable for the lifetime of a saved vehicle.
+var continuous_front := false
+var loading_front := false # the current update already represents one physical increment
 var form: Dictionary
 ## Metres that the nose, tail, left, right and roof are in, at most.
 var depth := PackedFloat32Array([0, 0, 0, 0, 0])
@@ -166,7 +170,10 @@ func _point(at: Vector3, way: Vector3, energy: float, came: Dictionary, pierces 
 ## towards the car if it stands askew. Returns the metres that it went in further than before.
 func press(at: Vector3, way: Vector3, energy: float, patch := {}, came := {"broke": [], "flat": []}) -> float:
 	var further := _press(at, way, energy, patch, came)
-	if further > 0.0: changed.emit()
+	if further > 0.0:
+		loading_front = patch.get("plastic",false)
+		changed.emit()
+		loading_front = false
 	return further
 
 
@@ -186,11 +193,18 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 	var into: Vector3 = patch.normal if patch.has("normal") else way
 	var tilt := 0.0
 	if wide > 0.3 and absf(into[a]) > 0.2: tilt = clampf(-into[u] / absf(into[a]), -1.5, 1.5)
+	var weighted:bool = continuous_front and face == FRONT and not patch.get("skin", false)
 	var rows := [] # column, how far its metal is from the face, share of the strength, how much later it is met, its depth now
 	var lead := -INF
 	for i in many.x:
 		var there: float = form.from[u] + i * step[u]
 		if absf(there - at[u]) > wide + step[u] * 0.5: continue
+		# Each partially loaded column has a continuous ramp across its cell.
+		# Use the same coverage in the work integral and in the final shape.
+		var cover := 1.
+		if weighted and is_finite(wide):
+			cover = clampf((wide - absf(there-at[u])) / step[u] + .5, 0., 1.)
+			if cover <= 0.: continue
 		var strong := 0.0
 		# What lies far behind the front of its column, such as the back of a grille, bears nothing.
 		var first := INF
@@ -203,7 +217,7 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 			var up: float = form.from[h] + j * step[h]
 			if not is_finite(near) or up < low - step[h] * 0.5 or up > high + step[h] * 0.5: continue
 			var k: float = _k[face][col]
-			rows.append([col, near, (_strength(j, h) / strong if near < first + BEHIND else 0.0) * step[u], tilt * there, k * _share(near, k, face)])
+			rows.append([col, near, (_strength(j, h) / strong if near < first + BEHIND else 0.0) * step[u], tilt * there, k * _share(near, k, face), cover])
 			lead = maxf(lead, tilt * there - near)
 	if rows.is_empty(): return 0.0
 	var least := 0.0
@@ -216,8 +230,12 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 		return _pushed(face, rows, least, lead, came)
 	# What springs back again.
 	var width := {}
-	for row in rows: if row[1] < 0.35: width[row[0] % many.x] = row[2]
-	var left: float = energy - 0.5 * law[0] * law[0] / law[1] * step[u] * width.size() * (0.2 if wide < 0.3 else 1.0)
+	for row in rows: if row[1] < 0.35: width[row[0] % many.x] = row[5]
+	var loaded := 0.
+	for share in width.values(): loaded += share
+	var elastic := smoothstep(.16,.44,wide)*.8+.2 if weighted else (.2 if wide < .3 else 1.)
+	# A compliant impact has already set aside its recoverable energy.
+	var left: float = energy if patch.get("plastic",false) else energy - .5 * law[0] * law[0] / law[1] * step[u] * loaded * elastic
 	if left <= 0.0: return 0.0
 	var most: float = form.size[a] * (0.42 if a == 2 else 0.6 if a == 0 else 0.5)
 	# What came in from the other side is in the way.
@@ -226,7 +244,7 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 		var mid := (least + most) * 0.5
 		var work := 0.0
 		for row in rows:
-			var c: float = mid + row[3] - lead - row[1]
+			var c: float = (mid + row[3] - lead - row[1]) * row[5]
 			if c > row[4]: work += row[2] * (law[0] * (c - row[4]) + 0.5 * law[1] * (c * c - row[4] * row[4]))
 		if work < left: least = mid
 		else: most = mid
@@ -236,7 +254,7 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 func _pushed(face: int, rows: Array, deep: float, lead: float, came: Dictionary) -> float:
 	var further := 0.0
 	for row in rows:
-		var c: float = deep + row[3] - lead - row[1]
+		var c: float = (deep + row[3] - lead - row[1]) * row[5]
 		if c <= row[4] + 1e-4: continue
 		further = maxf(further, c - row[4])
 		_k[face][row[0]] = maxf(_k[face][row[0]], _deep(c, row[1], face))
@@ -291,16 +309,30 @@ func _dragged(face: int) -> PackedFloat32Array:
 	var a := _along(face)
 	# A wall takes the whole nose along. A post goes through what lies between its strong places.
 	var struck := {}
-	for col in _k[face].size(): if _k[face][col] > 0.0: struck[col % many.x] = true
+	var out: PackedFloat32Array = _k[face].duplicate()
+	for col in _k[face].size():
+		var k:float = _k[face][col]
+		if k <= 0.: continue
+		var x:int = col % many.x
+		var weight := 1.
+		if continuous_front and face==FRONT:
+			# Use displacement at the actual skin. _deep includes the
+			# empty distance to a recessed surface, even at first touch.
+			var travel := k*_share(form.near[face][col],k,face)
+			weight = smoothstep(0., maxf(.015, depth[face]*.78), travel)
+			out[col] *= smoothstep(0.,.04,travel)
+		struck[x] = maxf(struck.get(x,0.),weight)
 	# The longest stretch without a break: two posts are not a wall.
-	var run := 0
-	var longest := 0
-	for i in many.x:
-		run = run + 1 if struck.has(i) else 0
-		longest = maxi(longest, run)
+	var longest := 0.
+	# Scan both ways. A fractional edge must have the same influence on
+	# either side, and a gap always starts a separate region.
+	for reverse in [false,true]:
+		var run := 0.
+		for i in many.x:
+			run = (run+1.)*struck.get(many.x-1-i if reverse else i,0.)
+			longest = maxf(longest,run)
 	var broad: float = longest * form.step[2 if a == 0 else 0]
 	var lose := Vector2(lerpf(maxf(NARROW, DRAGS[face]), DRAGS[face], smoothstep(0.5, 1.0, broad)) * form.step[2 if a == 0 else 0], HANGS[face] * form.step[2 if a == 1 else 1])
-	var out: PackedFloat32Array = _k[face].duplicate()
 	for pass_ in 2:
 		var from := out.duplicate()
 		var n: int = many[pass_]

@@ -6,6 +6,7 @@ const Breakable := preload("res://addons/anka_world/breaking/breakable.gd")
 const Pane := preload("res://addons/anka_world/breaking/pane.gd")
 const EdgePane := preload("edge_pane.gd")
 const UrbanFront := preload("urban_front.gd")
+const Wing := preload("shop_wing.gd")
 const CAR_LIMIT := 1.85e5 # estimated J of normal work to sever one course
 const MASK := 1|2|4|8|16
 const JADE := "104843"
@@ -17,6 +18,8 @@ const PIER_LIMIT := 1.65e5 # incident J/m² per pier, estimated
 const SCATTER_LIMIT := 9000 # vertices per material
 signal fracture(at: Vector3, material: String, energy: float, pieces: int)
 signal fell(at: Vector3)
+signal bay_failed(index:int,at:Vector3)
+var wings:Array[Wing]=[]
 var wall: Breakable
 var panes := []
 var collapsed := false
@@ -60,6 +63,13 @@ func _ready() -> void:
 	_interior()
 	_backroom()
 	if progressive: _frontage()
+	# Append the moving bays last to preserve the earlier item order.
+	if urban:
+		for i in 2:
+			var wing:=Wing.new(self,i)
+			add_child(wing)
+			wing.assemble()
+			wings.append(wing)
 	_batch()
 
 func _mat(tint: String) -> Material:
@@ -127,6 +137,22 @@ func _shell() -> void:
 	_block(Vector3(0,3.31,-4.97),Vector3(11.8,.22,3.86),"c4ad92",true)
 	for s in [-1.,1.]:
 		_block(Vector3(s*5.76,3.46,-3.43),Vector3(.28,6.92,6.86),"b15d3d",true)
+		if urban:
+			# The outer return and the low sill survive a lost inner support.
+			_block(Vector3(s*5.47,3.46,-.16),Vector3(.68,6.92,.32),"c77951",true)
+			_block(Vector3(s*5.47,.24,.02),Vector3(.75,.48,.19),INK)
+			for i in 14: _block(Vector3(s*5.47,.5+i*.46,.025),Vector3(.686,.024,.07),"975136")
+			# Short returns carry the outer ends of each cantilever.
+			for y in [3.31,6.78]:
+				_block(Vector3(s*5.38,y,-1.67),Vector3(.47,.21,2.68),"c4ad92",true)
+			_block(Vector3(s*5.52,6.98,-.032),Vector3(.76,.24,.42),STONE)
+			_block(Vector3(s*5.52,6.69,.041),Vector3(.76,.097,.21),STONE)
+			_block(Vector3(s*5.16,5.,.018),Vector3(.10,1.73,.17),INK)
+			_block(Vector3(s*5.16,1.5,.018),Vector3(.088,2.48,.17),JADE)
+			_block(Vector3(s*4.27,.15,-.075),Vector3(1.66,.30,.24),JADE,true)
+			_block(Vector3(s*4.27,.32,.044),Vector3(1.68,.072,.12),JADE)
+			_block(Vector3(s*4.29,5.,-3.15),Vector3(2.29,2.04,.1),"392e2b",true)
+			continue
 		_block(Vector3(s*4.26,6.81,-1.52),Vector3(3.08,.24,3.04),"8d8178",true)
 		_block(Vector3(s*4.26,3.31,-1.52),Vector3(3.08,.22,3.04),"c4ad92",true)
 		for x in [3.10,5.47]:
@@ -175,8 +201,10 @@ func _pane(x: float, bottom: float, width: float, high: float, z: float) -> Pane
 	var g:Pane=EdgePane.new(Vector2(width,high),341+panes.size()) if urban and width>4. else Pane.new(Vector2(width,high),341+panes.size())
 	g.position=Vector3(x,bottom,z)
 	g.most=12
+	g.planar_cut=urban # retain the legacy lab’s contact sequence
 	g.layer=4
 	g.mask=MASK
+	if urban and width<4.: g.glazing=Pane.Glazing.LAMINATED if bottom>3. else Pane.Glazing.TEMPERED
 	g.skin.albedo_color=Color(.32,.66,.71,.25)
 	if width > 4.:
 		g.skin=ShaderMaterial.new()
@@ -210,6 +238,7 @@ func _face() -> void:
 				parts.append(_part(Vector3(x,y,-start-length*.5),Vector3(.68,.20,length)))
 				start+=length
 	wall=_structure(parts)
+	if urban: wall.cover_standing()
 	for s in [-1.,1.]:
 		_pane(s*4.29,.36,1.65,2.36,-.079)
 		_pane(s*4.29,4.19,1.65,1.56,-.079)
@@ -301,6 +330,7 @@ func _interior() -> void:
 			var good:=_body(Vector3(s*2.36,1.912,-3.+k*.551),Vector3(.47,.439,.36),tint,3.9,false)
 			_mesh(good,Vector3(0,.013,.182),Vector3(.31,.18,.017),STONE)
 		_block(Vector3(s*3.21,2.95,-4.35),Vector3(3.29,.075,.23),"+fff0d3")
+		if urban: continue # these lights hang from the side lintels
 		_block(Vector3(s*4.25,2.40,-.46),Vector3(1.19,.15,.086),"+ffc26b")
 		_word(self,Vector3(s*4.25,2.02,-.46),"COFFEE" if s<0 else "BAKERY",.218,"ffcf74")
 	var lamp:=OmniLight3D.new()
@@ -371,9 +401,10 @@ func _physics_process(dt:float) -> void:
 			if urban:
 				# Loss of the header tears out the remaining glazing bead.
 				panes[0].lose_frame()
-			if not panes[5].shattered and panes[5]._late.is_empty(): panes[5].loosen(func(_box): return true)
+			if not panes[5].shattered: panes[5].loosen(func(_box): return true)
 			fell.emit(to_global(Vector3(0,3.,0)))
 	if _wave: _carry()
+	for wing in wings: wing.advance(dt)
 
 func blast(at:Vector3,radius:float,energy:float,attenuation:=Callable()) -> void:
 	if energy<=0. or radius<=0.: return
@@ -401,6 +432,7 @@ func blast(at:Vector3,radius:float,energy:float,attenuation:=Callable()) -> void
 		if push<=0.: continue
 		body.apply_impulse((ray.normalized()+Vector3.UP*.25)*minf(body.mass*9.5,push*4.), Vector3(.18,.19,.05))
 	if progressive: _hit_frontage(at,radius,energy,attenuation)
+	for wing in wings: wing.pressure(at,radius,energy,attenuation)
 	# Overpressure on the underside of the floor tears out the exposed
 	# courses closest to the source. The outer returns can stay attached.
 	var hit_floor:=wall.loosen(func(box:AABB):
@@ -411,13 +443,14 @@ func blast(at:Vector3,radius:float,energy:float,attenuation:=Callable()) -> void
 		var world:=to_global(p)
 		var pressure:=_pressure(energy,radius,world-at)
 		var threshold:=7.8e5 if p.z<-.4 else 3.96e5
-		return pressure>threshold and pressure*_exposure(attenuation,world)>threshold)
+		return pressure>threshold and pressure*_face_exposure(at,box,attenuation)>threshold)
 	if hit_floor: _monitor=true
 	# J/m² applied to each pier independently. A lost course cuts the
 	# support path. Remaining mortar and the load graph decide what falls.
 	for side in [-1.,1.]:
 		var point:=to_global(Vector3(side*2.55,1.25,-.18))
-		var strength:=_pressure(energy,radius,point-at)*_exposure(attenuation,point)
+		var pier:=AABB(Vector3(side*2.55-.17,1.,-.36),Vector3(.34,.5,.36))
+		var strength:=_pressure(energy,radius,point-at)*_face_exposure(at,pier,attenuation)
 		if strength<1.: continue
 		if progressive:
 			# Allow large subcritical pulses to add up. A weak far-field
@@ -433,6 +466,17 @@ func blast(at:Vector3,radius:float,energy:float,attenuation:=Callable()) -> void
 			wall.loosen(func(b): return b.get_center().x*side>2.3 and b.get_center().y>1. and b.get_center().y<1.5)
 		wall.strike(point,(point-at).normalized(),strength*.17,.18)
 
+# Use the original distance to the course centre for incident energy.
+# Stop the cover ray outside its first face so the target cannot shade itself.
+func _face_exposure(at:Vector3,box:AABB,attenuation:Callable) -> float:
+	if not attenuation.is_valid(): return 1.
+	if not urban: return _exposure(attenuation,to_global(box.get_center()))
+	var origin:=to_local(at)
+	var end:=box.get_center()
+	var entry=box.intersects_segment(origin,end)
+	if entry is Vector3: end=entry
+	return _exposure(attenuation,to_global(end+end.direction_to(origin)*.012))
+
 func _pressure(energy:float,radius:float,ray:Vector3) -> float:
 	return energy*maxf(0.,1.-ray.length()/radius)/maxf(.35,ray.length_squared())
 
@@ -446,8 +490,10 @@ func state() -> Dictionary:
 	for body in _loose: saved.items.append([body.transform,body.freeze])
 	if progressive:
 		saved.cracks={}
+		saved.wear=[wall.wear_state(),rear.wear_state()]
 		if urban:
 			saved.buckle=_buckle
+			saved.wings=wings.map(func(wing): return wing.snapshot())
 			if panes[0].shattered: saved.sash=panes[0].remnant()
 		for i in panes.size():
 			var pane:Pane=panes[i]
@@ -502,9 +548,14 @@ func restore(data: Dictionary) -> void:
 	for i in mini(data.items.size(),_loose.size()):
 		_loose[i].transform=data.items[i][0]
 		_loose[i].freeze=data.items[i][1]
+	for i in mini(wings.size(),data.get("wings",[]).size()): wings[i].restore_span(data.wings[i])
 	collapsed=data.collapsed
 	_restore_wall(wall,data.structure)
+	if urban: wall.cover_standing()
 	if data.has("lining"): _restore_wall(rear,data.lining)
+	if data.has("wear"):
+		wall.restore_wear(data.wear[0])
+		rear.restore_wear(data.wear[1])
 	if data.has("pushed"): _pushed.assign(data.pushed)
 	_pressure_side=data.get("side",1.)
 	if collapsed: _tear()
@@ -603,7 +654,7 @@ func _carry() -> void:
 	_wave.clear()
 
 func _tear() -> void:
-	if _bars: return
+	if _bars: _bars.free()
 	# Ends still embedded in the cut faces of the fixed returns, kinked
 	# toward the impulse. One instanced mesh, decorative, no extra contacts.
 	var rods:=MultiMesh.new()
@@ -623,7 +674,8 @@ func _tear() -> void:
 	for side in [-1.,1.]:
 		for y in [3.31,6.79]:
 			for i in 6:
-				var base:=Vector3(side*2.75,y,-.21-i*.47)
+				var torn:=urban and wings[int(side>0.)].failed
+				var base:=Vector3(side*(5.15 if torn else 2.75),y,-.21-i*.47)
 				for link in 3:
 					var line:=Vector3(-side*rng.randf_range(.13,.33),-.087*link,
 						_pressure_side*rng.randf_range(-.05,.14))
@@ -710,7 +762,7 @@ func _hit_frontage(at:Vector3, radius:float, energy:float, attenuation:Callable)
 ## visit. Intact blocks already have physical records in _groups.
 func _collect_debris() -> Dictionary:
 	var result:=_debris.duplicate(true)
-	for fabric in panes+[wall,rear]:
+	for fabric in panes+[wall,rear]+wings:
 		if fabric is Pane and not fabric.shattered: continue
 		var tint:String=fabric.material
 		var triangles:PackedVector3Array=result.get(tint,PackedVector3Array())

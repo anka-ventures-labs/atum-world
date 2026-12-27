@@ -2,6 +2,43 @@
 
 The four earlier review reels use the Model Y in `assets/cars/model_y`. Each shot runs for four seconds followed by a half-speed replay, except for the six-second building shot and its eight-second replay. The yard, paint, cameras, lighting, speeds and blast settings are test inputs. The yard has no traffic AI routes or save data. The sound mix is original synthesized Foley, shared across the comparison and added offline. The game's optional spatial sounds have a separate test.
 
+## Mercado 7.0
+
+Open `living.tscn` in Godot 4.7.2 with Jolt. The opening 18-second drive still allows immediate takeover. The street now uses a separate `user://mercado-7.save` snapshot. The former 6.0 results below describe the earlier revision.
+
+| Key | Trial |
+| --- | --- |
+| 0 | Market drive with traffic, a window, cold case, fire and structural failure |
+| 1 / 2 | Full braking from 100 or 120 km/h |
+| 3 | Full-width barrier at about 56.6 km/h |
+| 4 / 5 | Left or right 25% overlap at about 64.3 km/h |
+| B / I / C | Driver, damage or next exterior camera |
+| T / L | Slow time or change effects budget |
+| R / H | Fresh manual start or controls |
+
+The barrier uses the normal vehicle controller and starts at rest on the street. The car coasts from 10 m away with the NCAP reference mass. The corner barrier has a faceted 150 mm inside radius, approximating IIHS protocol VII. Its markings are illustrative. In a barrier trial the automatic driver applies the brake after 1.85 s. F5/F9 retain the selected barrier along with the settled scene. Save only after the crash has settled. Returning to 0 or R removes the fixture.
+
+The [free chassis](../../addons/anka_world/vehicles/README.md#progressive-frontal-contact) integrates loading on eligible fixed surfaces, and a constrained upper body follows the measured seat velocity. See [people](../../addons/anka_world/reacting/README.md#fixed-supports-and-seated-occupants). Pedestrians seek a brace against intact load-bearing surfaces. Their capsule can still meet moving fixtures. The wrists are fitted to the baked steering wheel. There is no airbag, occupant injury model or reaction force back onto the car.
+
+### Three connected bays
+
+The centre piers share the shopfront with two shorter side spans. Losing a bearing transfers load to its neighbour. A failure can propagate to the next bay or stop after one. Each wing has four pier courses and five detachable bodies released in stages. The lintel, lettering, fixtures, glazing and upper floor follow the supports. Fixed masonry shields heat, sight and hand placement until the pieces detach. The outer returns, rear structure and surrounding district remain fixed. Failure thresholds, material fatigue and timings are estimates for play. This lab does not rebuild city navigation or acoustics.
+
+The main annealed pane retains edge pieces, the side windows use tempered fragments and upper panes tear in laminated strips. Flat panes use a planar Voronoi clipper, preserving 3D pieces for collision. The 4.0 and 5.0 comparison shop requests the general cutter to preserve its original contact order. The legacy tests caught a change in how the car met the cold case when shard contact order changed. See [window costs and limits](../../addons/anka_world/breaking/pane.md).
+
+Two alternating headless runs per version of an 8.6 MJ isolated shop burst gave 95th-percentile callback intervals of 21–28 ms with fixed side bays and 22–29 ms with moving side bays. The worst 7.0 intervals reached 66–95 ms on a shared four-core Linux worker. This is sensitive to scheduling and excludes rendering. A large collapse can still stall a frame. The design borrows the idea of connected islands from Blast and coordinated opening changes from the [Siege production presentation](https://media.gdcvault.com/gdc2016/Presentations/LHeureux_Julien_Art_Of_Destruction.pdf). Neither SDK is linked.
+
+### Reproduce
+
+Use a fresh output directory for each capture. The last command requires an OpenGL display. It writes one JPEG per simulation sample and `trace.json` with tick, signed world forward km/h, maximum grid crush in mm, yaw in degrees and world Z in metres. Modes 1, 2 and 3 in this recorder correspond to keys 3, 4 and 5. Append `cabin` or `low` after the directory to change the view or effects budget. The full drive recorder still uses 30 fps.
+
+```sh
+for name in impact7 occupants7 bays7 materials7 controls7 living6; do
+  godot --headless --path . --fixed-fps 60 --script "tests/anka_$name.gd" || exit 1
+done
+godot --rendering-method gl_compatibility --resolution 800x450 --fixed-fps 60 --path . --script tools/impact/impact_proof.gd -- 2 ../left
+```
+
 ## Mercado 6.0
 
 Run `godot --rendering-method gl_compatibility --path . tools/impact/living.tscn` with Godot 4.7.2 and Jolt. The separate playable project opens on this scene. Let it run for 18 seconds. The driver operates the pedals and steering from the car's current speed, heading and location. Take over at any point. The road, traffic, display cases, people, fire and debris keep running through the whole drive.

@@ -7,6 +7,11 @@ const CLEARANCE := 1.16 # half-width of the opening swept by a vehicle
 const HEADROOM := 1.85
 const EDGE := .005
 
+func _init(size := Vector2(1.5, 1.), seed := 0) -> void:
+	super(size, seed)
+	immediate_opening = true
+
+
 func _shake(plans: Array, chunk: Node, spot: Vector3, into: float, reach: float, push: Vector3, energy: float, from) -> bool:
 	var intact:=not shattered
 	var hit:=super._shake(plans,chunk,spot,into,reach,push,energy,from)
@@ -25,6 +30,15 @@ func _shake(plans: Array, chunk: Node, spot: Vector3, into: float, reach: float,
 		if gap<CLEARANCE and b.position.y<HEADROOM: continue
 		if b.grow(.32).has_point(spot): continue
 		bit.fixed=true
+	# Fine granules near the impact travel as a single cluster until
+	# disturbed. Preserve the mass, edges and every convex collision cell.
+	# No edge fragment may attach a moving chip to a standing jamb.
+	for link in bonds:
+		var a:=bits[link.a]
+		var b:=bits[link.b]
+		if a.fixed or b.fixed: continue
+		if maxf(a.box.size.length(),b.box.size.length())<.135:
+			link.harm=0.
 	return true
 
 func _harm(chunk: Node, at: Vector3, into: float, reach: float, push: Vector3, energy: float, from = null) -> bool:

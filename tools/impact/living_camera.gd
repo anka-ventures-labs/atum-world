@@ -46,7 +46,13 @@ func track(run,dt:float) -> void:
 		ROAD:
 			# The operator tracks the same world from the curb, stockroom
 			# and cross street. The optional tour is an input replay.
-			if t<1.58:
+			if run.barrier_mode:
+				var side:=1. if run.barrier_mode!=run.Barrier.RIGHT else -1.
+				var anchor:Vector3=run.barrier.position
+				eye=anchor+Vector3(side*6.2,2.03,-.64)
+				focus=p.lerp(anchor,.23)+Vector3.UP*.83
+				lens=37.
+			elif t<1.58:
 				cut=10
 				eye=Vector3(-5.11,1.14,10.93+maxf(0.,p.z-16.)*.76)
 				focus=p.lerp(run.lead.position,.19)+Vector3.UP*.83

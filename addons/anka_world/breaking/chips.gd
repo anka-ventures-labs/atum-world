@@ -28,6 +28,7 @@ func burst(source: Node3D, at: Vector3, way: Vector3, energy: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([source.material, at, int(energy)])
 	var timber: bool = source.material == "wood"
+	var glass: bool = source.material == "glass"
 	var chips := MultiMesh.new()
 	chips.transform_format = MultiMesh.TRANSFORM_3D
 	var tool := SurfaceTool.new()
@@ -37,6 +38,8 @@ func burst(source: Node3D, at: Vector3, way: Vector3, energy: float) -> void:
 	tool.generate_normals()
 	chips.mesh = tool.commit()
 	chips.instance_count = clampi(int(energy ** .33 * 2.), 12, 48)
+	# A spray of tiny glints accompanies the physical glass clusters.
+	if glass: chips.instance_count = mini(48, chips.instance_count * 2)
 	material_override = source.inside if source.inside else source.skin
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var speed := clampf(energy ** .17, 2., 8.)
@@ -46,6 +49,7 @@ func burst(source: Node3D, at: Vector3, way: Vector3, energy: float) -> void:
 		var velocity := (fan + carry + Vector3.UP * .28) * rng.randf_range(.35, 1.) * speed
 		var length_ := rng.randf_range(.03, .105)
 		var size := Vector3(2.1,.32,.24) * length_ if timber else Vector3(1.,.9,.78) * length_
+		if glass: size = Vector3(.54, .38, .072) * length_
 		var shape := Basis(fan, rng.randf() * TAU).scaled_local(size)
 		var pose := Transform3D(shape, fan * .045)
 		chips.set_instance_transform(i, pose)

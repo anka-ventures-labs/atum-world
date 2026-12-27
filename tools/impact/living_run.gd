@@ -2,7 +2,10 @@ extends "trial.gd"
 ## A continuous drive on the existing Mercado block. The optional driver only
 ## operates the same three controls as a person. All damage comes from contact.
 const EdgePane:=preload("edge_pane.gd")
-const SAVE := "user://mercado-6.save"
+const SAVE := "user://mercado-7.save"
+const Barrier:=preload("barrier7.gd")
+var barrier_mode:=0
+var barrier:Barrier
 const APPROACH := 0
 const BACK_OUT := 1
 const RETURN := 2
@@ -35,6 +38,7 @@ func _ready() -> void:
 	reactions.sight=true
 	heat.scaled=true
 	super._ready()
+	shop.bay_failed.connect(func(_side,at): record("wing",at))
 	for body in crowd:
 		body.stumbled.connect(func(_by): record("stumble",body.who.position))
 		body.fell.connect(func(): record("down",body.who.position))
@@ -51,7 +55,14 @@ func _ready() -> void:
 			light.environment.sky.sky_material.sky_top_color=Color("37689c")
 
 func _fuel_scene() -> void:
-	player=vehicle(RED,Vector3(entry_x,0.,58.),0.,launch_kmh/3.6)
+	if barrier_mode:
+		player=vehicle(RED,Vector3(entry_x,0.,58.),0.,launch_kmh/3.6,MODEL,2163.5)
+		barrier=Barrier.new()
+		barrier.position=Vector3(entry_x,0.,48.)
+		barrier.build(barrier_mode,player.car.sheet.size[1])
+		add_child(barrier)
+	else:
+		player=vehicle(RED,Vector3(entry_x,0.,58.),0.,launch_kmh/3.6)
 	lead=vehicle("2e5879",Vector3(pass_x,0.,28.6),-.008,8.8)
 	# The run-in is a T junction. Two drivers approaching from the left
 	# can see the closing gap and each other. Their lane crosses the player.
@@ -158,6 +169,9 @@ func _commute(car:Chassis,dt:float) -> void:
 	car.steering=move_toward(car.steering,clampf(correction,-.2,.2),dt*.8)
 
 func pilot(dt:float) -> void:
+	if barrier_mode:
+		apply_controls(dt,0.,0.,1. if clock>1.85 else 0.)
+		return
 	if brake_trial:
 		apply_controls(dt,0.,0.,1.)
 		return
@@ -239,7 +253,7 @@ func step(dt:float,camera:Camera3D) -> void:
 	if reached< -1.: withdrew=maxf(withdrew,player.position.z-reached)
 
 func incident_state() -> Dictionary:
-	return {"short":shorted,"closed":closed or emergency or shop.collapsed,
+	return {"barrier":barrier_mode,"short":shorted,"closed":closed or emergency or shop.collapsed,
 		"alerted":crowd.map(func(w): return alerted.has(w))}
 
 func restore_incident(data:Dictionary) -> void:

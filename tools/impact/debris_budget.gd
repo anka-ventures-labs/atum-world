@@ -32,12 +32,19 @@ func tick(dt: float, panes: Array, player: Vector3, eye: Vector3, detail: bool) 
 			if not is_instance_valid(body) or body.is_queued_for_deletion(): continue
 			if not body._counts or body.held or body.freeze: continue
 			total += 1
-			if not body.sleeping or body.mass > MAX_MASS or body.bits.size() != 1: continue
+			if not body.sleeping or body.mass > MAX_MASS or body.bits.is_empty(): continue
 			# A new kick may have been submitted before Jolt wakes the body.
 			if body.linear_velocity.length_squared()>.01 or body.angular_velocity.length_squared()>.04: continue
 			if pane._is_busy(body) or pane._blows.has(body): continue
-			var bit = pane.bits[body.bits[0]]
-			if not bit.loose or bit.fixed or bit.box.size.length() > MAX_SPAN: continue
+			var bounds: AABB = pane.bits[body.bits[0]].box
+			var eligible := true
+			for id in body.bits:
+				var bit = pane.bits[id]
+				bounds = bounds.merge(bit.box)
+				if not bit.loose or bit.fixed or bounds.size.length() > MAX_SPAN:
+					eligible = false
+					break
+			if not eligible: continue
 			# Chunk origins can be metres from the shard. Protect the nearest
 			# point of its oriented bounds, even after translation and rotation.
 			var distance := minf(player.distance_squared_to(body.nearest(player)),

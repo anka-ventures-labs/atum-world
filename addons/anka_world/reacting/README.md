@@ -87,7 +87,7 @@ Three projects got the same blows in newton seconds on the same person, except t
 
 ## Cannot
 
-- Push other people or cars. Limbs are stopped by what is on layer 1, people who stand there too, and nobody feels that.
+- Push other people or cars. Limbs meet the configured support layers (1 by default). Other characters do not feel that contact.
 - Keep both feet planted before the first step: a hard shove drags them by up to 9 cm, for the leg is too short for a body that leans so far.
 - Show the blow itself while pain is shown: from the belt up one sees the recording then.
 - Step over things, hold on to something, or fall down stairs believably. Not tried.
@@ -95,3 +95,15 @@ Three projects got the same blows in newton seconds on the same person, except t
 - Set the feet right on a slope, or be turned over by somebody.
 - Show blood, wounds or a face in pain, or make a sound.
 - Slow down with a game's own slow motion. Use `Engine.time_scale`.
+
+## Fixed supports and seated occupants
+
+Set `body.support_mask` to the layers carrying floors and fixed walls. It defaults to 1. The limbs, wall reach and get-up ground search use that mask, excluding the limbs' own layer. Keep loose glass and props out of it. Give the walker capsule its own movement mask for anything that can block the path. Mercado uses `1 | 8` for supports and `1 | 8 | 16` for movement.
+
+`restraint.gd` models the torso and head as two coupled effective masses above a fixed pelvis. Call `advance(local_delta_velocity, dt)` once per physics tick with the change of velocity at the seat in current vehicle axes, including rotation. Read `torso` and `head` as two pairs of radians, positive forward and left. Head motion is relative to the chest. `tension` is the peak shoulder belt force in newtons during that tick. The solver takes steps of at most 1/240 s. The seat cushion, neck stops, headrest, belt slack and load limiter use gameplay estimates. A load limiter operated in the actual [NCAP 11288 test](https://nrd-static.nhtsa.dot.gov/reports/vehdb/v10000/v11200/v11288R001.pdf#page=23), p. 19. The simulation omits airbag deployment, injuries and reaction forces back into the vehicle.
+
+`tools/impact/response5.gd` applies this state to the existing m08 driver with `dynamics6` enabled. The grip is fixed to the baked wheel. Each elbow follows a two-segment reach solve between the moving shoulder and that wrist. The landmarks are estimates from the seated mesh and `recipes/people/rocketbox/m08/recipe.json`. Other clothing or drivers need their own fitted weights.
+
+`godot --headless --fixed-fps 60 --script tests/anka_occupants7.gd` exercises the shop pillar and empty lane, oblique and rear driver impulses, grip continuity, belt slack, settling, and agreement between 60 and 120 Hz on an invented pulse. Two alternating runs per driver on the shared Linux machine, 15,000 pose ticks per run with a velocity pulse every second, cost 4.70–6.57 µs per tick for the earlier pose and 15.32–15.38 µs with the restraint and elbows. These are headless averages for one driver, excluding mesh preparation, pedestrians, vehicle physics and rendering.
+
+In two alternating headless passes on the shared Linux worker, a driver pose update took 15.3–15.4 µs with the restraint and 4.7–6.6 µs with the earlier two hinges. These are 15,000-tick block averages. Mesh setup and drawing are excluded. Run `tests/anka_occupants7.gd` for the seat, wrist, wall and clear-lane checks.

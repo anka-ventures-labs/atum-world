@@ -67,6 +67,7 @@ var threaded := true # large parts are cut beside the game, and break a frame or
 var bits: Array[Bit] = []
 var bonds: Array[Bond] = []
 var chunks: Array = []
+var _wear := {} # uncut part -> up to four Vector4(local fracture site xyz, stored damage J)
 var _cut := {} # part -> true once it is in pieces
 var _wholes := {} # size -> its one piece, only read
 var _links := {} # bit -> bonds
@@ -307,6 +308,51 @@ func _nearest(at: Vector3) -> Node:
 	return best
 
 
+# Keep four recent sites per whole part. Repeated blows into a split
+# along a board accumulate over a longer distance than crushing across
+# the grain. Brittle material spalls around the point of contact. The
+# fractions and influence radii are estimates, gated by fragmentation.
+func _worn(part: int, size: Vector3, at: Vector3, share: float, threshold: float) -> bool:
+	if share < .4 * threshold: return false
+	var timber := material == "wood"
+	if not timber and material not in ["brick", "plaster", "concrete"]: return false
+	var marks: Array = _wear.get(part, [])
+	var radius: float = is_.size * .75
+	var local := 0.
+	var close := -1
+	for i in marks.size():
+		var previous: Vector4 = marks[i]
+		var offset := at - Vector3(previous.x, previous.y, previous.z)
+		if timber: offset[size.max_axis_index()] *= .4
+		var strength := previous.w * maxf(0., 1. - offset.length_squared() / (radius * radius))
+		if strength > local:
+			local = strength
+			close = i
+	if share + local >= threshold: return true
+	if close >= 0: marks.remove_at(close)
+	if marks.size() == 4: marks.pop_front()
+	marks.append(Vector4(at.x, at.y, at.z, local + share * (.65 if timber else .4)))
+	_wear[part] = marks
+	return false
+
+
+func wear_state() -> Dictionary:
+	return _wear.duplicate(true)
+
+
+# Use the same ordered parts when restoring the intact sections.
+func restore_wear(data: Dictionary) -> void:
+	_wear.clear()
+	for key in data:
+		if key is not int or key < 0 or key >= parts.size() or _cut.has(key): continue
+		if data[key] is not Array: continue
+		var marks := []
+		for mark in data[key]:
+			if mark is Vector4 and mark.is_finite() and mark.w > 0.: marks.append(mark)
+			if marks.size() == 4: break
+		if marks: _wear[key] = marks
+
+
 func _harm(chunk: Node, at: Vector3, into: float, reach: float, push: Vector3, energy: float, from = null) -> bool:
 	var spot: Vector3 = chunk.global_transform.affine_inverse() * at
 	# What is being cut cannot take a blow. It gets this one as soon as it is in pieces.
@@ -326,7 +372,9 @@ func _harm(chunk: Node, at: Vector3, into: float, reach: float, push: Vector3, e
 		var share := into * exp(-off / maxf(reach, 1e-3) * 2.0)
 		# To go across it anywhere takes this much.
 		var across: float = size[size.min_axis_index()] * size[3 - size.min_axis_index() - size.max_axis_index()]
-		if share < is_.tough * across * 0.6: continue
+		var threshold: float = is_.tough * across * .6
+		if share < threshold:
+			if not fragmentation or not _worn(part, size, inside_, share, threshold): continue
 		hit.append([off, part, inside_])
 	hit.sort()
 	hit = hit.slice(0, AT_ONCE)
@@ -702,6 +750,7 @@ func _split(chunk: Node, part: int, pieces: Array) -> void:
 	for i in chunk.bits: if bits[i].part == part: old = i
 	if old == -1 or _cut.has(part): return
 	_cut[part] = true
+	_wear.erase(part)
 	var beside := {}
 	for k in _links.get(old, []):
 		if bonds[k].harm < INF: beside[bonds[k].b if bonds[k].a == old else bonds[k].a] = true

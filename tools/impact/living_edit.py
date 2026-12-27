@@ -52,7 +52,7 @@ def chart(root, data, cut, index):
     replay = repeat != 1
     accent = AMBER if replay else MINT
     label(25, 36, 'ATUM', 32, MINT)
-    label(146, 37, 'MERCADO   /   6.0', 20, FAINT, 'mono')
+    label(146, 37, 'MERCADO   /   7.0', 20, FAINT, 'mono')
     label(768, 36, title if replay else headline(row, data), 31, WHITE, 'bold', 'mm')
     label(1355, 37, f'REPLAY  1/{repeat}×' if replay else 'FULL SPEED', 20, accent, 'mono', 'rm')
     label(1510, 37, f"{row['t']:05.2f} s", 22, WHITE, 'mono', 'rm')
@@ -88,7 +88,7 @@ def edit(root, dest):
     ff = ['ffmpeg', '-v', 'error', '-y']
     subprocess.run(ff + ['-framerate', str(FPS), '-i', str(root/'chase'/'%04d.jpg'),
                          '-i', str(root/'chase'/'mix.wav'), '-frames:v', '540',
-                         *encode, str(dest/'Atum-6-Uncut.mp4')], check=True)
+                         *encode, str(dest/'Atum-7-Uncut.mp4')], check=True)
     samples = []
     chapters = [';FFMETADATA1']
     offset = 0
@@ -108,7 +108,7 @@ def edit(root, dest):
     wavfile.write(soundtrack, rate, np.clip(np.vstack(samples), -29000, 29000).astype('<i2'))
     args = ff + ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '1536x608', '-framerate', str(FPS),
                  '-i', '-', '-i', str(soundtrack), '-i', str(meta), '-map', '0:v', '-map', '1:a',
-                 '-map_chapters', '2', *encode, str(dest/'Atum-6-Review.mp4')]
+                 '-map_chapters', '2', *encode, str(dest/'Atum-7-Review.mp4')]
     with subprocess.Popen(args, stdin=subprocess.PIPE) as child:
         for cut in CUTS:
             for i in range(cut[1], cut[2]):
@@ -142,7 +142,7 @@ def braking(root, dest):
     args = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '1536x608',
             '-framerate', str(FPS), '-i', '-', '-i', str(root/'brakes.wav'),
             '-c:v', 'libx264', '-threads', '3', '-crf', '16', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-            '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(dest/'Atum-6-Brakes.mp4')]
+            '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(dest/'Atum-7-Brakes.mp4')]
     labels = {'brake100': '100 km/h   ·   Full brake', 'brake120': '120 km/h   ·   Full brake',
               'chase': '120 km/h   ·   Later braking'}
     with subprocess.Popen(args, stdin=subprocess.PIPE) as child:
@@ -150,7 +150,7 @@ def braking(root, dest):
             for i in range(n):
                 frame = Image.new('RGB', (1536, 608), '#0a151f')
                 pen = ImageDraw.Draw(frame)
-                pen.text((25, 36), 'ATUM   /   6.0', font=font(28), fill=MINT, anchor='lm')
+                pen.text((25, 36), 'ATUM   /   7.0', font=font(28), fill=MINT, anchor='lm')
                 pen.text((768, 36), title, font=font(31), fill=WHITE, anchor='mm')
                 pen.text((1510, 37), f'{(i+1)/FPS:.2f} s', font=font(22, 'mono'), fill=FAINT, anchor='rm')
                 for j, folder in enumerate([left, right]):

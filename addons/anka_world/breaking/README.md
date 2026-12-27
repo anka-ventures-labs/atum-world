@@ -7,6 +7,7 @@ hangs on anything falls, in one lump that may break again where it lands. Knows 
 | File | Does |
 | --- | --- |
 | `cells.gd` | Cuts a convex solid into cells that fill it exactly and know their neighbours, stretched along a grain if asked |
+| [`pane.gd`](pane.md) | Annealed, tempered and laminated window failure, with a fast planar cut |
 | `patterns.gd` | Where the pieces lie: a star of cracks in glass, long splinters in wood, small near the hit in stone |
 | [`../matter.json`](../matter.json) | Glass, wood, brick, concrete, plaster, ceramic: weight, and under `breaks` toughness, how much of a blow they take, and what is an estimate |
 | `breakable.gd` | The thing itself: parts, joints, blows, blasts, weight |
@@ -50,6 +51,14 @@ These are gameplay estimates. The fracture work comes from the remaining strengt
 `chips.gd` adds a burst of 12 to 48 short-lived visual chips. There are at most ten bursts across the scene tree. They sample one floor height and may pass through other scenery. Only the larger fragments have physics bodies. On the Linux cloud machine, the initial synchronous blast call alone for the 258-block test wall took 17–35 ms with regular cuts and 13–49 ms with detail and the eight-piece ceiling. Load varied, and subsequent body construction and rendering cost extra. Synchronously cutting six panes with a 484-part building produced a 250–390 ms hitch. Leave `threaded` enabled during play. No target hardware measurements yet.
 
 Run `godot --headless --fixed-fps 60 --script tests/anka_fragments.gd` for paired masonry and wood impacts, mass accounting, chip cleanup and delayed floor release.
+
+## Local damage from repeated impacts
+
+With `fragmentation = true`, whole wood, concrete, brick and plaster parts retain up to four recent areas of damage. A hit that supplies at least 40% of the estimated work needed to split the part leaves a local mark. The next blow at that spot can complete the split. A mark stores 65% of subcritical work in wood and 40% in masonry. Its influence tapers with squared distance and reaches 2.5 times farther along the grain than across it. On fracture the existing cells and joints take over and the mark expires.
+
+These fractions are estimates. A mark affects strength and does not add another mesh. Tiny taps do not accumulate, and the oldest site expires on the fifth distant mark. Each eligible part checks at most four sites. Save `object.wear_state()` alongside whole-part records. Call `object.restore_wear(saved)` after rebuilding the same parts in the same order. This restores local wear only. The caller still owns chunk transforms and debris.
+
+Run `godot --headless --fixed-fps 60 --script tests/anka_materials7.gd` for a board, a brick, a concrete panel, three types of glass, worker clearance, fragment mass and alternating cut timings. The timber fixture splits on a second strike at 65% of the nominal threshold. The two masonry fixtures require a third. A distant blow on the same part leaves an independent mark.
 
 ## Eliminating unnecessary cuts
 
@@ -101,9 +110,9 @@ in 40 pieces it left 2 % or less of a 10 cm tile, 12 to 31 % of a bottle-sized b
 
 ## Cannot
 
-- Be worn down where nothing gave: a slab forgets every shot that did not crack it.
+- Retain subcritical marks without opting into fragmentation.
 - Shapes other than boxes. `cells.gd` cuts any convex solid, but nothing builds a breakable from a drawn model yet.
 - Give half a cover: a blast looks at the nearest place and the middle of a lump, no more.
 - Sag while joints are still intact.
-- Laminated and tempered glass, bent metal, bullets that go on through what they broke, and pieces kept in a saved game.
+- Simulate bending metal, follow bullets through holes or persist loose pieces without a caller handling the save.
 - Hurt anybody. The game listens for that.

@@ -93,6 +93,7 @@ func vehicle(tint:String,p:Vector3,yaw:float,speed:float,model:=MODEL,kg:=1980.)
 	shell.adaptive=generation5
 	if living:
 		shell.dynamics6=true
+		shell.yield_mask=8
 		car.wreck.mortal=false
 	shell.breakable_mask=4
 	shell.collision_layer=2
@@ -132,6 +133,7 @@ func person(model:String,at:Vector3) -> void:
 	add_child(who)
 	var sk:Skeleton3D=who.find_children("*","Skeleton3D",true,false)[0]
 	var body:=Body.new(who,sk,load(PEOPLE+"clips.res"))
+	if living: body.support_mask=1|8 # road and fixed shell, never loose fixtures
 	who.add_child(body)
 	body.bears=null
 	crowd.append(body)

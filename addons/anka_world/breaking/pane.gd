@@ -1,7 +1,7 @@
 extends "breakable.gd"
-## Single annealed window in an upright frame. Origin at sill centre, XY pane.
-## The measured radial pattern from patterns.gd cuts both the held sheet and
-## the loose chips. All dimensions in metres, hit locations in world space.
+## Single flat window in an upright frame. Origin at sill centre, XY pane.
+## Radial cracks for a held sheet, compact granules for tempered glass.
+## All dimensions in metres, hit locations in world space.
 ## Strengths and energy partition are estimates for play, not safety ratings.
 const THICKNESS := 0.006
 const LIMIT := 44 # also subject to the shared Chunk.most limit
@@ -9,6 +9,21 @@ const CRACK := 8.0
 const RELEASE := 95.0
 var crack_energy := CRACK
 var release_energy := RELEASE
+# Choose before the first blow. Thresholds are gameplay estimates.
+enum Glazing { ANNEALED, TEMPERED, LAMINATED }
+var glazing := Glazing.ANNEALED:
+	set(value):
+		glazing = value
+		crack_energy = 36.0 if value == Glazing.TEMPERED else CRACK
+		match value:
+			Glazing.TEMPERED: release_energy = crack_energy
+			Glazing.LAMINATED: release_energy = RELEASE * 4.0
+			_: release_energy = RELEASE
+# Admit all traffic through a failed opening before loose bodies are built.
+var immediate_opening := false
+# Replaying earlier scenes may require the general cutter's original facet
+# order and contact points. Both paths use the same seeded sites.
+var planar_cut := true
 var cracked := false
 var shattered := false
 var _damage := 0.0
@@ -17,8 +32,8 @@ var _cover := -1
 const FRAME_KEY := &"_anka_pane_frame"
 
 # Worker jobs can finish in a burst. Admit one new sheet per physics tick,
-# leaving the intact blocker in place while other cuts wait. Already broken
-# sheets keep simulating. Explicit synchronous captures keep their timing.
+# leaving the intact blocker on held sheets. A guaranteed opening can
+# admit traffic even while its loose pieces wait for the worker.
 func _physics_process(dt: float) -> void:
 	if threaded and _late and WorkerThreadPool.is_task_completed(_late[0][0]):
 		var frame := Engine.get_physics_frames()
@@ -61,6 +76,10 @@ func _harm(chunk: Node, at: Vector3, into: float, reach: float, push: Vector3, e
 	if p.distance_to(p.clamp(-half, half)) > maxf(reach * 0.7, 0.01): return false
 	if _is_busy(chunk):
 		_waiting.append([chunk, spot, into, reach, push, energy, from])
+		# A stronger second hit, including loss of the frame, can arrive
+		# while a first hairline fracture is still on a worker.
+		if energy >= release_energy and (glazing != Glazing.ANNEALED or immediate_opening):
+			_open_path(chunk)
 		return true
 	var plans := []
 	if not cracked:
@@ -68,26 +87,59 @@ func _harm(chunk: Node, at: Vector3, into: float, reach: float, push: Vector3, e
 		p = p.clamp(-half * 0.99, half * 0.99)
 		p.z = 0.0
 		var limit := clampi(most, 12, LIMIT)
-		var sites := Patterns.sites("star", parts[0].size, p, is_.size, _rng, limit)
+		var tempered := glazing == Glazing.TEMPERED
+		var sites := Patterns.sites("even" if tempered else "star", parts[0].size, p, is_.size, _rng, limit)
+		# Tempered fragments are represented by compact groups of granules.
+		for i in sites.size(): sites[i].z = 0.
 		# Wide sheets have a few more cross fractures beyond the star. The
 		# count, spacing and limit are visual estimates.
 		var extra := mini(roundi(half.x * half.y * 12.0), limit - sites.size())
-		for i in extra:
+		for i in (0 if tempered else extra):
 			var q := Vector3(_rng.randf_range(-0.96, 0.96) * half.x, _rng.randf_range(-0.96, 0.96) * half.y, 0.0)
 			if q.distance_to(p) > 0.36: sites.append(q)
 		plans.append([0, parts[0].size, sites, []])
 		if threaded:
-			_late.append([WorkerThreadPool.add_task(_cut_all.bind(plans, "star", 1.0)), plans, chunk, spot, into, reach, push, energy, from])
+			if energy >= release_energy and (glazing != Glazing.ANNEALED or immediate_opening):
+				_open_path(chunk)
+			var cut := _cut_sheet.bind(plans) if planar_cut else _cut_all.bind(plans, "star", 1.)
+			_late.append([WorkerThreadPool.add_task(cut), plans, chunk, spot, into, reach, push, energy, from])
 			return true
-		_cut_all(plans, "star", 1.0)
+		if planar_cut: _cut_sheet(plans)
+		else: _cut_all(plans, "star", 1.)
 	return _shake(plans, chunk, spot, into, reach, push, energy, from)
+
+
+static func _cut_sheet(plans: Array) -> void:
+	plans[0][3] = Cells.sheet(plans[0][1], plans[0][2])
+
+
+# On the next settle(), individual pieces take back their collision layers.
+func _open_path(chunk: Node) -> void:
+	chunk.collision_layer = 0
+	chunk.collision_mask = 0
+
+
+# Keep neighbouring cells together in torn strips of film. The fracture
+# lines and mass remain those of the original pieces. A strip cannot span
+# two tear lines. Its joints can still break on subsequent contacts.
+func _film() -> void:
+	var width: float = parts[0].size.x
+	for link in bonds:
+		var a := bits[link.a].centre.x / width + .5
+		var b := bits[link.b].centre.x / width + .5
+		if floori(a * 4.) != floori(b * 4.): continue
+		link.harm = 0.
+		link.tough *= 20. # estimated residual adhesion
 
 
 func _shake(plans: Array, chunk: Node, spot: Vector3, into: float, reach: float, push: Vector3, energy: float, from) -> bool:
 	if not chunk.held: return super._shake(plans, chunk, spot, into, reach, push, energy, from)
 	if shattered: return false
 	if plans:
-		if plans[0][3].size() < 2: return false
+		if plans[0][3].size() < 2:
+			chunk.collision_layer = layer
+			chunk.collision_mask = mask
+			return false
 		_split(chunk, 0, plans[0][3])
 		cracked = true
 		_blows[chunk] = []
@@ -97,6 +149,8 @@ func _shake(plans: Array, chunk: Node, spot: Vector3, into: float, reach: float,
 		shattered = true
 		_release = {"at": at, "way": push.normalized(), "energy": energy, "source": from}
 		super.loosen(func(_box): return true)
+		if glazing == Glazing.LAMINATED: _film()
+		if glazing != Glazing.ANNEALED or immediate_opening: _open_path(chunk)
 	broke.emit(at, "glass", energy, chunk.bits.size() if shattered else 0)
 	return true
 
@@ -128,6 +182,10 @@ func _part(chunk: Node, blows: Array, failure := {}) -> void:
 		var chip: RigidBody3D = row[0]
 		chip.linear_velocity = (row[1] * speed).limit_length(15.0)
 		chip.angular_velocity = Vector3(_rng.randfn(), _rng.randfn(), _rng.randfn()).normalized() * minf(chip.linear_velocity.length() * 3.0, 18.0)
+	if (glazing == Glazing.TEMPERED or immediate_opening) and Chips.active < Chips.LIMIT:
+		var spray := Chips.new()
+		add_child(spray)
+		spray.burst(self, _release.at, _release.way, _release.energy)
 	_release.clear()
 
 

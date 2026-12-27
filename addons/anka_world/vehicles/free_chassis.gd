@@ -20,6 +20,11 @@ var adaptive := false # set before take() for persistent mechanical damage
 var dynamics6 := false # per-axle drive and loaded tyre response, set with adaptive before take()
 var mechanics: Mechanical
 var tyres: Tyres
+## Layer of rigid supports eligible for a progressive frontal strike.
+## Set before take(). Requires adaptive collision shapes and a worn car.
+var yield_mask := 0
+const Pulse := preload("crush_pulse.gd")
+var pulse: Pulse
 var road_mask := 1
 var breakable_mask := 0 # opt in to bumper sweeps against Breakable layers
 var brake := 0.0
@@ -102,6 +107,9 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 	_last_velocity = velocity
 	if car.wreck: car.wreck.changed.connect(_service)
 	if adaptive and car.wreck:
+		if yield_mask:
+			pulse=Pulse.new()
+			car.wreck.continuous_front=true
 		skin = ContactSkin.new()
 		skin.bind(lower, upper, car.wreck)
 	if latch_failure:
@@ -128,6 +136,9 @@ func restore_mechanical(data: Dictionary) -> void:
 ## Call just before handing the car to another controller if the body
 ## will be freed later. A queued exit must not change the new tyre state.
 func retire_mechanics() -> void:
+	if pulse:
+		pulse.release(self)
+		pulse=null
 	if mechanics: mechanics.reset(self)
 	if tyres: tyres.clear()
 	mechanics = null
@@ -418,6 +429,7 @@ func _target(collider: Object) -> int:
 
 func _physics_process(dt:float) -> void:
 	if not is_instance_valid(car): return
+	if pulse and car.wreck: pulse.step(self,dt)
 	if skin: skin.update()
 	if mechanics: mechanics.step(self)
 	_before = linear_velocity

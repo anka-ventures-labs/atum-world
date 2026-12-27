@@ -3,9 +3,16 @@ extends RefCounted
 ## Call attach after take(), tick before update_world(). A restraint pose,
 ## no forces on the vehicle and no prediction of injury.
 const Body := preload("res://addons/anka_world/reacting/body.gd")
+const Restraint := preload("res://addons/anka_world/reacting/restraint.gd")
+# Estimated joint centres measured on the right sleeve of seated m08.
+# Grip follows recipes/people/rocketbox/m08/recipe.json. X mirrors the arm.
+const SHOULDER := Vector3(.19,-.236,.045)
+const ELBOW := Vector3(.22,-.30,-.215)
+const WRIST := Vector3(.158,-.235,-.402)
 const HIP := Vector3(0.,-.535,-.045)
 const NECK := Vector3(0.,-.17,.09) # people/seated.gd
 const DELAY := .22 # seconds, estimate after reacting/README.md
+var restraint: Restraint
 var torso := Vector2.ZERO
 var head := Vector2.ZERO
 var peak := 0.
@@ -23,8 +30,9 @@ var _eyes := Vector3.ZERO
 # Skin the baked driving pose once. The image atlas's last 16 rows
 # carry the steering wheel. The baked green channel is the neck mask.
 # Blend the elbows out toward the wrists so both hands hold the rim.
-static func _weight(source: Mesh) -> ArrayMesh:
-	if source.has_meta(&"_belted"): return source.get_meta(&"_belted")
+static func _weight(source: Mesh, arms := false) -> ArrayMesh:
+	var key := &"_steering" if arms else &"_belted"
+	if source.has_meta(key): return source.get_meta(key)
 	var arrays := source.surface_get_arrays(0)
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
@@ -33,13 +41,27 @@ static func _weight(source: Mesh) -> ArrayMesh:
 		var neck:float=arrays[Mesh.ARRAY_COLOR][i].g
 		var back:=smoothstep(-.57,-.31,v.y)*smoothstep(-.39,-.13,v.z)
 		if arrays[Mesh.ARRAY_TEX_UV][i].y>.97: back=0.
+		elif arms:
+			# The baked mesh has no joint labels. Follow the sleeve from
+			# the shoulder to the cuff and leave the fingers on the rim.
+			var side:=smoothstep(.125,.185,absf(v.x))
+			var sleeve:=side*(1.-smoothstep(-.105,.065,v.z))*smoothstep(-.43,-.36,v.y)
+			sleeve*=1.-smoothstep(-.215,-.14,v.y)
+			if sleeve>0. and neck==0.:
+				var arm:=3 if v.x<0. else 5
+				var fore:=smoothstep(.17,.27,-v.z)
+				var moving:=sleeve*smoothstep(-.402,-.34,v.z)
+				var trunk:=back*(1.-sleeve)
+				bones.append_array(PackedInt32Array([0,1,arm,arm+1]))
+				weights.append_array(PackedFloat32Array([1.-trunk-moving,trunk,moving*(1.-fore),moving*fore]))
+				continue
 		bones.append_array(PackedInt32Array([0,1,2,0]))
 		weights.append_array(PackedFloat32Array([(1.-back)*(1.-neck),back*(1.-neck),neck,0.]))
 	arrays[Mesh.ARRAY_BONES]=bones
 	arrays[Mesh.ARRAY_WEIGHTS]=weights
 	var rigged:=ArrayMesh.new()
 	rigged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	source.set_meta(&"_belted",rigged)
+	source.set_meta(key,rigged)
 	return rigged
 
 # Estimated centre line fitted to the m08 seated mesh in eye coordinates,
@@ -80,7 +102,11 @@ func attach(shell) -> void:
 	var skin:=Skin.new()
 	for bone in ["Seat","Chest","Neck"]:
 		skin.add_bind(_pose.add_bone(bone),Transform3D.IDENTITY)
-	driver.mesh=_weight(driver.mesh)
+	if shell.dynamics6:
+		restraint = Restraint.new(NECK.y-HIP.y,-NECK.y)
+		for bone in ["UpperL","LowerL","UpperR","LowerR"]:
+			skin.add_bind(_pose.add_bone(bone),Transform3D.IDENTITY)
+	driver.mesh=_weight(driver.mesh,restraint!=null)
 	# The original look() turns the head about this shader's neck pivot.
 	# Give this driver its own pivot as the torso moves.
 	_shirt=driver.material_override.duplicate()
@@ -103,6 +129,44 @@ func _occupant(shell,dt:float) -> void:
 	var velocity:=_velocity(shell)
 	var delta:Vector3=shell.global_basis.inverse()*(velocity-_previous)
 	_previous=velocity
+	if restraint:
+		restraint.advance(delta,dt)
+		torso=restraint.torso
+		head=restraint.head
+	else:
+		_legacy(delta,dt)
+	peak=maxf(peak,head.length())
+	var chest:=_tilt(torso,HIP)
+	_pose.set_bone_pose(1,chest)
+	_pose.set_bone_pose(2,chest*_tilt(head,NECK))
+	_shirt.set_shader_parameter("neck",chest*NECK)
+	if restraint:
+		_arm(chest,3,-1.)
+		_arm(chest,5,1.)
+
+# Intersect the two spheres about the shoulder and fixed wrist. The pole
+# keeps the bend on the same side of the arm as in the baked driving pose.
+func _arm(chest:Transform3D, index:int, side:float) -> void:
+	var mirror:=Vector3(side,1.,1.)
+	var start:=SHOULDER*mirror
+	var hinge:=ELBOW*mirror
+	var wrist:=WRIST*mirror
+	var root:=chest*start
+	var upper:=hinge-start
+	var lower:=hinge-wrist
+	var line:=wrist-root
+	var d:=line.length()
+	var axis:=line/d
+	var along:=(upper.length_squared()-lower.length_squared()+d*d)/(2.*d)
+	var height:=sqrt(maxf(0.,upper.length_squared()-along*along))
+	var pole:=upper.slide((wrist-start).normalized()).slide(axis).normalized()
+	var joint:=root+axis*along+pole*height
+	var a:=Basis(Quaternion(upper.normalized(),(joint-root).normalized()))
+	var b:=Basis(Quaternion(lower.normalized(),(joint-wrist).normalized()))
+	_pose.set_bone_pose(index,Transform3D(a,root-a*start))
+	_pose.set_bone_pose(index+1,Transform3D(b,wrist-b*wrist))
+
+func _legacy(delta:Vector3,dt:float) -> void:
 	# Delta-v drives two damped hinges in series. Gains, limits and
 	# spring rates are estimates. The seat back limits negative pitch.
 	var kick:=Vector2(delta.z,delta.x).limit_length(20.)
@@ -117,11 +181,6 @@ func _occupant(shell,dt:float) -> void:
 	for axis in 2:
 		if torso[axis]!=free[axis]: _body_speed[axis]*=-.1
 		if head[axis]!=next[axis]: _head_speed[axis]*=-.18
-	peak=maxf(peak,head.length())
-	var chest:=_tilt(torso,HIP)
-	_pose.set_bone_pose(1,chest)
-	_pose.set_bone_pose(2,chest*_tilt(head,NECK))
-	_shirt.set_shader_parameter("neck",chest*NECK)
 
 func tick(run,dt:float) -> void:
 	if dt<=0.: return

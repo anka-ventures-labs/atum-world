@@ -49,7 +49,7 @@ func _draw() -> void:
 	panel(24,22,260,44)
 	panel(24,22,5,44,MINT)
 	label(44,50,"ATUM    /    MERCADO",18)
-	label(238,50,"6.0",16,MINT)
+	label(238,50,"7.0",16,MINT)
 	if run.clock<until:
 		panel(24,73,260,35)
 		label(43,97,text,15,GOLD)
@@ -71,8 +71,11 @@ func _draw() -> void:
 	panel(24,y-32,200,28)
 	var mode:="BRAKE" if automatic and run.brake_trial else ("DEMO" if automatic else "MANUAL")
 	label(39,y-12,mode+"    /    "+VIEWS[cam.view].to_upper(),13)
+	if run.barrier_mode and not guide:
+		panel(24,115,260,39)
+		label(42,140,"NOSE    %3d mm     /    %s"%[roundi(car.car.wreck.depth[0]*1000.),run.Barrier.NAMES[run.barrier_mode]],14,GOLD)
 	if not guide:
-		var help:="WASD   Take control     R   From rest     H   Controls" if automatic else "Space   Brake     0   Demo     H   Controls"
+		var help:="WASD   Drive     3–5   Crash tests     H   Controls" if automatic else "Space   Brake     0   Demo     H   Controls"
 		var w:=regular.get_string_size(help,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+32.
 		panel(extent.x-24.-w,y+40,w,40)
 		label(extent.x-8.-w,y+66,help)
@@ -80,12 +83,13 @@ func _draw() -> void:
 	var lines:=[
 		["W  /  S","Accelerate or reverse"],["A  /  D","Steer"],["Space  /  J","Brake or sound horn"],
 		["R  /  0","From rest or replay demo"],["1  /  2","Brake from 100 or 120 km/h"],
+		["3 / 4 / 5","Wall, left or right corner"],
 		["C","Chase, street, overhead, shop"],
 		["B  /  I","Passenger or damage view"],["T  /  L","Slow motion or reduce effects"],
 		["F5  /  F9","Save or restore damage"],["Tab","Switch to or from Crash Lab 5"],
 		["F2  /  Esc","Hide display or quit"]]
 	var x:=extent.x-442.
-	panel(x,73,418,420)
+	panel(x,73,418,454)
 	label(x+22,111,"STREET CONTROLS",18,MINT)
 	label(x+309,111,"H  Close",15,MUTED)
 	for i in lines.size():

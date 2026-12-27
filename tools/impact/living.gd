@@ -37,7 +37,7 @@ func _silence() -> void:
 	if is_instance_valid(voices): voices.silence(true)
 	if is_instance_valid(run): run.sounds.stop()
 
-func start(auto:=true,restored:={},test_speed:=0.) -> void:
+func start(auto:=true,restored:={},test_speed:=0.,barrier_mode:=0) -> void:
 	if lab:
 		lab.free()
 		lab=null
@@ -52,6 +52,10 @@ func start(auto:=true,restored:={},test_speed:=0.) -> void:
 	cam.make_current()
 	run=Live.new()
 	run.driving=auto
+	run.barrier_mode=clampi(restored.get("incident",{}).get("barrier",barrier_mode),0,3)
+	if run.barrier_mode:
+		run.launch_kmh=57.394 if run.barrier_mode==Live.Barrier.WALL else 65.06
+		cam.view=Rig.ROAD
 	if test_speed>0.:
 		run.brake_trial=true
 		run.launch_kmh=test_speed
@@ -123,6 +127,10 @@ func _input(event:InputEvent) -> void:
 			var speed:=100. if key==KEY_1 else 120.
 			start(true,{},speed)
 			dash.notice("Full brake from %d km/h"%int(speed))
+		KEY_3,KEY_4,KEY_5:
+			var mode:=int(key-KEY_3)+1
+			start(true,{},0.,mode)
+			dash.notice(Live.Barrier.NAMES[mode]+"   •   T for slow motion")
 		KEY_H:
 			dash.visible=true
 			dash.guide=not dash.guide

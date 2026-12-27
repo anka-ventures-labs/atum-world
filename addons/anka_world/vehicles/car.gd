@@ -266,7 +266,7 @@ func _bent(live := true) -> void:
 				if tyre: tyre.material_override.set_shader_parameter("tyre_plane", Vector4.ZERO)
 	it.dress(body.finishes)
 	if dent or clear:
-		_crumple = 0. if dent else 1.
+		_crumple = 0. if dent and not it.loading_front else 1.
 		for mat in body.finishes.values():
 			mat.set_shader_parameter("bent_fraction", _crumple)
 			mat.set_shader_parameter("bent_prior", dent and _last_grid != null)
