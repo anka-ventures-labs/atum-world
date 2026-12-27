@@ -1,5 +1,9 @@
 # Change log
 
+## A hung bridge from a sheet of its measures · 28 December 2026
+
+`tools/streets/suspension.py` builds a suspension bridge from one sheet: towers with struts, ribs and crossed bracing, piers with a fender, two cables over their saddles with a sag for each span, hangers, the stiffening truss with the deck, an arch under the approach, pylons, the bents of a viaduct, anchorages, lamps. All solids are one painted surface. Ropes and far bars are strands: two triangles each, which the new `streets/strand.gdshader` turns to the eye, never draws thinner than a dot and a half of the screen and makes fainter instead, so a hanger at two kilometres is a steady line. Bars where somebody stands are boxes, with strands of their own for when the same place is seen from far off. Lamps are lit dots among the strands. `streets/suspension.gd` reads it. `tests/suspension.py` builds two invented bridges of unlike proportions, a footbridge over a gorge and a road bridge over a strait, and with `GODOT` set reads one as a game does (`tests/anka_suspension.gd`). First used for the Golden Gate Bridge in Wanderlust: 20,700 triangles, 2 MB, 14 draws in Chrome.
+
 ## A download that has no line can be told early · 28 December 2026
 
 `onward/later.gd` tries again for ever, which is right for what lies far off and wrong for somebody who waits behind a dark curtain. `silent()` gives the seconds in which nothing at all came although something failed. A slow line is never silent. The browser test covers it.
