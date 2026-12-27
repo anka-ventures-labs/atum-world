@@ -1164,3 +1164,11 @@ First used in the room where Wanderlust's road trip begins.
 
 - `tools/interior/guest.py`: eleven archetypes for guest rooms, inns and rented flats, among them a bed of boards on steel tube, slatted blinds, sliding closet doors, a chest of drawers, a task chair and a bath cabinet with an oval basin. `examples/inn.json` is a second, invented room with a narrow bed that uses them.
 - `tools/interior/cloth.py`: `drape` lets a sheet fall on boxes and gives back its folds, the same ones for the same seed. `hemmed` gives it thickness, `pillow` is a filled pillow.
+
+## The kerb of a street that somebody stands on · 27 December 2026
+
+First used at the bend before that room. [tools/streets](tools/streets/README.md) goes on building whole towns.
+
+- `tools/kerbside`: cycle lanes with their buffers, green paint, arrows and cyclists from lines traced over an aerial photograph, posts that give way, wooden poles with cross-arms and wires that sag, street lamps, and `light.py`, which bakes the sun of three hours and the open sky into the points of a place that is drawn without shadow maps.
+- `tools/houses/plain.py` draws the walls, eaves, windows, doors and garage doors of the few houses that somebody stands before, from the bodies of `massing.py`. `yard.py` adds what hangs on them and stands beside them: bins, downspouts, a gable vent, an electric meter, a lantern.
+- `tests/kerb_corner.py` draws a bend in California and a quay in a northern winter.

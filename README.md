@@ -177,6 +177,14 @@ seats, blocks and floors as data. It needs numpy when a room is made and
 nothing at run time. The suite skips its test, and says so, where numpy or
 Pillow is missing.
 
+## A kerb and the houses behind it
+
+[Kerbside](tools/kerbside/README.md) draws the corner of a street that
+somebody stands on: paint, posts, poles with wires and lamps, with
+[plain houses](tools/houses/README.md#a-few-houses-that-somebody-stands-before)
+and the light of three hours baked in. It needs numpy, scipy, mapbox_earcut
+and embreex when a place is made and nothing at run time.
+
 ## Closed solids
 
 [Solids](tools/solids/README.md) makes vessels, basins and handles a player
