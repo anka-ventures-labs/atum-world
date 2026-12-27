@@ -81,6 +81,7 @@ class Reader:
 	var _preloaded_tex := {}
 	var _waiting_path := ""
 	var _got_bytes := PackedByteArray()
+	var _got_inflated := false
 	var _got_tex: ImageTexture = null
 	var _has_got := false
 	var _gen := 0
@@ -197,10 +198,11 @@ class Reader:
 		return base_rel
 
 	# Fetch one remote file as bytes; returns true when bytes are ready in _got_bytes.
-	func _need_bytes(rel: String) -> bool:
+	func _need_bytes(rel: String, inflate := false) -> bool:
 		if _later == null:
 			var p := from.path_join(rel)
 			_got_bytes = FileAccess.get_file_as_bytes(p)
+			_got_inflated = false
 			if consume_staged: _drop_file(p)
 			return true
 		if _has_got:
@@ -210,13 +212,24 @@ class Reader:
 			var rpath := from.path_join(rel)
 			_waiting_path = rpath
 			var gen := _gen
-			_later.ask(rpath, func(bytes: PackedByteArray) -> bool:
-				if gen != _gen or _waiting_path != rpath: return true
-				if bytes.is_empty(): return false
-				_waiting_path = ""
-				_got_bytes = bytes
-				_has_got = true
-				return true, _away)
+			if inflate:
+				_later.ask_inflated(rpath, func(bytes: PackedByteArray, was_inflated: bool) -> bool:
+					if gen != _gen or _waiting_path != rpath: return true
+					if bytes.is_empty(): return false
+					_waiting_path = ""
+					_got_bytes = bytes
+					_got_inflated = was_inflated
+					_has_got = true
+					return true, _away)
+			else:
+				_later.ask(rpath, func(bytes: PackedByteArray) -> bool:
+					if gen != _gen or _waiting_path != rpath: return true
+					if bytes.is_empty(): return false
+					_waiting_path = ""
+					_got_bytes = bytes
+					_got_inflated = false
+					_has_got = true
+					return true, _away)
 			_later.hurry()
 		return false
 
@@ -324,11 +337,13 @@ class Reader:
 					if not _has_file(lrel):
 						_fail()
 						return true
-					if not _need_bytes(lrel): return false
+					if not _need_bytes(lrel, true): return false
 					var t0 := Time.get_ticks_usec()
 					var packed := _got_bytes
+					var was_inf := _got_inflated
 					_got_bytes = PackedByteArray()
-					_heights_dec = Land.Heights.Decoder.begin_bytes(_plan.land, packed, Land.Heights)
+					_got_inflated = false
+					_heights_dec = Land.Heights.Decoder.begin_bytes(_plan.land, packed, Land.Heights, was_inf)
 					_heights_dec.step(budget_usec)
 					_note("land_decode", t0)
 					if not _heights_dec.done: return false

@@ -58,7 +58,20 @@ func ask_texture(path: String, then: Callable, away := 0.0, mipmaps := true) -> 
 	if here(path):
 		then.call(Pictures.load_texture(path, mipmaps))
 		return
-	_wait[path] = {"then": then, "away": away, "tries": 0, "not_before": 0, "texture": true, "mipmaps": mipmaps}
+	_wait[path] = {"then": then, "away": away, "tries": 0, "not_before": 0, "texture": true, "mipmaps": mipmaps, "mode": "atex"}
+
+
+## Like ask(), but asks the browser courier worker to inflate a deflate stream off the main thread.
+## `then` receives (bytes: PackedByteArray, already_inflated: bool).
+func ask_inflated(path: String, then: Callable, away := 0.0) -> void:
+	if _busy.has(path): return
+	if _wait.has(path):
+		_wait[path].away = away
+		return
+	if here(path):
+		then.call(FileAccess.get_file_as_bytes(path), false)
+		return
+	_wait[path] = {"then": then, "away": away, "tries": 0, "not_before": 0, "inflated_cb": true, "mode": "inflate"}
 
 
 ## Whether this folder of the game is there, and in it the file `proof`: of some the page has a part from the start, such as the light copy of a car.
@@ -153,22 +166,28 @@ func _process(_dt: float) -> void:
 					if code == 200:
 						var head_js = _courier.head(row.id, Pictures.HEADER_SIZE)
 						var head := JavaScriptBridge.js_buffer_to_packed_byte_array(head_js) if head_js != null else PackedByteArray()
-						if Pictures.is_packed(head):
-							var payload := JavaScriptBridge.js_buffer_to_packed_byte_array(_courier.take(row.id, Pictures.HEADER_SIZE))
+						var body_js = _courier.peek(row.id)
+						if Pictures.is_packed(head) and body_js != null:
+							var payload := JavaScriptBridge.js_buffer_to_packed_byte_array(body_js)
 							total_sz = head.size() + payload.size()
+							_over(path, row) # immediately detaches/frees JS ArrayBuffers via transfer(0)
 							tex = Pictures.texture_from_atex_parts(head, payload)
 							payload.clear()
 						else:
-							var bytes := JavaScriptBridge.js_buffer_to_packed_byte_array(_courier.take(row.id))
+							var bytes := JavaScriptBridge.js_buffer_to_packed_byte_array(body_js) if body_js != null else PackedByteArray()
 							total_sz = bytes.size()
+							_over(path, row)
 							tex = Pictures.texture_from_bytes(bytes, bool(row.get("mipmaps", true)))
 							bytes.clear()
-					_over(path, row)
+					else:
+						_over(path, row)
 					_answer_texture(path, row, HTTPRequest.RESULT_SUCCESS if code else HTTPRequest.RESULT_CANT_CONNECT, code, tex, total_sz)
 					continue
-				var bytes := JavaScriptBridge.js_buffer_to_packed_byte_array(_courier.take(row.id)) if code == 200 else PackedByteArray()
-				_over(path, row)
-				_answer(path, row, HTTPRequest.RESULT_SUCCESS if code else HTTPRequest.RESULT_CANT_CONNECT, code, bytes)
+				var did_inflate := bool(_courier.inflated(row.id)) if code == 200 else false
+				var body_js = _courier.peek(row.id) if code == 200 else null
+				var bytes := JavaScriptBridge.js_buffer_to_packed_byte_array(body_js) if body_js != null else PackedByteArray()
+				_over(path, row) # immediately detaches/frees JS ArrayBuffer via transfer(0)
+				_answer(path, row, HTTPRequest.RESULT_SUCCESS if code else HTTPRequest.RESULT_CANT_CONNECT, code, bytes, did_inflate)
 				continue
 		var come := int(_courier.come(row.id)) if row.id else int(row.line.get_downloaded_bytes())
 		if come > maxi(0, row.come): _hear()
@@ -200,7 +219,7 @@ func _fetch(path: String) -> void:
 	if _courier:
 		_count += 1
 		row.id = _count
-		_courier.ask(row.id, address(path))
+		_courier.ask(row.id, address(path), str(row.get("mode", "")))
 		return
 	var line := HTTPRequest.new()
 	row.line = line
@@ -219,7 +238,7 @@ func _fetch(path: String) -> void:
 		_again(path, row, error_string(error))
 
 
-func _answer(path: String, row: Dictionary, result: int, code: int, bytes: PackedByteArray) -> void:
+func _answer(path: String, row: Dictionary, result: int, code: int, bytes: PackedByteArray, already_inflated := false) -> void:
 	if row.get("texture", false):
 		var total_sz := bytes.size()
 		var tex: ImageTexture = Pictures.texture_from_bytes(bytes, bool(row.get("mipmaps", true))) if (result == HTTPRequest.RESULT_SUCCESS and code == 200) else null
@@ -230,7 +249,7 @@ func _answer(path: String, row: Dictionary, result: int, code: int, bytes: Packe
 		_hear()
 		# Who takes it may have gone meanwhile.
 		if not row.then.is_valid(): return
-		var taken: Variant = row.then.call(bytes)
+		var taken: Variant = row.then.call(bytes, already_inflated) if row.get("inflated_cb", false) else row.then.call(bytes)
 		if taken is bool and not taken: _again(path, row, "not what it should be")
 		else: arrived += bytes.size()
 	else: _again(path, row, "%d, %d" % [result, code])

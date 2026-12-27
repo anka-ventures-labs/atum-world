@@ -468,6 +468,10 @@ func _exit_tree() -> void:
 	if _reader != null:
 		_reader.cancel()
 		_reader = null
+	for one: Stretch in stretches.values():
+		if is_instance_valid(one): one.release_memory()
+	stretches.clear()
+	_hidden.clear()
 	if not _staging.is_empty():
 		_cancel_stage(str(_staging.get("id", "")))
 	if _hills_task >= 0:

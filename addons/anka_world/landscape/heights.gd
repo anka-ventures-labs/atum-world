@@ -37,19 +37,30 @@ class Decoder:
 	var _packed := PackedByteArray()
 	var _heights_script: GDScript
 
-	static func begin_bytes(what_: Dictionary, packed: PackedByteArray, heights_script: GDScript) -> Decoder:
+	static func begin_bytes(what_: Dictionary, packed: PackedByteArray, heights_script: GDScript, already_inflated := false) -> Decoder:
 		var d := Decoder.new()
 		d.what = what_
 		d._heights_script = heights_script
 		d._wide = int(what_.columns)
 		d._rows = int(what_.rows)
 		d._points = d._wide * d._rows
-		d._packed = packed
 		if not what_.has("unit") or packed.is_empty():
-			d._packed = PackedByteArray()
 			d.done = true
 			return d
 		d._unit = float(what_.unit)
+		if already_inflated:
+			var cells := (d._wide - 1) * (d._rows - 1)
+			var want := d._points * 2 + cells
+			if packed.size() != want:
+				push_error("%s does not hold %d by %d heights. Make it again with these tools" % [what_.get("file", "land.bin"), d._wide, d._rows])
+				d.done = true
+				return d
+			d._data = packed
+			d._taken = d._data.slice(d._points * 2)
+			d._data.resize(d._points * 2)
+			d._phase = 1
+		else:
+			d._packed = packed
 		return d
 
 	func cancel() -> void:
