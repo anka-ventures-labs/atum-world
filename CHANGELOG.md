@@ -1257,6 +1257,12 @@ A street of fronts read as a model in one flat paint. The mesh now tells the sha
 - `tests/shader_names.py` found a uniform of `sash.gdshader` named like a parameter of `pane.gdshaderinc` (`daylight`); it is `day_share` now.
 - Checks: `tests/terrace.py` (two invented streets as the shaders want them, two fitted houses, the file read back), `tests/kerb_things.py` (a hill and a yard).
 
+## The houses of a town, and streets that lie in their bed · 27 December 2026
+
+- `tools/houses/scattered.py` measures the houses of a town in the city as well as those along a country road: it reads the `slope` grid and the kerb of a town that is no open country, or takes it as level. It asks the laser's archive for cells of 64 m, so that a town whose yards join up is not fetched as one box of 3 km. `known` holds a house to the height that the map has measured, or a tree over a shed becomes a windowless tower. `tests/lone_houses.py` does both kinds of town. First used for 1,028 houses of Santa Monica in Wanderlust.
+- `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
+- `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
+- `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
 ## Judge the browser's light in the browser · 27 December 2026
 
 A lesson written down: desktop Compatibility burns out in the sun, the page does not. No code.
@@ -1278,6 +1284,21 @@ A lesson written down: desktop Compatibility burns out in the sun, the page does
 - `landscape/land.gd`: added `batch_size` (2 on web, 8 native) and `incremental` inline piece building for threadless web exports.
 - `environment/scanned.gd`: falls back to `Pictures.load_texture()` when a scan file exists on disk without an editor `.import`.
 - `display/panel.gd`: skips setting `SCREEN_SPACE_AA_SMAA` in `gl_compatibility` (avoids spurious 2× console warning).
+
+## Street trees where a city counted them · 28 December 2026
+
+- `tools/landscape/growth.py`: `known` takes a list of counted trees with their kinds, finds the crown that the laser saw at each place and gives it height, breadth and tone. `floor: false` leaves out the search for ferns. `tests/laser_trees.py` has both in two places.
+- `lanes` and `shared` in the same tool. Counted trees in the island of a boulevard had been moved to the kerb, because the whole street counted as lanes: now whoever has drawn the streets says where asphalt is. And all crown that the laser saw is dealt out among the trees that are drawn. On 3.7 km of Santa Monica, within 20 m of the way, crowns had covered 70 % of what the laser's do, and now cover 78 %; part of the rest is the deck of a motorway bridge. A counted tree in the shade or in its dry season keeps its crown as well: 873 of 939 have one, 809 before. Without the two words nothing changes.
+- `tools/planting/grow.py`: `together` puts all kinds of leaves into one picture, `shapes` grows a kind in several proportions, `lie` turns twigs out of the level. Meshes are rounded to what anybody sees and go to a browser at two thirds of the size.
+- `planting/thicket.gd` picks the shape that is stretched least, and takes `level`, how flatly far plants are lit.
+- `planting/hedges.gd`: `note()`, `follow()` and `fill()` grow the hedges of a town as one comes near.
+- **Mended:** `grove.gd`, `thicket.gd` and `hedges.gd` told their shaders the eye in the node's frame, and the shaders took it for the world's. In a place away from the world's zero every plant was drawn as its picture from afar. And the pane of that picture which lies flat, for whoever looks down, stood in each
+  crown like a shelf for whoever looked along it: it now grows as the eye rises above it. `tests/anka_planting.gd` asks for the first at two poses.
+- `grove.gd`, `thicket.gd` and `hedges.gd` have `rehearse()`, as the fronts of houses do: their shaders are made behind the curtain.
+- `tools/houses/scattered.py`: `between` draws garden walls along streets that climb. `tests/lone_houses.py`.
+- `tools/streets`: `overtaking=no` paints a whole double line (`tests/along.py`), and `coloured.py --known` takes a colour (`tests/traced.py`).
+
+First used for 3.5 km of Santa Monica: 939 trees of the city's list, 1,548 more and 245 shrubs that the laser saw, 76 hedges and 117 garden walls.
 
 ## Lighter browser roads: GPU-packed ground, streamed scans, zero-MEMFS staging, incremental dash · 28 December 2026
 

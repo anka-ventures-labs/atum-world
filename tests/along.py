@@ -147,6 +147,16 @@ def judge(at, lat, lon, flip, side, dash):
         assert seen("line_edge", mouth + d, -3.4 * east), ("the line at the far edge is broken", d)
         if abs(d) > 9 or abs(d) < 1: assert seen("line_edge", mouth + d, 3.4 * east) == (abs(d) > 9), ("the edge line at the mouth", d)
     assert all(seen(f, path + d, off) for d in range(-8, 9) for f, off in (("line_centre", 0.0), ("line_edge", 3.4), ("line_edge", -3.4))), "a path breaks the lines"
+    # Where the map says that nobody may overtake the middle line is whole, and dashed on the same road beyond.
+    broken = {**paint, "line_centre": {"width": 0.15, "apart": 0.08, "dash": 3, "gap": 9}}
+    drawn_ = (at / "map/map.osm").read_text()
+    (at / "map/map.osm").write_text(drawn_.replace('<tag k="highway" v="primary"/>', '<tag k="highway" v="primary"/><tag k="overtaking" v="no"/>', 1))
+    build.build(at / "map", at / "firm", {"country": True, "side": side, "widths": {"primary": 3.6, "unclassified": 2.5}, "speeds": {"primary": 72, "unclassified": 25}, "paint": broken}, found)
+    tree = painted(at / "firm")
+    share = lambda a, b: np.mean([seen("line_centre", mouth + d, 0.0) for d in np.arange(a, b, 1.0)])
+    assert share(-140, -20) == 1 and share(20, 140) < 0.6, ("whole where nobody may overtake, and dashed elsewhere", share(-140, -20), share(20, 140))
+    (at / "map/map.osm").write_text(drawn_)
+    tree = painted(at / "town")
     # A lane keeps its place beside the line of the map all along. osm2streets cuts bends by half a metre, and two maps of the same road by another half.
     whole = LineString([plane.metres(*p) for w in ("way/1", "way/2") for p in found["lines"][w]])
     strays = [whole.distance(Point(p[0], p[2])) for lane in net_of(at) if lane["kind"] == "primary" and "junction" not in lane for p in np.array(lane["points"]).reshape(-1, 3) if abs(p[2]) < 170 and abs(p[2] - 20) > 25]
