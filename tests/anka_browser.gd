@@ -47,6 +47,8 @@ void fragment() {
 	expect(Simple.turned(sky).contains("COLOR = anka_to_screen(COLOR)") and Simple.turned(sky).contains("anka_to_light(texture(deck, SKY_COORDS))"), "The sky is not turned")
 	for own in ["shader_type spatial;\nvoid fragment() {\n\tALBEDO = OUTPUT_IS_SRGB ? vec3(1.0) : vec3(0.5);\n}\n", "shader_type canvas_item;\nuniform vec4 c : source_color;\nvoid fragment() {\n\tCOLOR = c;\n}\n"]:
 		expect(Simple.turned(own) == own, "A shader that looks after itself was touched")
+	var halves := "shader_type spatial;\n#ifdef FINE\nuniform sampler2D paint : source_color, filter_nearest;\n#else\nuniform sampler2D paint : source_color;\n#endif\nvoid fragment() {\n\tALBEDO = texture(paint, UV).rgb;\n}\n"
+	expect(Simple.turned(halves).count("anka_to_light(") == 1, "A picture with two declarations is turned twice")
 	# What it writes must be a shader. The headless renderer reads none, so its uniforms are asked of the file it is given.
 	expect(Simple.adapt(wall) == wall or Simple.needed(), "The full renderer was given a turned shader")
 
@@ -84,6 +86,7 @@ func stacking() -> void:
 var server := TCPServer.new()
 var lines := []
 var asked := []
+var silent := []
 
 
 func serve() -> void:
@@ -98,6 +101,10 @@ func serve() -> void:
 		asked.append(path)
 		var body := path.to_utf8_buffer()
 		if path.contains("large"): body.resize(300000)
+		# This one is answered with silence the first time.
+		if path.contains("silent") and asked.count(path) == 1:
+			silent.append(line.to)
+			continue
 		var good: bool = asked.size() > 1
 		line.to.put_data(("HTTP/1.1 %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % ["200 OK" if good else "503 Busy", body.size()]).to_utf8_buffer())
 		line.to.put_data(body)
@@ -127,4 +134,28 @@ func coming() -> void:
 	expect(come.get("large", PackedByteArray()).size() == 300000, "The large one is not whole")
 	expect(asked.slice(0, 3) == ["/parts/data/far%20away.bin", "/parts/data/near.bin", "/parts/data/large.bin"], "Not the nearest first: %s" % [asked])
 	expect(not come.has("twice") and later.waiting() == 0 and later.failed == 1, "Counted wrongly")
+	# One that is not what it should be, and one that never says a word.
+	later.patience = 0.5
+	var looks := [0]
+	later.ask("res://data/half.bin", func(bytes):
+		looks[0] += 1
+		if looks[0] == 1: return false
+		come.half = bytes
+		return true)
+	later.ask("res://data/silent.bin", func(bytes): come.silent = bytes)
+	since = Time.get_ticks_msec()
+	while not (come.has("half") and come.has("silent")) and Time.get_ticks_msec() - since < 15000:
+		serve()
+		await process_frame
+	expect(come.has("half") and looks[0] == 2 and asked.count("/parts/data/half.bin") == 2, "What was refused is not fetched again")
+	expect(come.has("silent") and later.failed == 3 and later.waiting() == 0, "It waits for ever for a server that says nothing")
+	# Nobody there at all.
+	server.stop()
+	expect(not later.trouble(), "Trouble without any")
+	later.ask("res://data/gone.bin", func(_bytes): pass)
+	for i in 3:
+		since = Time.get_ticks_msec()
+		while later.failed < 4 + i and Time.get_ticks_msec() - since < 15000: await process_frame
+		for row in later._wait.values(): row.not_before = 0
+	expect(later.trouble() and later.waiting() == 1, "Three failures are not called trouble")
 	later.queue_free()

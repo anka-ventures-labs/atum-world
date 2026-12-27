@@ -9,13 +9,15 @@
 // run that makes the list, as soon as the first picture is there.
 (() => {
   const gl = WebGL2RenderingContext.prototype
-  const { attachShader, compileShader, createProgram, createShader, deleteProgram, deleteShader, getExtension, getProgramParameter, getShaderInfoLog, getShaderParameter, linkProgram, shaderSource, transformFeedbackVaryings } = gl
+  const { attachShader, compileShader, createProgram, createShader, deleteProgram, deleteShader, detachShader, getExtension, getProgramParameter, getShaderInfoLog, getShaderParameter, linkProgram, shaderSource, transformFeedbackVaryings } = gl
   const open = HTMLCanvasElement.prototype.getContext
   const TOGETHER = 24, LATER = 10
 
   const lines = [], line = new Map(), shaders = [], known = new Map(), programs = [], listed = new Map(), asked = new Map(), early = new Set(), extensions = new Set()
   let given = null, watching = true
-  const made = new Map()
+  // What is ready, for the one picture (context) it was made in, and the shaders that are known to be sound there. Both are empty again if the graphics card forgets everything.
+  const made = new Map(), sound = new Set()
+  let home = null
   const told = window.atumAhead = { all: 0, done: 0, taken: 0, missed: 0, list, begin, seen: () => { watching = false }, ready: Promise.resolve() }
 
   const mark = (text) => {
@@ -34,15 +36,17 @@
     }
     return runs
   }
+  const read = (runs) => { const out = []; for (let i = 0; i < runs.length; i += 2) for (let k = 0; k < runs[i + 1]; k++) out.push(lines[runs[i] + k]); return out.join('\n') }
   const note = (kind, key, text) => {
     let at = known.get(key)
     if (at === undefined) { at = shaders.push([kind, write(text)]) - 1; known.set(key, at) }
     return at
   }
   const keep = (key, row) => { if (listed.has(key)) listed.get(key).push(row); else listed.set(key, [row]) }
+  const named = (vertex, fragment, varyings, mode) => `${vertex} ${fragment} ${varyings?.length ? `${varyings} ${mode}` : ''}`
   const nameOf = (program) => {
     const [vertex, fragment] = [35633, 35632].map((kind) => program.parts?.find((s) => s.kind === kind)?.key)
-    return `${vertex} ${fragment} ${program.varyings ?? ''}`
+    return named(vertex, fragment, program.varyings, program.mode)
   }
 
   function list() {
@@ -58,7 +62,6 @@
     for (const name of plan.extensions) getExtension.call(on, name)
     const side = getExtension.call(on, 'KHR_parallel_shader_compile')
     for (const [i, one] of plan.lines.entries()) { lines.push(one); line.set(one, i) }
-    const read = (runs) => { const out = []; for (let i = 0; i < runs.length; i += 2) for (let k = 0; k < runs[i + 1]; k++) out.push(plan.lines[runs[i] + k]); return out.join('\n') }
     const keys = plan.shaders.map(() => null), live = new Map(), uses = new Map()
     for (const [v, f] of plan.programs) for (const i of [v, f]) uses.set(i, (uses.get(i) ?? 0) + 1)
     const shader = (i) => {
@@ -77,15 +80,24 @@
     const waiting = [...plan.programs], under = []
     let finish
     told.ready = new Promise((then) => { finish = then })
+    home = on
+    const forget = () => { home = null; made.clear(); sound.clear(); waiting.length = under.length = 0; finish() }
+    canvas.addEventListener('webglcontextlost', forget)
     let ended = 0
-    const turn = () => {
+    // Whatever goes wrong here must not keep the game from beginning.
+    const turn = () => { try { if (home === on) step() } catch (why) { console.warn('No more shaders ahead:', why); forget() } }
+    const step = () => {
+      if (on.isContextLost()) return forget()
       for (let i = under.length - 1; i >= 0; i--) {
         const [program, key, parts] = under[i]
         if (side && !getProgramParameter.call(on, program, side.COMPLETION_STATUS_KHR)) continue
         under.splice(i, 1)
         ended++
         told.done = Math.min(ended, told.all)
-        if (getProgramParameter.call(on, program, on.LINK_STATUS)) made.set(key, [...(made.get(key) ?? []), program])
+        if (getProgramParameter.call(on, program, on.LINK_STATUS)) {
+          made.set(key, [...(made.get(key) ?? []), program])
+          for (const p of parts) sound.add(keys[p])
+        }
         else deleteProgram.call(on, program)
         for (const p of parts) { uses.set(p, uses.get(p) - 1); if (!uses.get(p)) { deleteShader.call(on, live.get(p)); live.delete(p) } }
         if (!side) break
@@ -99,7 +111,7 @@
         known.set(keys[v], v); known.set(keys[f], f)
         if (varyings) transformFeedbackVaryings.call(on, program, varyings, mode)
         linkProgram.call(on, program)
-        const key = `${keys[v]} ${keys[f]} ${varyings ?? ''}`
+        const key = named(keys[v], keys[f], varyings, mode)
         programs.push(row); keep(key, row)
         under.push([program, key, [v, f]])
       }
@@ -118,16 +130,19 @@
   gl.shaderSource = function (shader, text) { shader.words = text; shader.key = mark(text); shader.late = false }
   gl.compileShader = function (shader) {
     // One that was made ahead is not made again, unless it turns out to belong to a program that was not.
-    if (known.has(shader.key) && told.all) shader.late = true
+    if (this === home && sound.has(shader.key)) shader.late = true
     else now(this, shader)
   }
-  const now = (on, shader) => { shader.late = false; shaderSource.call(on, shader, shader.words); compileShader.call(on, shader) }
+  const now = (on, shader) => { shader.late = false; shaderSource.call(on, shader, shader.words ?? read(shaders[known.get(shader.key)][1])); compileShader.call(on, shader) }
   gl.getShaderParameter = function (shader, what) { return shader.late && what === this.COMPILE_STATUS ? true : getShaderParameter.call(this, shader, what) }
   gl.getShaderInfoLog = function (shader) { return shader.late ? '' : getShaderInfoLog.call(this, shader) }
   gl.attachShader = function (program, shader) { (program.parts ??= []).push(shader); attachShader.call(this, program, shader) }
+  gl.detachShader = function (program, shader) { program.parts = program.parts?.filter((s) => s !== shader); detachShader.call(this, program, shader) }
   gl.transformFeedbackVaryings = function (program, names, mode) { program.varyings = names; program.mode = mode; transformFeedbackVaryings.call(this, program, names, mode) }
   gl.linkProgram = function (program) {
-    const key = nameOf(program), ahead = made.get(key)?.shift(), parts = program.parts ?? []
+    // Linked a second time, it is another program.
+    if (program.ahead) { deleteProgram.call(this, program.ahead); program.ahead = undefined }
+    const key = nameOf(program), ahead = this === home ? made.get(key)?.shift() : undefined, parts = program.parts ?? []
     if (ahead) { told.taken++; program.ahead = ahead }
     else {
       if (told.all) told.missed++
@@ -143,9 +158,9 @@
       programs.push(row)
       keep(key, row)
     }
-    if (watching && listed.has(key)) early.add(listed.get(key)[turn])
-    for (const s of parts) s.words = undefined
-    program.parts = undefined
+    if (watching && listed.get(key)?.[turn]) early.add(listed.get(key)[turn])
+    // Its words are on the list now, and can be read from there.
+    for (const s of parts) if (known.has(s.key)) s.words = undefined
   }
   gl.deleteProgram = function (program) { if (program?.ahead) deleteProgram.call(this, program.ahead); deleteProgram.call(this, program) }
   // Whatever Godot asks of its own program it asks of the one that was made ahead.

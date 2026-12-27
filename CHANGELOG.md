@@ -1095,4 +1095,4 @@ at the same spot, takes no neighbour of another colour for the run it was asked 
 - The seat, mirrors, people and far trees no longer rely on what only the full renderer can do.
 - `tools/play/web/ahead.js` makes shaders while the files travel, from a list that a run of the game wrote. No more freezes when the sun sets or a new thing comes into view.
 - `display/panel.gd` leaves the window's size to the page in a browser. On a Retina screen the game had filled only a part of it.
-- Work in progress: the review is to come.
+- After a review: `later.gd` fetches again what is refused or falls silent, and `trouble()` tells a game that it should say so. `ahead.js` hands over only what is proven, in the picture it was made for. Seats keep their lighter copies for distance.

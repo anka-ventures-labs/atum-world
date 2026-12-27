@@ -7,6 +7,12 @@ import { pathToFileURL } from 'node:url'
 
 const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json' }
 
+// "gzip, br;q=0" names br to refuse it, and * stands for whatever is not named.
+export function takes(said = '', kind) {
+  const all = new Map(said.toLowerCase().split(',').map((one) => { const [name, ...more] = one.split(';').map((w) => w.trim()); return [name, Number(more.find((w) => w.startsWith('q='))?.slice(2) ?? 1)] }))
+  return (all.get(kind) ?? all.get('*') ?? 0) > 0
+}
+
 export function handler(folder) {
   const root = realpathSync(folder)
   return (ask, answer) => {
@@ -17,7 +23,7 @@ export function handler(folder) {
       if (file === root) file = join(root, 'index.html')
       if (!file.startsWith(root + sep) || !statSync(file).isFile()) throw 0
     } catch { return answer.writeHead(404).end() }
-    const packed = /\bbr\b/.test(ask.headers['accept-encoding'] ?? '') && existsSync(file + '.br')
+    const packed = takes(ask.headers['accept-encoding'], 'br') && existsSync(file + '.br')
     const from = packed ? file + '.br' : file
     const { size, mtimeMs } = statSync(from)
     // The names stay the same from one build to the next, so a browser asks each time whether its copy still holds, and gets no bytes if it does.

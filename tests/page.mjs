@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { brotliDecompressSync } from 'node:zlib'
-import { handler } from '../tools/play/web/serve.mjs'
+import { handler, takes } from '../tools/play/web/serve.mjs'
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '../tools/play/web')
 const work = mkdtempSync(join(tmpdir(), 'page-'))
@@ -34,6 +34,7 @@ try {
   assert.equal((await ask('/', {}, 'POST')).code, 405)
   for (const path of ['/way-out', '/../secret', '/%2e%2e/secret', '/parts', '/nothing', '/%zz']) assert.equal((await ask(path)).code, 404, path)
   server.close()
+  assert.deepEqual(['br', 'gzip, br', '*', 'BR;Q=0.5', 'gzip, br;q=0', 'br; q=0.0', '*;q=0', 'gzip', undefined].map((said) => takes(said, 'br')), [true, true, true, true, false, false, false, false, false])
 } finally { rmSync(work, { recursive: true, force: true }) }
 
 // A graphics card that keeps count. A shader with BAD in it does not compile.
@@ -49,8 +50,10 @@ function browser(parallel) {
     deleteShader() {}
     createProgram() { return { with: [] } }
     attachShader(p, s) { p.with.push(s) }
-    transformFeedbackVaryings(p, names) { p.out = names }
+    transformFeedbackVaryings(p, names, mode) { p.out = names; p.how = mode }
     linkProgram(p) { p.linked = p.with.length === 2 && p.with.every((s) => s.ok); p.polls = 0; card.linked++ }
+    detachShader(p, s) { p.with = p.with.filter((one) => one !== s) }
+    isContextLost() { return !!this.lost }
     getProgramParameter(p, what) { return what === 'done' ? p.polls++ > 1 : p.linked }
     getProgramInfoLog(p) { return p.linked ? '' : 'bad' }
     deleteProgram(p) { p.gone = true }
@@ -59,7 +62,7 @@ function browser(parallel) {
     getExtension(name) { return name === 'KHR_parallel_shader_compile' ? (parallel ? { COMPLETION_STATUS_KHR: 'done' } : null) : name === 'EXT_known' ? {} : null }
   }
   for (const name of ['getActiveAttrib', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) WebGL2RenderingContext.prototype[name] = () => 0
-  class HTMLCanvasElement { id = 'canvas'; getContext(_kind, how) { this.how ??= how; return (this.gl ??= new WebGL2RenderingContext()) } }
+  class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext(_kind, how) { this.how ??= how; return (this.gl ??= new WebGL2RenderingContext()) } }
   const scene = vm.createContext({ WebGL2RenderingContext, HTMLCanvasElement, performance, setTimeout, console })
   scene.window = scene
   for (const script of ['ahead.js', 'renderer.js']) vm.runInContext(readFileSync(join(web, script), 'utf8'), scene)
@@ -68,7 +71,7 @@ function browser(parallel) {
 const wrong = 'frag_color.rgb *= exposure;\nadditive_light_color *= exposure;\nfrag_color.rgb += additive_light_color;'
 const vertex = (n) => `#version 300 es\n${'same\n'.repeat(40)}instance_color.zw = unpackHalf2x16(instance_color_custom_data_input.y);\n#define V ${n}\nvoid main() {}`
 const fragment = (n) => `#version 300 es\n${'same\n'.repeat(40)}#define F ${n}\nvoid main() {\n${wrong}\n}`
-const make = (gl, v, f, out) => {
+const make = (gl, v, f, out, mode = 7) => {
   const program = gl.createProgram()
   for (const [kind, text] of [[35633, v], [35632, f]]) {
     const s = gl.createShader(kind)
@@ -77,7 +80,7 @@ const make = (gl, v, f, out) => {
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return gl.getShaderInfoLog(s)
     gl.attachShader(program, s)
   }
-  if (out) gl.transformFeedbackVaryings(program, out, 7)
+  if (out) gl.transformFeedbackVaryings(program, out, mode)
   gl.linkProgram(program)
   if (gl.getProgramParameter(program, gl.LINK_STATUS)) gl.useProgram(program)
   return program
@@ -108,11 +111,51 @@ for (const parallel of [true, false]) {
   game(gl)
   make(gl, vertex(3), fragment(3))
   assert.deepEqual([atumAhead.taken, atumAhead.missed, next.card.compiled, next.card.linked], [5, 0, before.compiled, before.linked])
+  // Another way of giving back what moved is another program.
+  const other = make(gl, vertex(2), fragment(1), ['moved'], 8)
+  assert.ok(!other.ahead && other.how === 8 && other.linked)
   // Not on the list: made the old way out of one that is known and one that is not. A broken one is found where Godot looks for it.
   assert.ok(make(gl, vertex(1), fragment(9)).linked)
-  assert.equal(atumAhead.missed, 1)
+  assert.equal(atumAhead.missed, 2)
   assert.equal(make(gl, vertex(1), fragment('BAD')), 'bad')
-  assert.equal(JSON.parse(atumAhead.list()).programs.length, 6)
+  assert.equal(JSON.parse(atumAhead.list()).programs.length, 7)
+
+  // A shader on the list that does not compile here is not called sound, and is found out where Godot asks.
+  const odd = JSON.parse(list)
+  odd.lines = odd.lines.map((one) => one.replace('#define F 3', '#define F BAD'))
+  const third = browser(parallel), ahead = third.scene.atumAhead
+  ahead.begin(third.canvas, JSON.stringify(odd))
+  await ahead.ready
+  await new Promise((then) => setTimeout(then, 200))
+  const on3 = third.canvas.getContext('webgl2', how)
+  const bad = third.card.sent.find((text) => text.includes('BAD'))
+  const s3 = on3.createShader(35632)
+  // As Godot would send it: before the page mends it.
+  on3.shaderSource(s3, fragment('BAD'))
+  on3.compileShader(s3)
+  assert.ok(bad && !on3.getShaderParameter(s3, on3.COMPILE_STATUS) && on3.getShaderInfoLog(s3) === 'bad', 'a broken shader is called sound')
+  // Linked again, a program answers for itself: with a broken part it is broken.
+  const twice = make(on3, vertex(1), fragment(1))
+  assert.ok(twice.ahead)
+  const [, second] = twice.parts
+  on3.detachShader(twice, second)
+  on3.attachShader(twice, s3)
+  on3.linkProgram(twice)
+  assert.ok(!twice.ahead && !on3.getProgramParameter(twice, on3.LINK_STATUS), 'the first link answers for the second')
+  on3.detachShader(twice, s3)
+  on3.attachShader(twice, second)
+  on3.linkProgram(twice)
+  assert.ok(on3.getProgramParameter(twice, on3.LINK_STATUS), 'what was set aside cannot be made after all')
+  // Another picture beside it gets none of them.
+  const beside = new third.scene.WebGL2RenderingContext()
+  assert.ok(!make(beside, vertex(1), fragment(2)).ahead)
+  // The graphics card forgets: before all is made, and after.
+  third.canvas.dispatchEvent(new Event('webglcontextlost'))
+  assert.ok(!make(on3, vertex(1), fragment(2)).ahead, 'a program of a lost picture is handed out')
+  const fourth = browser(parallel)
+  fourth.canvas.getContext('webgl2', how).lost = true
+  fourth.scene.atumAhead.begin(fourth.canvas, list)
+  await fourth.scene.atumAhead.ready
 }
 console.log('PASS page')
 process.exit()
