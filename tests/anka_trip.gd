@@ -127,6 +127,20 @@ func test_coastal_ev() -> void:
 	var resc := t.rescue_power()
 	check(resc.ok and absf(t.power - 8.0) < 1e-3 and absf(t.hour - (h_before + 0.5)) < 1e-3 and t.cash == cash_before, "Roadside rescue gives 8% battery and +0.5 h free")
 
+	# Point F: urgent_needs() returns all needs below service_at ordered by urgency so autopilot can fall through.
+	t.set_need("battery", 80.0)
+	t.set_need("energy", 10.0) # 10 / 34 = 0.294 (most urgent)
+	t.set_need("food", 14.0)   # 14 / 22 = 0.636 (second urgent)
+	t.set_need("water", 90.0)
+	t.set_need("comfort", 90.0)
+	check(t.has_method("urgent_needs"), "Point F: Trip must provide urgent_needs()")
+	if t.has_method("urgent_needs"):
+		var ordered: Array = t.call("urgent_needs")
+		check(ordered == ["energy", "food"], "Point F: urgent_needs ordered most urgent first (got %s)" % [ordered])
+		t.set_need("battery", 15.0)
+		var ordered_p: Array = t.call("urgent_needs")
+		check(ordered_p == ["battery", "energy", "food"], "Point F: urgent_needs puts low power first then remaining needs (got %s)" % [ordered_p])
+
 	# Snapshot & restore round-trip.
 	var snap := t.snapshot()
 	var t2 := Trip.new()

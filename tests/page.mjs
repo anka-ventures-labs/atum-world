@@ -51,14 +51,19 @@ try {
   assert.equal((await ask('/')).body.toString(), '<p>here</p>')
   assert.equal((await ask('/', {}, 'POST')).code, 405)
   for (const path of ['/way-out', '/../secret', '/%2e%2e/secret', '/parts', '/nothing', '/%zz']) assert.equal((await ask(path)).code, 404, path)
-  // Three versions, one after another: the page that somebody has open keeps its own parts, and only what is new is laid anew.
+  // Three versions, one after another: the page that somebody has open keeps its own parts, unchanged folders/parcels keep their exact address across versions, and only what is new is laid anew.
   const from = join(work, 'made'), place = join(work, 'place')
-  const make = (road, script) => {
-    mkdirSync(join(from, 'parts/data'), { recursive: true })
+  const make = (road, script, steady = 'kept stretch', parcel = 'pck-v1') => {
+    mkdirSync(join(from, 'parts/data/far away'), { recursive: true })
+    mkdirSync(join(from, 'parts/data/steady'), { recursive: true })
+    mkdirSync(join(from, 'parts/assets'), { recursive: true })
     writeFileSync(join(from, 'index.html'), '<html><head><title>x</title></head></html>')
     writeFileSync(join(from, 'index.js'), script)
     writeFileSync(join(from, 'parts/data/r1.bin'), road)
     writeFileSync(join(from, 'parts/data/same.bin'), 'the same')
+    writeFileSync(join(from, 'parts/data/far away/s.bin'), 'with space')
+    writeFileSync(join(from, 'parts/data/steady/ground.bin'), steady)
+    writeFileSync(join(from, 'parts/assets/cafe.pck'), parcel)
     return publish(from, place)
   }
   const one = make('old road', 'a'), out = createServer(handler((mkdirSync(place, { recursive: true }), place))).listen(0, '127.0.0.1')
@@ -67,13 +72,29 @@ try {
   const ask2 = (path) => new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path }, (r) => then({ code: r.statusCode, heads: r.headers })).end())
   writeFileSync(join(place, 'mine.txt'), 'stays')
   const two = make('old road', 'b')
-  assert.deepEqual([one.fresh, two.fresh, one.now.parts === two.now.parts, one.now.page === two.now.page, make('old road', 'b').fresh], [[true, true], [true, false], true, false, [false, false]])
-  assert.ok((await get('')).words.includes(`<base href="${two.now.page}/">\n<script>window.atumParts = '../${two.now.parts}/'</script>`))
-  assert.deepEqual([(await get('')).kept, (await get(`${one.now.page}/index.js`)).kept], ['no-cache', 'public, max-age=31536000, immutable'])
+  assert.deepEqual([one.fresh, two.fresh, one.now.parts, one.now.page === two.now.page, make('old road', 'b').fresh], [[true, true], [true, false], two.now.parts, false, [false, false]])
+  const indexWords = (await get('')).words
+  assert.ok(indexWords.includes(`<base href="${two.now.page}/">\n<script>window.atumParts = `))
+  assert.deepEqual([(await get('')).kept, (await get(`${one.now.page}/index.js`)).kept, (await get(`${two.now.parts['data/steady/']}/ground.bin`)).kept], ['no-cache', 'public, max-age=31536000, immutable', 'public, max-age=31536000, immutable'])
+  // Check later.gd URL resolution against window.atumParts (object map & legacy string).
+  const atumPartsJson = indexWords.match(/window\.atumParts = (\{.*\})<\/script>/)[1]
+  const resolveLater = (partsVal, encodedName) => vm.runInNewContext(
+    `((n)=>{const p=window.atumParts;if(p&&typeof p==='object'){const d=n.slice(0,n.lastIndexOf('/')+1),h=p[n]??p[d];if(h)return new URL(h.endsWith('/')?h+n.slice(d.length):h,document.baseURI).href;}return new URL((typeof p==='string'?p:'parts/')+n,document.baseURI).href})('${encodedName}')`,
+    { window: { atumParts: partsVal }, document: { baseURI: `http://127.0.0.1:${out.address().port}/${two.now.page}/` }, URL },
+  )
+  const parsedMap = JSON.parse(atumPartsJson)
+  assert.equal((await fetch(resolveLater(parsedMap, 'data/far%20away/s.bin'))).status, 200)
+  assert.equal(await (await fetch(resolveLater(parsedMap, 'assets/cafe.pck'))).text(), 'pck-v1')
+  assert.equal(await (await fetch(resolveLater(parsedMap, 'data/steady/ground.bin'))).text(), 'kept stretch')
+  assert.equal(resolveLater('../parts-old/', 'data/r1.bin'), `http://127.0.0.1:${out.address().port}/parts-old/data/r1.bin`)
   const three = make('new road', 'b')
   assert.deepEqual([three.fresh, three.gone], [[false, true], []])
-  assert.equal(statSync(join(place, two.now.parts, 'data/same.bin')).ino, statSync(join(place, three.now.parts, 'data/same.bin')).ino, 'what did not change is kept twice')
-  assert.deepEqual([(await get(`${two.now.parts}/data/r1.bin`)).words, (await get(`${three.now.parts}/data/r1.bin`)).words, (await get(`${one.now.page}/index.js`)).code, (await get('mine.txt')).words], ['old road', 'new road', 200, 'stays'])
+  // Unchanged folder & .pck keep their exact part-<hash> address and never re-send; unchanged file in the changed folder still shares one inode.
+  assert.equal(three.now.parts['data/steady/'], two.now.parts['data/steady/'], 'unchanged folder keeps its address')
+  assert.equal(three.now.parts['assets/cafe.pck'], two.now.parts['assets/cafe.pck'], 'unchanged parcel keeps its address')
+  assert.notEqual(three.now.parts['data/'], two.now.parts['data/'], 'changed folder gets a fresh address')
+  assert.equal(statSync(join(place, two.now.parts['data/'], 'same.bin')).ino, statSync(join(place, three.now.parts['data/'], 'same.bin')).ino, 'what did not change is kept twice')
+  assert.deepEqual([(await get(`${two.now.parts['data/']}/r1.bin`)).words, (await get(`${three.now.parts['data/']}/r1.bin`)).words, (await get(`${one.now.page}/index.js`)).code, (await get('mine.txt')).words], ['old road', 'new road', 200, 'stays'])
   // A second game beside the first, in a folder of its own.
   const second = publish(from, join(place, 'story'))
   assert.ok((await get('story/')).words.includes(`<base href="${second.now.page}/">`) && (await get('')).words.includes(`<base href="${three.now.page}/">`))
@@ -86,10 +107,22 @@ try {
   // However many follow, a version goes only when it was replaced long ago; and an older page may come back.
   for (const script of ['c', 'd', 'e', 'f']) assert.deepEqual(make('new road', script).gone, [])
   const later = Date.now() + 31 * 86400e3, back = publish(from, place, 30, later)
-  assert.ok(back.gone.includes(one.now.page) && back.gone.includes(two.now.parts) && !back.gone.includes(back.now.parts))
-  assert.deepEqual([(await get(`${one.now.page}/index.js`)).code, (await get(`${back.now.parts}/data/same.bin`)).words, (await get('mine.txt')).words], [404, 'the same', 'stays'])
+  assert.ok(back.gone.includes(one.now.page) && back.gone.includes(two.now.parts['data/']) && !back.gone.includes(back.now.parts['data/']) && !back.gone.includes(back.now.parts['data/steady/']))
+  assert.deepEqual([(await get(`${one.now.page}/index.js`)).code, (await get(`${back.now.parts['data/']}/same.bin`)).words, (await get(`${back.now.parts['data/steady/']}/ground.bin`)).words, (await get('mine.txt')).words], [404, 'the same', 'kept stretch', 'stays'])
   for (const wrong of [NaN, -1]) assert.throws(() => publish(from, place, wrong))
   assert.equal(publish(relative(process.cwd(), from), relative(process.cwd(), place), 0).now.page, back.now.page)
+  // A lean page: only the packed file where there is one, handed out packed or unpacked, and what was never packed as it is.
+  writeFileSync(join(from, 'parts/data/long.bin'), words)
+  execFileSync('node', [join(web, 'pack.mjs'), from])
+  writeFileSync(join(from, 'parts/data/unpacked.bin'), 'as it is')
+  const thin = publish(from, join(place, 'lean'), 30, Date.now(), true), long = `/lean/${thin.now.parts['data/']}/long.bin`
+  assert.ok(!existsSync(join(place, long)) && existsSync(join(place, long + '.br')) && existsSync(join(place, 'lean', thin.now.parts['data/'], 'unpacked.bin')))
+  const bring = (path, headers = {}) => new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path, headers }, (r) => { const all = []; r.on('data', (d) => all.push(d)).on('end', () => then({ code: r.statusCode, heads: r.headers, body: Buffer.concat(all) })) }).end())
+  const tight = await bring(long, { 'accept-encoding': 'br' }), wide = await bring(long)
+  assert.deepEqual([tight.heads['content-encoding'], tight.heads['content-type'], brotliDecompressSync(tight.body).toString() === words], ['br', 'application/octet-stream', true])
+  assert.deepEqual([wide.code, wide.heads['content-encoding'], wide.heads['content-length'], wide.body.toString() === words, tight.heads.etag === wide.heads.etag], [200, undefined, undefined, true, false])
+  assert.equal((await bring(long, { 'accept-encoding': 'br', 'if-none-match': tight.heads.etag })).code, 304)
+  assert.equal((await bring(long + '.none')).code, 404)
   // A page that takes a name while the old one is being sent: what is told and what is sent are the same file.
   writeFileSync(join(place, 'swap.txt'), 'a'.repeat(3e6))
   const swap = await new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path: '/swap.txt' }, (r) => {
@@ -460,6 +493,37 @@ for (const parallel of [true, false]) {
     time = 120000
     assert.ok(await settled(a4.ready) && slow.card.deleted === slow.card.linked, 'an unresponsive driver held startup or kept its programs')
   }
+}
+
+// courier.js: inflate failure must keep the original bytes and fall through with code 200 (not null whole -> code 0).
+{
+  const raw = new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05])
+  let workerSrc = ''
+  const msgs = []
+  let onWorkerMsg = null
+  const mockWorker = class {
+    constructor(url) {
+      this._fn = vm.runInNewContext(`(() => { let onmessage; const postMessage = (d) => __out(d); ${workerSrc}; return (d) => onmessage({ data: d }) })()`, {
+        __out: (d) => { msgs.push(d); if (this.onmessage) this.onmessage({ data: d }) },
+        fetch: async () => ({ status: 200, body: new Blob([raw]).stream() }),
+        AbortController, Blob, DecompressionStream, Map, Uint8Array, performance,
+      })
+    }
+    postMessage(data) { Promise.resolve().then(() => this._fn(data)) }
+  }
+  const window = {}
+  const mockBlob = class extends Blob {
+    constructor(parts, opts) { super(parts, opts); if (opts?.type === 'text/javascript') workerSrc = String(parts[0]) }
+  }
+  vm.runInNewContext(readFileSync(join(web, 'courier.js'), 'utf8'), {
+    window, Worker: mockWorker, Blob: mockBlob, URL: { createObjectURL: () => 'blob:mock' }, Map,
+  })
+  window.atumCourier.ask(1, 'http://mock/bad.bin', 'inflate')
+  for (let i = 0; i < 40 && window.atumCourier.code(1) < 0; i++) await new Promise((r) => setTimeout(r, 15))
+  assert.equal(window.atumCourier.code(1), 200, 'courier inflate fallback lost raw bytes and returned code 0')
+  assert.equal(window.atumCourier.inflated(1), false, 'courier marked invalid deflate as inflated')
+  assert.deepEqual(Array.from(new Uint8Array(window.atumCourier.peek(1))), Array.from(raw), 'courier inflate fallback altered raw bytes')
+  window.atumCourier.drop(1)
 }
 console.log('PASS page')
 process.exit()

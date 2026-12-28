@@ -151,8 +151,10 @@ func saves(folder: String) -> void:
 	check(both.all(["auto", "hand"]).map(func(save): return save.data.n) == [2, 1], "yesterday's by hand goes before today's")
 	# One the game cannot go on with is laid aside, once, and saving goes on.
 	var odd: Dictionary = both.all(["hand"])[0]
+	both.refuse("hand", Keep.SHUT)
+	check(not both.write("hand", {"n": 6}), "Point C setup: refused slot rejects writes before aside()")
 	for i in 2: check(both.aside(odd), "not laid aside")
-	for n in [7, 8, 9]: check(both.write("hand", {"n": n}), "nothing is saved any more")
+	for n in [7, 8, 9]: check(both.write("hand", {"n": n}), "Point C: saving must resume after aside() safeguards refused slot")
 	var kept := Array(DirAccess.get_files_at(at.get_base_dir())).filter(func(name): return name.begins_with(at.get_file() + "-both.hand.") and name.ends_with(".aside"))
 	check(kept.size() == 1 and Keep.new(at + "-both").all([kept[0].trim_prefix(at.get_file() + "-both.")])[0].data == {"n": 1}, "it is lost: %s" % [kept])
 	check(many.read("auto").n == 5 and many.write("auto", {"n": 6}) and many.all(["auto"]).map(func(save): return save.data.n) == [6, 5], "an old save is lost")
