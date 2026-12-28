@@ -11,6 +11,17 @@
 - `tools/streets/build.py` cuts a large town into blocks of eight by eight sections first. Before, each section was cut out of the outlines of the whole town. The ground is the same: on three towns no cell of the levels differs and no surface by more than a hundred-thousandth of a square metre.
 - `tests/bank.py` and `tests/anka_bank.gd` build a bank that climbs in a flat town and a hollow in a hilly one. `tests/ground.py`, `tests/kerb_street.py`, `tests/traced.py`, `tests/anka_sheet.gd` and `tests/lone_houses.py` cover the rest in two settings each.
 
+## An anchorage that steps in, and the seams of a tower · 28 December 2026
+
+`tools/streets/suspension.py`: an anchorage takes `steps`, `lifts` (the bands of its pours, finish `concrete_b`) and `ribs`; a tower with `cells` shows the seams of its riveted plates on the legs that somebody stands near (finish `seam`), as strands that fade by themselves from afar. Checked on the invented strait of `tests/suspension.py`.
+
+## The murky water of a bay · 28 December 2026
+
+`sea.tint({"fades", "deep", "sand"})` makes a sea other than the clear one of an open coast, and a stretch passes on what `look.sea` says of them. First used below the Golden Gate, where the clear sea came out as a lagoon. Checked by `tests/anka_swell.gd`.
+
+## A hung bridge from a sheet of its measures · 28 December 2026
+
+`tools/streets/suspension.py` builds a suspension bridge from one sheet: towers with struts, ribs and crossed bracing, piers with a fender, two cables over their saddles with a sag for each span, hangers, the stiffening truss with the deck, an arch under the approach, pylons, the bents of a viaduct, anchorages, lamps. All solids are one painted surface. Ropes and far bars are strands: two triangles each, which the new `streets/strand.gdshader` turns to the eye, never draws thinner than a dot and a half of the screen and makes fainter instead, so a hanger at two kilometres is a steady line. Bars where somebody stands are boxes, with strands of their own for when the same place is seen from far off. Lamps are lit dots among the strands. `streets/suspension.gd` reads it. `tests/suspension.py` builds two invented bridges of unlike proportions, a footbridge over a gorge and a road bridge over a strait, and with `GODOT` set reads one as a game does (`tests/anka_suspension.gd`). First used for the Golden Gate Bridge in Wanderlust: 20,700 triangles, 2 MB, 14 draws in Chrome.
 ## What stands beside a street, and is hard · 28 December 2026
 
 - `tools/kerbside/street.py`: `python3 -m tools.kerbside.street PLAN.json TOWN OUT` builds everything that stands beside the streets of a town from one plan of places: wooden poles with their cross-arms, the wires between them, lamps, stop signs, bus stops, bins, hydrants, and flat skewed bridges overhead with columns, beams, barriers, sound walls and paved banks. One mesh for each square of the town, all paint in one surface. New in `things.py`: `stop_sign`, `bus_stop`, `bin_`. `mesh.write` takes meshes without a picture layout.
