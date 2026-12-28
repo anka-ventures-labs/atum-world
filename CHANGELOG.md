@@ -4,6 +4,9 @@
 
 - `interior/furnished.gd`: `_page()` now loads unpacked baked lightmaps via `Pictures.load_texture(path, false)` so lightmap parcels support GPU-compressed ATEX (BC7/S3TC) with automatic software decompression fallback on hosts without `bptc`/`s3tc`.
 - `pictures.gd`, `pictures_pack.gd`: added optional `mipmaps := true` / `--no-mipmaps` so UV2 lightmaps can be ATEX-packed without allocating unused mip levels. Covered by `tests/anka_pictures.gd`.
+## A road still ends before a stretch of its own that is broken · 28 December 2026
+
+`onward/road.gd`: since a stretch that failed is marked, `_next()` left out one that lies in the game's own files as well. Nobody tried it again on the way, so the road did not end before it and one could drive off the ground. Only a downloaded one is left out now; `tests/anka_onward.gd` (broken) had caught it.
 
 ## A street that moves takes a look at what stands beside it · 28 December 2026
 
