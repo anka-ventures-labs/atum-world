@@ -1,5 +1,13 @@
 # Change log
 
+## Houses that stop whoever runs into them, and six faults of the way out of a drive · 28 December 2026
+
+- `architecture/homes.gd`: `open(folder, footing)` and `begin(folder, bits, footing)` tell the ground where the walls stand, before the first of them is drawn. Without a footing one walks through the houses, as before. `anka_homes.gd` walks and drives into one.
+- `streets/traffic.gd`: whoever was on the way into a lane when `stand()` closed it looks for another. Before, it drove in all the same.
+- Whoever stands in their lane where they want to go has arrived. The shortest way back into a lane is 1.9 m long and led past it, and the car said that it was stuck. Whoever comes into the lane up to 12 m past the place (`PAST`) stops there.
+- `streets/network.gd` `quickest()`: a lane named twice counts as the nearer. Costs are added in 64 bits, for a lane of 14 km could not be left in 32. The estimate rests on the fewest seconds for a metre between the ends of any two lanes one after the other, so that it holds for lanes that do not quite meet as well, and no town falls back to the slow search.
+- Each has a test that failed first (`anka_parking.gd`, `anka_homes.gd`). Found by a review of Wanderlust.
+
 ## Out of the drive to the left · 28 December 2026
 
 A car that was told to drive itself took the lane that lay nearest, wherever it led: in Wanderlust it left the drive to the right, went round the planted island at the end of the street in a turn that no car can make, and came back past the drive. `streets/traffic.gd` weighs how near a lane is against how long the way is from there (`PER_SECOND`). Whoever stands in a lane and along it drives on as before. New `network.quickest(from, already, to)` finds that in one search from all of them at once: 4 to 15 ms in a city of 2,000 lanes, where the nearest lane alone had cost 13 to 24. `anka_driver.gd` compares it with a search from each lane and asks for the shorter way out of a drive.
