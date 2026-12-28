@@ -4,6 +4,7 @@
 
 - `tools/streets/carry.py`: a page that fetches the far sections of a town on the way had still brought the colours and gardens of all of them with its first download, for they lie in one file each. Now each section that travels later carries its own, as two more blocks (`COLR`, `YARD`) behind the meshes of its glTF. `streets/town.gd` finds them, `streets/sheet.gd` draws them like the others and drops them when the section goes. Run it on the copy that is published, after the files of the sections were moved. An app and an older page notice nothing. `tests/traced.py` and `tests/anka_sheet.gd` compare both ways on an avenue with a photograph and on a lane without one.
 - `tools/houses/planes.py` `estates()`: which houses one builder put up at once, by their width, roof and gaps, so that a court of fifty bungalows gets one paint and not fifty. `tests/homes.py` tries it on a court of bungalows with a street through it and on cabins, each beside a street where everybody built for themselves.
+- `tools/houses/planes.py` `hipped()`: a house of an estate that trees hid from the survey, on its outline and under the roof that its fellows have. A row of plane trees had torn some of a court and made one of two others.
 - `planting/turf.gd` asks again for the picture of a section that was not there before, in place of remembering that it had none.
 
 ## A street that moves takes a look at what stands beside it · 28 December 2026

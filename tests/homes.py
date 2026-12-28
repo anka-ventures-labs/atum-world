@@ -75,6 +75,25 @@ def estate(name, yaw, wide, long, gap, lane, dice):
     print(name, "an estate of", 24, "houses, and", len(street), "beside it that are none")
 
 
+
+def hidden(name, yaw, wide, long, eave, pitch, floor):
+    """One of them that a tree hid: out of its outline and what its fellows are like comes the house that the survey would have found."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    ring = np.array([(-wide / 2, -long / 2), (wide / 2, -long / 2), (wide / 2, long / 2), (-wide / 2, long / 2)]) @ np.array([[c, s], [-s, c]]) + (40, 7)
+    one = planes.hipped(ring.tolist(), eave, pitch, floor)
+    turn = np.array([[np.cos(one["yaw"]), -np.sin(one["yaw"])], [np.sin(one["yaw"]), np.cos(one["yaw"])]])
+    out = [shapely.affinity.affine_transform(r["shape"], [*turn.ravel(), *one["at"]]) for r in one["roofs"]]
+    assert abs(sum(o.area for o in out) - wide * long) < 1e-6 and shapely.unary_union(out).buffer(1e-6).symmetric_difference(Polygon(ring)).area < 1e-3, f"{name}: another place than its outline"
+    high = [np.asarray(r["shape"].exterior.coords) @ np.asarray(r["plane"][:2]) + r["plane"][2] for r in one["roofs"]]
+    assert abs(min(h.min() for h in high) - floor - eave) < 1e-9 and all(abs(h.max() - floor - eave - pitch * min(wide, long) / 2) < 1e-9 for h in high), f"{name}: {high}"
+    drawn = homes.Drawn()
+    told = homes.draw(drawn, one, lambda x, z: np.full(np.shape(x), float(floor)), dict(homes.LOOK, seed=3))
+    assert told and len(told["outline"]) == 1 and drawn.base.triangles() > 50, f"{name}: nobody could draw it"
+
+
+hidden("bungalow", 0.55, 6.0, 15.0, 2.7, 0.33, 45.0)
+hidden("cabin", -1.2, 7.0, 4.2, 2.2, 0.6, 0.0)
+
 estate("bungalows", 0.55, 6.0, 15.0, 2.8, 20.0, np.random.default_rng(1))
 estate("cabins", -1.2, 4.2, 7.0, 4.5, 9.0, np.random.default_rng(2))
 
