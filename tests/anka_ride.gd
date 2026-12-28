@@ -6,6 +6,8 @@ const Town := preload("res://addons/anka_world/streets/town.gd")
 const Ride := preload("res://addons/anka_world/streets/ride.gd")
 const Walker := preload("res://addons/anka_world/walking/walker.gd")
 const Dash := preload("res://addons/anka_world/streets/dash.gd")
+const Shoulder := preload("res://addons/anka_world/camera/shoulder.gd")
+const Sight := preload("res://addons/anka_world/camera/sight.gd")
 const Curtain := preload("res://addons/anka_world/interface/curtain.gd")
 const Bank := preload("res://addons/anka_world/audio/bank.gd")
 const Voices := preload("res://addons/anka_world/audio/voices.gd")
@@ -32,6 +34,67 @@ func run(work: String) -> void:
 	await curtain()
 	if failed == 0: print("ANKA RIDE OK")
 	quit(mini(failed, 1))
+
+
+# Four views while it drives round: none in a wall, none that jumps, and the car in the middle of those from behind.
+func views(ride, name: String) -> void:
+	var ground = ride.town.footing
+	var order := []
+	for k in 4: order.append(ride.next_view())
+	check(order == ["wide", "hood", "seat", "chase"], name + "the views in their order, %s" % [order])
+	for view in ["chase", "wide", "hood"]:
+		ride.view = view
+		var last := Transform3D()
+		var was: Vector3
+		var worst := 0.0
+		var in_wall := 0
+		var spent := 0
+		for i in 600:
+			ride.step(1 / 60.0, Vector2(sin(i * 0.01), 0.6 if ride.driver.speed() < 7.0 else 0.0))
+			var began := Time.get_ticks_usec()
+			var at: Transform3D = ride.eye(1 / 60.0, 0.0 if i < 400 else sin((i - 400) * 0.02) * 2.0)
+			spent += Time.get_ticks_usec() - began
+			if i > 0 and ride.car.position.distance_to(was) < 0.4: worst = maxf(worst, (ride.car.global_transform.affine_inverse() * at.origin).distance_to((last)* Vector3.ZERO))
+			last = Transform3D(Basis(), ride.car.global_transform.affine_inverse() * at.origin)
+			was = ride.car.position
+			if view != "hood" and not Sight.about(ground, at.origin, 1.0).fits(at.origin + Vector3.UP * 0.01): in_wall += 1
+			eye.transform = at
+			ride.show_at(1 / 60.0, eye, {})
+			if i == 60 and view != "hood":
+				var p: Vector3 = at.affine_inverse() * (ride.car.position + Vector3.UP)
+				check(p.z < -2.0 and absf(p.x) < 0.35 * -p.z and absf(p.y) < 0.45 * -p.z, name + view + ": the car is in the picture, %s" % p)
+		# Looking round at 2.4 rad/s swings it 0.4 m a frame by itself.
+		check(worst < 0.6, name + view + ": it moved %.2f m against the car in a frame" % worst)
+		check(in_wall <= 12, name + view + ": %d of 600 frames in a wall" % in_wall)
+		print("%s%s: %.2f m at most in a frame, %d in a wall, %.0f µs" % [name, view, worst, in_wall, spent / 600.0])
+	ride.view = "chase"
+
+
+# On foot round a car and along the houses.
+func shoulder(walker, ride, name: String) -> void:
+	var over := Shoulder.new()
+	var last := Vector3.INF
+	var worst := 0.0
+	var in_wall := 0
+	var spent := 0
+	var least := INF
+	for i in 1200:
+		var yaw := i * 0.004 + sin(i * 0.03) * 0.8
+		walker.step(1 / 60.0, Vector2(0, 1), yaw, 1.4)
+		var began := Time.get_ticks_usec()
+		var at := over.eye(walker, yaw, -0.2 + 0.5 * sin(i * 0.011), 1 / 60.0)
+		spent += Time.get_ticks_usec() - began
+		if last != Vector3.INF: worst = maxf(worst, at.origin.distance_to(last))
+		last = at.origin
+		if not Sight.about(ride.town.footing, last, 1.0).fits(last): in_wall += 1
+		if not over.close():
+			var p: Vector3 = at.affine_inverse() * (walker.body + Vector3.UP * 1.2)
+			least = minf(least, -p.z)
+	check(worst < 0.35, name + "over the shoulder: %.2f m in a frame" % worst)
+	check(in_wall < 24, name + "over the shoulder: %d of 1200 frames in a wall" % in_wall)
+	check(least > 0.3, name + "and always before the eye, %.2f m" % least)
+	check(absf(angle_difference(walker.facing, 1199 * 0.004 + sin(1199 * 0.03) * 0.8)) < 0.7 or walker.stride.velocity.length() < 0.5, name + "the body faces where it goes")
+	print("%sshoulder: %.2f m at most in a frame, %d in a wall, %.0f µs" % [name, worst, in_wall, spent / 1200.0])
 
 
 func trip(folder: String, name: String) -> void:
@@ -91,6 +154,7 @@ func trip(folder: String, name: String) -> void:
 		check(ground.hit(ride.car.position + Vector3.UP, at.origin, 0.2) < 0, name + "the eye behind it is in no house")
 		ride.show_at(1 / 60.0, eye, {})
 	check(eye.position.distance_to(ride.car.position) > 2.0 and not ride.car._sat, name + "seen from behind")
+	views(ride, name)
 	ride.outside = false
 
 	# By itself to a far place, whatever it takes.
@@ -120,10 +184,12 @@ func trip(folder: String, name: String) -> void:
 	check(there.arrived and ride.car.position.distance_to(goal) < 40.0, name + "it gets there, %s, %.0f m away" % [there, ride.car.position.distance_to(goal)])
 	check(blinked, name + "and says where it turns")
 
+	ride.view = "wide"
 	var kept := ride.state()
 	var stand := ride.leave()
 	check(stand.is_finite() and not ride.seated and ride.away(stand) > 0.2 and ride.away(stand) < 3.0 and ground.hit(stand, stand, 0.18) < 0 and not is_nan(ground.floor_height_at(stand)), name + "out, beside it, %.2f" % ride.away(stand))
 	walker.place(stand)
+	shoulder(walker, ride, name)
 	var walked := 0.0
 	for turn in 8:
 		walker.place(stand)
@@ -134,6 +200,10 @@ func trip(folder: String, name: String) -> void:
 	check(walked > 0.8, name + "and free to go, %.1f" % walked)
 
 	# Kept, and put back in another town that has a house there by now.
+	ride.restore(kept)
+	check(ride.view == "wide", name + "with the view that it had")
+	ride.restore({"pose": kept.pose, "seated": true, "outside": true})
+	check(ride.view == "chase", name + "and one from before there were four")
 	ride.restore(kept)
 	check(ride.seated and ride.state().pose.basis.is_equal_approx(kept.pose.basis) and ride.state().pose.origin.distance_to(kept.pose.origin) < 0.05, name + "as it was saved")
 	ride.restore(bytes_to_var(var_to_bytes(kept)))
