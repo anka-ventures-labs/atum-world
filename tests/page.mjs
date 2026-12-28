@@ -646,6 +646,8 @@ for (const parallel of [true, false]) {
         }
         this.glErr = 0
         this.badPnames = []
+        this.paramQueries = 0
+        this.errorChecks = 0
         this.linked = 0
         this.inFlightMax = 0
         this._inFlight = 0
@@ -663,7 +665,7 @@ for (const parallel of [true, false]) {
       }
       getExtension(n) { return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 'done' } : {} }
       isContextLost() { return false }
-      getError() { const e = this.glErr; this.glErr = 0; return e }
+      getError() { this.errorChecks++; const e = this.glErr; this.glErr = 0; return e }
       createShader(k) { return { id: nextId++, k } }
       shaderSource(s, t) { s.text = t }
       compileShader(s) { s.ok = !s.text.includes('BAD') }
@@ -741,6 +743,7 @@ for (const parallel of [true, false]) {
       cullFace(m) { this.st.cMode = m }
       colorMask(r, g, b, a) { this.st.cm = [!!r, !!g, !!b, !!a] }
       getParameter(p) {
+        this.paramQueries++
         if (!VALID_WEBGL2_PNAMES.has(p)) {
           this.glErr = 0x0500
           this.badPnames.push(p)
@@ -1080,6 +1083,24 @@ for (const parallel of [true, false]) {
   await f3Rel.ctx.atumAhead.ready
   assert.equal(f3Rel.ctx.atumAhead.readyFor('big_sur town'), true, 'multi-occasion prefer prepares all named occasions at boot')
   assert.ok(f3Rel.ctx.atumAhead.pending('drive') > 0, 'unpreferred drive stays deferred during multi-occasion reload')
+
+  // 12. F6: batching GL state save/restore and error drains avoids per-pipeline getParameter/getError IPC overhead.
+  const f6Plan = JSON.parse(pipeList)
+  // Give early program 0 ten distinct valid pipelines (different blend/depth modes on cached FBOs) warmed in one boot batch.
+  for (let k = 1; k < 10; k++) {
+    const si = f6Plan.pipelines.states.push([1, [770, 771, 1, 771], [32774, 32774], k & 1, 513 + (k % 4), k & 1, 0, 1029, 0, 15, 4]) - 1
+    f6Plan.pipelines.byProgram[0].push([0, 0, si, 1])
+  }
+  const f6Env = makeStatefulEnv({ record: false })
+  const f6gl = f6Env.canvas.getContext('webgl2')
+  const f6Before = f6gl.snapshot()
+  f6Env.ctx.atumAhead.begin(f6Env.canvas, JSON.stringify(f6Plan))
+  await f6Env.ctx.atumAhead.ready
+  assert.deepEqual(f6gl.snapshot(), f6Before, 'batched warm must still restore every GL state register')
+  assert.deepEqual(f6gl.badPnames, [], 'batched warm must query only valid WebGL2 pnames')
+  assert.equal(f6Env.ctx.atumAhead.pipesWarmed, 12)
+  assert.ok(f6gl.paramQueries < 120, `too many getParameter calls for 12 batched pipelines: ${f6gl.paramQueries}`)
+  assert.ok(f6gl.errorChecks < 15, `too many synchronous getError calls for 12 batched pipelines: ${f6gl.errorChecks}`)
 }
 console.log('PASS page')
 process.exit()

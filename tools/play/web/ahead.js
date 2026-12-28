@@ -539,52 +539,44 @@
       }
     }
 
-    const warmPipeline = (program, pipe) => {
-      if (on.isContextLost() || !program || !pipe || tfActiveUnpaused()) return false
-      const [fi, vi, si] = pipe
-      const vaoDesc = playVaos[vi], stDesc = playStates[si]
-      if (!vaoDesc || !stDesc) return false
-      if (typeof getParameter !== 'function' || typeof isEnabled !== 'function' || typeof drawArrays !== 'function') return false
-      // Validate VAO descriptor upfront before touching GL state.
-      for (const a of vaoDesc) {
-        const [loc, isInt, size, type, , stride] = a
-        if (loc < 0 || loc >= 16 || size < 1 || size > 4 || !VALID_TYPES.has(type) || stride < 0 || stride > 512) return false
-        if (isInt && !INT_TYPES.has(type)) return false
-      }
-      const fboEntry = getScratchFbo(fi)
-      if (!fboEntry) return false
-      // Save every GL state register we touch so warm-up leaves zero trace.
-      const prevProg = getParameter.call(on, 0x8B8D)
-      const prevVao = getParameter.call(on, 0x85B5)
-      const prevDrawFbo = getParameter.call(on, 0x8CA6)
-      const prevArrBuf = getParameter.call(on, 0x8894)
-      const prevUbo = getParameter.call(on, 0x8A28)
+    const warmBatch = (maxCount, began, slice) => {
+      if (on.isContextLost() || tfActiveUnpaused()) return 0
+      if (typeof getParameter !== 'function' || typeof isEnabled !== 'function' || typeof drawArrays !== 'function') return 0
       const hasIdx = typeof getIndexedParameter === 'function' && typeof bindBufferBase === 'function'
-      const prevUbo0 = hasIdx ? getIndexedParameter.call(on, 0x8A28, 0) : null
-      const prevUbo0Start = hasIdx ? getIndexedParameter.call(on, 0x8A29, 0) : 0
-      const prevUbo0Size = hasIdx ? getIndexedParameter.call(on, 0x8A2A, 0) : 0
-      const prevVp = getParameter.call(on, 0x0BA2)
-      const prevScissorOn = isEnabled.call(on, 0x0C11)
-      const prevScissor = getParameter.call(on, 0x0C10)
-      const prevBlend = isEnabled.call(on, 0x0BE2)
-      const prevBlendSrcRgb = getParameter.call(on, 0x80C9)
-      const prevBlendDstRgb = getParameter.call(on, 0x80C8)
-      const prevBlendSrcA = getParameter.call(on, 0x80CB)
-      const prevBlendDstA = getParameter.call(on, 0x80CA)
-      const prevBlendEqRgb = getParameter.call(on, 0x8009)
-      const prevBlendEqA = getParameter.call(on, 0x883D)
-      const prevDepth = isEnabled.call(on, 0x0B71)
-      const prevDepthFunc = getParameter.call(on, 0x0B74)
-      const prevDepthMask = getParameter.call(on, 0x0B72)
-      const prevCull = isEnabled.call(on, 0x0B44)
-      const prevCullMode = getParameter.call(on, 0x0B45)
-      const prevStencil = isEnabled.call(on, 0x0B90)
-      const prevColorMask = getParameter.call(on, 0x0C23)
-      const prevDiscard = isEnabled.call(on, 0x8C89)
-      const prevActiveTex = typeof activeTexture === 'function' ? getParameter.call(on, 0x84E0) : 0x84C0
-      const savedTexUnits = []
-      let ok = false, boundProg = false
-      try {
+      let saved = null
+      let lastVao = -1, lastFbo = -1, ran = 0
+      const ensureSaved = () => {
+        if (saved) return
+        saved = {
+          prog: getParameter.call(on, 0x8B8D),
+          vao: getParameter.call(on, 0x85B5),
+          drawFbo: getParameter.call(on, 0x8CA6),
+          arrBuf: getParameter.call(on, 0x8894),
+          ubo: getParameter.call(on, 0x8A28),
+          ubo0: hasIdx ? getIndexedParameter.call(on, 0x8A28, 0) : null,
+          ubo0Start: hasIdx ? getIndexedParameter.call(on, 0x8A29, 0) : 0,
+          ubo0Size: hasIdx ? getIndexedParameter.call(on, 0x8A2A, 0) : 0,
+          vp: getParameter.call(on, 0x0BA2),
+          scOn: isEnabled.call(on, 0x0C11),
+          sc: getParameter.call(on, 0x0C10),
+          bOn: isEnabled.call(on, 0x0BE2),
+          bSrcRgb: getParameter.call(on, 0x80C9),
+          bDstRgb: getParameter.call(on, 0x80C8),
+          bSrcA: getParameter.call(on, 0x80CB),
+          bDstA: getParameter.call(on, 0x80CA),
+          bEqRgb: getParameter.call(on, 0x8009),
+          bEqA: getParameter.call(on, 0x883D),
+          dOn: isEnabled.call(on, 0x0B71),
+          dFunc: getParameter.call(on, 0x0B74),
+          dMask: getParameter.call(on, 0x0B72),
+          cOn: isEnabled.call(on, 0x0B44),
+          cMode: getParameter.call(on, 0x0B45),
+          sOn: isEnabled.call(on, 0x0B90),
+          cm: getParameter.call(on, 0x0C23),
+          disc: isEnabled.call(on, 0x8C89),
+          actTex: typeof activeTexture === 'function' ? getParameter.call(on, 0x84E0) : 0x84C0,
+          texUnits: new Map(),
+        }
         drainErrors()
         if (!warmBuf) {
           warmBuf = createBuffer.call(on)
@@ -602,88 +594,143 @@
         if (!warmVao) warmVao = createVertexArray.call(on)
         bindVertexArray.call(on, warmVao)
         bindBuffer.call(on, 34962, warmBuf)
-        for (let i = 0; i < 16; i++) disableVertexAttribArray.call(on, i)
-        for (const [loc, isInt, size, type, norm, stride, div] of vaoDesc) {
-          enableVertexAttribArray.call(on, loc)
-          if (isInt) vertexAttribIPointer.call(on, loc, size, type, stride, 0)
-          else vertexAttribPointer.call(on, loc, size, type, !!norm, stride, 0)
-          if (typeof vertexAttribDivisor === 'function') vertexAttribDivisor.call(on, loc, div || 0)
-        }
-        bindFramebuffer.call(on, 36009, fboEntry.fbo)
         viewport.call(on, 0, 0, 1, 1)
         enable.call(on, 0x0C11)
         scissor.call(on, 0, 0, 0, 0)
         disable.call(on, 0x8C89)
-        const [bOn, bF, bE, dOn, dF, dM, cOn, cM, sOn, cm, mode] = stDesc
-        if (bOn) {
-          enable.call(on, 0x0BE2)
-          blendFuncSeparate.call(on, bF[0], bF[1], bF[2], bF[3])
-          blendEquationSeparate.call(on, bE[0], bE[1])
-        } else disable.call(on, 0x0BE2)
-        if (dOn) { enable.call(on, 0x0B71); depthFunc.call(on, dF) } else disable.call(on, 0x0B71)
-        depthMask.call(on, !!dM)
-        if (cOn) { enable.call(on, 0x0B44); cullFace.call(on, cM) } else disable.call(on, 0x0B44)
-        if (sOn) enable.call(on, 0x0B90); else disable.call(on, 0x0B90)
-        colorMask.call(on, !!(cm & 1), !!(cm & 2), !!(cm & 4), !!(cm & 8))
-        useProgram.call(on, program)
-        boundProg = true
-        const usedUnits = bindUniqueSamplers(program)
-        if (usedUnits > 0 && typeof activeTexture === 'function' && typeof bindTexture === 'function') {
-          for (let u = 0; u < usedUnits; u++) {
-            activeTexture.call(on, 0x84C0 + u)
-            const t2 = getParameter.call(on, 0x8069)
-            const ta = getParameter.call(on, 0x8C1D)
-            const tc = getParameter.call(on, 0x8514)
-            savedTexUnits.push([u, t2, ta, tc])
-            if (t2) bindTexture.call(on, 0x0DE1, null)
-            if (ta) bindTexture.call(on, 0x8C1A, null)
-            if (tc) bindTexture.call(on, 0x8513, null)
+      }
+      const unbindUnits = (count) => {
+        if (count <= 0 || typeof activeTexture !== 'function' || typeof bindTexture !== 'function') return
+        for (let u = 0; u < count; u++) {
+          if (saved.texUnits.has(u)) continue
+          activeTexture.call(on, 0x84C0 + u)
+          const t2 = getParameter.call(on, 0x8069)
+          const ta = getParameter.call(on, 0x8C1D)
+          const tc = getParameter.call(on, 0x8514)
+          saved.texUnits.set(u, [t2, ta, tc])
+          if (t2) bindTexture.call(on, 0x0DE1, null)
+          if (ta) bindTexture.call(on, 0x8C1A, null)
+          if (tc) bindTexture.call(on, 0x8513, null)
+        }
+      }
+      let drewOk = 0
+      try {
+        while (pipeQueue.length && ran < maxCount && (ran === 0 || performance.now() - began < slice)) {
+          const item = pipeQueue.shift()
+          const st = stateOf(item.row)
+          if (st.taken) continue
+          const [fi, vi, si] = item.pipe
+          const vaoDesc = playVaos[vi], stDesc = playStates[si]
+          let valid = !!(item.program && vaoDesc && stDesc)
+          if (valid) {
+            for (const a of vaoDesc) {
+              const [loc, isInt, size, type, , stride] = a
+              if (loc < 0 || loc >= 16 || size < 1 || size > 4 || !VALID_TYPES.has(type) || stride < 0 || stride > 512 || (isInt && !INT_TYPES.has(type))) {
+                valid = false; break
+              }
+            }
+          }
+          const fboEntry = valid ? getScratchFbo(fi) : null
+          if (!fboEntry) {
+            told.pipesSkipped++
+            st.pipesDone++
+            if ((item.row[3] & bootPipeMask) !== 0) told.pipesDone = Math.min(told.pipesDone + 1, told.pipesAll)
+            ran++
+            continue
+          }
+          ensureSaved()
+          let ok = true, boundProg = false
+          try {
+            if (vi !== lastVao) {
+              for (let i = 0; i < 16; i++) disableVertexAttribArray.call(on, i)
+              for (const [loc, isInt, size, type, norm, stride, div] of vaoDesc) {
+                enableVertexAttribArray.call(on, loc)
+                if (isInt) vertexAttribIPointer.call(on, loc, size, type, stride, 0)
+                else vertexAttribPointer.call(on, loc, size, type, !!norm, stride, 0)
+                if (typeof vertexAttribDivisor === 'function') vertexAttribDivisor.call(on, loc, div || 0)
+              }
+              lastVao = vi
+            }
+            if (fi !== lastFbo) {
+              bindFramebuffer.call(on, 36009, fboEntry.fbo)
+              lastFbo = fi
+            }
+            const [bOn, bF, bE, dOn, dF, dM, cOn, cM, sOn, cm, mode] = stDesc
+            if (bOn) {
+              enable.call(on, 0x0BE2)
+              blendFuncSeparate.call(on, bF[0], bF[1], bF[2], bF[3])
+              blendEquationSeparate.call(on, bE[0], bE[1])
+            } else disable.call(on, 0x0BE2)
+            if (dOn) { enable.call(on, 0x0B71); depthFunc.call(on, dF) } else disable.call(on, 0x0B71)
+            depthMask.call(on, !!dM)
+            if (cOn) { enable.call(on, 0x0B44); cullFace.call(on, cM) } else disable.call(on, 0x0B44)
+            if (sOn) enable.call(on, 0x0B90); else disable.call(on, 0x0B90)
+            colorMask.call(on, !!(cm & 1), !!(cm & 2), !!(cm & 4), !!(cm & 8))
+            useProgram.call(on, item.program)
+            boundProg = true
+            unbindUnits(bindUniqueSamplers(item.program))
+            const count = mode === 0 ? 1 : (mode >= 1 && mode <= 3) ? 2 : 3
+            drawArrays.call(on, mode, 0, count)
+          } catch {
+            ok = false
+          } finally {
+            if (boundProg) try { resetSamplers(item.program) } catch {}
+          }
+          if (ok) drewOk++
+          else told.pipesSkipped++
+          st.pipesDone++
+          if ((item.row[3] & bootPipeMask) !== 0) told.pipesDone = Math.min(told.pipesDone + 1, told.pipesAll)
+          ran++
+        }
+        if (drewOk > 0) {
+          const hadErr = typeof getError === 'function' && getError.call(on) !== 0
+          if (hadErr) {
+            drainErrors()
+            told.pipesWarmed += drewOk - 1
+            told.pipesSkipped++
+          } else {
+            told.pipesWarmed += drewOk
           }
         }
-        const count = mode === 0 ? 1 : (mode >= 1 && mode <= 3) ? 2 : 3
-        drawArrays.call(on, mode, 0, count)
-        ok = typeof getError !== 'function' || getError.call(on) === 0
-      } catch {
-        ok = false
       } finally {
-        try {
-          if (boundProg) resetSamplers(program)
-          if (savedTexUnits.length && typeof activeTexture === 'function' && typeof bindTexture === 'function') {
-            for (const [u, t2, ta, tc] of savedTexUnits) {
-              activeTexture.call(on, 0x84C0 + u)
-              if (t2) bindTexture.call(on, 0x0DE1, t2)
-              if (ta) bindTexture.call(on, 0x8C1A, ta)
-              if (tc) bindTexture.call(on, 0x8513, tc)
+        if (saved) {
+          try {
+            if (saved.texUnits.size && typeof activeTexture === 'function' && typeof bindTexture === 'function') {
+              for (const [u, [t2, ta, tc]] of saved.texUnits) {
+                activeTexture.call(on, 0x84C0 + u)
+                if (t2) bindTexture.call(on, 0x0DE1, t2)
+                if (ta) bindTexture.call(on, 0x8C1A, ta)
+                if (tc) bindTexture.call(on, 0x8513, tc)
+              }
+              activeTexture.call(on, saved.actTex)
             }
-            activeTexture.call(on, prevActiveTex)
-          }
-          useProgram.call(on, prevProg)
-          bindVertexArray.call(on, prevVao)
-          bindBuffer.call(on, 34962, prevArrBuf)
-          if (hasIdx) {
-            if (prevUbo0 && prevUbo0Size > 0 && typeof bindBufferRange === 'function') bindBufferRange.call(on, 0x8A11, 0, prevUbo0, prevUbo0Start, prevUbo0Size)
-            else bindBufferBase.call(on, 0x8A11, 0, prevUbo0)
-          }
-          if (typeof bindBuffer === 'function') bindBuffer.call(on, 0x8A11, prevUbo)
-          bindFramebuffer.call(on, 36009, prevDrawFbo)
-          if (prevVp) viewport.call(on, prevVp[0], prevVp[1], prevVp[2], prevVp[3])
-          if (prevScissor) scissor.call(on, prevScissor[0], prevScissor[1], prevScissor[2], prevScissor[3])
-          if (prevScissorOn) enable.call(on, 0x0C11); else disable.call(on, 0x0C11)
-          if (prevBlend) enable.call(on, 0x0BE2); else disable.call(on, 0x0BE2)
-          if (prevBlendSrcRgb !== undefined) blendFuncSeparate.call(on, prevBlendSrcRgb, prevBlendDstRgb, prevBlendSrcA, prevBlendDstA)
-          if (prevBlendEqRgb !== undefined) blendEquationSeparate.call(on, prevBlendEqRgb, prevBlendEqA)
-          if (prevDepth) enable.call(on, 0x0B71); else disable.call(on, 0x0B71)
-          if (prevDepthFunc !== undefined) depthFunc.call(on, prevDepthFunc)
-          if (prevDepthMask !== undefined) depthMask.call(on, !!prevDepthMask)
-          if (prevCull) enable.call(on, 0x0B44); else disable.call(on, 0x0B44)
-          if (prevCullMode !== undefined) cullFace.call(on, prevCullMode)
-          if (prevStencil) enable.call(on, 0x0B90); else disable.call(on, 0x0B90)
-          if (prevColorMask) colorMask.call(on, !!prevColorMask[0], !!prevColorMask[1], !!prevColorMask[2], !!prevColorMask[3])
-          if (prevDiscard) enable.call(on, 0x8C89); else disable.call(on, 0x8C89)
-          drainErrors()
-        } catch {}
+            useProgram.call(on, saved.prog)
+            bindVertexArray.call(on, saved.vao)
+            bindBuffer.call(on, 34962, saved.arrBuf)
+            if (hasIdx) {
+              if (saved.ubo0 && saved.ubo0Size > 0 && typeof bindBufferRange === 'function') bindBufferRange.call(on, 0x8A11, 0, saved.ubo0, saved.ubo0Start, saved.ubo0Size)
+              else bindBufferBase.call(on, 0x8A11, 0, saved.ubo0)
+            }
+            if (typeof bindBuffer === 'function') bindBuffer.call(on, 0x8A11, saved.ubo)
+            bindFramebuffer.call(on, 36009, saved.drawFbo)
+            if (saved.vp) viewport.call(on, saved.vp[0], saved.vp[1], saved.vp[2], saved.vp[3])
+            if (saved.sc) scissor.call(on, saved.sc[0], saved.sc[1], saved.sc[2], saved.sc[3])
+            if (saved.scOn) enable.call(on, 0x0C11); else disable.call(on, 0x0C11)
+            if (saved.bOn) enable.call(on, 0x0BE2); else disable.call(on, 0x0BE2)
+            if (saved.bSrcRgb !== undefined) blendFuncSeparate.call(on, saved.bSrcRgb, saved.bDstRgb, saved.bSrcA, saved.bDstA)
+            if (saved.bEqRgb !== undefined) blendEquationSeparate.call(on, saved.bEqRgb, saved.bEqA)
+            if (saved.dOn) enable.call(on, 0x0B71); else disable.call(on, 0x0B71)
+            if (saved.dFunc !== undefined) depthFunc.call(on, saved.dFunc)
+            if (saved.dMask !== undefined) depthMask.call(on, !!saved.dMask)
+            if (saved.cOn) enable.call(on, 0x0B44); else disable.call(on, 0x0B44)
+            if (saved.cMode !== undefined) cullFace.call(on, saved.cMode)
+            if (saved.sOn) enable.call(on, 0x0B90); else disable.call(on, 0x0B90)
+            if (saved.cm) colorMask.call(on, !!saved.cm[0], !!saved.cm[1], !!saved.cm[2], !!saved.cm[3])
+            if (saved.disc) enable.call(on, 0x8C89); else disable.call(on, 0x8C89)
+          } catch {}
+        }
       }
-      return ok
+      return ran
     }
 
     const freeWarm = () => {
@@ -870,18 +917,7 @@
       // Pre-warm recorded Metal/ANGLE pipelines via 0-pixel degenerate draws, paced by fenceSync.
       if (!recording && !warmDisabled && !warmSync && pipeQueue.length && !skipWork && !(singleItem && didLink) && !tfActiveUnpaused()) {
         const batch = singleItem ? 1 : !bootDone ? BOOT_PIPE_BATCH : behindCurtain ? URGENT_PIPE_BATCH : 1
-        let ran = 0
-        while (pipeQueue.length && ran < batch && (ran === 0 || performance.now() - began < slice)) {
-          const item = pipeQueue.shift()
-          const st = stateOf(item.row)
-          if (st.taken) continue
-          const ok = warmPipeline(item.program, item.pipe)
-          if (ok) told.pipesWarmed++
-          else told.pipesSkipped++
-          st.pipesDone++
-          if ((item.row[3] & bootPipeMask) !== 0) told.pipesDone = Math.min(told.pipesDone + 1, told.pipesAll)
-          ran++
-        }
+        const ran = warmBatch(batch, began, slice)
         if (ran > 0) {
           if (typeof fenceSync === 'function' && (openPlay || performance.now() - began >= slice)) {
             warmSync = fenceSync.call(on, 0x9117, 0)
