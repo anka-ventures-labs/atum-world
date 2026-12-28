@@ -489,3 +489,19 @@ func routing(town: Town) -> void:
 			checked += 1
 	net._inv_max_speed = saved_inv
 	check(checked >= 16, "checked %d route pairs" % checked)
+	# O(V+E) Traffic.fits() matches iterative dead-end pruning on every lane.
+	var tr := Traffic.new()
+	tr.setup(net, 1)
+	var k := tr.kind({})
+	var ref_good := {}
+	for i in n:
+		if net.takes(i, k.width, k.as): ref_good[i] = true
+	var fewer := true
+	while fewer:
+		fewer = false
+		for i in ref_good.keys():
+			if net.lanes[i].get("leave", false) or Array(net.lanes[i].next).any(func(nx): return ref_good.has(nx)): continue
+			ref_good.erase(i)
+			fewer = true
+	for i in n:
+		check(tr.fits(i, k) == ref_good.has(i), "Traffic.fits(%d) matches iterative dead-end pruning" % i)

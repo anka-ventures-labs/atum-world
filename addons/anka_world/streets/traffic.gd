@@ -208,18 +208,49 @@ static func kind(said: Dictionary) -> Dictionary:
 func fits(id: int, k: Dictionary) -> bool:
 	var sort := "%s %.2f" % [k.as, k.width]
 	if not _alive.has(sort):
-		var good := {}
-		for i in net.lanes.size():
-			if net.takes(i, k.width, k.as): good[i] = true
-		var fewer := true
-		while fewer:
-			fewer = false
-			for i in good.keys():
-				if net.lanes[i].get("leave", false) or Array(net.lanes[i].next).any(func(n): return good.has(n)): continue
-				good.erase(i)
-				fewer = true
+		var lanes_: Array = net.lanes
+		var count := lanes_.size()
+		var good := PackedByteArray()
+		good.resize(count)
+		var out_deg := PackedInt32Array()
+		out_deg.resize(count)
+		var rev: Array = []
+		rev.resize(count)
+		var leaves := PackedByteArray()
+		leaves.resize(count)
+		for i in count:
+			if net.takes(i, k.width, k.as):
+				good[i] = 1
+				if lanes_[i].get("leave", false): leaves[i] = 1
+		var queue := PackedInt32Array()
+		for i in count:
+			if good[i] == 0: continue
+			var deg := 0
+			var nexts: PackedInt32Array = lanes_[i].next
+			for n in nexts:
+				if good[n] == 1:
+					deg += 1
+					if rev[n] == null: rev[n] = [i]
+					else: rev[n].append(i)
+			out_deg[i] = deg
+			if deg == 0 and leaves[i] == 0:
+				good[i] = 0
+				queue.append(i)
+		var head := 0
+		while head < queue.size():
+			var dead := queue[head]
+			head += 1
+			var preds = rev[dead]
+			if preds == null: continue
+			for p: int in preds:
+				if good[p] == 0: continue
+				out_deg[p] -= 1
+				if out_deg[p] == 0 and leaves[p] == 0:
+					good[p] = 0
+					queue.append(p)
 		_alive[sort] = good
-	return _alive[sort].has(id)
+	var alive: PackedByteArray = _alive[sort]
+	return id >= 0 and id < alive.size() and alive[id] == 1
 
 
 ## Puts one on a lane, or returns nothing if there is no room or that lane does not take it.
@@ -886,6 +917,7 @@ func _stray(v: Dictionary, dt: float) -> void:
 		out.pose = Contact.coast(out.pose, out, dt, func(p): return _solid_free(p, half) and _none_there(v, p, half))
 		out.rest = 0.0
 		out.back = null
+		out.lane = -1
 		v.v = 0.0
 		return
 	out.velocity = Vector3.ZERO
@@ -895,7 +927,7 @@ func _stray(v: Dictionary, dt: float) -> void:
 	if out.get("wait", 0.0) > 0.0: out.wait = 0.0
 	if out.back == null:
 		if _thinks: return
-		out.lane = _lane_for(v)
+		if out.lane < 0: out.lane = _lane_for(v)
 		if out.lane < 0:
 			_give_up(v)
 			return
@@ -936,6 +968,7 @@ func _once_more(v: Dictionary) -> void:
 	v.loose.tries += 1
 	v.loose.held = 0.0
 	v.loose.back = null
+	v.loose.lane = -1
 	v.v = 0.0
 	# Whoever is in the way may have left a little later.
 	v.loose.rest = REST - 0.5 * v.loose.tries

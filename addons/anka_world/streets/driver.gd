@@ -105,6 +105,7 @@ func setup(on, among: Traffic, sheet := {}, size := {}) -> void:
 	drive = Drive.new(sheet)
 	kind = Traffic.kind(size.merged({"length": 4.75, "width": 1.92, "axles": drive.car.axle}))
 	_half = Vector2(kind.width, kind.length) * 0.5
+	if traffic.net and not traffic.net.lanes.is_empty(): traffic.fits(0, kind)
 	if not traffic.lost.is_connected(_lost): traffic.lost.connect(_lost)
 
 
@@ -131,8 +132,8 @@ func carry_over(on, by: Vector3, to := Vector3.INF) -> void:
 
 
 # Its place in the traffic gets the way to its goal, without stopping for it.
-func _aim() -> bool:
-	for end in _ends(goal):
+func _aim(ends := []) -> bool:
+	for end in (ends if not ends.is_empty() else _ends(goal)):
 		me.to = end.lane
 		me.to_s = end.s
 		if _finds(): return true
@@ -140,7 +141,11 @@ func _aim() -> bool:
 
 
 func _finds() -> bool:
-	if me.loose: return traffic._lane_for(me) >= 0
+	if me.loose:
+		var lane := traffic._lane_for(me)
+		if lane < 0: return false
+		me.loose.lane = lane
+		return true
 	# Past the place on the same lane it cannot.
 	if me.lane == me.to and me.s > me.to_s: return false
 	me.route = traffic.net.route(me.lane, me.to, kind.width, kind.as)
@@ -158,7 +163,7 @@ func _finds() -> bool:
 func _ends(to: Vector3) -> Array:
 	var found := []
 	# Close by first, for there is nearly always a lane.
-	for within in [30.0, INF]:
+	for within in [30.0, 80.0, 200.0, INF]:
 		for id in traffic.net.about(to, within):
 			if not traffic.net.is_turn(id) and traffic.fits(id, kind): found.append([traffic.net.project(id, to).away, id])
 		found.sort()
@@ -334,7 +339,7 @@ func go(to: Vector3) -> bool:
 	goal = to
 	me = traffic.add_loose(kind, pose, maxf(drive.speed, 0.0), ends[0].lane, ends[0].s)
 	# Whether any lane near it leads there is known at once.
-	if not _aim():
+	if not _aim(ends):
 		release()
 		return false
 	_calm()
