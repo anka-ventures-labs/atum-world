@@ -1,5 +1,10 @@
 # Change log
 
+## Different lengths along one road · 29 December 2026
+
+- `tools/landscape/onward.py` accepts `lengths` by stretch id. Choose a shorter span to keep a village together and limit its transfer size without changing the default for a whole route. No new runtime data or dependency. Downstream cuts can move.
+- `tests/road.py` exercises mixed spans on invented eastbound and southbound routes, a return to the default, an unchanged prefix and invalid names and sizes.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.

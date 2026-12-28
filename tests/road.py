@@ -94,6 +94,9 @@ def cut(road):
     for name in ("tops", "far", "far_ground", "far_photo"): (road.at / f"sources/stretches/two/{name}.json").write_text("{}")
     onward.onward(plan, road.at / "sources/stretches", ask=lambda kind, box: [] if kind.endswith("dsm") else ask(kind, box))
     assert not (road.at / "sources/stretches/two/tops.json").exists(), "the surface of an earlier run is taken for that of the new survey"
+    mixed = onward.onward({**plan, "lengths": {"three": 640}}, road.at / "mixed", ask=ask)
+    k = road.along
+    assert [m["own"][k + 2] - m["own"][k] for m in mixed[1:]] == [LONG, 640]
     made = onward.onward(plan, road.at / "sources/stretches", ask=ask)
     assert [m["id"] for m in made] == ["one", "two", "three"]
     side = 3 if road.along else 2
@@ -542,6 +545,16 @@ def bends():
     try: onward.onward({**line, "more": {"tow": {"west": 64}}}, None, 0)
     except SystemExit as said: assert "tow" in str(said)
     else: raise AssertionError("a slip of the pen goes unnoticed")
+    # One smaller stretch on a surveyed road. The first join is fixed, and the next stretch resumes the normal length.
+    lengths = {"three": 512}
+    base = (line["line"], line["first"], 640, line["beside"], ["two", "three", "four"])
+    plain = onward.cut(*base)[0]
+    short = onward.cut(*base, lengths=lengths)[0]
+    assert short[:2] == plain[:2] and [edges(m)[3] - edges(m)[1] for m in short[1:]] == [640, 512, 640]
+    for wrong in ({"three": 0}, {"three": 301}, {"tree": 384}):
+        try: onward.onward({**line, "lengths": wrong}, None, 0)
+        except SystemExit: pass
+        else: raise AssertionError(f"accepted {wrong}")
     # South, east and with ground added in the north once more over that of the first.
     turn = [(0, -900), (0, 700), (2400, 700)]
     made = cut(turn, ["two", "three"], 768)
