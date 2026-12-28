@@ -13,14 +13,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-from shapely import LineString, Polygon, STRtree, box
+from shapely import LineString, Point, Polygon, STRtree, box
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from tools.streets import build as builder
+from tools.streets import build as builder, envelope
 from tools.streets.fetch import query, tidy
 from tools.streets.ground import FLUSH, HOUSE, RAISED, WET, Slope
 from tools.streets.strip import strip
-from tools.streets.town import Plane, beneath, meets_again, swept
+from tools.streets.town import Map, Plane, beneath, meets_again, swept
 from tools.streets.ways import ways
 
 
@@ -143,6 +143,72 @@ def judge(folder, out, rules, at, sloping):
     up = np.abs(n[:, 0, 1]) < 0.1
     sides = [(kind(*(m + o * 0.2)[[0, 2]]), kind(*(m - o * 0.2)[[0, 2]])) for m, o in zip(p[up].mean(1), n[up, 0])]
     assert sum(s == (FLUSH, RAISED) for s in sides) > 0.95 * len(sides), "kerbs face away from the road"
+    # Whoever brings houses of their own finds whole ground below them, and nobody drives through it any more than before.
+    bare = out.parent / (out.name + "_bare")
+    builder.build(folder, bare, {**rules, "houses": False})
+    own = surfaces(bare)
+    assert not {"wall", "roof"} & set(own) and abs(sum(seen(*v) for v in own.values()) / whole - 1) < 0.004, "holes in the ground where houses would be"
+    assert (bare / "levels.bin").read_bytes() == raw, "another ground to walk on without the boxes"
+    p, n = own["kerb"]
+    up = np.abs(n[:, 0, 1]) < 0.1
+    assert not any(kind(*(m + o * 0.2)[[0, 2]]) == HOUSE for m, o in zip(p[up].mean(1), n[up, 0])), "a kerb across a house"
+    # A survey has the first house smaller and says that the second is no more. The third stays as the map has it.
+    plane = Plane(town["latitude"], town["longitude"])
+    ring = [(plane.lon + x / plane.east, plane.lat - z / plane.north) for x, z in (at(-88, 11), at(-70, 11), at(-70, 19), at(-88, 19))]
+    said = {"gone": ["way/6", "way/7"], "houses": [{"id": "drawn/1", "rings": [ring], "height": 5.0}]}
+    (folder / "drawn.json").write_text(json.dumps(said))
+    builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"})
+    plan, data = json.loads((bare / "town.json").read_text()), (bare / "levels.bin").read_bytes()
+
+    def stands(x, z):
+        key = (math.floor(x / size) * size, math.floor(z / size) * size)
+        a, n = next(r["levels"] for r in plan["sections"] if tuple(r["at"]) == key)
+        return zlib.decompress(data[a:a + n])[int((z - key[1]) / cell) * round(size / cell) + int((x - key[0]) / cell)] == HOUSE
+    was = [kind(*at(*p)) == HOUSE for p in ((-80, 15), (-63, 14), (-45, 14), (20, 24))]
+    now = [stands(*at(*p)) for p in ((-80, 15), (-63, 14), (-45, 14), (20, 24))]
+    assert was == [True] * 4 and now == [True, False, False, True], f"the ground knows other houses than those that stand there: {was}, {now}"
+    known = {h["id"]: h["known"] for h in json.loads((bare / "buildings.json").read_text())}
+    assert known["drawn/1"] == "survey" and not {"way/6", "way/7"} & set(known) and "way/8" in known, known
+    (folder / "drawn.json").write_text(json.dumps({**said, "gone": ["way/77"]}))
+    refuses(lambda: builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}), "way/77")
+    # A lane that a car could take is there after the survey too: a house in it is wrong, or the line of the lane is.
+    ring = [(plane.lon + x / plane.east, plane.lat - z / plane.north) for x, z in (at(60.6, 20), at(70, 20), at(70, 30), at(60.6, 30))]
+    (folder / "drawn.json").write_text(json.dumps({"houses": [{"id": "drawn/2", "rings": [ring], "height": 5.0}]}))
+    refuses(lambda: builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}), "One Way")
+    refuses(lambda: builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}), "drawn/2")
+    # The photograph shows the lane farther east. It goes there with its joints: they stay on the streets that stay, and cars go through as before.
+    by = np.array(at(-2.5, 0)) - at(0, 0)
+    builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}, {"roads": {"way/3": by.tolist()}})
+    old, new = net["lanes"], json.loads((bare / "network.json").read_text())["lanes"]
+    assert [(l["name"], l.get("next")) for l in old] == [(l["name"], l.get("next")) for l in new], "a road that was moved lost its joints"
+    spots = lambda lanes, name: np.array([p for l in lanes if l["name"] == name and "junction" not in l for p in np.reshape(l["points"], (-1, 3))[:, [0, 2]]])
+    side_ = lambda p: (p - np.array(at(0, 0))) @ (np.array(at(1, 0)) - at(0, 0))
+    assert abs(side_(spots(new, "One Way")).max() - side_(spots(old, "One Way")).max() + 2.5) < 0.05, "the lane did not go where it was told"
+    long_ = lambda p: np.abs((p - np.array(at(0, 0))) @ (np.array(at(0, 1)) - at(0, 0)))
+    assert abs(long_(spots(new, "Long Road")).max() - long_(spots(old, "Long Road")).max()) < 0.02, "a joint pulled a street along that stays"
+    # Told so, its joint stays where it is, and only the rest of it goes.
+    ends = lambda some: np.array([some.nodes[k] for k in some.ways["way/4"]]) * [plane.east, -plane.north]
+    as_was, went, stayed = (ends(Map(folder / "map.osm", c)) for c in ({}, {"roads": {"way/4": by.tolist()}}, {"roads": {"way/4": [*by.tolist(), 0]}}))
+    far = [np.hypot(*(some - as_was).T).round(2).tolist() for some in (went, stayed)]
+    assert far[1][1] == far[0][1] == 2.5 and max(far[0][0], far[0][2]) > 0 and far[1][0] == far[1][2] == 0, far
+    refuses(lambda: builder.build(folder, bare, rules, {"roads": {"way/6": [1, 0]}}), "way/6")
+    # Between two houses that leave it too little for a car that lane still leads through no wall: here somebody moves it into one of them.
+    tight = [[(plane.lon + x / plane.east, plane.lat - z / plane.north) for x, z in (at(a, 20), at(b, 20), at(b, 30), at(a, 30))] for a, b in ((50, 59.2), (60.8, 70))]
+    houses_ = [{"id": f"drawn/{k}", "rings": [r], "height": 5.0} for k, r in enumerate(tight)]
+    narrow_ = np.array([at(60, 40), at(60, 12)])
+    solid = [Polygon([plane.metres(*p) for p in r]) for r in tight]
+    row = lambda by, clear: dict(id=0, name="One Way", points=narrow_ + np.array(at(by, 0)) - at(0, 0), swept=1.6 * (by == 0), clear=clear)
+    some = [{**h, "shape": g} for h, g in zip(houses_, solid)]
+    builder.lost([row(0, 1.6)], [row(0, 1.6)], some)
+    refuses(lambda: builder.lost([row(2.0, 0.0)], [row(0, 1.6)], some), "10.00 m through drawn/1")
+    stood(folder, bare, rules, at)
+    # A quarter whose houses were all drawn over a picture that lay two metres aside, the one with a yard too. Who has a correction of its own keeps that, and beyond the ring nothing moves.
+    degrees = lambda *p: [plane.lon + p[0] / plane.east, plane.lat - p[1] / plane.north]
+    builder.build(folder, bare, {**rules, "houses": False}, {"aside": {"way/7": [0.0, 1.0]}, "frame": [{"ring": [degrees(*at(*p)) for p in ((-95, -70), (30, -70), (30, 13), (70, 13), (70, 36), (-95, 36))], "by": [2.0, -1.0]}, {"ring": [degrees(*at(*p)) for p in ((0, -70), (70, -70), (70, -10), (0, -10))], "by": [2.0, -1.0]}]})
+    middle = lambda f: {h["id"]: np.array(h["middle"]) for h in json.loads((f / "buildings.json").read_text())}
+    went = {k: (m - middle(out)[k]).round(1).tolist() for k, m in middle(bare).items()}
+    assert went == {"way/6": [2.0, -1.0], "way/7": [0.0, 1.0], "way/8": [2.0, -1.0], "way/9": [0.0, 0.0], "relation/1": [2.0, -1.0]}, went
+    (folder / "drawn.json").unlink()
     # Nine metres were measured, so nine it is, and three on either side of it.
     across = [kind(*at(-70, z / 10)) for z in range(-90, 91)]
     assert abs(across.count(FLUSH) / 10 - 9) < 0.25, across.count(FLUSH)
@@ -192,6 +258,50 @@ def judge(folder, out, rules, at, sloping):
             for q in faces[finish][0].reshape(-1, 3): spots.setdefault((round(float(q[0]), 2), round(float(q[2]), 2)), []).append(float(q[1]))
         assert max(max(v) - min(v) for v in spots.values()) < 0.02
     return report
+
+
+def stood(folder, bare, rules, at):
+    """Trunks beside the lane, set by the town as it was. The lane moves and runs into one: the town is built and says so, and is content when that trunk has stepped back."""
+    more, solid = {**rules, "houses": False, "stands": "solid.npz"}, folder / "solid.npz"
+    refuses(lambda: builder.build(folder, bare, more), "solid.npz")
+    builder.build(folder, bare, {**rules, "houses": False})
+    before = lanes_of(bare)
+    middle, over = np.array(at(60, 30)), np.array(at(1, 0)) - at(0, 0)
+    trunks = [[*(middle + over * d), 0.4] for d in (-1.6, 1.6)]
+    parked = [[*(middle + over * -3.0 + (np.array(at(0, 8)) - at(0, 0))), 1.9, 4.7, math.atan2(*(np.array(at(60, 30)) - at(60, 29)))]]
+    envelope.save(solid, {"trunk": envelope.posts(trunks), "car": envelope.boxes(parked)})
+    builder.build(folder, bare, more)
+    refuses(lambda: builder.build(folder, bare, more, {"roads": {"way/3": (over * -0.9).tolist()}}), ": trunk at")
+    after, (walls, kinds, _) = lanes_of(bare), envelope.read(solid)
+    east_ = lambda lanes: (envelope.flat([l for l in lanes if l["name"] == "One Way" and "junction" not in l])[0] @ over).max()
+    assert abs(east_(before) - east_(after) - 0.9) < 0.05, "the town was not built"
+    assert not len(envelope.tight(before, walls)) and not envelope.blocked(before, walls)
+    lost = envelope.blocked(after, walls)
+    assert len(lost) == 1 and after[lost[0][0]]["name"] == "One Way" and lost[0][1] < 0.7 and kinds[lost[0][3]] == "trunk", lost
+    # What was known to be tight stays allowed, and not a step more.
+    known = envelope.tight(after, walls)
+    envelope.save(solid, {"trunk": envelope.posts(trunks)}, known)
+    builder.build(folder, bare, more, {"roads": {"way/3": (over * -0.9).tolist()}})
+    refuses(lambda: builder.build(folder, bare, more, {"roads": {"way/3": (over * -1.1).tolist()}}), "and had")
+    way = envelope.Way(after)
+    east = lambda p: (p - middle) @ over < 5
+    went = [way.aside(t[:2], t[2], free=east) for t in trunks]
+    assert (went[1] == trunks[1][:2]).all() and 0.4 < np.hypot(*(went[0] - trunks[0][:2])) < 0.95 and way.far(went[0])[0] >= 0.975 + 0.2 + 0.1 - 1e-6, went
+    assert way.aside(trunks[0][:2], 0.4, free=lambda p: np.zeros(len(p), bool)) is None
+    envelope.save(solid, {"trunk": envelope.posts([[*p, 0.4] for p in went])})
+    builder.build(folder, bare, more, {"roads": {"way/3": (over * -0.9).tolist()}})
+    solid.unlink()
+
+
+def walls_of_things():
+    """The same walls as footing.gd makes: a post is a cross, a car has four sides however it stands, a hedge is as wide as it is."""
+    assert envelope.posts([[1, 2, 0.4]]).round(3).tolist() == [[0.8, 2, 1.2, 2], [1, 1.8, 1, 2.2]]
+    for turn in (0.0, 0.7, -2.0):
+        ring = Polygon(envelope.boxes([[5, -3, 1.9, 4.7, turn]])[:, :2])
+        nose = np.array([5, -3]) + 2.3 * np.array([-np.sin(turn), -np.cos(turn)])
+        assert abs(ring.area - 1.9 * 4.7) < 1e-6 and ring.contains(Point(nose)), turn
+    hedge = Polygon(envelope.ribbon([[0, 0], [4, 0], [8, 1]], [1.0, 1.0, 1.0], part=0.5)[:, :2])
+    assert hedge.is_valid and abs(hedge.area - 8.1) < 0.3 and hedge.contains(Point(4, 0.3))
 
 
 def surveyed_roofs(folder, out, rules, at):
@@ -476,6 +586,7 @@ if __name__ == "__main__":
     a_flush_yard(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
     a_flush_yard(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
 
+    walls_of_things()
     a_hole(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
     a_hole(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
     surveyed_roofs(work / "level", work / "town_roofs", dict(side="right"), lambda x, z: (x, z))

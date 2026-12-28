@@ -73,6 +73,14 @@ func grove(folder: String) -> void:
 
 # Two kinds unlike each other, a street tree and a pine: each plant wears the shape that is nearest to its own. Whether it is grown large or small says less than whether it is slender.
 func shapes() -> void:
+	# A shrub in blossom takes the colour that somebody chose. A tree from a photograph keeps some of its own green, and neither gets black.
+	var own := Vector3(.05, .055, .025)
+	var pink := Color8(170, 62, 112).srgb_to_linear()
+	var bloom := own * Thicket._tint(170 * 65536 + 62 * 256 + 112, own, Vector2(1.0, 1.9))
+	expect(is_equal_approx(bloom.x, own.x * 1.9) and is_equal_approx(bloom.y, pink.g), "Blossom is not of the colour chosen: %s" % bloom)
+	var tree := Thicket._tint(170 * 65536 + 62 * 256 + 112, own)
+	expect(is_equal_approx(tree.x, 1.2), "A tree gets lighter than before: %s" % tree)
+	expect(Thicket._tint(0, own) == Vector3.ONE * .45 and Thicket._tint(-1, own, Vector2(1.0, 1.9)) == Vector3.ONE, "A plant is black, or one without a colour gets one")
 	for made in [[[0, 7.0, 6.5, 4.2], [1, 8.0, 6.5, 7.8]], [[4, 15.0, 15.0, 6.3], [5, 15.0, 15.0, 12.0]]]:
 		var tall: float = made[0][2]
 		for i in 40:

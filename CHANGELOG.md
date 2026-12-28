@@ -1,5 +1,40 @@
 # Change log
 
+## A street that moves takes a look at what stands beside it · 28 December 2026
+
+Found by a second review of Wanderlust: alleys that had been put right by 1.1 m ran into the trees and poles that had been set by them as they were. Each has a test that failed first.
+
+- `tools/streets/envelope.py`: how far the body of a wide car stays from everything solid on every lane and turn. `posts`, `boxes` and `ribbon` make the same walls as `streets/footing.gd` and its callers. `Way.aside` finds the nearest place beside the cars for whoever sets a trunk or a post, `blocked` names lanes that have less room than they had, by place, for the numbers of lanes change with every build.
+- `tools/streets/build.py`: a rule `stands` names a file that `envelope.save` writes, with what stands in the town and which lanes were tight already. The town is built, and the build ends with an error that names lane, thing and place if a car has less room than before.
+- `tools/streets/build.py` `lost()`: compares with the map as it came, without `frame` and `roads`, so that it also sees outlines that were moved. A lane too narrow for a car counts too if its middle now leads through a house.
+- `tools/streets/town.py`: a third number 0 in `roads` holds the joints of a drive where they are. Moved by a metre, one had come so near to a crossing that both became one.
+- `tools/houses/homes.py` `lacking()`: of a wall that runs along a known house for a part of its way, the rest is left and not the whole.
+- `tests/anka_hedges.gd`: a hedge grows for 3 ms in a frame, so a slow machine takes more than nine steps. The test counted exactly nine and failed on a slow runner.
+
+## Houses that somebody measured, and the lanes beside them · 28 December 2026
+
+Found by a review of Wanderlust. Each has a test that failed first.
+
+- `tools/streets/build.py`: a build with `drawn` houses compares every lane and every turn with the houses of the map. Where a car had room (`ROOM`, 2.2 m) and has none any more, it stops and names lane, house and place. Two alleys had been closed that way.
+- `tools/streets/town.py`: corrections `roads`, whole roads that go so many metres aside with their joints, and `frame`, all outlines of buildings inside a ring at once. In Santa Monica 247 measured houses lie 0.73 m east and 0.81 m south of the map's, and so do its alleys.
+- A town with both a traced street and an outline that was shifted gave two points one number, and streets came apart. New corners are counted after the trace now.
+- `tools/houses/homes.py`: a bay stands on the ground like the rest of its house, in `outline` and in `walls`. One had been able to walk behind its glass. `lacking(walls, outlines)` leaves only what a town does not have that knows the outlines, so that no wall is told twice.
+- `tools/houses/planes.py` `standing()`: slopes that lie apart from a house and measure less than 9 m² are a bush or a bin.
+- `tools/streets/gardens.py`: what is checked against hedges and walls is the polygon that is drawn, also that over the strip at the kerb. Between two hedges a drive or path gets a little narrower before it is left out.
+- `planting/turf.gd`: does nothing before `setup()` and without pictures.
+- `streets/sheet.gdshader`, `weather/wet.gdshaderinc`: a square of a number below nought was a `pow`, which GLSL leaves open. `architecture/painted.gdshader` and `roofing.gdshader` ran `smoothstep` backwards. `tests/shader_names.py` finds both; eleven older shaders that run backwards stand on a list there.
+
+## Fronts, verges and grass as one sees them from a car · 28 December 2026
+
+- `tools/houses/homes.py`: a front has its windows in groups of one, two or three lights, as many as fit between doors and corners; over the door a small roof on two posts (`porch`: "shed", "gable", "slab"), a window that stands out (`bay`), shutters, awnings (`cloth`), brick or boards up to the sills (`base`), the ends of the rafters below the eaves. Sides that another street runs by have the windows of a front (`seen`). `room` says how far a porch may come out.
+- `tools/streets/gardens.py`: `plan(..., verge=, trees=)` lays the planted strip between a kerb and those who walk, grass or bed, or a bed round each trunk where it is paved. `streets/sheet.gdshader` draws it on the pavement, with soil and leaves on the stone beside it.
+- `planting/turf.gd`: blades on the lawns of a whole town, on its hills too, out of the same pictures. `planting/lawn.gd` has `lay()` for that and is otherwise as it was.
+- `tools/streets/ground.py`: with `"houses": false` the ground goes on below the outlines of the map. A house that was measured is smaller than its outline or lies beside it, and one saw the sky through the ring between them.
+- `plan(..., barriers=)`: hedges and garden walls that stand there already. A drive or a path that would go through one is left out. Found by a review: a drive went through a hedge.
+- `tools/streets/build.py`: `"drawn": "FILE"` among the rules names outlines that somebody measured, and those of the map that nobody draws any more. The ground is solid below the new ones and open where the old ones stood; houses that are not named stay as they are. Before, one ran into the outline of the map in a garden. `tests/streets.py` tries it, and `tests/homes.py` the hedge; both failed first.
+- The small roof over a door has the colour and the cover of its house. Its colour had stood two places too early in the file, and every such roof was signal red. `tests/homes.py` asks for the colour of every roof.
+- `planting/thicket.gd`: a sheet may say how much of a colour a plant takes (`takes`). Pale and blossoming shrubs had all come out the same green.
+- Lawns have dry patches and bare ones. `tests/homes.py`, `tests/anka_homes.gd` and `tests/traced.py` try all of it on a level avenue with a pavement of 3 m and on a lane without one, blades on a slope of one in five.
 ## Houses that stop whoever runs into them, and six faults of the way out of a drive · 28 December 2026
 
 - `architecture/homes.gd`: `open(folder, footing)` and `begin(folder, bits, footing)` tell the ground where the walls stand, before the first of them is drawn. Without a footing one walks through the houses, as before. `anka_homes.gd` walks and drives into one.
@@ -40,6 +75,7 @@ A car that was told to drive itself took the lane that lay nearest, wherever it 
 - `tools/streets/gardens.py`: lawns, beds, straight drives and paths, lowered kerbs. `streets/sheet.gdshader` has one picture more for them, `yards`, and `sheet.gd` the folder `gardens`.
 - `tools/measuring/ground.py`: a street's bed no longer reaches through a bank (`banks`) to the ground above it. Seen from above, the park over a road in a cliff had hung down in teeth 15 m deep. Under the bank itself the bed goes on as far as it is wide, so that the road's kerb stays level. `tests/ground.py` lays a wide road below a bank in both of its settings and asks for both.
 - `planting/hedges.gd`: a clipped hedge ends square, its leaves lie differently on each pane with light and dark patches between, and no pale line runs from pane to pane. A hedge of four metres had looked like a loaf in a net.
+- `streets/sheet.gdshader`: asphalt has two dark, smooth wheel tracks in every lane, oil between them and worn paint where they cross it; pavements have slabs of unlike age, stains, dirt in the joints and leaves. `tools/streets/coloured.py` writes how far each place is from the middle of its lane into the alpha of `colours.bin`, and takes a second colour for a kind (`--known pavement=.32,.29,.25`), so that a photograph from the air does not decide how white concrete is.
 - `streets/sheet.gdshader`: a pool on the photograph is no blue ground where the town has gardens.
 - `tests/homes.py` and `tests/anka_homes.gd`: a level street under a dense survey and a slope under a thin one of another datum, gardens beside an avenue and a lane. `tests/traced.py` and `tests/anka_sheet.gd` existed but nobody ran them: they are in `tests/run.sh country` now.
 
