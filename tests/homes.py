@@ -263,7 +263,19 @@ def garden(name):
     print(f"PASS gardens, {name}: a drive of {road:.1f} m, a path of {walk:.1f} m, {len(plan['sections'])} pictures")
 
 
+def court(name, yaw, wide, long, high):
+    """Flats round a court with a shed in it: the shed is drawn, and the outline is that of the flats alone."""
+    ring, shed = box(-wide / 2, -long / 2, wide / 2, long / 2).difference(box(-3, -4, 3, 4)), box(-1, -1, 1, 1.5)
+    one = {"at": [40.0, -70.0], "yaw": yaw, "stacks": [], "roofs": [{"shape": ring, "plane": [0.0, 0.0, high], "tone": [0.5, 0.5, 0.5]}, {"shape": shed, "plane": [0.0, 0.0, 2.4], "tone": [0.5, 0.5, 0.5]}]}
+    drawn = homes.Drawn()
+    told = homes.draw(drawn, one, lambda x, z: np.zeros(np.shape(x)), dict(homes.LOOK, seed=5))
+    assert len(told["outline"]) == 1 and abs(Polygon(told["outline"][0]).area - wide * long) < 0.5, f"{name}: outlines of {[round(Polygon(r).area) for r in told['outline']]} square metres"
+    print(f"PASS court, {name}: one outline round flats and the shed in their court")
+
+
 case("flat", FLAT, lambda x, z: 0.0 * np.asarray(x, float), 17, 0.0, "shingle")
 case("steep", STEEP, lambda x, z: 0.2 * np.asarray(x, float) + 0.05 * np.asarray(z, float), 9, 212.0, "tile")
 garden("avenue_town")
 garden("lane_town")
+court("avenue", 0.3, 18.0, 26.0, 7.0)
+court("lane", -1.1, 14.0, 15.0, 3.2)
