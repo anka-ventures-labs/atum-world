@@ -1,9 +1,5 @@
 # Change log
 
-## Ground pictures that come a second time · 28 December 2026
-
-`Scanned.kept()` names the pictures whose bytes are held for a stack. After `release_raw()` a place with another ground has to put those again; Wanderlust came from Highway 1 to Fort Point and had a ground without pictures.
-
 ## An anchorage that steps in, and the seams of a tower · 28 December 2026
 
 `tools/streets/suspension.py`: an anchorage takes `steps`, `lifts` (the bands of its pours, finish `concrete_b`) and `ribs`; a tower with `cells` shows the seams of its riveted plates on the legs that somebody stands near (finish `seam`), as strands that fade by themselves from afar. Checked on the invented strait of `tests/suspension.py`.

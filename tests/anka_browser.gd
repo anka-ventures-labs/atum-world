@@ -478,9 +478,7 @@ func road_light_helpers() -> void:
 	expect(m1 != m2 and m1.albedo_texture == m2.albedo_texture and m1.normal_texture == m2.normal_texture, "Scanned did not share GPU textures across tints")
 	expect(scans.put_bytes("wall", "diff", atex, true) and scans.put_bytes("wall", "nor_gl", atex, true), "Scanned.put_bytes keep_raw failed")
 	expect(scans.has("wall") and scans.image("wall", "diff") != null, "Scanned.image failed on raw bytes")
-	expect(scans.kept() == ["wall/diff", "wall/nor_gl"], "Scanned.kept should name the held pictures")
 	scans.release_raw()
-	expect(scans.kept().is_empty(), "and none after release_raw")
 	expect(scans.has("wall") and scans._raw.is_empty(), "Scanned.release_raw did not clear raw bytes while keeping known")
 	# 3. Growth.open_floor() reads footprint & floor name without growth.bin.
 	var gf := FileAccess.open(root_dir.path_join("growth.json"), FileAccess.WRITE)
