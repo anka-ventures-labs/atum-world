@@ -1,5 +1,9 @@
 # Change log
 
+## A page at a third of the room · 28 December 2026
+
+`tools/play/web/publish.mjs PAGE PLACE --lean` lays only the Brotli copy of each file that has one, and `serve.mjs` hands such a page out, unpacking it on the way for whoever does not take packed files. Fifteen stretches of Highway 1 take 0.8 GB this way in place of 2.4 GB. For a place behind a slow line or with little room; an ordinary file server cannot serve it. Checked in `tests/page.mjs`.
+
 ## Seam-free compressed terrain vertices in Compatibility · 28 December 2026
 
 `landscape/land.gd` now builds `gl_compatibility` terrain pieces with `Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES` (20 → 12 B/vert, -40% VBO) on a shared seam-free quantization grid (`X/Z` anchored to `[0, 257 * cell]` for exact `0.0 m` grid points, `Y` anchored to `[y0, y0 + 510]` on 2 m steps with bin-center snapping for `<= 0.03 mm` ULP border seams and `<= 3.9 mm` height quantization, while `custom_aabb` keeps frustum culling tight). `onward/stretch.gd` passes `look.compress_land` through to `Land.compress_vertices`. Covered by `tests/anka_underfoot.gd`.

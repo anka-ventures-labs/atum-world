@@ -111,6 +111,18 @@ try {
   assert.deepEqual([(await get(`${one.now.page}/index.js`)).code, (await get(`${back.now.parts['data/']}/same.bin`)).words, (await get(`${back.now.parts['data/steady/']}/ground.bin`)).words, (await get('mine.txt')).words], [404, 'the same', 'kept stretch', 'stays'])
   for (const wrong of [NaN, -1]) assert.throws(() => publish(from, place, wrong))
   assert.equal(publish(relative(process.cwd(), from), relative(process.cwd(), place), 0).now.page, back.now.page)
+  // A lean page: only the packed file where there is one, handed out packed or unpacked, and what was never packed as it is.
+  writeFileSync(join(from, 'parts/data/long.bin'), words)
+  execFileSync('node', [join(web, 'pack.mjs'), from])
+  writeFileSync(join(from, 'parts/data/unpacked.bin'), 'as it is')
+  const thin = publish(from, join(place, 'lean'), 30, Date.now(), true), long = `/lean/${thin.now.parts['data/']}/long.bin`
+  assert.ok(!existsSync(join(place, long)) && existsSync(join(place, long + '.br')) && existsSync(join(place, 'lean', thin.now.parts['data/'], 'unpacked.bin')))
+  const bring = (path, headers = {}) => new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path, headers }, (r) => { const all = []; r.on('data', (d) => all.push(d)).on('end', () => then({ code: r.statusCode, heads: r.headers, body: Buffer.concat(all) })) }).end())
+  const tight = await bring(long, { 'accept-encoding': 'br' }), wide = await bring(long)
+  assert.deepEqual([tight.heads['content-encoding'], tight.heads['content-type'], brotliDecompressSync(tight.body).toString() === words], ['br', 'application/octet-stream', true])
+  assert.deepEqual([wide.code, wide.heads['content-encoding'], wide.heads['content-length'], wide.body.toString() === words, tight.heads.etag === wide.heads.etag], [200, undefined, undefined, true, false])
+  assert.equal((await bring(long, { 'accept-encoding': 'br', 'if-none-match': tight.heads.etag })).code, 304)
+  assert.equal((await bring(long + '.none')).code, 404)
   // A page that takes a name while the old one is being sent: what is told and what is sent are the same file.
   writeFileSync(join(place, 'swap.txt'), 'a'.repeat(3e6))
   const swap = await new Promise((then) => request({ port: out.address().port, host: '127.0.0.1', path: '/swap.txt' }, (r) => {
