@@ -41,6 +41,7 @@ func run(work: String) -> void:
 		town.queue_free()
 		await process_frame
 	enclosed(work)
+	from_bytes(work)
 	forked()
 	bends()
 	parked()
@@ -57,6 +58,61 @@ func enclosed(work: String) -> void:
 	var spot := town.footing.standing(middle)
 	check(spot.is_finite() and (spot.x < 10 or spot.x > 95 or spot.z > -20 or spot.z < -82), "and nobody starts in it: %s" % spot)
 	town.free()
+
+
+# Town + Footing + Network + Sheet opened from in-memory bytes (no MEMFS town files on web) across two distinct towns.
+func from_bytes(work: String) -> void:
+	const Sheet := preload("res://addons/anka_world/streets/sheet.gd")
+	for name in ["town_right", "town_yard"]:
+		var dir := work.path_join(name)
+		var got := Town.read_from_bytes("res://virtual/" + name,
+			FileAccess.get_file_as_string(dir.path_join("town.json")),
+			FileAccess.get_file_as_bytes(dir.path_join("levels.bin")),
+			FileAccess.get_file_as_bytes(dir.path_join("walls.bin")))
+		check(not got.is_empty(), name + " read_from_bytes opens without disk folder")
+		var t := Town.new()
+		check(t.take(got), name + " takes byte-read town")
+		var net := Network.new()
+		var loader := Network.Loader.begin_bytes(net, FileAccess.get_file_as_bytes(dir.path_join("network.json")))
+		while not loader.step(0): pass
+		check(loader.ok, name + " network parsed from bytes")
+		t.set_network(net)
+		check(t.network() == net, name + " town.network() returns preloaded network")
+		check(t.network() == net, name + " P2 e: town.network() still returns preloaded network on second call")
+		if name == "town_yard":
+			var spot := t.footing.standing(Vector3(52, 0, -52))
+			check(spot.is_finite() and (spot.x < 10 or spot.x > 95 or spot.z > -20 or spot.z < -82), "byte-read footing finds streets without network.json on disk: %s" % spot)
+		var sheet := Sheet.new()
+		sheet.set_colours(JSON.stringify({"sections": {"s_0_0": [0, 0, 0.0]}, "light": {}}), PackedByteArray())
+		sheet.dress(t)
+		check(sheet.picture("s_0_0") == null and sheet._rows.has("s_0_0"), name + " sheet accepts in-memory colours")
+		t.free()
+	# P2 d: Footing.open_from_bytes() must not erase slope.y in the caller's plan.
+	const Footing := preload("res://addons/anka_world/streets/footing.gd")
+	var plan_d := {
+		"version": 1, "kerb": 0.1, "cell": 2.0, "section": 32.0, "sections": [],
+		"slope": {"x": 0.0, "z": 0.0, "columns": 2, "rows": 2, "cell": 10.0, "y": [1.0, 2.0, 3.0, 4.0]},
+	}
+	var f1 := Footing.new()
+	f1.open_from_bytes(plan_d, "res://virtual/d", PackedByteArray(), PackedByteArray())
+	check(plan_d.slope.has("y") and plan_d.slope.y.size() == 4, "P2 d: Footing mutated caller's plan.slope by erasing y")
+	var f2 := Footing.new()
+	f2.open_from_bytes(plan_d, "res://virtual/d", PackedByteArray(), PackedByteArray())
+	check(absf(f1.base(5.0, 5.0) - 2.5) < 0.01 and absf(f2.base(5.0, 5.0) - 2.5) < 0.01, "P2 d: second Footing from same plan lost heights (%s vs %s)" % [f1.base(5.0, 5.0), f2.base(5.0, 5.0)])
+	# P2 g: Town.read_from_bytes() with slope.over == "land" must refuse clearly without land_bytes, and succeed when given land_bytes.
+	var vals := PackedByteArray()
+	vals.resize(4 * 4 * 2 + 3 * 3)
+	vals.encode_s16(0, 0)
+	var land_bin := vals.compress(FileAccess.COMPRESSION_DEFLATE)
+	var land_town_json := JSON.stringify({
+		"version": 1, "kerb": 0.1, "cell": 2.0, "section": 32.0, "sections": [],
+		"slope": {"over": "land", "x": -4.0, "z": -4.0, "columns": 4, "rows": 4, "cell": 2.0},
+		"land": {"file": "land.bin", "cell": 2.0, "x": -4.0, "z": -4.0, "columns": 4, "rows": 4, "unit": 0.25, "first": 7.5},
+	})
+	var refused := Town.read_from_bytes("res://virtual/land_missing", land_town_json, PackedByteArray(), PackedByteArray())
+	check(refused.is_empty(), "P2 g: read_from_bytes() with slope.over=='land' and no land_bytes must return {}")
+	var accepted := Town.read_from_bytes("res://virtual/land_ok", land_town_json, PackedByteArray(), PackedByteArray(), land_bin)
+	check(not accepted.is_empty() and accepted.has("land") and absf(accepted.footing.base(0.0, 0.0) - 7.5) < 0.01, "P2 g: read_from_bytes() with land_bytes must populate land and footing")
 
 
 func loading(town: Town) -> void:
