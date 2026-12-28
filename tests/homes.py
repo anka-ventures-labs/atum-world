@@ -110,7 +110,11 @@ def case(name, rows, ground, dense, datum, cover):
     assert stands.max() < (0.65 if name == "flat" else 0.35), f"{name}: a window in no wall"
     assert (stands > 0.5).sum() == 3 * sum("bay" in t for t in told), f"{name}: {(stands > 0.5).sum()} panes stand out"
     if name == "flat": assert any("bay" in t for t in told), "no wall was long enough for a bay"
-    q, _, _, g = where["roofing"]
+    q, _, over, g = where["roofing"]
+    # Every roof, also the small one over the door, has the colour of its house and nothing in the numbers before it.
+    known = np.array([(*np.sqrt(tone), homes.COVERS[what]) for what, tone in {(cover, (0.2, 0.1, 0.07)), ("felt", (0.2, 0.1, 0.07)), homes.LOOK["flat"], homes.LOOK["roof"]}])
+    away = np.abs(over[:, None, 4:8] - known[None]).max(2).min(1)
+    assert away.max() < 0.02 and not over[:, 2:4].any(), f"{name}: roofs of colours that nobody asked for: {np.unique(over[away >= 0.02, 2:8].round(2), axis=0)[:3].tolist()}"
     assert (q[:, 1] > soil(q[:, 0], q[:, 2]) + 1.9).all(), f"{name}: a roof on the ground"
     p, _, uv, f = where["paint"]
     assert (uv[:, 4:6] > 0).all() and (uv[:, 4:6] < 1).all() and picture.max() > 0, f"{name}: a paint without a place"
