@@ -205,6 +205,25 @@ func _initialize():
 		root.add_child(one)
 		one.together = true
 		one.setup(styles, work.path_join("fronts-" + part))
+		# And the same again a bit at a time.
+		var slow := Fronts.new()
+		root.add_child(slow)
+		slow.together = true
+		var bits := Fronts.Bits.new()
+		check(slow.begin(styles, work.path_join("fronts-" + part), null, bits) and slow.get_child_count() == 0, "it does not wait for its turn")
+		var frames := 1
+		while bits.more(0.0): frames += 1
+		check(frames > 4 and slow.counted == one.counted and slow.get_child_count() == one.get_child_count() and slow._worn == one._worn and slow._kinds.size() == one._kinds.size(), "bit by bit it is another town: %s, %s" % [slow.counted, one.counted])
+		slow.begin_boxes(bits)
+		while bits.more(0.0): pass
+		one.boxes()
+		check(slow._boxes.size() == one._boxes.size() and range(slow._boxes.size()).all(func(k): return slow._boxes[k].mesh.surface_get_arrays(0) == one._boxes[k].mesh.surface_get_arrays(0)), "and other boxes")
+		slow.free()
+		one.free()
+		one = Fronts.new()
+		root.add_child(one)
+		one.together = true
+		one.setup(styles, work.path_join("fronts-" + part))
 		one.near = 60.0
 		one.shade = 20.0
 		for at in [there, there + Vector3(50, 0, 0), there + Vector3(400, 0, 0), there]:

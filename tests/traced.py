@@ -57,6 +57,14 @@ class Levels:
         return int(grid[int((z - row["at"][1]) / size * n), int((x - row["at"][0]) / size * n)])
 
 
+def floor(town, plan, x, z):
+    """What the ground is made of at a place, paint aside: the name of its finish."""
+    for f in sorted(town.glob("s_*.glb.bin")):
+        for t, k in zip(*coloured.sheet(f)):
+            d = [(t[(i + 1) % 3][0] - t[i][0]) * (z - t[i][1]) - (t[(i + 1) % 3][1] - t[i][1]) * (x - t[i][0]) for i in range(3)]
+            if min(d) >= 0 or max(d) <= 0: return plan["sheet"][k]
+
+
 def edges(levels, places):
     """Where along a row of places it changes from flush (1) to raised (2) or back."""
     seen = [levels(*p) for p in places]
@@ -86,6 +94,7 @@ def avenue(work):
     a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
     area = np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])) / 2
     of = {name: float(area[kind == k].sum()) for k, name in enumerate(plan["sheet"])}
+    check(floor(town, plan, 50, 3) == "road" and "concrete_road" not in of, "asphalt, where nobody says otherwise")
     check(abs(of["bike_green"] - 35) < 0.5 and 15 < of["zebra"] < 21 and abs(of["grass"] - 80 * 0.85) < 8, f"paint and grass have their sizes: {of}")
     own = tri[kind == plan["sheet"].index("line_centre")]
     check(len(own) and np.abs(own[..., 0]).min() > 109, "the map's own lines begin where the trace ends")
@@ -138,13 +147,14 @@ def colours(work, town, plan):
 def lane(work):
     print("A bending lane, on the left")
     line = [(30 * math.sin(t / 60), t) for t in range(-90, 91, 6)]
-    trace = [dict(name="Mill Lane", line=line, instead={"way/1": 0.0}, kerbs=dict(left=[[5, 3.0], [80, 3.0], [90, 2.0], [110, 2.0], [120, 3.0], [185, 3.0]], right=[[5, -3.0], [185, -3.0]]), backs=dict(left=[[5, 4.6], [60, 4.6], [60.1, None]], right=[[5, None]]), islands=[],
+    trace = [dict(name="Mill Lane", line=line, instead={"way/1": 0.0}, surface="concrete_road", kerbs=dict(left=[[5, 3.0], [80, 3.0], [90, 2.0], [110, 2.0], [120, 3.0], [185, 3.0]], right=[[5, -3.0], [185, -3.0]]), backs=dict(left=[[5, 4.6], [60, 4.6], [60.1, None]], right=[[5, None]]), islands=[],
                   paint=[dict(finish="line_yellow", line=[[20, 0], [170, 0]], apart=0.1)])]
     town, plan, net = street(work / "lane", -37.0, 145.0, {"1": ([(0, -90), (4, 0), (0, 90)], dict(highway="residential", width="4", sidewalk="none"))}, trace, "left")
     along, levels = traced.Along(line), Levels(town, plan)
     side = lambda s, o: levels(*along.at(s, o))
     check([side(30, 2.8), side(30, -2.8), side(100, 1.8), side(100, 2.6)] == [1, 1, 1, 1] or side(100, 2.6) == 2, "both kerbs follow the bend")
     check(side(30, 3.5) == 2 and side(30, 4.4) == 2, "a pavement on the left while it lasts")
+    check(floor(town, plan, *along.at(100, 1.2)) == "concrete_road" and floor(town, plan, 29.9, 89) == "road", "slabs of concrete where the trace says so, asphalt beyond its end")
     lanes = [np.array(l["points"]).reshape(-1, 3)[:, [0, 2]] for l in net["lanes"] if "junction" not in l]
     off = [np.median([along.where(p)[1] for p in l if 10 < along.where(p)[0] < 170]) * (1 if along.where(l[-1])[0] > along.where(l[0])[0] else -1) for l in lanes]
     check(len(off) == 2 and all(0.7 < o < 1.4 for o in off), f"everybody keeps left, along the bend: {np.round(off, 2)}")
