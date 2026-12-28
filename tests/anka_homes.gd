@@ -4,6 +4,7 @@ const Homes := preload("res://addons/anka_world/architecture/homes.gd")
 const Bits := preload("res://addons/anka_world/display/bits.gd")
 const Town := preload("res://addons/anka_world/streets/town.gd")
 const Sheet := preload("res://addons/anka_world/streets/sheet.gd")
+const Footing := preload("res://addons/anka_world/streets/footing.gd")
 
 var failed := 0
 
@@ -15,6 +16,20 @@ func check(good: bool, what: String) -> void:
 
 
 func _initialize() -> void: run.call_deferred(OS.get_cmdline_user_args()[0])
+
+
+# How far somebody gets who walks at the middle of a wall from two metres before it, and whether a car that far in is clear of it.
+func through(footing: Footing, w: Array) -> Array:
+	var a := Vector3(w[0], 0, w[1])
+	var b := Vector3(w[2], 0, w[3])
+	var out := (b - a).cross(Vector3.UP).normalized()
+	var mid := (a + b) * 0.5
+	var p := mid + out * 2.0
+	p.y = footing.base(p.x, p.z)
+	var from := p
+	for i in 80:
+		if footing.opens(p, p - out * 0.05, 0.184, 0.2): p -= out * 0.05
+	return [(from - p).dot(out), footing.body_clear(Transform3D(Basis.looking_at(-out), Vector3(mid.x, footing.base(mid.x, mid.z), mid.z)), Vector2(0.96, 2.4))]
 
 
 func corners(homes: Node3D) -> int:
@@ -47,6 +62,18 @@ func run(work: String) -> void:
 		var paints: Texture2D = once.looks.wall.get_shader_parameter("palette")
 		check(paints != null and paints.get_width() == 32, "and its paints")
 		check(once.told.walls.size() >= 8, "walls to run into: %d" % once.told.walls.size())
+		# A longer one stands alone in its middle.
+		var ground := Footing.new()
+		ground.open_from_bytes({"kerb": 0.0, "cell": 0.1, "section": 64.0, "slope": {}, "sections": []}, "", PackedByteArray(), PackedByteArray())
+		ground.places = [{"at": Rect2(-500, -500, 1000, 1000), "height": func(_x, _z): return 0.0}]
+		var long: Array = once.told.walls.reduce(func(best, w): return w if Vector2(w[0] - w[2], w[1] - w[3]).length() > Vector2(best[0] - best[2], best[1] - best[3]).length() else best)
+		check(through(ground, long)[0] > 3.5, "%s: nothing stands in the way yet: %s" % [name, through(ground, long)])
+		var solid := Homes.new()
+		root.add_child(solid)
+		check(solid.open(folder, ground), name + " opens on a ground")
+		var told_: Array = through(ground, long)
+		check(told_[0] < 2.0 and not told_[1], "%s: feet and wheels stop at the wall: %s" % [name, told_])
+		solid.queue_free()
 		once.light(Color(.2, .3, .6), Color(.6, .6, .6), 1.0, 0.0)
 		once.queue_free()
 		slowly.queue_free()
