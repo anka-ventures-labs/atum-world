@@ -1,5 +1,9 @@
 # Change log
 
+## Chunked 1 MiB parcel streaming in Later.bring() · 28 December 2026
+
+`tools/play/web/courier.js` and `addons/anka_world/onward/later.gd`: added `atumCourier.size(id)` and `atumCourier.slice(id, start, end)` so `Later.bring()` streams remote `.pck` parcels to `/tmp/*.pck` in 1 MiB chunks instead of copying the whole parcel into WASM linear memory at once (preventing multi-megabyte permanent WASM growth when bringing large parcels). Covered by `tests/page.mjs`.
+
 ## Byte-streamed towns, sheet colours, and per-clip deferred audio banks · 28 December 2026
 
 `audio/bank.gd`: added `Bank.open_later(index, clips_dir, later)`, `is_deferred()`, `has_loaded()`, and `prefetch()` to stream individual QOA clips via `Later.ask()` without keeping `sounds.bin` in browser MEMFS or loading unused clips. `audio/bed.gd`: defers `bank.stream()` until first audible `set_level()` on deferred banks so silent beds (`rain`, `crickets`, `horn`, etc.) stay unloaded until needed. `audio/voices.gd`: guards against `null` stream while an uncached remote clip is in flight. `streets/town.gd`, `streets/footing.gd`, and `streets/sheet.gd`: added `Town.read_from_bytes()`, `Town.set_network()` / `Footing.set_network()` (so `standing()` / `_find_streets()` never needs `network.json` on disk), and `Sheet.set_colours()` so towns can open straight from `Later` buffers without staying in MEMFS. Covered by `tests/anka_audio.gd` and `tests/anka_streets.gd`.
