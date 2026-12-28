@@ -907,14 +907,17 @@ func _stray(v: Dictionary, dt: float) -> void:
 			func(p): return _solid_free(p, half), func(p): return not _none_there(v, p, half))
 	var back: WayBack = out.back
 	if not back.ready:
-		# One at a time, or a pile-up would cost a frame.
-		if not _thinks: back.think(8)
+		# One at a time and time-budgeted, or a pile-up or dense street would cost a frame.
+		if not _thinks: back.think(8, 3000)
 		_thinks = true
 		return
 	if back.plan.is_empty():
 		var there := net.project(out.lane, _on_lane(out))
 		var yaw := angle_difference(atan2(-net.way(out.lane, there.s).x, -net.way(out.lane, there.s).z), out.pose.basis.get_euler().y)
-		if there.away < 1.8 and absf(yaw) < 0.4 and _leads(v, out.lane, there.s): _rejoin(v, there, yaw)
+		if there.away < 1.8 and absf(yaw) < 0.4:
+			var found_route := _route_for(v, out.lane, there.s)
+			if found_route != null: _rejoin(v, there, yaw, found_route)
+			else: _once_more(v)
 		else: _once_more(v)
 		return
 	var now := back.drive(out.pose, v.v, dt)
@@ -946,12 +949,12 @@ func _give_up(v: Dictionary) -> void:
 	if not v.has("to") and unseen.call(v.loose.pose.origin): _again(v)
 
 
-func _rejoin(v: Dictionary, there: Dictionary, yaw: float) -> void:
+func _rejoin(v: Dictionary, there: Dictionary, yaw: float, precomputed_route: Variant = null) -> void:
 	var id: int = v.loose.lane
 	var was: Vector3 = v.loose.pose.origin
 	v.merge({"loose": {}, "lane": id, "s": there.s, "side": there.off, "twist": yaw, "wait": 0.0, "lead": {"gap": 0.0, "v": 0.0}}, true)
 	if v.has("to"):
-		v.route = net.route(id, v.to, v.kind.width, v.kind.as)
+		v.route = precomputed_route if precomputed_route is PackedInt32Array else net.route(id, v.to, v.kind.width, v.kind.as)
 		v.stop = v.to_s if id == v.to else INF
 	choose(v)
 	_index()
@@ -972,19 +975,31 @@ func _none_there(v: Dictionary, p: Transform3D, half: Vector2) -> bool:
 func _lane_for(v: Dictionary) -> int:
 	var here := _on_lane(v.loose)
 	var way: Vector3 = -v.loose.pose.basis.z
-	var found := []
+	var near := []
 	for id in net.about(here, 24.0):
 		if net.is_turn(id) or not fits(id, v.kind): continue
 		var on := net.project(id, here)
 		if on.away > 24.0: continue
-		if _leads(v, id, on.s): found.append([on.away + 5.0 * (1.0 - way.dot(net.way(id, on.s))), id])
-	found.sort()
-	# The best one twice, then others.
-	return found[maxi(0, v.loose.tries - 1) % found.size()][1] if found else -1
+		near.append([on.away + 5.0 * (1.0 - way.dot(net.way(id, on.s))), id, on.s])
+	near.sort()
+	# Check reachability in score order so the common first-try case runs route() once instead of for every lane nearby.
+	var pick := maxi(0, v.loose.tries - 1)
+	var found := []
+	for row in near:
+		if not _leads(v, row[1], row[2]): continue
+		found.append(row[1])
+		if found.size() > pick: return row[1]
+	return found[pick % found.size()] if found else -1
+
+
+# Route to v.to (PackedInt32Array), empty PackedInt32Array when no routing is needed, or null when unreachable.
+func _route_for(v: Dictionary, id: int, s: float) -> Variant:
+	if not v.has("to"): return PackedInt32Array()
+	if id == v.to: return PackedInt32Array([id]) if s < v.to_s + 1.0 else null
+	var r := net.route(id, v.to, v.kind.width, v.kind.as)
+	return r if not r.is_empty() else null
 
 
 # Whether it can get from there to where it wants. Past the place on the same lane it cannot.
 func _leads(v: Dictionary, id: int, s: float) -> bool:
-	if not v.has("to"): return true
-	if id == v.to: return s < v.to_s + 1.0
-	return not net.route(id, v.to, v.kind.width, v.kind.as).is_empty()
+	return _route_for(v, id, s) != null

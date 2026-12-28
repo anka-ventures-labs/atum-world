@@ -134,4 +134,26 @@ func comes(folder: String, at: Vector3) -> void:
 	expect(hedges.get_child_count() == 0 and hedges.materials().is_empty() and hedges.counts().hedges == 0 and not hedges.follow(at + Vector3(900, 0, 0)), "Half a hedge is left behind")
 	hedges.fill(at)
 	expect(hedges.counts().hedges == 1 and hedges.get_child_count() >= 24, "It does not come back whole")
+	# Incremental leaf building under a tight budget produces bit-for-bit identical meshes to fill().
+	var full_h := Hedges.new()
+	var inc_h := Hedges.new()
+	root.add_child(full_h)
+	root.add_child(inc_h)
+	full_h.open(folder, {"far": 50.0, "twigs": 16.0})
+	inc_h.open(folder, {"far": 50.0, "twigs": 16.0})
+	var seg := PackedVector3Array([at + Vector3(0, 0, 5), at + Vector3(12, 0, 5)])
+	full_h.note("row", seg, same(2, 1.2), same(2, 2.0))
+	inc_h.note("row", seg, same(2, 1.2), same(2, 2.0))
+	full_h.fill(at)
+	var inc_steps := 0
+	while inc_h._follow(at, 1): inc_steps += 1
+	expect(inc_steps > 10 and inc_h.counts() == full_h.counts() and inc_h.get_child_count() == full_h.get_child_count(),
+		"Incremental hedge did not match fill (steps=%d, %s vs %s)" % [inc_steps, inc_h.counts(), full_h.counts()])
+	for ci in full_h.get_child_count():
+		var a0: Array = (full_h.get_child(ci).mesh as ArrayMesh).surface_get_arrays(0)
+		var a1: Array = (inc_h.get_child(ci).mesh as ArrayMesh).surface_get_arrays(0)
+		expect(a0[Mesh.ARRAY_VERTEX] == a1[Mesh.ARRAY_VERTEX] and a0[Mesh.ARRAY_INDEX] == a1[Mesh.ARRAY_INDEX],
+			"Incremental hedge mesh differs on child %d" % ci)
+	full_h.free()
+	inc_h.free()
 	hedges.free()

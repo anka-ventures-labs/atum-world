@@ -30,7 +30,9 @@ func run(work: String) -> void:
 		check(town.credit() == "Nobody, it is invented", "whoever drew the map is named")
 		await loading(town)
 		ground(town)
-		if name == "town_right": walking(town)
+		if name == "town_right":
+			walking(town)
+			routing(town)
 		for load in [[12, []], [26, [BIKE.merged({"share": 2.0})]]]: driving(town, name, load[0], load[1])
 		manners(town)
 		crowded(town, name)
@@ -457,3 +459,33 @@ func manners(town: Town) -> void:
 	var here := net.point(long, 20.0)
 	var found := net.nearest(here + net.way(long, 20.0).cross(Vector3.UP) * 0.5, net.way(long, 20.0))
 	check(found.lane == long and absf(found.s - 20.0) < 0.1 and absf(found.off - 0.5) < 0.05, "which lane somebody is in")
+
+
+# Binary-heap A* route() matches optimal Dijkstra cost with and without the admissible heuristic.
+func routing(town: Town) -> void:
+	var net := town.network()
+	var n := net.lanes.size()
+	check(net._inv_max_speed > 0.0, "contiguous town network enables admissible A* heuristic")
+	check(net.route(0, 0) == PackedInt32Array([0]), "route to self returns single lane")
+	var cost_of := func(path: PackedInt32Array) -> float:
+		if path.is_empty(): return INF
+		var total := 0.0
+		for i in range(1, path.size()):
+			var id := path[i]
+			total += net.length(id) / net.lanes[id].speed + (1.5 if net.is_turn(id) else 0.0)
+		return total
+	var saved_inv := net._inv_max_speed
+	var checked := 0
+	for a in range(0, n, maxi(1, n / 6)):
+		for b in range(0, n, maxi(1, n / 6)):
+			net._inv_max_speed = saved_inv
+			var ra := net.route(a, b, 1.9, "car")
+			net._inv_max_speed = 0.0
+			var rd := net.route(a, b, 1.9, "car")
+			var ca: float = cost_of.call(ra)
+			var cd: float = cost_of.call(rd)
+			check((is_inf(ca) and is_inf(cd)) or absf(ca - cd) < 1e-3,
+				"A* matches Dijkstra cost %d->%d (%.3f vs %.3f)" % [a, b, ca, cd])
+			checked += 1
+	net._inv_max_speed = saved_inv
+	check(checked >= 16, "checked %d route pairs" % checked)
