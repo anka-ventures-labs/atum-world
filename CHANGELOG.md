@@ -1,5 +1,13 @@
 # Change log
 
+## Fronts, verges and grass as one sees them from a car · 28 December 2026
+
+- `tools/houses/homes.py`: a front has its windows in groups of one, two or three lights, as many as fit between doors and corners; over the door a small roof on two posts (`porch`: "shed", "gable", "slab"), a window that stands out (`bay`), shutters, awnings (`cloth`), brick or boards up to the sills (`base`), the ends of the rafters below the eaves. Sides that another street runs by have the windows of a front (`seen`). `room` says how far a porch may come out.
+- `tools/streets/gardens.py`: `plan(..., verge=, trees=)` lays the planted strip between a kerb and those who walk, grass or bed, or a bed round each trunk where it is paved. `streets/sheet.gdshader` draws it on the pavement, with soil and leaves on the stone beside it.
+- `planting/turf.gd`: blades on the lawns of a whole town, on its hills too, out of the same pictures. `planting/lawn.gd` has `lay()` for that and is otherwise as it was.
+- `tools/streets/ground.py`: with `"houses": false` the ground goes on below the outlines of the map. A house that was measured is smaller than its outline or lies beside it, and one saw the sky through the ring between them.
+- Lawns have dry patches and bare ones. `tests/homes.py`, `tests/anka_homes.gd` and `tests/traced.py` try all of it on a level avenue with a pavement of 3 m and on a lane without one, blades on a slope of one in five.
+
 ## Coming and going without leaving traces · 28 December 2026
 
 - `streets/footing.gd`: `add_walls` counts the same rows once. A stretch of a street that is built again whenever somebody comes back added its railings and parked cars to the ground each time.

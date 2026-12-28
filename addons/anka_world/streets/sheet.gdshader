@@ -55,6 +55,14 @@ vec4 fallen(vec2 at, float much) {
 	return vec4(mix(vec3(.16, .085, .03), vec3(.3, .2, .07), dice.y)*(.6+.7*dice.z), here);
 }
 
+// Grass from above, a step away: tufts, patches of a drier green, and a place here and there that is trodden bare.
+vec3 grass_of(vec3 green, float fine, float tufts, float patchy, float broad) {
+	vec3 c = green*mix(.62, 1.42, smoothstep(.5, 1.5, tufts))*mix(vec3(1.3, 1.08, .8), vec3(.84, .94, .92), smoothstep(.75, 1.25, patchy));
+	return mix(c, mulch*1.45*mix(.7, 1.3, fine*.5), age*.7*smoothstep(1.22, 1.5, patchy*.45+broad*.45+fine*.15));
+}
+
+vec3 soil_of(float fine, float broad) { return mulch*mix(.5, 1.6, smoothstep(.5, 1.5, fine))*mix(.75, 1.25, broad*.5); }
+
 void vertex() {
 	what = int(UV.x+.5);
 	p = VERTEX.xz;
@@ -72,7 +80,7 @@ void fragment() {
 	vec3 worn = texture(cracks, q/metres.z).rgb;
 	vec2 bumps = (texture(relief, p/metres.x).rg*2.-1.);
 	vec3 c;
-	float rough = .86, shine = .4, bumpy = .7;
+	float rough = .86, shine = .4, bumpy = .7, planted = 0.;
 	if (kind == 0 || kind == 4) {
 		c = below*mix(1., fine, .8)*mix(1., broad, .3);
 		c *= 1.-age*(.55*worn.r+.42*worn.g);
@@ -111,11 +119,22 @@ void fragment() {
 				vec2 gum = floor(p/.33);
 				float spot = fract(sin(dot(gum, vec2(41.3, 289.1)))*43758.5);
 				c *= 1.-.38*step(.93, spot)*(1.-smoothstep(.012, .02+fwidth(p.x)*.7, length(p-(gum+.3+.4*fract(spot*vec2(91., 57.)))*.33)))*(1.-smoothstep(.01, .03, fwidth(p.x)));
-				vec4 leaf = fallen(p, .05*smoothstep(.8, 1.5, broad+blot*.4));
-				c = mix(c, leaf.rgb, leaf.a);
+				vec3 edge = vec3(-1.);
+				if (gardened) edge = (texture(yards, (p-place.xy)/place.z).rgb-.5)*2.*yard_reach;
+				vec4 leaf = fallen(p, .05*smoothstep(.8, 1.5, broad+blot*.4)+.16*smoothstep(-.7, -.1, max(edge.r, edge.g)));
+				if (max(edge.r, edge.g) > -.6) {
+					// The strip between the kerb and those who walk. Soil and clippings lie on the stone beside it.
+					float tufts = mix(fine, broad, .6), ragged = (tufts-1.)*.05, soft = fwidth(p.x)+fwidth(p.y)+.012;
+					float lawn = smoothstep(-soft, soft, edge.r+ragged), bed = smoothstep(-soft, soft, edge.g+ragged);
+					c *= 1.-.3*smoothstep(-.22, 0., max(edge.r, edge.g));
+					c = mix(c, soil_of(fine, broad), bed);
+					c = mix(c, grass_of(turf, fine, tufts, seen_as_light(texture(grain, p/11.)).g/means.x, broad), lawn);
+					planted = max(lawn, bed);
+				}
+				c = mix(c, leaf.rgb, leaf.a*(1.-.4*planted));
 			}
 		} else if (high < .5) c *= mix(.55, 1., smoothstep(0., .07, fract(UV.y+.5)))*.92;
-		bumpy = .5; rough = .9; shine = .3;
+		bumpy = mix(.5, 1.5, planted); rough = .9; shine = mix(.3, .12, planted);
 	} else if (kind == 3) {
 		// Of open ground the photograph says whether something grows there, whether it is paved, or bare.
 		float sum = (below.r+below.g+below.b)/(photographed ? max(light[what].g, .1) : 1.);
@@ -134,8 +153,8 @@ void fragment() {
 			float ragged = (tufts-1.)*.07, soft = fwidth(p.x)+fwidth(p.y)+.012;
 			float lawn = smoothstep(-soft, soft, edge.r+ragged), bed = smoothstep(-soft, soft, edge.g+ragged), stone = smoothstep(-soft, soft, edge.b);
 			float patchy = seen_as_light(texture(grain, p/11.)).g/means.x;
-			vec3 grass = mix(turf, below*vec3(1.02, 1.1, .82), .3)*mix(.62, 1.42, smoothstep(.5, 1.5, tufts))*mix(vec3(1.18, 1.05, .8), vec3(.86, .95, .92), smoothstep(.75, 1.25, patchy));
-			vec3 soil = mulch*mix(.5, 1.6, smoothstep(.5, 1.5, fine))*mix(.75, 1.25, broad*.5);
+			vec3 grass = grass_of(mix(turf, below*vec3(1.02, 1.1, .82), .3), fine, tufts, patchy, broad);
+			vec3 soil = soil_of(fine, broad);
 			vec3 flags = mix(vec3(.33, .315, .285), below, .25)*mix(vec3(1.), seen_as_light(texture(slab, inside(q)))/means.y, .75)*mix(1., broad, .14)*(1.-.35*worn.r);
 			vec2 slabs = vec2(joints*2.), j = abs(fract(q/slabs)-.5)*slabs, w = fwidth(q)*.7+.006;
 			vec2 cut = smoothstep(slabs*.5-.006-w, slabs*.5-.002, j)*min(vec2(1.), .012/w);

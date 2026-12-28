@@ -136,6 +136,15 @@ def colours(work, town, plan):
     check(light("road", -60, 4) * 1.4 < light("road", 60, 4) and 0.1 < light("road", 60, 4) < 0.14 and abs(light("ground", -60, 60) - 0.3) < 0.03, f"brought to a known light: asphalt {light('road', -60, 4):.3f} to {light('road', 60, 4):.3f}, ground {light('ground', -60, 60):.3f}")
     # A photograph of a late hour is yellow. Who knows that asphalt is grey gets it grey, and everything else by as much bluer.
     before = at(60, 4)
+    def off(x, z):
+        i, j = math.floor(x / size), math.floor(z / size)
+        a, n, _ = index["sections"][f"s_{i}_{j}"]
+        import io
+        return np.asarray(Image.open(io.BytesIO(blob[a:a + n])).convert("RGBA"), float)[int((z / size - j) * 128), int((x / size - i) * 128), 3] / 255 * coloured.RUT
+    check(max(off(x, z) for x in (45, 55, 65) for z in (1, -2)) < 0.4 and min(off(x, z) for x in (45, 55, 65) for z in (2.6, -3.6)) > 1.2 and off(50, 20) == coloured.RUT, f"each place of a road knows how far the middle of its lane is: {[round(off(55, z), 2) for z in (1, 1.8, 2.6, -2, -3.6, 20)]}")
+    told = coloured.coloured(town, photos, pixels=128, known=dict(road=[0.115, 0.12, 0.125], ground=[0.3, 0.2, 0.1]))
+    much = told["light"]
+    check(np.size(much["road"]) == 1 and np.size(much["ground"]) == 3 and much["ground"][0] > much["ground"][1] > much["ground"][2], f"a second colour that is known belongs to its own kind: {much}")
     coloured.coloured(town, photos, pixels=128, known=dict(road=[0.115, 0.12, 0.125]))
     index, blob = json.loads((town / "colours.json").read_text()), (town / "colours.bin").read_bytes()
     was, now = ((c / 255) ** 2.2 for c in (before, at(60, 4)))

@@ -143,6 +143,15 @@ def judge(folder, out, rules, at, sloping):
     up = np.abs(n[:, 0, 1]) < 0.1
     sides = [(kind(*(m + o * 0.2)[[0, 2]]), kind(*(m - o * 0.2)[[0, 2]])) for m, o in zip(p[up].mean(1), n[up, 0])]
     assert sum(s == (FLUSH, RAISED) for s in sides) > 0.95 * len(sides), "kerbs face away from the road"
+    # Whoever brings houses of their own finds whole ground below them, and nobody drives through it any more than before.
+    bare = out.parent / (out.name + "_bare")
+    builder.build(folder, bare, {**rules, "houses": False})
+    own = surfaces(bare)
+    assert not {"wall", "roof"} & set(own) and abs(sum(seen(*v) for v in own.values()) / whole - 1) < 0.004, "holes in the ground where houses would be"
+    assert (bare / "levels.bin").read_bytes() == raw, "another ground to walk on without the boxes"
+    p, n = own["kerb"]
+    up = np.abs(n[:, 0, 1]) < 0.1
+    assert not any(kind(*(m + o * 0.2)[[0, 2]]) == HOUSE for m, o in zip(p[up].mean(1), n[up, 0])), "a kerb across a house"
     # Nine metres were measured, so nine it is, and three on either side of it.
     across = [kind(*at(-70, z / 10)) for z in range(-90, 91)]
     assert abs(across.count(FLUSH) / 10 - 9) < 0.25, across.count(FLUSH)

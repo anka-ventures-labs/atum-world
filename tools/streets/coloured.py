@@ -180,6 +180,8 @@ def coloured(town, photos, above=None, pixels=256, known=None):
     size, names, n = plan["section"], plan["sheet"], round(plan["section"] / CELL)
     lanes = [np.array(l["points"]).reshape(-1, 3)[:, [0, 2]] for l in net["lanes"] if "junction" not in l and len(l["points"]) > 3]
     every_lane = [np.array(l["points"]).reshape(-1, 3)[:, [0, 2]] for l in net["lanes"]]
+    # Across a junction only those who go straight on wear a track. Everybody who turns takes a line of their own.
+    straight = [l for l, row in zip(every_lane, net["lanes"]) if "junction" not in row or len(l) > 1 and np.dot(l[1] - l[0], l[-1] - l[-2]) > 0.85 * np.linalg.norm(l[1] - l[0]) * np.linalg.norm(l[-1] - l[-2])]
     lines = [(np.concatenate([l[:-1] for l in lanes]), np.concatenate([l[1:] for l in lanes]))]
     rows = plan["sections"]
     high = None
@@ -237,7 +239,7 @@ def coloured(town, photos, above=None, pixels=256, known=None):
         inner = kind[ROUND:-ROUND, ROUND:-ROUND]
         inner = inner[inner.shape[0] // pixels // 2::inner.shape[0] // pixels, inner.shape[1] // pixels // 2::inner.shape[1] // pixels] if inner.shape[0] >= pixels else cv2.resize(inner, (pixels, pixels), interpolation=cv2.INTER_NEAREST)
         # A sixteenth of it tells how bright each kind is.
-        return row["id"], (made.astype("f2"), inner[::4, ::4], made[::4, ::4], driven(every_lane, inner, names, *at, size, pixels))
+        return row["id"], (made.astype("f2"), inner[::4, ::4], made[::4, ::4], driven(straight, inner, names, *at, size, pixels))
     def written(made, far):
         out = io.BytesIO()
         rgb = (np.clip(made.astype("f4"), 0, 1) ** (1 / 2.2) * 255 + 0.5).astype("u1")

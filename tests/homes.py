@@ -84,6 +84,8 @@ def case(name, rows, ground, dense, datum, cover):
         else: assert not one["stacks"], f"{name}: a chimney that is none"
         small = real < 45
         look = dict(kind="shed" if small else "spanish" if cover == "tile" else "bungalow", front=0, roof=(cover, (0.2, 0.1, 0.07)), seed=int(real), stacks=one["stacks"])
+        # On the level street everything that a front can have, on the slope a gable over the door and a second street beside the house.
+        if not small: look.update(dict(porch="shed", bay=True, shutters=(0.05, 0.1, 0.08), cloth=(0.3, 0.06, 0.04), base=("brick", (0.28, 0.11, 0.07), 0.55), room=7.0) if name == "flat" else dict(porch="gable", seen=(1,), room=3.4))
         if small: look["garage_at"] = (np.asarray(h["at"]) + [0, 8]).tolist()
         before = drawn.base.triangles()
         got = homes.draw(drawn, one, soil, look)
@@ -104,7 +106,10 @@ def case(name, rows, ground, dense, datum, cover):
     assert len(f) >= 2 * 4 * len([t for t in told if t["doors"]]), f"{name}: {len(f) // 2} panes"
     assert (p[:, 1] > soil(p[:, 0], p[:, 2]) + 0.25).all(), f"{name}: a window in the ground"
     rim = shapely.unary_union([Polygon(r).exterior for t in told for r in t["outline"]])
-    assert max(rim.distance(Point(a, b)) for a, b in p[::4, [0, 2]]) < 0.35, f"{name}: a window in no wall"
+    stands = np.array([rim.distance(Point(a, b)) for a, b in p[::4, [0, 2]]])
+    assert stands.max() < (0.65 if name == "flat" else 0.35), f"{name}: a window in no wall"
+    assert (stands > 0.5).sum() == 3 * sum("bay" in t for t in told), f"{name}: {(stands > 0.5).sum()} panes stand out"
+    if name == "flat": assert any("bay" in t for t in told), "no wall was long enough for a bay"
     q, _, _, g = where["roofing"]
     assert (q[:, 1] > soil(q[:, 0], q[:, 2]) + 1.9).all(), f"{name}: a roof on the ground"
     p, _, uv, f = where["paint"]
@@ -158,6 +163,21 @@ def garden(name):
     assert edge(at + way * 0.4)[1] > 0 and edge(at + way * (walk - 1.5))[0] > 0, f"{name}: no bed along the wall, or no lawn before it"
     kerb = plan["aprons"][0]
     assert kinds(*(np.array(kerb["at"]) + way * 0.4))[0] in gardens.ROADS, f"{name}: a lowered kerb that is not at the street"
+    # The strip between the kerb and those who walk: grass beside the house, stone with a bed round one trunk elsewhere. A narrow pavement has none.
+    broad = road - walk
+    trunk = at + way * (road - 0.9) + side * 22
+    strip = lambda px, pz: np.stack([np.hypot(px - x, pz - z) < 18, np.zeros(np.shape(px)), np.hypot(px - x, pz - z) >= 18], -1).astype(float)
+    green = gardens.plan(kinds, [house], seen, verge=strip, trees=[trunk.tolist()])
+    plan_, plan = plan, green
+    lies = [edge(at + way * (road - 0.7) + side * s)[0] for s in np.arange(-1.0, 2.0, 0.25)]
+    walked = [edge(at + way * (walk + 0.6) + side * s)[:2].max() for s in np.arange(-6.0, 6.0, 0.5)]
+    assert max(walked) < 0, f"{name}: something grows where people walk"
+    if broad > 2.5:
+        assert min(lies) > 0, f"{name}: no grass at the kerb of a pavement {broad:.1f} m wide: {lies}"
+        assert edge(drive + way * (road - 0.7))[0] < 0, f"{name}: grass across the drive"
+        if (kinds(*(trunk[:, None] + way[:, None] * [-0.3, 0.3])) == "pavement").all(): assert len(plan["strips"]) and np.hypot(*(plan["strips"] - trunk).T).max() < 1.1, f"{name}: a bed that is not round the trunk"
+    else: assert len(plan["strips"]) == 0 and kinds(*(at + way * (road + 0.5)))[0] in gardens.ROADS and edge(at + way * (road + 0.5))[0] < 0, f"{name}: something grows at a kerb with {broad:.1f} m beside it"
+    print(f"PASS verge, {name}: a pavement of {broad:.1f} m, {len(plan['strips'])} places for low shrubs")
     gardens.write(work / ("gardens_" + name.split("_")[0]), plan)
     print(f"PASS gardens, {name}: a drive of {road:.1f} m, a path of {walk:.1f} m, {len(plan['sections'])} pictures")
 
