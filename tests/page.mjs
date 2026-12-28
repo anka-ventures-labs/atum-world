@@ -10,6 +10,7 @@ import vm from 'node:vm'
 import { brotliDecompressSync } from 'node:zlib'
 import { publish } from '../tools/play/web/publish.mjs'
 import { handler, takes } from '../tools/play/web/serve.mjs'
+import { OLD_HEAP_STEP, patchHeap } from '../tools/play/web/heap.mjs'
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '../tools/play/web')
 const work = mkdtempSync(join(tmpdir(), 'page-'))
@@ -531,6 +532,25 @@ for (const parallel of [true, false]) {
   assert.equal(window.atumCourier.inflated(1), false, 'courier marked invalid deflate as inflated')
   assert.deepEqual(Array.from(new Uint8Array(window.atumCourier.peek(1))), Array.from(raw), 'courier inflate fallback altered raw bytes')
   window.atumCourier.drop(1)
+}
+
+// heap.mjs: narrow _emscripten_resize_heap growth step (~4%, min 8 MiB, max 16 MiB) and fail unless matched once.
+{
+  const sample = `var _emscripten_resize_heap=requestedSize=>{var oldSize=HEAPU8.length;for(var cutDown=1;cutDown<=4;cutDown*=2){${OLD_HEAP_STEP};return Math.max(requestedSize,overGrownHeapSize)}}`
+  const patched = patchHeap(sample)
+  assert.ok(!patched.includes(OLD_HEAP_STEP))
+  assert.throws(() => patchHeap('var unrelated=1;'), /found 0/)
+  assert.throws(() => patchHeap(OLD_HEAP_STEP + ';' + OLD_HEAP_STEP), /found 2/)
+  const stepOf = (oldMiB, reqMiB) => {
+    const box = { HEAPU8: { length: oldMiB * 1048576 }, Math }
+    vm.runInNewContext(patched, box)
+    return box._emscripten_resize_heap(reqMiB * 1048576) / 1048576
+  }
+  assert.equal(stepOf(64, 65), 72, '64 MiB grows by min 8 MiB -> 72 MiB')
+  assert.equal(stepOf(250, 251), 260, '250 MiB grows by 4% (+10 MiB) -> 260 MiB')
+  assert.ok(Math.abs(stepOf(344, 345) - (344 + 344 * 0.04)) < 1e-6, '344 MiB grows by ~4% (+13.76 MiB)')
+  assert.equal(stepOf(344, 374), 374, '344 MiB needing +30 MiB grows to 374 MiB without +68 MiB overshoot')
+  assert.equal(stepOf(500, 501), 516, '500 MiB caps step at max 16 MiB -> 516 MiB')
 }
 console.log('PASS page')
 process.exit()
