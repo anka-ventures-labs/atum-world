@@ -9,7 +9,7 @@ Zero visual changes; reduces transient WASM linear-memory growth and retained CP
 - `streets/footing.gd` and `streets/town.gd`: erase `slope.y` right after building `PackedFloat32Array`, clear `_net_ref` in `Footing.release_memory()`, and clear `_preloaded_net` in `Town.close()`.
 - `fronts/fronts.gd`: release `_walls`, `_grid`, and `_strips` at the end of `begin_boxes()` and clear `_kinds`, `_worn`, `_more`, `_styles`, `_stale`, and `_made` in `release_memory()`.
 - `people/player.gd`: clear `bytes`, `state`, and `doc` before loading rig textures.
-- `environment/scanned.gd`, `landscape/ground.gd`, and `onward/road.gd`: add `Scanned.put_texture()`, `Scanned.release_raw_names()`, and `Ground.warm()`, free diffuse images before decoding normals in `Ground._pile()`, and open remote stretches in `Road.start()` via `Stretch.Reader.begin(..., consume_staged=true)` so staged files in `/tmp` are deleted as each phase finishes.
+- `environment/scanned.gd`, `landscape/ground.gd`, `onward/stretch.gd`, and `onward/road.gd`: add `Scanned.put_texture()`, `Scanned.release_raw_names()`, `Ground.warm()`, and `Stretch.trim_heavy()`, free diffuse images before decoding normals in `Ground._pile()`, and in `Road.start()` release obsolete distant stretch buffers before opening remote stretches via `Stretch.Reader.begin(..., consume_staged=true)` so staged files in `/tmp` are deleted as each phase finishes.
 
 ## Chunked 1 MiB parcel streaming in Later.bring() · 28 December 2026
 
