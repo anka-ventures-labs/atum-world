@@ -1,5 +1,11 @@
 # Change log
 
+## Sections that take their pictures along · 28 December 2026
+
+- `tools/streets/carry.py`: a page that fetches the far sections of a town on the way had still brought the colours and gardens of all of them with its first download, for they lie in one file each. Now each section that travels later carries its own, as two more blocks (`COLR`, `YARD`) behind the meshes of its glTF. `streets/town.gd` finds them, `streets/sheet.gd` draws them like the others and drops them when the section goes. Run it on the copy that is published, after the files of the sections were moved. An app and an older page notice nothing. `tests/traced.py` and `tests/anka_sheet.gd` compare both ways on an avenue with a photograph and on a lane without one.
+- `tools/houses/planes.py` `estates()`: which houses one builder put up at once, by their width, roof and gaps, so that a court of fifty bungalows gets one paint and not fifty. `tests/homes.py` tries it on a court of bungalows with a street through it and on cabins, each beside a street where everybody built for themselves.
+- `planting/turf.gd` asks again for the picture of a section that was not there before, in place of remembering that it had none.
+
 ## A street that moves takes a look at what stands beside it · 28 December 2026
 
 Found by a second review of Wanderlust: alleys that had been put right by 1.1 m ran into the trees and poles that had been set by them as they were. Each has a test that failed first.

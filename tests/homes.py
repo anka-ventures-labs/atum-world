@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+import shapely.affinity
 from shapely.geometry import LineString, Point, Polygon, box
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -56,6 +57,26 @@ def survey(rows, ground, dense, datum, dice):
 
 
 def inside(tri, shape): return shapely.contains_xy(shape, tri[:, 0], tri[:, 2])
+
+
+def estate(name, yaw, wide, long, gap, lane, dice):
+    """A court of small houses that one builder put up, on both sides of a lane, two of them joined and one below a tree, beside a street where everybody built for themselves."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    put = lambda x, z, w, l: shapely.affinity.affine_transform(box(x - w / 2, z - l / 2, x + w / 2, z + l / 2), [c, -s, s, c, 300.0, -120.0])
+    court = [put((k % 8) * (wide + gap) + (lane if k % 8 > 4 else 0), (k // 8) * (long + gap), wide + dice.uniform(-0.3, 0.3), long + dice.uniform(-1, 1)) for k in range(24)]
+    court[9] = court[9].union(court[10]).convex_hull
+    street = [put(k * 13.0, -(long + 14), dice.uniform(7.5, 12), dice.uniform(10, 16)) for k in range(9)]
+    light = [(0.3 + dice.uniform(-0.03, 0.03),) * 3 for _ in court] + [(dice.uniform(0.05, 0.5),) * 3 for _ in street[:-1]] + [None]
+    light[3] = (0.17,) * 3
+    pitch = [0.34 + dice.uniform(-0.04, 0.04) for _ in court] + [*dice.uniform(0.15, 0.6, len(street) - 1), 0.0]
+    got = planes.estates(court + street, light, pitch)
+    assert len(set(got[:24].tolist())) == 1 and got[0] >= 0 and (got[24:] != got[0]).sum() >= 8, f"{name}: {got.tolist()}"
+    assert (planes.estates(court[:4] + street, light[:4] + light[24:], pitch[:4] + pitch[24:]) == -1).all(), f"{name}: four are no estate"
+    print(name, "an estate of", 24, "houses, and", len(street), "beside it that are none")
+
+
+estate("bungalows", 0.55, 6.0, 15.0, 2.8, 20.0, np.random.default_rng(1))
+estate("cabins", -1.2, 4.2, 7.0, 4.5, 9.0, np.random.default_rng(2))
 
 
 def case(name, rows, ground, dense, datum, cover):
