@@ -884,30 +884,18 @@ func fill(eye: Vector3) -> void:
 
 
 func follow(dt: float, eye: Vector3) -> void:
-	var t0 := Time.get_ticks_usec()
-	var th := 0
 	if houses and not houses.ready_far():
 		houses.step_far()
-		th = Time.get_ticks_usec() - t0
-	var tt0 := Time.get_ticks_usec()
 	town.follow(eye)
-	var tt := Time.get_ticks_usec() - tt0
-	var tf0 := Time.get_ticks_usec()
 	if houses and houses.ready_far(): houses.follow(eye - position)
-	var tf := Time.get_ticks_usec() - tf0
-	var tl0 := Time.get_ticks_usec()
 	land.follow(eye)
-	var tl := Time.get_ticks_usec() - tl0
 	if sea: sea.show_at(dt, eye)
 	for fall in falls: if fall.visible: fall.show_at(dt)
 	var far := away(eye)
 	if far < NEARER and _to_come: _to_come.pop_front().call()
-	if far <= CLOSE:
-		if parked: parked.sync(eye - position)
-		if visitors: visitors.step(dt, eye - position)
-	var tot := Time.get_ticks_usec() - t0
-	if OS.has_feature("web") and tot > 50000:
-		print("SLOW_STRETCH %s %.1f ms (houses_far=%.1f town=%.1f houses_near=%.1f land=%.1f)" % [id, tot * 0.001, th * 0.001, tt * 0.001, tf * 0.001, tl * 0.001])
+	if far > CLOSE: return
+	if parked: parked.sync(eye - position)
+	if visitors: visitors.step(dt, eye - position)
 
 
 ## Release heavy CPU/GPU references immediately on eviction (before queue_free completes).
