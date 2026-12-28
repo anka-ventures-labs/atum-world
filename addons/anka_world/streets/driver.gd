@@ -105,7 +105,6 @@ func setup(on, among: Traffic, sheet := {}, size := {}) -> void:
 	drive = Drive.new(sheet)
 	kind = Traffic.kind(size.merged({"length": 4.75, "width": 1.92, "axles": drive.car.axle}))
 	_half = Vector2(kind.width, kind.length) * 0.5
-	if traffic.net and not traffic.net.lanes.is_empty(): traffic.fits(0, kind)
 	if not traffic.lost.is_connected(_lost): traffic.lost.connect(_lost)
 
 
