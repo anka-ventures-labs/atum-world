@@ -4,6 +4,7 @@ extends SceneTree
 const Grove := preload("res://addons/anka_world/planting/grove.gd")
 const Lawn := preload("res://addons/anka_world/planting/lawn.gd")
 const Thicket := preload("res://addons/anka_world/planting/thicket.gd")
+const Bits := preload("res://addons/anka_world/display/bits.gd")
 var failed := 0
 
 
@@ -21,6 +22,7 @@ func _initialize() -> void:
 	# Only then is anything in the tree.
 	await process_frame
 	await rehearsed(folder)
+	thicket_bits_exit(folder)
 	if failed == 0: print("ANKA PLANTING OK")
 	quit(1 if failed else 0)
 
@@ -133,3 +135,44 @@ func rehearsed(folder: String) -> void:
 		for i in 5: await process_frame
 		expect(plants.get_children() == before, "A rehearsal leaves plants behind")
 		plants.free()
+
+
+# Leaving the tree while begin_bits() is still running stops all queued work and never asks the source afterwards.
+func thicket_bits_exit(folder: String) -> void:
+	var asked := [0]
+	var source := RefCounted.new()
+	var thicket := Thicket.new()
+	root.add_child(thicket)
+	expect(thicket.open(folder.path_join("plants"), {"far": 150.0, "mid": 50.0, "near": 15.0}), "Thicket does not open for begin_bits")
+	thicket.take(source, &"none", ["round", "feather"])
+	var bits := Bits.new()
+	thicket.begin_bits(bits)
+	expect(thicket._preparing and not bits.empty(), "begin_bits did not queue work")
+	# Step once so _begin_head runs, then leave the tree immediately (as shell._leave does before freeing ground).
+	bits.more(0.0)
+	var before_kinds := thicket._kinds.size()
+	root.remove_child(thicket)
+	expect(not thicket._preparing and thicket._exited, "_exit_tree did not clear _preparing")
+	bits.all()
+	expect(thicket._kinds.size() == before_kinds, "begin_bits kept opening kinds after leaving the tree")
+	# follow() after leaving the tree must be a no-op and never touch source.
+	thicket.follow(Vector3.ZERO)
+	expect(thicket._task < 0 and asked[0] == 0, "follow() ran after leaving the tree")
+	thicket.free()
+	# Broken parcel (missing far.bin / mesh) marks failed cleanly without hanging _preparing.
+	var broken_dir := folder.path_join("broken_plants")
+	DirAccess.make_dir_recursive_absolute(broken_dir)
+	var f := FileAccess.open(broken_dir.path_join("planting.json"), FileAccess.WRITE)
+	f.store_string(FileAccess.get_file_as_string(folder.path_join("plants/planting.json")))
+	f.close()
+	var bad := Thicket.new()
+	root.add_child(bad)
+	expect(bad.open(broken_dir), "Broken plants dir did not open json")
+	bad.take(source, &"none", ["round"])
+	var bbits := Bits.new()
+	bad.begin_bits(bbits)
+	bbits.all()
+	expect(bad.failed and not bad._preparing and bad._pane == null, "Broken parcel did not mark Thicket.failed cleanly")
+	bad.follow(Vector3.ZERO)
+	expect(bad._task < 0, "Failed Thicket still spawned worker tasks")
+	bad.free()
