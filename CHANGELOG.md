@@ -1,5 +1,13 @@
 # Change log
 
+## Out of the drive to the left · 28 December 2026
+
+A car that was told to drive itself took the lane that lay nearest, wherever it led: in Wanderlust it left the drive to the right, went round the planted island at the end of the street in a turn that no car can make, and came back past the drive. `streets/traffic.gd` weighs how near a lane is against how long the way is from there (`PER_SECOND`). New `network.quickest(from, already, to)` finds that in one search from all of them at once: 4 to 15 ms in a city of 2,000 lanes, where the nearest lane alone had cost 13 to 24. `anka_driver.gd` compares it with a search from each lane and asks for the shorter way out of a drive.
+
+## The way back into a lane does not depend on the machine in a test · 28 December 2026
+
+`streets/traffic.gd` `patience`: the microseconds in a step for whoever looks for their way back, 3,000 with a picture and none without. The limit had been fixed. A slow runner then looked at fewer ways a step than a fast one, `anka_driver.gd` ended elsewhere each time, and on GitHub it did not end within its 240 s.
+
 ## Coming and going without leaving traces · 28 December 2026
 
 - `streets/footing.gd`: `add_walls` counts the same rows once. A stretch of a street that is built again whenever somebody comes back added its railings and parked cars to the ground each time.
