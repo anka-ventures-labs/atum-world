@@ -1,5 +1,9 @@
 # Change log
 
+## A road still ends before a stretch of its own that is broken · 28 December 2026
+
+`onward/road.gd`: since a stretch that failed is marked, `_next()` left out one that lies in the game's own files as well. Nobody tried it again on the way, so the road did not end before it and one could drive off the ground. Only a downloaded one is left out now; `tests/anka_onward.gd` (broken) had caught it.
+
 ## A street that moves takes a look at what stands beside it · 28 December 2026
 
 Found by a second review of Wanderlust: alleys that had been put right by 1.1 m ran into the trees and poles that had been set by them as they were. Each has a test that failed first.
