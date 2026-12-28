@@ -1,5 +1,10 @@
 # Change log
 
+## Data-driven line of stops and contextual lessons (`feat/next-stop`) · 29 December 2026
+
+- `addons/anka_world/journey/line.gd`: added a pure `RefCounted` stop/step/lesson engine driven by plain-word conditions and results answered by the caller (`ask` / `perform`). Evaluates all playable stops and active steps in any order of arrival so work done early is never asked again, supports dormant data for unbuilt stops (`playable: false`) and capability-gated steps (`requires`), shows one contextual lesson at a time with `{action}` placeholders (zero key names or drawing), and persists progress and `lessons_enabled` in `snapshot()`/`restore()`.
+- `tests/anka_line.gd` (registered in `tests/run.sh`): verifies `line.gd` on two invented, unlike domains — a harbour ferry run and a pottery kiln workshop.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
