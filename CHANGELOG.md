@@ -2,7 +2,7 @@
 
 ## The eye on foot stays on its side of a wall and out of a car · 28 December 2026
 
-`camera/shoulder.gd` kept an arm of at least 0.48 m, so whoever stood with their back to a wall or a shut door was seen from behind it. There is no least arm any more: the eye comes up to the walker's own height as the arm goes, and `close()` says to draw a shadow only. `streets/ride.gd` told `footing.bodies` of the player's own car at height 0: in a town that lies higher, the eye went into the cabin. `anka_ride.gd` stands beside the car and against walls in both towns; both faults were seen to fail there first. Frames in a wall on foot went from 12 and 13 of 1,200 to 1 and 0. Found by a review of Wanderlust.
+`camera/shoulder.gd` kept an arm of at least 0.48 m, so whoever stood with their back to a wall or a shut door was seen from behind it. There is no least arm any more: the eye comes up to the walker's own height as the arm goes, and `close()` says to draw a shadow only. `streets/ride.gd` told `footing.bodies` of the player's own car at height 0: in a town that lies higher, the eye went into the cabin. `anka_ride.gd` stands beside the car and against walls in both towns; both faults were seen to fail there first. Frames in a wall on foot went from 12 and 13 of 1,200 to 1 and 0. `ride.set_down()` shuts the door that somebody was getting through. Found by a review of Wanderlust.
 
 ## Views: four in a car, over the shoulder on foot · 28 December 2026
 

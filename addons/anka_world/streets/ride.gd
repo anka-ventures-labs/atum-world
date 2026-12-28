@@ -175,6 +175,8 @@ func set_down(at: Transform3D) -> void:
 	for v in traffic.touched(driver.pose, _half + Vector2.ONE * 0.3): traffic.send_off(v)
 	car.transform = driver.stand(0.0)
 	_cut = true
+	_door = 9.0
+	if _handle: car.doors[_handle] = 0.0
 	_solid(Vector3.INF)
 
 

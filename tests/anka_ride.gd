@@ -253,6 +253,13 @@ func trip(folder: String, name: String) -> void:
 		walked = maxf(walked, walker.body.distance_to(stand))
 	check(walked > 0.8, name + "and free to go, %.1f" % walked)
 
+	ride.enter(eye)
+	for i in 20: ride.step(1 / 60.0)
+	var swung: float = ride.car.doors[ride._handle]
+	ride.set_down(ride.car.global_transform)
+	ride.step(1 / 60.0)
+	check(swung > 0.5 and ride.car.doors[ride._handle] == 0.0, name + "its door is shut where it is set down (%.2f)" % swung)
+
 	# Kept, and put back in another town that has a house there by now.
 	ride.restore(kept)
 	check(ride.view == "wide", name + "with the view that it had")
