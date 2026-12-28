@@ -1,5 +1,9 @@
 # Change log
 
+## Joints of a bridge · 29 December 2026
+
+- `tools/kerbside/street.py`: a deck takes `joints`, how wide the gaps are that part its edge, its rail and the walls on it over every row of columns and at both ends, and `panels`, the lengths that those walls are laid in and the foot of concrete that they stand on. A wall without either is one grey plane from bank to bank. They are lines a centimetre off the face in a finish that the deck has already, so no draw is added. `tests/kerb_street.py` measures them on a straight and on a skewed bridge.
+
 ## Homes on piers · 29 December 2026
 
 - `tools/houses/homes.py`: a kind of house `mobile`, for parks of mobile homes: the floor stands 0.62 m over the ground, small windows run along the sides, and `skirt` hides the piers with boards all the way round, from below the ground up to the floor. `eaves` is a look of its own now: a flat roof that ends in a board and has no parapet. No new shader. `tests/homes.py` draws one with a flat roof on level ground and one with a low gable on a slope.
