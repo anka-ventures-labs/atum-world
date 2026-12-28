@@ -4,6 +4,7 @@ extends SceneTree
 const Grove := preload("res://addons/anka_world/planting/grove.gd")
 const Lawn := preload("res://addons/anka_world/planting/lawn.gd")
 const Thicket := preload("res://addons/anka_world/planting/thicket.gd")
+const Bits := preload("res://addons/anka_world/display/bits.gd")
 var failed := 0
 
 
@@ -21,6 +22,7 @@ func _initialize() -> void:
 	# Only then is anything in the tree.
 	await process_frame
 	await rehearsed(folder)
+	thicket_bits_exit(folder)
 	if failed == 0: print("ANKA PLANTING OK")
 	quit(1 if failed else 0)
 
@@ -73,6 +75,14 @@ func grove(folder: String) -> void:
 
 # Two kinds unlike each other, a street tree and a pine: each plant wears the shape that is nearest to its own. Whether it is grown large or small says less than whether it is slender.
 func shapes() -> void:
+	# A shrub in blossom takes the colour that somebody chose. A tree from a photograph keeps some of its own green, and neither gets black.
+	var own := Vector3(.05, .055, .025)
+	var pink := Color8(170, 62, 112).srgb_to_linear()
+	var bloom := own * Thicket._tint(170 * 65536 + 62 * 256 + 112, own, Vector2(1.0, 1.9))
+	expect(is_equal_approx(bloom.x, own.x * 1.9) and is_equal_approx(bloom.y, pink.g), "Blossom is not of the colour chosen: %s" % bloom)
+	var tree := Thicket._tint(170 * 65536 + 62 * 256 + 112, own)
+	expect(is_equal_approx(tree.x, 1.2), "A tree gets lighter than before: %s" % tree)
+	expect(Thicket._tint(0, own) == Vector3.ONE * .45 and Thicket._tint(-1, own, Vector2(1.0, 1.9)) == Vector3.ONE, "A plant is black, or one without a colour gets one")
 	for made in [[[0, 7.0, 6.5, 4.2], [1, 8.0, 6.5, 7.8]], [[4, 15.0, 15.0, 6.3], [5, 15.0, 15.0, 12.0]]]:
 		var tall: float = made[0][2]
 		for i in 40:
@@ -125,3 +135,44 @@ func rehearsed(folder: String) -> void:
 		for i in 5: await process_frame
 		expect(plants.get_children() == before, "A rehearsal leaves plants behind")
 		plants.free()
+
+
+# Leaving the tree while begin_bits() is still running stops all queued work and never asks the source afterwards.
+func thicket_bits_exit(folder: String) -> void:
+	var asked := [0]
+	var source := RefCounted.new()
+	var thicket := Thicket.new()
+	root.add_child(thicket)
+	expect(thicket.open(folder.path_join("plants"), {"far": 150.0, "mid": 50.0, "near": 15.0}), "Thicket does not open for begin_bits")
+	thicket.take(source, &"none", ["round", "feather"])
+	var bits := Bits.new()
+	thicket.begin_bits(bits)
+	expect(thicket._preparing and not bits.empty(), "begin_bits did not queue work")
+	# Step once so _begin_head runs, then leave the tree immediately (as shell._leave does before freeing ground).
+	bits.more(0.0)
+	var before_kinds := thicket._kinds.size()
+	root.remove_child(thicket)
+	expect(not thicket._preparing and thicket._exited, "_exit_tree did not clear _preparing")
+	bits.all()
+	expect(thicket._kinds.size() == before_kinds, "begin_bits kept opening kinds after leaving the tree")
+	# follow() after leaving the tree must be a no-op and never touch source.
+	thicket.follow(Vector3.ZERO)
+	expect(thicket._task < 0 and asked[0] == 0, "follow() ran after leaving the tree")
+	thicket.free()
+	# Broken parcel (missing far.bin / mesh) marks failed cleanly without hanging _preparing.
+	var broken_dir := folder.path_join("broken_plants")
+	DirAccess.make_dir_recursive_absolute(broken_dir)
+	var f := FileAccess.open(broken_dir.path_join("planting.json"), FileAccess.WRITE)
+	f.store_string(FileAccess.get_file_as_string(folder.path_join("plants/planting.json")))
+	f.close()
+	var bad := Thicket.new()
+	root.add_child(bad)
+	expect(bad.open(broken_dir), "Broken plants dir did not open json")
+	bad.take(source, &"none", ["round"])
+	var bbits := Bits.new()
+	bad.begin_bits(bbits)
+	bbits.all()
+	expect(bad.failed and not bad._preparing and bad._pane == null, "Broken parcel did not mark Thicket.failed cleanly")
+	bad.follow(Vector3.ZERO)
+	expect(bad._task < 0, "Failed Thicket still spawned worker tasks")
+	bad.free()
