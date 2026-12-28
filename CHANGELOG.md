@@ -1,5 +1,16 @@
 # Change log
 
+## A road on a shelf in a bluff · 28 December 2026
+
+- `tools/streets/bank.py` and `streets/bank.gd` with `bank.gdshader`: a bank or bluff beside a street, drawn every metre and a half out of a laser survey in a hole that the town leaves for it. A town knows its ground every eight metres, which flattens whatever climbs twenty metres in ten. The slope meets the town's own ground along its rim, or ends upright against a wall that is built there and stops cars. `Bank.Heights` tells planting tools how high it is, without drawing it. The shader takes one picture.
+- `tools/measuring/ground.py`: streets with an `edge` divide the points of the grid between them by whose edge is nearest, so that a street on a shelf and one below it are both level across. `only` lays wide streets in wide beds, and `apart` allows two surveys to differ at a cliff.
+- `streets/sheet.gdshader`: `concrete_road` is a kind of its own, lanes of concrete with joints between them and across, darkened by oil and rubber in the middle of a lane. `lanes` is the size of a slab. `rim` leaves out the joint that a scan of a pavement has at its own edge, which had drawn slanting lines over turned slabs. No picture more than before.
+- `tools/streets/traced.py`: a traced street may say its `surface`, such as `"concrete_road"`.
+- `tools/kerbside/rails.py`, called by `tools/kerbside/street.py`: `rails` along a line (a balustrade with round-headed openings, a low wall, bars of steel), `footbridges` with ramps that wind, and `viaducts` for trains, on columns or on earth between two walls. All of it is hard, and one passes below what stands on columns.
+- `tools/houses/scattered.py`: `only` makes the houses of one part of a town, so that a game can fetch and leave a long town part by part.
+- `tools/streets/build.py` cuts a large town into blocks of eight by eight sections first. Before, each section was cut out of the outlines of the whole town. The ground is the same: on three towns no cell of the levels differs and no surface by more than a hundred-thousandth of a square metre.
+- `tests/bank.py` and `tests/anka_bank.gd` build a bank that climbs in a flat town and a hollow in a hilly one. `tests/ground.py`, `tests/kerb_street.py`, `tests/traced.py`, `tests/anka_sheet.gd` and `tests/lone_houses.py` cover the rest in two settings each.
+
 ## What stands beside a street, and is hard · 28 December 2026
 
 - `tools/kerbside/street.py`: `python3 -m tools.kerbside.street PLAN.json TOWN OUT` builds everything that stands beside the streets of a town from one plan of places: wooden poles with their cross-arms, the wires between them, lamps, stop signs, bus stops, bins, hydrants, and flat skewed bridges overhead with columns, beams, barriers, sound walls and paved banks. One mesh for each square of the town, all paint in one surface. New in `things.py`: `stop_sign`, `bus_stop`, `bin_`. `mesh.write` takes meshes without a picture layout.
