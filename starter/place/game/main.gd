@@ -220,7 +220,7 @@ func act(id: String) -> void:
 		"self":
 			if ride.driver.driving_itself(): ride.driver.release()
 			elif not show_round(): hud.say("No way leads there")
-		"view": ride.outside = not ride.outside
+		"view": hud.say({"chase": "Behind the car", "wide": "Farther behind it", "hood": "Over the bonnet", "seat": "In the seat"}[ride.next_view()])
 		"rescue": hud.curtain.across(ride.rescue)
 		"time":
 			clock.next()

@@ -19,6 +19,13 @@ def case(work, name, at, askew):
             "buses": [{"at": [x + 12, z + 9], "to": [0, -1], "canopy": True, "bench": True, "bin": True}, {"at": [x + 20, z + 9], "to": [1, 0]}], "bins": [{"at": [x, z - 5]}], "hydrants": [{"at": [x, z - 7]}],
             "decks": [{"zero": [x + 60, z], "way": [np.cos(askew), np.sin(askew)], "edge": [-9, 9], "ends": [[-16, 12], [-10, 18]], "deck": [[-20, high], [20, high + .3]], "slab": .2, "beam": [1.0, .35, 2.3], "bents": [.3, .7],
                        "column": [.8, 5.0], "barrier": .8, "middle": 0.0, "walls": [{"line": [[-30, 9], [30, 9]], "top": high + 3}]}]}
+    # A balustrade that bends on the ground, a low wall, a rail of bars, and a bridge for people with a ramp that turns.
+    up = float(base(x - 40, z)) + 5.0
+    plan["rails"] = [{"line": [[x - 10, z + 12], [x + 8, z + 14], [x + 20, z + 20]], "style": "arches"}, {"line": [[x - 10, z - 12], [x + 20, z - 12]], "style": "wall", "high": .8, "thick": .6}, {"line": [[x, z - 16], [x + 12, z - 16]], "style": "bars"}]
+    plan["footbridges"] = [{"line": [[x - 40, z - 20, up], [x - 40, z + 12, up], [x - 30, z + 12, up - 1.0]], "columns": [[x - 40, z - 18], [x - 40, z + 10]]}]
+    # And one for trains, whose ramp of earth begins at the ground.
+    low, much = max(float(base(x + v, z - 60)) + kerb for v in range(-15, 80, 5)), 8.0
+    plan["viaducts"] = [{"line": [[x - 15, z - 60, low], [x + 25, z - 60, low + much], [x + 75, z - 50, low + much]], "columns": [[x + 35, z - 58], [x + 60, z - 53]], "filled": [[0, 40]]}]
     out = work / ("things_" + name)
     said = street.build(plan, work / name, out)
     made = json.loads((out / "street.json").read_text())
@@ -65,9 +72,24 @@ def case(work, name, at, askew):
     assert .95 < hangs < 1.1, f"{name}: its underside hangs {hangs:.2f} m below the road"
     columns = [r for r in made["posts"] if len(r) == 5 and r[2] == .8]
     assert len(columns) >= 6 and all(r[3] < high for r in columns), f"{name}: {len(columns)} columns"
-    tops = [w[4] for w in made["walls"]]
+    # Whoever leans on a rail does not fall: along each of them a wall as high as it is, and concrete over the whole of it.
+    for r in plan["rails"]:
+        for (ax, az), (bx, bz) in zip(r["line"], r["line"][1:]):
+            for t in (.1, .5, .9):
+                px, pz = ax + (bx - ax) * t, az + (bz - az) * t
+                w = min(made["walls"], key=lambda w: abs((w[2] - w[0]) * (pz - w[1]) - (w[3] - w[1]) * (px - w[0])) / max(np.hypot(w[2] - w[0], w[3] - w[1]), .1) + 9 * (not min(w[0], w[2]) - .1 <= px <= max(w[0], w[2]) + .1))
+                assert abs(w[4] - ground(px, pz) - r.get("high", 1.07)) < .3, f"{name}: a rail {w[4] - ground(px, pz):.2f} m high"
+                assert (np.hypot(points[:, 0] - px, points[:, 2] - pz) < 1.7).any(), f"{name}: a gap in a rail"
+    path = plan["footbridges"][0]
+    deck = points[(abs(points[:, 0] - x + 40) < 1.21) & (abs(points[:, 2] - z) < 6) & (points[:, 1] > up - 1)]
+    assert abs(deck[:, 1].min() - up + .55) < .01 and abs(deck[:, 1].max() - up - 1.12) < .03, f"{name}: the footbridge goes from {deck[:, 1].min() - up:.2f} to {deck[:, 1].max() - up:.2f}"
+    train = [w for w in made["walls"] if abs(w[1] - z + 60) < 6 and w[0] < x + 26]
+    assert len(train) >= 12 and all(w[5] < ground(w[0], w[1]) for w in train), f"{name}: one walks through the ramp of the trains"
+    assert sum(p[2] == 1.8 and p[3] - p[4] > much - 2 for p in made["posts"]) == 2 and not [w for w in made["walls"] if w[0] > x + 36 and w[1] < z - 40], f"{name}: nobody passes below the trains"
+    assert sum(abs(p[0] - x + 40) < .01 for p in made["posts"]) == 2, f"{name}: a footbridge without its columns"
+    tops = [w[4] for w in made["walls"] if abs(w[1] - z) < 25]
     assert abs(max(tops) - high - 3) < .001, f"{name}: the wall on it"
-    assert said["triangles"] < 12000, said
+    assert said["triangles"] < 26000, said
     return said
 
 

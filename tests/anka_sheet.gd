@@ -38,6 +38,7 @@ func run(work: String) -> void:
 					check((mat.get_shader_parameter("photographed") == true) == row[1], "colours only where there is a photograph")
 					var kinds: PackedInt32Array = mat.get_shader_parameter("kinds")
 					check(kinds[town.plan.sheet.find("road")] == 0 and kinds[town.plan.sheet.find("kerb")] == 2, "each finish is what it is called")
+					if not row[1]: check(kinds[town.plan.sheet.find("concrete_road")] == 6 and kinds[town.plan.sheet.find("path")] != 6, "a street of concrete has its joints between the lanes")
 					var most := 0.0
 					var uv: PackedVector2Array = mesh.mesh.surface_get_arrays(i)[Mesh.ARRAY_TEX_UV]
 					for p in uv: most = maxf(most, p.x)

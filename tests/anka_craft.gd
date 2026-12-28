@@ -8,6 +8,8 @@ const Carry := preload("res://addons/anka_world/props/carry.gd")
 const Shapes := preload("res://addons/anka_world/props/shapes.gd")
 const Hull := preload("res://addons/anka_world/water/float.gd")
 const Boom := preload("res://addons/anka_world/camera/boom.gd")
+const Sight := preload("res://addons/anka_world/camera/sight.gd")
+const Ground := preload("res://addons/anka_world/walking/ground.gd")
 const Lens := preload("res://addons/anka_world/vehicles/lens.gd")
 const Refine := preload("res://addons/anka_world/people/refine.gd")
 const Legend := preload("res://addons/anka_world/interface/legend.gd")
@@ -140,6 +142,18 @@ func boom() -> void:
 	check(still.place(corridor, Vector3(0, 1.5, 0), Vector3.BACK, 0.0, Vector3.RIGHT, 0.0, 1.0 / 60.0).is_finite(), "An arm of no length")
 	near(Boom.reach(func(p): return p.z < 1.3, Vector3.ZERO, Vector3.BACK, 3.0), 1.3, 0.01, "Reach finds the wall")
 	near(Boom.reach(func(_p): return true, Vector3.ZERO, Vector3.BACK, 3.0), 3.0, 1e-5, "Open air")
+	# The same out of a house's boxes: a wall on a bearing, one that the eye looks over, a ceiling, and a wall in one's back.
+	var house := Ground.new()
+	house.floors = [{"min_x": -3.0, "max_x": 3.0, "min_z": -3.0, "max_z": 3.0, "y": 0.0}]
+	house.blocks = {"wall": {"at": Vector3(0, 1.2, 2.0), "size": Vector3(4, 2.4, 0.1), "rotation": 0.5}, "low": {"at": Vector3(-2.0, 0.4, 0), "size": Vector3(0.1, 0.8, 4)}}
+	var sight = Sight.about(house, Vector3.UP * 1.2, 4.0)
+	near(sight.reach(Vector3(0, 1.2, 0), Vector3.BACK, 3.3), 2.0 - 0.2 / cos(0.5), 1e-3, "The wall, whichever way it stands")
+	near(sight.reach(Vector3(0, 1.2, 0), Vector3.LEFT, 3.3), 3.3, 1e-5, "Over the low one")
+	near(sight.reach(Vector3(0, 0.6, 0), Vector3.LEFT, 3.3), 1.8, 1e-4, "Not through it")
+	near(sight.reach(Vector3(0, 1.2, 0), Vector3.UP, 3.3), 1.15, 1e-4, "Under the ceiling")
+	check(sight.reach(Vector3(-1.84, 0.6, 0), Vector3.LEFT, 1.0) == 0.0 and sight.reach(Vector3(-1.84, 0.6, 0), Vector3.RIGHT, 1.0) == 1.0, "Whoever leans on it looks away from it, not through")
+	check(sight.fits(Vector3(0, 1.2, 1.0)) and not sight.fits(Vector3(0, 1.2, 2.05)) and not sight.fits(Vector3(0, 2.6, 0)) and sight.fits(Vector3(4, 2.6, 0)), "Room for the eye")
+	check(Sight.about(house, Vector3.UP, 4.0, sight, 0.05) == sight and Sight.about(house, Vector3.UP, 4.0, sight, 0.2) != sight, "It looks round again")
 
 
 func lenses() -> void:

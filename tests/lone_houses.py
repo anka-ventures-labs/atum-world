@@ -453,6 +453,9 @@ def main(work):
     assert abs(town.area("way/2").area - 144) < 2, "a house drawn anew has its old outline"
     scattered.main(work / "plain/plan.json", work / "houses-plain")
     (work / "houses-plain.json").write_text(json.dumps(said))
+    # One part of a town for itself: what it names, just as it stands in the whole.
+    all_, some = scattered.make(plan, work / "plain")["houses"], scattered.make({**plan, "only": ["way/2"]}, work / "plain")["houses"]
+    assert len(all_) > 1 and some == [h for h in all_ if h["id"].startswith("way/2")], [h["id"] for h in some]
     for wrong, words in (({"shift": {"way/9": [1, 1]}}, "way/9"), ({"outlines": {"way/9": ring}}, "way/9")):
         try: scattered.Map(work / "plain/map/map.osm", wrong).place([AT[0] - 0.002, AT[1] - 0.002, AT[0] + 0.002, AT[1] + 0.002])
         except SystemExit as no: assert words in str(no)
