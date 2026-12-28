@@ -1,5 +1,9 @@
 # Change log
 
+## Homes on piers · 29 December 2026
+
+- `tools/houses/homes.py`: a kind of house `mobile`, for parks of mobile homes: the floor stands 0.62 m over the ground, small windows run along the sides, and `skirt` hides the piers with boards all the way round, from below the ground up to the floor. `eaves` is a look of its own now: a flat roof that ends in a board and has no parapet. No new shader. `tests/homes.py` draws one with a flat roof on level ground and one with a low gable on a slope.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
