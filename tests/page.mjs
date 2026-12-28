@@ -616,7 +616,7 @@ for (const parallel of [true, false]) {
       getShaderParameter(s) { return s.ok }
       getShaderInfoLog() { return '' }
       deleteShader() {}
-      createProgram() { return { id: nextId++, with: [], samplers: {} } }
+      createProgram() { return { id: nextId++, with: [], samplers: { u_tex: 0, u_cube: 0 } } }
       attachShader(p, s) { p.with.push(s) }
       detachShader(p, s) { p.with = p.with.filter((x) => x !== s) }
       transformFeedbackVaryings(p, n, m) { p.out = n; p.how = m }
@@ -712,6 +712,7 @@ for (const parallel of [true, false]) {
         return p === 0x8A28 ? this.st.ubo0 : p === 0x8A29 ? this.st.ubo0Start : p === 0x8A2A ? this.st.ubo0Size : null
       }
       drawArrays(mode, first, count) {
+        if (this.st.tfActive && !this.st.tfPaused) { this.glErr = 0x0502; throw new Error('drawArrays while transform feedback active') }
         draws.push({
           mode, first, count, prog: this.st.prog?.id, scissor: [...this.st.sc], scOn: this.st.scOn, vp: [...this.st.vp],
           fbo: this.st.drawFbo?.id ?? null, samplers: { ...(this.st.prog?.samplers ?? {}) }, uboBytes: this.st.ubo0?.bytes ?? 0,
@@ -861,6 +862,27 @@ for (const parallel of [true, false]) {
   assert.equal(reloadEnv.ctx.atumAhead.readyFor('big_sur'), true, 'reloaded place big_sur must be ready at boot')
   assert.equal(reloadEnv.ctx.atumAhead.readyFor('drive'), false, 'Santa Monica drive stays deferred when reloading at big_sur')
   assert.equal(reloadEnv.canvas.gl.linked, 2, 'only early + big_sur linked on mid-trip reload')
+
+  // 7. F8: sampler uniforms reset to 0 before program goes to Godot, and warming skips while transform feedback is active & unpaused.
+  const f8Env = makeStatefulEnv({ record: false })
+  const f8gl = f8Env.canvas.getContext('webgl2')
+  f8Env.ctx.atumAhead.begin(f8Env.canvas, pipeList)
+  await f8Env.ctx.atumAhead.ready
+  assert.ok(f8Env.draws.every((d) => d.samplers.u_tex !== d.samplers.u_cube), 'warm draw used unique sampler units')
+  const handed = make(f8gl, vertex(1), fragment(1))
+  assert.ok(handed.ahead, 'expected warmed program from ahead')
+  assert.deepEqual(handed.ahead.samplers, { u_tex: 0, u_cube: 0 }, 'sampler uniforms must be reset to 0 before handing program to Godot')
+  // Transform feedback active & unpaused: warming must wait (no draw, no GL error), then proceed once paused.
+  const drawsBeforeTf = f8Env.draws.length
+  f8gl.st.tfActive = true
+  f8gl.st.tfPaused = false
+  const tfDone = f8Env.ctx.atumAhead.soon('big_sur', true)
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(f8Env.draws.length, drawsBeforeTf, 'must not issue warm draws while transform feedback is active and unpaused')
+  assert.equal(f8gl.getError(), 0, 'transform feedback guard must leave zero GL errors')
+  f8gl.st.tfPaused = true
+  await tfDone
+  assert.equal(f8Env.draws.length, drawsBeforeTf + 1, 'warm draw must resume once transform feedback is paused')
 }
 console.log('PASS page')
 process.exit()
