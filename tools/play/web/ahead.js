@@ -173,8 +173,9 @@
   }
   function prefer(name) {
     try {
-      if (!name || name === 'early' || name === 'drive' || name === 'sm') globalThis.localStorage?.removeItem(PREFER_KEY)
-      else globalThis.localStorage?.setItem(PREFER_KEY, String(name))
+      const cleaned = String(name ?? '').split(/[\s,]+/).filter((n) => n && n !== 'early' && n !== 'sm')
+      if (!cleaned.length || (cleaned.length === 1 && cleaned[0] === 'drive')) globalThis.localStorage?.removeItem(PREFER_KEY)
+      else globalThis.localStorage?.setItem(PREFER_KEY, cleaned.join(' '))
     } catch {}
   }
   function readPrefer() {
@@ -355,12 +356,12 @@
       }
     }
 
-    // Reload in the middle of the trip: prefer the saved place's occasion before Santa Monica 'drive'.
+    // Reload in the middle of the trip (or in the evening): prefer the saved occasion(s) before Santa Monica 'drive'.
     const preferName = recording ? '' : readPrefer()
-    const preferBit = preferName ? occBit(preferName, false) : 0
-    const usePrefer = !recording && preferBit !== 0 && preferBit !== 1 && preferBit !== 2
-    activeMask = usePrefer ? (1 | preferBit) : 3
-    urgentMask = usePrefer ? preferBit : 0
+    const preferMask = preferName ? (occMask(preferName, false) & ~1) : 0
+    const usePrefer = !recording && preferMask !== 0 && preferMask !== 2
+    activeMask = usePrefer ? (1 | preferMask) : 3
+    urgentMask = usePrefer ? preferMask : 0
 
     const keys = new Array(plan.shaders.length), live = new Map(), uses = new Map()
     if (recording) {
@@ -391,8 +392,8 @@
       }
       lines.length = plan.lines.length
       for (let i = 0; i < plan.lines.length; i++) lines[i] = usedLines[i] ? plan.lines[i] : ''
-      // Standby holds rows not compiled at startup (including 'drive' when reloading elsewhere so returning to SM still prepares it).
-      const keepStandbyMask = usePrefer ? ~1 : ~3
+      // Standby holds all non-early-only rows (including 'drive' in multi-occasion lists) so they can be dropped on departure and rebuilt on return.
+      const keepStandbyMask = (usePrefer || occasions.length > 2) ? ~1 : ~3
       for (const row of keepRows) if ((row[3] & keepStandbyMask) !== 0) standby.push(row)
     }
     plan = null
@@ -411,10 +412,10 @@
 
     const densityRows = normalized.filter((r) => (r[2] & BIT) !== 0)
     const earlyRows = densityRows.filter((r) => (r[3] & 1) !== 0)
-    const secondaryBit = usePrefer ? preferBit : 2
+    const secondaryBit = usePrefer ? preferMask : 2
     const secondaryRows = densityRows.filter((r) => (r[3] & 1) === 0 && (r[3] & secondaryBit) !== 0)
-    // Boot mask covers early (+ reloaded place on mid-trip reload); on fresh start, drive warms immediately after behind the opening cards.
-    const bootPipeMask = usePrefer ? (1 | preferBit) : 1
+    // Boot mask covers early (+ reloaded occasion(s) on mid-trip/evening reload); on fresh start, drive warms immediately after behind the opening cards.
+    const bootPipeMask = usePrefer ? (1 | preferMask) : 1
     told.all = earlyRows.length
     told.pipesAll = 0
     told.pipesDone = 0

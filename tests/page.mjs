@@ -1047,6 +1047,39 @@ for (const parallel of [true, false]) {
   const timersAfterDone = stuckEnv.getTimers()
   await new Promise((r) => setTimeout(r, 120))
   assert.equal(stuckEnv.getTimers(), timersAfterDone, 'timers must stop completely after unsignaled fence gives up')
+
+  // 11. F2 & F3 (engine): drive stays in standby on fresh start (can be dropped via over('drive') and rebuilt via soon('drive', true));
+  // reloading at big_sur then returning to SM via soon('drive', true) builds drive; multi-occasion prefer('big_sur town') boots both.
+  const f2Fresh = makeStatefulEnv({ record: false })
+  f2Fresh.ctx.atumAhead.begin(f2Fresh.canvas, pipeList)
+  await f2Fresh.ctx.atumAhead.ready
+  assert.equal(f2Fresh.ctx.atumAhead.readyFor('drive'), true, 'fresh start compiles drive')
+  const delBeforeDrive = f2Fresh.canvas.gl.linked
+  f2Fresh.ctx.atumAhead.over('drive')
+  assert.ok(f2Fresh.ctx.atumAhead.pending('drive') > 0, 'after over(drive), exclusive drive rows must remain rebuildable in standby')
+  await f2Fresh.ctx.atumAhead.soon('drive', true)
+  assert.equal(f2Fresh.ctx.atumAhead.readyFor('drive'), true, 'returning to drive must rebuild exclusive drive rows')
+  assert.ok(f2Fresh.canvas.gl.linked > delBeforeDrive, 'rebuilding drive must re-link its dropped exclusive program')
+  // Reload at big_sur (prefer('big_sur')), then return to Santa Monica (soon('drive', true)).
+  const bixbyStore = new Map()
+  const f2Save = makeStatefulEnv({ record: false, storage: bixbyStore })
+  f2Save.ctx.atumAhead.prefer('big_sur')
+  const f2Rel = makeStatefulEnv({ record: false, storage: bixbyStore })
+  f2Rel.ctx.atumAhead.begin(f2Rel.canvas, pipeList)
+  await f2Rel.ctx.atumAhead.ready
+  assert.equal(f2Rel.ctx.atumAhead.readyFor('big_sur'), true)
+  assert.ok(f2Rel.ctx.atumAhead.pending('drive') > 0, 'drive is deferred after reload at big_sur')
+  await f2Rel.ctx.atumAhead.soon('drive', true)
+  assert.equal(f2Rel.ctx.atumAhead.readyFor('drive'), true, 'returning from Bixby to SM prepares deferred drive')
+  // Multi-occasion prefer (e.g. evening reload: 'big_sur town' or 'drive evening').
+  const eveStore = new Map()
+  const f3Save = makeStatefulEnv({ record: false, storage: eveStore })
+  f3Save.ctx.atumAhead.prefer('big_sur town')
+  const f3Rel = makeStatefulEnv({ record: false, storage: eveStore })
+  f3Rel.ctx.atumAhead.begin(f3Rel.canvas, pipeList)
+  await f3Rel.ctx.atumAhead.ready
+  assert.equal(f3Rel.ctx.atumAhead.readyFor('big_sur town'), true, 'multi-occasion prefer prepares all named occasions at boot')
+  assert.ok(f3Rel.ctx.atumAhead.pending('drive') > 0, 'unpreferred drive stays deferred during multi-occasion reload')
 }
 console.log('PASS page')
 process.exit()

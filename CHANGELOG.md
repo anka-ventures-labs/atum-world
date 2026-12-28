@@ -11,6 +11,7 @@
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F4): adapted open-play throttling threshold to the machine's steady rAF frame time, added bounded postponements (`MAX_PLAY_POSTPONE = 4`) so slow machines always make forward progress, and stopped scheduling timers while the tab is hidden (`visibilitychange` resumes).
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F5): called `gl.flush()` after `fenceSync()`, added a per-fence timeout (`syncTimeoutMs = 2000`) that gives up optional warming, deletes the fence, releases waiters, and stops polling timers cleanly.
 - `tools/play/web/steady.js`, `tools/play/web/shell.html`, `tests/page.mjs` (F7): added single-try `atumSteady.once()` with its own short deadline (`optionalPatience = 8000`) for optional `programs.json` so a 404 or hung fetch never enters the 40-try retry loop.
+- `tools/play/web/ahead.js`, `addons/anka_world/display/ahead.gd`, `tests/page.mjs`, `tests/anka_browser.gd` (F2/F3): kept `drive` rows in standby on fresh starts so they can be dropped and rebuilt on return, allowed urgent `ask()` and `drop()` on `base_name` in `Ahead`, and supported multi-occasion `prefer()` for evening/mid-trip reloads.
 
 ## Shops and offices on their outlines · 28 December 2026
 
