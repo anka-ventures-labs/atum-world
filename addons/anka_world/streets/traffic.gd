@@ -37,6 +37,7 @@ const WEARY := 90.0
 const TRIES := 4
 ## Whoever joins the traffic on the way somewhere goes this many metres further, or turns that much more, for a way that is a second shorter.
 const PER_SECOND := 2.0
+const IN_LANE := 2.0
 
 var net: Network
 var vehicles: Array[Dictionary] = []
@@ -1021,7 +1022,8 @@ func _lane_for(v: Dictionary) -> int:
 		near.append([on.away + 5.0 * (1.0 - way.dot(net.way(id, on.s))), id, on.s])
 	near.sort()
 	# Whoever is going somewhere also minds how long the way is from there: out of a drive to the left at once, rather than right and once round the block.
-	if v.has("to") and v.loose.tries == 0:
+	# But whoever stands in a lane and along it drives on: nobody turns round in the street.
+	if v.has("to") and v.loose.tries == 0 and near and near[0][0] > IN_LANE:
 		var from := PackedInt32Array()
 		var already := PackedFloat32Array()
 		for row in near:

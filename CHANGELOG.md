@@ -2,7 +2,7 @@
 
 ## Out of the drive to the left · 28 December 2026
 
-A car that was told to drive itself took the lane that lay nearest, wherever it led: in Wanderlust it left the drive to the right, went round the planted island at the end of the street in a turn that no car can make, and came back past the drive. `streets/traffic.gd` weighs how near a lane is against how long the way is from there (`PER_SECOND`). New `network.quickest(from, already, to)` finds that in one search from all of them at once: 4 to 15 ms in a city of 2,000 lanes, where the nearest lane alone had cost 13 to 24. `anka_driver.gd` compares it with a search from each lane and asks for the shorter way out of a drive.
+A car that was told to drive itself took the lane that lay nearest, wherever it led: in Wanderlust it left the drive to the right, went round the planted island at the end of the street in a turn that no car can make, and came back past the drive. `streets/traffic.gd` weighs how near a lane is against how long the way is from there (`PER_SECOND`). Whoever stands in a lane and along it drives on as before. New `network.quickest(from, already, to)` finds that in one search from all of them at once: 4 to 15 ms in a city of 2,000 lanes, where the nearest lane alone had cost 13 to 24. `anka_driver.gd` compares it with a search from each lane and asks for the shorter way out of a drive.
 
 ## The way back into a lane does not depend on the machine in a test · 28 December 2026
 

@@ -53,7 +53,7 @@ func everywhere(folder: String, name: String) -> void:
 	traffic.setup(net, 1)
 	driver.setup(town.footing, traffic)
 	var lanes := range(net.lanes.size()).filter(func(id): return not net.is_turn(id) and net.length(id) > 16.0 and traffic.fits(id, driver.kind))
-	beginnings(net, lanes, name)
+	beginnings(net, lanes, name, town.footing)
 	var tried := 0
 	for id in lanes:
 		var from: int = lanes[(tried * 7 + 3) % lanes.size()]
@@ -118,7 +118,7 @@ func everywhere(folder: String, name: String) -> void:
 
 
 # One search from several lanes finds what a search from each of them does.
-func beginnings(net, lanes: Array, name: String) -> void:
+func beginnings(net, lanes: Array, name: String, ground) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var ways := 0
@@ -146,14 +146,18 @@ func beginnings(net, lanes: Array, name: String) -> void:
 	# Out of a drive one goes the way that is shorter as a whole, also if the nearest lane leads the other way.
 	var traffic := Traffic.new()
 	traffic.setup(net, 1)
+	traffic.ground = ground
 	var turned := 0
-	for id in lanes:
+	for go in lanes.size() * 2:
+		# On either side of the street, for one drives on the left in some towns.
+		var id: int = lanes[go >> 1]
+		var out: Vector3 = net.way(id, net.length(id) * 0.5).cross(Vector3.UP) * (1.0 if go % 2 else -1.0)
 		var s: float = net.length(id) * 0.5
-		var beside: Vector3 = net.point(id, s) + net.way(id, s).cross(Vector3.UP) * 6.0
+		var beside: Vector3 = net.point(id, s) + out * 6.0
 		for other in lanes:
 			var there: Dictionary = net.project(other, beside)
 			if other == id or there.away > 20.0 or there.away < net.project(id, beside).away + 1.0 or net.way(other, there.s).dot(net.way(id, s)) > -0.8 or net.length(other) - there.s < 12.0: continue
-			var one: Dictionary = traffic.add_loose(Traffic.kind({}), Transform3D(Basis.looking_at(net.way(id, s).cross(Vector3.UP) * -1.0), beside), 0.0, other, net.length(other) - 1.0)
+			var one: Dictionary = traffic.add_loose(Traffic.kind({}), Transform3D(Basis.looking_at(-out), beside), 0.0, other, net.length(other) - 1.0)
 			if one.is_empty(): continue
 			check(traffic._lane_for(one) == other, "%s: to the end of lane %d by way of lane %d" % [name, other, traffic._lane_for(one)])
 			turned += 1
