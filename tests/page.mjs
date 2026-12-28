@@ -576,12 +576,15 @@ for (const parallel of [true, false]) {
     0x8DFB, 0x8DFC, 0x8DFD, 0x8E22, 0x8E23, 0x8E24, 0x8E25,
     0x8F36, 0x8F37, 0x9111, 0x9122, 0x9123, 0x9124, 0x9125, 0x9240, 0x9241, 0x9243,
   ])
-  const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, storage = new Map() } = {}) => {
+  const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, slowDrawMs = 0, storage = new Map() } = {}) => {
     const draws = [], errors = []
     let nextId = 1, syncPolls = 0, rafCb = null, timersScheduled = 0
+    let fencesCreated = 0, fencesDeleted = 0, flushesAfterFence = 0, fenceNeedsFlush = false, extraMs = 0
     const doc = new EventTarget()
     doc.hidden = false
     const trackedSetTimeout = (fn, ms) => { timersScheduled++; return setTimeout(fn, ms) }
+    let stallSync = slowSync
+    const perf = { now: () => performance.now() + extraMs }
     class StatefulGL {
       COMPILE_STATUS = 1; LINK_STATUS = 2
       constructor() {
@@ -716,6 +719,7 @@ for (const parallel of [true, false]) {
       }
       drawArrays(mode, first, count) {
         if (this.st.tfActive && !this.st.tfPaused) { this.glErr = 0x0502; throw new Error('drawArrays while transform feedback active') }
+        if (slowDrawMs > 0) extraMs += slowDrawMs
         draws.push({
           mode, first, count, prog: this.st.prog?.id, scissor: [...this.st.sc], scOn: this.st.scOn, vp: [...this.st.vp],
           fbo: this.st.drawFbo?.id ?? null, samplers: { ...(this.st.prog?.samplers ?? {}) }, uboBytes: this.st.ubo0?.bytes ?? 0,
@@ -725,24 +729,29 @@ for (const parallel of [true, false]) {
       drawArraysInstanced(mode, first, count) { this.drawArrays(mode, first, count) }
       drawElementsInstanced(mode, count) { this.drawArrays(mode, 0, count) }
       drawRangeElements(mode, _s, _e, count) { this.drawArrays(mode, 0, count) }
-      flush() {}
-      fenceSync() { return { id: nextId++, polls: 0 } }
-      getSyncParameter(s) { syncPolls++; return slowSync ? 0x9118 : (++s.polls >= 1 ? 0x9119 : 0x9118) }
-      deleteSync() {}
+      flush() { if (fenceNeedsFlush) { flushesAfterFence++; fenceNeedsFlush = false } }
+      fenceSync() { fencesCreated++; fenceNeedsFlush = true; return { id: nextId++, polls: 0 } }
+      getSyncParameter(s) { syncPolls++; return stallSync ? 0x9118 : (++s.polls >= 1 ? 0x9119 : 0x9118) }
+      deleteSync() { fencesDeleted++ }
       get canvas() { return { width: 1280, height: 720 } }
     }
     for (const n of ['getActiveAttrib', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) StatefulGL.prototype[n] = () => 0
     class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext() { return (this.gl ??= new StatefulGL()) } }
     const localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) }
     const ctx = vm.createContext({
-      WebGL2RenderingContext: StatefulGL, HTMLCanvasElement, performance, setTimeout: trackedSetTimeout, console, devicePixelRatio: dpr,
+      WebGL2RenderingContext: StatefulGL, HTMLCanvasElement, performance: perf, setTimeout: trackedSetTimeout, console, devicePixelRatio: dpr,
       Uint8Array, Uint16Array, Uint32Array, Int32Array, localStorage, document: doc,
       requestAnimationFrame: (fn) => { rafCb = fn; return 1 },
     })
     ctx.window = ctx
     ctx.atumAheadRecord = record
     vm.runInContext(readFileSync(join(web, 'ahead.js'), 'utf8'), ctx)
-    return { ctx, canvas: new HTMLCanvasElement(), draws, errors, doc, tickRaf: (t) => rafCb?.(t), getSyncPolls: () => syncPolls, getTimers: () => timersScheduled }
+    return {
+      ctx, canvas: new HTMLCanvasElement(), draws, errors, doc, tickRaf: (t) => rafCb?.(t),
+      setStallSync: (v) => { stallSync = v },
+      getSyncPolls: () => syncPolls, getTimers: () => timersScheduled,
+      getFenceStats: () => ({ created: fencesCreated, deleted: fencesDeleted, flushesAfterFence }),
+    }
   }
 
   // 1. Record pipelines across early, drive, town, and big_sur.
@@ -832,11 +841,12 @@ for (const parallel of [true, false]) {
   assert.equal(badEnv.ctx.atumAhead.pipesSkipped, 3)
 
   // 4. Boot budget cap: slow GPU fence stops waiting once bootBudgetMs is spent.
-  const budEnv = makeStatefulEnv({ record: false, slowSync: true })
+  const budEnv = makeStatefulEnv({ record: false, slowSync: true, slowDrawMs: 20 })
   budEnv.ctx.atumAhead.bootBudgetMs = 30
   const tBud = performance.now()
   budEnv.ctx.atumAhead.begin(budEnv.canvas, pipeList)
   await budEnv.ctx.atumAhead.ready
+  assert.ok(budEnv.getFenceStats().created > 0, 'boot budget test must actually create a fence')
   assert.ok(performance.now() - tBud < 500, 'boot warm-up must exit promptly when bootBudgetMs is spent')
 
   // 5. Open-play throttling: skips ticks when last rAF > 22 ms and caps in-flight links to <= 2.
@@ -965,6 +975,30 @@ for (const parallel of [true, false]) {
   hidEnv.doc.dispatchEvent(new Event('visibilitychange'))
   await new Promise((r) => setTimeout(r, 320))
   assert.equal(hidEnv.ctx.atumAhead.readyFor('town'), true, 'must resume background work when tab becomes visible')
+
+  // 10. F5: flush after fenceSync; an unsignaled fence times out during urgent work, gives up warming, releases waiters, and stops timers.
+  const f5Plan = JSON.parse(pipeList)
+  // Give big_sur (program 3) two pipelines so the first draw creates a fence that blocks the second pipeline.
+  f5Plan.pipelines.byProgram[3].push([0, 0, 0, 1])
+  const stuckEnv = makeStatefulEnv({ record: false, slowSync: false, slowDrawMs: 20 })
+  stuckEnv.ctx.atumAhead.syncTimeoutMs = 40
+  stuckEnv.ctx.atumAhead.begin(stuckEnv.canvas, JSON.stringify(f5Plan))
+  await stuckEnv.ctx.atumAhead.ready
+  // Now stall fences specifically when urgent scene work runs.
+  stuckEnv.setStallSync(true)
+  const beforeUrgFences = stuckEnv.getFenceStats().created
+  const urgentWait = stuckEnv.ctx.atumAhead.soon('big_sur', true)
+  const resolved = await Promise.race([urgentWait.then(() => true), new Promise((r) => setTimeout(() => r(false), 500))])
+  const afterStats = stuckEnv.getFenceStats()
+  assert.ok(afterStats.created > beforeUrgFences, 'F5 test must really create a fence during urgent work')
+  assert.ok(afterStats.flushesAfterFence >= afterStats.created, 'gl.flush() must be called after fenceSync()')
+  assert.equal(resolved, true, 'urgent waiter must resolve after unsignaled fence times out')
+  assert.equal(stuckEnv.ctx.atumAhead.pending('big_sur'), 0, 'pending must reach 0 after warming gives up')
+  assert.equal(afterStats.deleted, afterStats.created, 'timed-out fence must be deleted')
+  await new Promise((r) => setTimeout(r, 80))
+  const timersAfterDone = stuckEnv.getTimers()
+  await new Promise((r) => setTimeout(r, 120))
+  assert.equal(stuckEnv.getTimers(), timersAfterDone, 'timers must stop completely after unsignaled fence gives up')
 }
 console.log('PASS page')
 process.exit()

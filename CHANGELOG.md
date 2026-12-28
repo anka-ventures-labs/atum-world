@@ -9,6 +9,7 @@
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F8): skipped pipeline pre-warm while transform feedback is active and unpaused, and restored non-zero sampler uniforms back to `0` before handing programs to Godot.
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F9): tagged each recorded pipeline tuple with its screen-density bitmask and filtered pipelines by active density before queueing while staying compatible with older 3-element lists.
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F4): adapted open-play throttling threshold to the machine's steady rAF frame time, added bounded postponements (`MAX_PLAY_POSTPONE = 4`) so slow machines always make forward progress, and stopped scheduling timers while the tab is hidden (`visibilitychange` resumes).
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F5): called `gl.flush()` after `fenceSync()`, added a per-fence timeout (`syncTimeoutMs = 2000`) that gives up optional warming, deletes the fence, releases waiters, and stops polling timers cleanly.
 
 ## Shops and offices on their outlines · 28 December 2026
 

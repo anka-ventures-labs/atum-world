@@ -96,7 +96,7 @@
   // Shader hashes expected to be handed from ahead (skip duplicate compile in gl.compileShader), and refused by this GPU.
   const expected = new Set(), refused = new Set()
   let home = null, settle = null, drop = null, enqueue = null, kick = null, releaseSource = null, queuePipes = null
-  let activeMask = 3, urgentMask = 0, scheduled = false, bootDone = false, playPostponed = 0
+  let activeMask = 3, urgentMask = 0, scheduled = false, bootDone = false, playPostponed = 0, warmDisabled = false
   let lastRaf = 0, lastFrameMs = 16.7, steadyFrameMs = 16.7
   const rafWindow = [16.7, 16.7, 16.7, 16.7]
   const isHidden = () => !!globalThis.document?.hidden
@@ -146,11 +146,12 @@
     for (const row of standby) {
       if ((row[3] & mask) === 0) continue
       const st = stateOf(row)
-      total += 1 + st.pipesTotal
-      if (st.taken) done += 1 + st.pipesTotal
+      const pt = warmDisabled ? 0 : st.pipesTotal
+      total += 1 + pt
+      if (st.taken) done += 1 + pt
       else {
         if (st.ready) done += 1
-        done += Math.min(st.pipesDone, st.pipesTotal)
+        done += Math.min(st.pipesDone, pt)
       }
     }
     return { done, total }
@@ -247,7 +248,7 @@
 
   const told = window.atumAhead = {
     all: 0, done: 0, taken: 0, waited: 0, hurried: 0, missed: 0, again: 0,
-    pipesAll: 0, pipesDone: 0, pipesWarmed: 0, pipesSkipped: 0, bootBudgetMs: 4000,
+    pipesAll: 0, pipesDone: 0, pipesWarmed: 0, pipesSkipped: 0, bootBudgetMs: 4000, syncTimeoutMs: 2000,
     list, begin, at, soon, over, prefer, pending, progress, readyFor,
     seen: () => { watching = false; if (!recording) setTimeout(() => over('early'), 22000) },
     ready: Promise.resolve(),
@@ -437,7 +438,8 @@
     }
 
     // Scratch resources for 0-pixel Metal/ANGLE pipeline pre-warm draws, cleaned up on context loss or finish.
-    let warmBuf = null, warmUbo = null, warmVao = null, warmSync = null
+    let warmBuf = null, warmUbo = null, warmVao = null, warmSync = null, warmSyncAt = 0
+    warmDisabled = false
     const fboCache = new Map() // fboIdx -> { fbo, objs } | null
     const drainErrors = () => { if (typeof getError === 'function') for (let i = 0; i < 8 && getError.call(on) !== 0; i++); }
     const tfActiveUnpaused = () => typeof getParameter === 'function' && !!getParameter.call(on, 0x8E24) && !getParameter.call(on, 0x8E23)
@@ -695,7 +697,14 @@
           if (entry.fbo) deleteFramebuffer.call(on, entry.fbo)
         }
       }
-      warmSync = null; warmVao = null; warmBuf = null; warmUbo = null; fboCache.clear()
+      warmSync = null; warmSyncAt = 0; warmVao = null; warmBuf = null; warmUbo = null; fboCache.clear()
+    }
+    const giveUpWarm = () => {
+      warmDisabled = true
+      pipeQueue.length = 0
+      told.pipesDone = told.pipesAll
+      freeWarm()
+      checkWaiters()
     }
 
     let finish
@@ -742,7 +751,7 @@
     canvas.addEventListener('webglcontextlost', forget)
 
     queuePipes = (program, row) => {
-      if (recording) return
+      if (recording || warmDisabled) return
       const pipes = rowPipes.get(row)
       if (!pipes?.length) return
       const isUrg = (!bootDone && (row[3] & bootPipeMask) !== 0) || (row[3] & urgentMask) !== 0
@@ -805,6 +814,9 @@
         if (status === 0x9119 || status === 0x911A) { // SIGNALED (or ALREADY_SIGNALED)
           if (typeof deleteSync === 'function') deleteSync.call(on, warmSync)
           warmSync = null
+          warmSyncAt = 0
+        } else if (status === 0 || performance.now() - warmSyncAt >= told.syncTimeoutMs) {
+          giveUpWarm()
         }
       }
       // Poll parallel shader links (non-blocking) or settle one oldest program on Safari.
@@ -855,7 +867,7 @@
         }
       }
       // Pre-warm recorded Metal/ANGLE pipelines via 0-pixel degenerate draws, paced by fenceSync.
-      if (!recording && !warmSync && pipeQueue.length && !skipWork && !(singleItem && didLink) && !tfActiveUnpaused()) {
+      if (!recording && !warmDisabled && !warmSync && pipeQueue.length && !skipWork && !(singleItem && didLink) && !tfActiveUnpaused()) {
         const batch = singleItem ? 1 : !bootDone ? BOOT_PIPE_BATCH : behindCurtain ? URGENT_PIPE_BATCH : 1
         let ran = 0
         while (pipeQueue.length && ran < batch && (ran === 0 || performance.now() - began < slice)) {
@@ -870,10 +882,11 @@
           ran++
         }
         if (ran > 0) {
-          if (typeof flush === 'function') flush.call(on)
           if (typeof fenceSync === 'function' && (openPlay || performance.now() - began >= slice)) {
             warmSync = fenceSync.call(on, 0x9117, 0)
+            warmSyncAt = performance.now()
           }
+          if (typeof flush === 'function') flush.call(on)
         }
       }
       checkWaiters()
