@@ -113,11 +113,25 @@ func comes(folder: String, at: Vector3) -> void:
 	expect(hedges.get_child_count() == 0 and hedges.materials().is_empty() and hedges.counts() == {"hedges": 0, "metres": 0.0, "panes": 0, "twigs": 0}, "A rehearsal leaves a hedge behind")
 	var made := 0
 	while hedges.follow(at): made += 1
-	expect(made == 3 and hedges.counts().hedges == 3, "Near the eye stand %d" % hedges.counts().hedges)
+	# Three steps for each of the three, which are one piece long.
+	expect(made == 9 and hedges.counts().hedges == 3, "Near the eye stand %d" % hedges.counts().hedges)
 	for mat in hedges.materials(): expect(mat.get_shader_parameter("daylight") == Vector3(1, 2, 3), "One that came later is dark")
 	hedges.fill(at + Vector3(400, 0, 0))
 	expect(hedges.counts().hedges == 5 and hedges.materials().size() == 15, "Halfway stand %s" % hedges.counts())
 	for node: Node3D in hedges.get_children(): expect(absf(node.position.x - at.x - 400.0) < 60.0, "One was left behind")
 	hedges.clear()
 	expect(not hedges.follow(at) and hedges.get_child_count() == 0, "Cleared, it still grows")
+	# One as long as a street grows a little in each frame, and is let go when somebody drives on before it is done.
+	var long := PackedVector3Array([at + Vector3(0, 0, 5), at + Vector3(60, 0, 5)])
+	hedges.note("row", long, same(2, 0.8), same(2, 1.2))
+	var most := 0
+	for i in 7:
+		var before := hedges.get_child_count()
+		hedges.follow(at)
+		most = maxi(most, hedges.get_child_count() - before)
+	expect(most == 2 and hedges.get_child_count() < 12, "%d meshes in one frame" % most)
+	hedges.follow(at + Vector3(900, 0, 0))
+	expect(hedges.get_child_count() == 0 and hedges.materials().is_empty() and hedges.counts().hedges == 0 and not hedges.follow(at + Vector3(900, 0, 0)), "Half a hedge is left behind")
+	hedges.fill(at)
+	expect(hedges.counts().hedges == 1 and hedges.get_child_count() >= 24, "It does not come back whole")
 	hedges.free()

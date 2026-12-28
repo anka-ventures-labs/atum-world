@@ -3,6 +3,7 @@ extends SceneTree
 const Lot := preload("res://addons/anka_world/streets/lot.gd")
 const Walks := preload("res://addons/anka_world/walking/ground.gd")
 const Parked := preload("res://addons/anka_world/streets/lot_cars.gd")
+const Car := preload("res://addons/anka_world/vehicles/car.gd")
 const Distant := preload("res://addons/anka_world/vehicles/distant.gd")
 var spare := OS.get_temp_dir().path_join("anka_lot_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()])
 var failed := false
@@ -129,6 +130,14 @@ func light_copies() -> void:
 		var size: Array = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("sheet.json"))).get("size", [box.size.x, box.size.y, box.size.z])
 		check(box.size.z > 3.0 and box.size.z < 6.0 and absf(box.position.y) < 0.06, "%s stands wrong: %s" % [folder, box])
 		check(size.size() == 3 and mesh.surface_get_array_index_len(0) / 3 < 16000, "%s is no light copy: %d triangles" % [folder, mesh.surface_get_array_index_len(0) / 3])
+		var plain: ArrayMesh = distant.other(folder, Distant.PLAIN).node.multimesh.mesh
+		check(plain.surface_get_array_index_len(0) < mesh.surface_get_array_index_len(0) * 0.4 and plain.surface_get_array_len(0) < 9000, "%s is not plain: %d triangles" % [folder, plain.surface_get_array_index_len(0) / 3])
+		# Drawn from a thinned mesh it had lost its wheels, and its size told nothing, for corners that no triangle uses count as well.
+		var made := plain.surface_get_arrays(0)
+		var feet := Array(made[Mesh.ARRAY_INDEX]).filter(func(i): return made[Mesh.ARRAY_VERTEX][i].y < 0.1).size()
+		check(feet > 12 and plain.get_aabb().size.distance_to(box.size) < 0.3, "%s has lost its wheels far off, or %.2f m" % [folder, plain.get_aabb().size.distance_to(box.size)])
+		var thin := Distant.simplified(mesh)
+		check(thin.surface_get_array_len(0) < mesh.surface_get_array_len(0) * 0.7 and thin.get_aabb().size.distance_to(box.size) < 0.45, "%s without a plain copy" % folder)
 	for turn in 2:
 		distant.begin()
 		for i in 30 - turn * 20: distant.put(folders[0], Transform3D(Basis.IDENTITY, Vector3(i * 3.0, 0, 0)), Color("#804020"))
@@ -144,6 +153,7 @@ func standing(rows: Array) -> void:
 	cars.whole = 3
 	cars.near = 12.0
 	cars.setup(rows, kinds)
+	for i in cars.cars.size(): cars.cars[i].paint = "#%02x3040" % (i * 20)
 	var drawn := func(shades := false) -> int:
 		return cars.distant.models.keys().filter(func(name): return name.ends_with(" shade") == shades).reduce(func(sum, name): return sum + cars.distant.models[name].node.multimesh.visible_instance_count, 0)
 	for turn in [[Vector3(200, 1.6, 4), 0], [Vector3(3, 1.6, 10), 3], [Vector3(36, 1.6, 10), 3], [Vector3(200, 1.6, 4), 0]]:
@@ -153,7 +163,11 @@ func standing(rows: Array) -> void:
 			check(cars.shown.size() <= maxi(before, 0) + 1 and cars.shown.size() + drawn.call() == rows.size(), "a car is drawn twice, or not at all")
 			check(drawn.call(true) == cars.shown.size(), "%d shadows for %d whole cars" % [drawn.call(true), cars.shown.size()])
 		check(cars.shown.size() == turn[1], "%d whole cars from %s" % [cars.shown.size(), turn[0]])
-		for i in cars.shown: check(cars.cars[i].body.origin.distance_to(turn[0]) < 14.5, "a far one is whole")
+		for i in cars.shown:
+			check(cars.cars[i].body.origin.distance_to(turn[0]) < 14.5, "a far one is whole")
+			check(cars.shown[i].visible and cars.shown[i].position.is_equal_approx(cars.cars[i].at.origin) and cars.shown[i].body.finishes.paint.get_shader_parameter("pigment") == Color(cars.cars[i].paint), "a car that stood elsewhere before is in its old place or paint")
+		var idle: int = cars._spare.values().reduce(func(sum, some): return sum + some.size(), 0)
+		check(idle <= cars.whole * 2 and cars.get_children().filter(func(node): return node is Car and node.visible).size() == cars.shown.size(), "%d idle, and some are seen" % idle)
 	for row in cars.cars:
 		var at: Vector3 = row.body.origin
 		check(cars.blocked(at, 0.2) and not cars.blocked(at + Vector3(0.05, 0, 0), 0.2, at), "a parked car is solid, but lets go")
@@ -258,10 +272,16 @@ func highway() -> void:
 	check(not tight.blocked(p, 0.245), "caught between two cars, %.2f m out" % (p.x - 900.0))
 	# Rows without a stall, and nothing whole beyond `reach`. What is gone is not held.
 	tight.near = 26.0
+	tight.cast = 30.0
 	tight.reach = 10.0
 	tight.setup([{"at": Transform3D(Basis(), Vector3(900, 0, 0)), "model": 0}, {"at": Transform3D(Basis(), Vector3(915, 0, 0)), "model": 1}], kinds)
 	for i in 4: tight.sync(Vector3(900, 1.6, 0))
 	check(tight.cars.size() == 2 and tight.shown.keys() == [0], "%d cars without a stall, whole ones %s" % [tight.cars.size(), tight.shown.keys()])
+	var shadows := func(): return tight.distant.models.keys().filter(func(name): return name.ends_with(" cast")).map(func(name): return tight.distant.models[name].node.multimesh.visible_instance_count)
+	check(shadows.call() == [1], "one within reach, whole, and shadows %s" % [shadows.call()])
+	var drawn_fine: Dictionary = tight.distant.models[tight.cars[0].folder]
+	var thin: Dictionary = tight.distant.models[tight.cars[0].folder + " cast"]
+	check(drawn_fine.node.cast_shadow == 0 and thin.node.cast_shadow == 3 and thin.node.multimesh.mesh.surface_get_array_index_len(0) < drawn_fine.node.multimesh.mesh.surface_get_array_index_len(0) * 0.6, "a shadow as heavy as the car")
 	tight.sync(Vector3(890.5, 1.6, 0))
 	check(tight.shown.keys() == [0], "gone before `reach`")
 	tight.sync(Vector3(889.5, 1.6, 0))
@@ -280,8 +300,8 @@ func highway() -> void:
 		var fine: Mesh = cars.distant.models[kind.folder].node.multimesh.mesh
 		var plain: Mesh = cars.distant.models[kind.folder + " plain"].node.multimesh.mesh
 		var few: float = float(plain.surface_get_array_index_len(0)) / fine.surface_get_array_index_len(0)
-		check(few < 0.35, "%s is hardly simpler far off: %.2f" % [kind.folder, few])
-		check(plain.get_aabb().size.distance_to(fine.get_aabb().size) < 0.25, "%s is of another size far off" % kind.folder)
+		check(few < 0.5, "%s is hardly simpler far off: %.2f" % [kind.folder, few])
+		check(plain.get_aabb().size.distance_to(fine.get_aabb().size) < 0.3, "%s is of another size far off" % kind.folder)
 	cars.queue_free()
 
 
