@@ -7,6 +7,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,7 +17,7 @@ from shapely import LineString, Polygon, STRtree, box
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools.streets import build as builder
-from tools.streets.fetch import query
+from tools.streets.fetch import query, tidy
 from tools.streets.ground import FLUSH, HOUSE, RAISED, WET, Slope
 from tools.streets.strip import strip
 from tools.streets.town import Plane, beneath, meets_again, swept
@@ -483,6 +484,12 @@ if __name__ == "__main__":
     refuses(lambda: builder.build(work / "level", work / "none", dict(side="right"), dict(remove=["way/77"])), "way/77")
     refuses(lambda: query([10, 10, 11, 11]), "less")
     refuses(lambda: query([10, 10, 9, 11]), "SOUTH")
+    # What says who lives or can be reached somewhere does not stay in a map.
+    private = ["addr:street", "addr:housenumber", "contact:fax", "phone", "email", "website:menu", "somecounty:ain", "somecounty:bld_id", "ref:apn"]
+    kept = ["building", "name", "main", "barrier", "operator"]
+    raw = "<way id='1'>\n" + "".join(f'    <tag k="{k}" v="phone"/>\n' for k in private + kept) + "</way>\n"
+    left = [t.get("k") for t in ET.fromstring(tidy(raw.encode())).iter("tag")]
+    assert left == kept, left
     changed = builder.build(work / "level", work / "none", dict(side="right"), dict(remove=["way/9"], tags={"way/8": {"height": "7"}}))
     assert changed["buildings"] == 4 and changed["heights_known"] == 4 and not changed["tight"], changed
     messy(work)

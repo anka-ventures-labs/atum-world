@@ -70,6 +70,35 @@ assert np.ptp(laid[on].reshape(-1, len(np.unique(gx[on]))), axis=1).max() < 1e-6
 assert (laid[abs(gx - 200) > 30.1] == bank[abs(gx - 200) > 30.1]).all()
 plain_ = 0.05 * gz + 0.02 * gx
 assert np.allclose(ground.bedded(plain_, lx, lz, frame, [{"line": down}, {"line": over}])[75, 100], plain_[75, 100])
+# A street on a shelf in a cliff and one below it, 26 m apart: whoever drives on either finds it level up to its kerb, which a bed for each alone does not give, and an average of both does not either. Then the cliff falls the other way, on a coarser grid.
+for turn, wide in ((1, 8.0), (-1, 10.0)):
+    cx, cz = np.arange(0, 400, wide), np.arange(0, 304, wide)
+    px, pz = np.meshgrid(cx, cz)
+    cliff = 40 - 30 / (1 + np.exp(-(px - 190) * turn / 6)) - 0.05 * pz
+    shelf, below = ([[10 + e / 71000, 50 - s / 111000] for e, s in ((190 + turn * by, 20), (190 + turn * by, 280))] for by in (0, 13 + wide * 1.5))
+    beds = [{"line": shelf, "half": 5 + 1.42 * wide, "edge": 5, "ease": 6, "even": 12}, {"line": below, "half": 7 + 1.42 * wide, "edge": 7, "ease": 10, "even": 12}]
+    from scipy.interpolate import RegularGridInterpolator
+    tilt = lambda laid, by, half: max(np.ptp(RegularGridInterpolator((cz, cx), laid)([[s, 190 + turn * by + o] for o in (-half, 0, half)])) for s in range(60, 240, 7))
+    both, plain = ground.bedded(cliff, cx, cz, frame, beds), ground.bedded(cliff, cx, cz, frame, [{k: v for k, v in one.items() if k != "edge"} for one in beds])
+    assert tilt(both, 0, 5) < 0.05 and tilt(both, 13 + wide * 1.5, 5) < 0.3, (tilt(both, 0, 5), tilt(both, 13 + wide * 1.5, 5))
+    assert tilt(plain, 0, 5) > 1.5 and tilt(cliff, 0, 5) > 3, "a bed for each would have done"
+# A bank that another tool draws: this ground ends level at its rim, above as below, and does not lean over it. Once across the grid on 8 m, once a hollow in a hillside on 5 m.
+for size, high, rim in ((8.0, lambda x, z: np.where(x < 90, 30.0, np.where(x > 130, 4.0, 30 - (x - 90) * .65)), [[88, -1], [132, -1], [132, 401], [88, 401]]),
+                         (5.0, lambda x, z: 50 + z * .1 - np.where(np.hypot(x - 200, z - 200) < 40, 18, 0), [[158, 158], [242, 158], [242, 242], [158, 242]])):
+    bx = np.arange(0, 400 + size, size)
+    leans = high(*np.meshgrid(bx, bx)).astype(float)
+    ends = ground.beside(leans, bx, bx, [rim])
+    lies = (np.meshgrid(bx, bx)[0] > rim[0][0]) & (np.meshgrid(bx, bx)[0] < rim[1][0]) & (np.meshgrid(bx, bx)[1] > rim[0][1]) & (np.meshgrid(bx, bx)[1] < rim[2][1])
+    assert (ends[~lies] == leans[~lies]).all(), "it changed the ground beside the bank"
+    assert abs(np.diff(ends, axis=0)).max() < 9 and np.isin(ends[lies], leans[~lies]).all(), "inside it is another ground"
+    down_, over_ = np.nonzero(lies)
+    edge_ = over_ == over_.min()
+    assert abs(ends[down_[edge_], over_[edge_]] - leans[down_[edge_], over_[edge_] - 1]).max() < 1e-9 or size == 5.0, "it leans over the edge"
+    if size == 5.0: assert ends[lies].min() > 60, "the hollow is still in it"
+# Two surveys that are nine metres apart over a cliff: refused, unless one says that they may be.
+stepped = np.where(gx < 200, hill, np.nan), hill + np.where(abs(gz - 150) < 10, 9.0, 0.0)
+refuses("same datum", lambda: ground.join(stepped, 2.0))
+assert np.isfinite(ground.join(stepped, 2.0, apart=9.5)[0]).all()
 # Or as a better survey of that place has it: exactly that in the ring, turned to the other slope.
 import tempfile
 with tempfile.TemporaryDirectory() as folder:
