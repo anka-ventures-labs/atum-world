@@ -3,6 +3,12 @@
 ## Byte-streamed towns, sheet colours, and per-clip deferred audio banks · 28 December 2026
 
 `audio/bank.gd`: added `Bank.open_later(index, clips_dir, later)`, `is_deferred()`, `has_loaded()`, and `prefetch()` to stream individual QOA clips via `Later.ask()` without keeping `sounds.bin` in browser MEMFS or loading unused clips. `audio/bed.gd`: defers `bank.stream()` until first audible `set_level()` on deferred banks so silent beds (`rain`, `crickets`, `horn`, etc.) stay unloaded until needed. `audio/voices.gd`: guards against `null` stream while an uncached remote clip is in flight. `streets/town.gd`, `streets/footing.gd`, and `streets/sheet.gd`: added `Town.read_from_bytes()`, `Town.set_network()` / `Footing.set_network()` (so `standing()` / `_find_streets()` never needs `network.json` on disk), and `Sheet.set_colours()` so towns can open straight from `Later` buffers without staying in MEMFS. Covered by `tests/anka_audio.gd` and `tests/anka_streets.gd`.
+## Coming and going without leaving traces · 28 December 2026
+
+- `streets/footing.gd`: `add_walls` counts the same rows once. A stretch of a street that is built again whenever somebody comes back added its railings and parked cars to the ground each time.
+- `onward/later.gd`: `leave(folder)` for a folder that somebody turned back from: it is not fetched on, and what came of it goes.
+- `tools/streets/fetch.py` keeps no addresses, telephone numbers, web sites or parcel numbers of a county in a map: no tool here reads them. `--clean FOLDER` does the same to a map that was fetched before. Only the tags go; the outlines stay as they are. In `map.json` only the checksum changes.
+- Each has a test that failed first. All three were found by a review of Wanderlust.
 
 ## Fast A* street routing, lazy lane selection, budgeted WayBack and hedges · 28 December 2026
 
@@ -14,6 +20,16 @@
 ## Views: four in a car, over the shoulder on foot · 28 December 2026
 
 `streets/ride.gd` has `view` (`chase`, `wide`, `hood`, `seat`) and `next_view()` where it had one place behind the car; `outside` still works, and a save from before opens as it was. The eye hangs a little behind in a bend, sees along the slope of the road and opens with speed (`widens()`). New `camera/shoulder.gd` is the view of a game on foot, and `walker.gd` says which way the body faces. New `camera/sight.gd` tells a camera what stands round it, each thing as high as it is, so that a garden wall does not pull the eye in: `boom.gd` takes it in place of a function. `walking/ground.gd` and `streets/footing.gd` answer it with `sight()`. Covered by `anka_craft.gd` and `anka_ride.gd` in two invented towns: no frame in a wall in a car, at most 6 of 1,200 on foot, 0.04 to 0.18 ms a frame. `people/player.gd` is a figure for arm's length, with two people in `assets/people/players`: `anka_player.gd` runs in the suite, and `assets.gd` weighs them. `ride.swings_door` leaves the door to a figure, and `player.beside()` says where it stands for it. A player of Wanderlust had found the game stuck in first person: the only other view lay on a key that no hint named.
+## Streets of small houses with true roofs and gardens · 28 December 2026
+
+- `tools/houses/planes.py`: every slope of a roof out of a laser survey as a plane with straight edges, hips and valleys too, and chimneys. `tools/houses/homes.py`: a whole house below them, windows, doors, garages, steps, porches, gutters and vents, by kind.
+- `architecture/homes.gd` draws a square of such houses in at most six calls, bit by bit if asked. New shader: `architecture/roofing.gdshader`, five kinds of roof and no picture.
+- `tools/streets/gardens.py`: lawns, beds, straight drives and paths, lowered kerbs. `streets/sheet.gdshader` has one picture more for them, `yards`, and `sheet.gd` the folder `gardens`.
+- `tools/measuring/ground.py`: a street's bed no longer reaches through a bank (`banks`) to the ground above it. Seen from above, the park over a road in a cliff had hung down in teeth 15 m deep. Under the bank itself the bed goes on as far as it is wide, so that the road's kerb stays level. `tests/ground.py` lays a wide road below a bank in both of its settings and asks for both.
+- `planting/hedges.gd`: a clipped hedge ends square, its leaves lie differently on each pane with light and dark patches between, and no pale line runs from pane to pane. A hedge of four metres had looked like a loaf in a net.
+- `streets/sheet.gdshader`: a pool on the photograph is no blue ground where the town has gardens.
+- `tests/homes.py` and `tests/anka_homes.gd`: a level street under a dense survey and a slope under a thin one of another datum, gardens beside an avenue and a lane. `tests/traced.py` and `tests/anka_sheet.gd` existed but nobody ran them: they are in `tests/run.sh country` now.
+
 ## What comes near a road, a few milliseconds at a time · 28 December 2026
 
 A browser without threads built the next stretch of a street in steps of 50 to 250 ms, one a frame, and the first sea of a game took 0.8 s. Whoever drove past saw each of them.

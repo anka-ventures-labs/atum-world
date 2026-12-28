@@ -1,0 +1,168 @@
+"""Small houses out of a laser survey, whole, and their gardens, in two places that have nothing in common: python3 tests/homes.py WORK
+
+    flat    a level street of a sunny town at 17 points a square metre: a hip roof, an L of two gables with a chimney, a flat roof with a lower part, a garage
+    steep   one in five, 9 points a square metre and a datum of its own: clay tiles on a gable of two storeys, a porch on posts, a low shed
+
+WORK holds the towns of tests/traced.py. Leaves WORK/homes_flat and WORK/homes_steep for tests/anka_homes.gd, and WORK/gardens_avenue and WORK/gardens_lane."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import shapely
+from shapely.geometry import Point, Polygon, box
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.houses import homes, planes
+from tools.kerbside.mesh import write
+from tools.streets import gardens
+
+work = Path(sys.argv[1])
+
+
+def hip(w, l, eave, pitch):
+    """Four slopes over a rectangle, the ridge along its longer side."""
+    return lambda x, z: eave + pitch * np.minimum(w / 2 - abs(x), l / 2 - abs(z))
+
+
+def gable(w, l, eave, pitch): return lambda x, z: eave + pitch * (w / 2 - abs(x))
+
+
+def level(high): return lambda x, z: np.full(np.shape(x), float(high))
+
+
+# Each house: where, how it is turned, and its roofs [middle x, middle z, wide, long, height over its floor there].
+FLAT = [dict(at=(0, 0), yaw=0.3, roofs=[(0, 0, 9, 13, hip(9, 13, 2.9, 0.36))], slopes=4),
+        dict(at=(24, 2), yaw=0.3, roofs=[(0, 0, 8, 14, gable(8, 14, 2.8, 0.45)), (-4.1, 4, 8.2, 5, lambda x, z: 2.8 + 0.45 * (2.5 - abs(z)))], slopes=4, stack=(1.2, -4.0, 0.8, 0.8, 6.0)),
+        dict(at=(49, 0), yaw=0.3, roofs=[(0, 0, 9, 12, level(6.2)), (0, 9.2, 9, 6, level(3.2))], slopes=2),
+        dict(at=(26, -22), yaw=0.3, roofs=[(0, 0, 6, 6.4, level(2.8))], slopes=1)]
+STEEP = [dict(at=(0, 0), yaw=-0.7, roofs=[(0, 0, 8.4, 12, gable(8.4, 12, 5.8, 0.3))], slopes=2, porch=(0, -7.4, 6, 2.8, 1.8)),
+         dict(at=(26, 6), yaw=-0.7, roofs=[(0, 0, 5, 7, gable(5, 7, 3.1, 0.25))], slopes=2)]
+
+
+def survey(rows, ground, dense, datum, dice):
+    x, z = dice.uniform(-30, 75, (2, int(105 * 105 * dense)))
+    y = ground(x, z)
+    for h in rows:
+        c, s = np.cos(h["yaw"]), np.sin(h["yaw"])
+        u, v = ((x - h["at"][0]) * c + (z - h["at"][1]) * s), (-(x - h["at"][0]) * s + (z - h["at"][1]) * c)
+        floor = float(ground(*h["at"]))
+        more = [(p[0], p[1], p[2], p[3], level(p[4])) for p in [h["porch"]]] if "porch" in h else []
+        if "stack" in h: more.append((*h["stack"][:4], level(h["stack"][4])))
+        for mx, mz, w, l, high in (*h["roofs"], *more):
+            on = (abs(u - mx) < w / 2) & (abs(v - mz) < l / 2)
+            y[on] = np.maximum(y[on], floor + high(u[on] - mx, v[on] - mz))
+    return x, y + datum + dice.normal(0, 0.02, len(x)), z
+
+
+def inside(tri, shape): return shapely.contains_xy(shape, tri[:, 0], tri[:, 2])
+
+
+def case(name, rows, ground, dense, datum, cover):
+    dice = np.random.default_rng(4)
+    x, y, z = survey(rows, ground, dense, datum, dice)
+    soil = lambda px, pz: np.asarray(ground(np.asarray(px, float), np.asarray(pz, float)), float) + datum
+    corners = [np.array([[-6, -7], [6, -7], [6, 7], [-6, 7]]) @ np.array([[np.cos(h["yaw"]), np.sin(h["yaw"])], [-np.sin(h["yaw"]), np.cos(h["yaw"])]]) + h["at"] for h in rows]
+    found = planes.houses(x, y, z, soil, [(str(i), r.tolist()) for i, r in enumerate(corners)])
+    assert len(found) == len(rows), f"{name}: {len(found)} houses of {len(rows)}"
+    drawn, told = homes.Drawn(), []
+    for h in rows:
+        one = min(found, key=lambda f: np.hypot(*(np.asarray(f["at"]) - h["at"])))
+        assert one["id"] is not None, f"{name}: a house of the map lost its name"
+        assert one["true"] > 0.9, f"{name}: {one['true']:.2f} of the survey lies on the roofs"
+        large = [r for r in one["roofs"] if r["shape"].area > 3 and np.hypot(*r["plane"][:2]) < 1]
+        want = h["slopes"] + ("porch" in h)
+        assert want <= len(large) <= want + 1, f"{name}: {len(large)} slopes instead of {want}"
+        area = sum(r["shape"].area for r in one["roofs"])
+        real = shapely.unary_union([box(r[0] - r[2] / 2, r[1] - r[3] / 2, r[0] + r[2] / 2, r[1] + r[3] / 2) for r in (*h["roofs"], *([h["porch"]] if "porch" in h else []))]).area
+        assert abs(area / real - 1) < 0.08, f"{name}: a roof of {area:.0f} square metres that has {real:.0f}"
+        # Its walls run as they were built, to a degree or a quarter turn.
+        off = np.degrees(one["yaw"] - h["yaw"]) % 90
+        assert min(off, 90 - off) < 1.2, f"{name}: turned by {off:.1f} degrees"
+        if "stack" in h:
+            assert len(one["stacks"]) == 1 and abs(one["stacks"][0][4] - h["stack"][4] - float(soil(*h["at"]))) < 0.15, f"{name}: chimneys {one['stacks']}"
+        else: assert not one["stacks"], f"{name}: a chimney that is none"
+        small = real < 45
+        look = dict(kind="shed" if small else "spanish" if cover == "tile" else "bungalow", front=0, roof=(cover, (0.2, 0.1, 0.07)), seed=int(real), stacks=one["stacks"])
+        if small: look["garage_at"] = (np.asarray(h["at"]) + [0, 8]).tolist()
+        before = drawn.base.triangles()
+        got = homes.draw(drawn, one, soil, look)
+        again = homes.Drawn()
+        homes.draw(again, one, soil, look)
+        assert again.base.triangles() == drawn.base.triangles() - before, f"{name}: another house from the same numbers"
+        assert len(got["gates"]) == small and len(got["doors"]) == (not small), f"{name}: {len(got['doors'])} doors, {len(got['gates'])} gates"
+        told.append(got)
+    palette, picture = homes.paints([drawn])
+    groups = {}
+    for part, mesh in (("base", drawn.base), ("fine", drawn.fine)):
+        surfaces = drawn.surfaces(mesh, palette, picture.shape[0])
+        assert set(surfaces) <= {"paint", "roofing", "glass"}, f"{name}: {set(surfaces)}"
+        groups[f"0_0/{part}"] = [(finish, *row, None) for finish, row in surfaces.items()]
+    where = {finish: row for finish, *row, _ in groups["0_0/base"]}
+    # Every pane is in a wall and over the ground, every slope is over the ground, and no wall reaches out over its roof.
+    p, n, uv, f = where["glass"]
+    assert len(f) >= 2 * 4 * len([t for t in told if t["doors"]]), f"{name}: {len(f) // 2} panes"
+    assert (p[:, 1] > soil(p[:, 0], p[:, 2]) + 0.25).all(), f"{name}: a window in the ground"
+    rim = shapely.unary_union([Polygon(r).exterior for t in told for r in t["outline"]])
+    assert max(rim.distance(Point(a, b)) for a, b in p[::4, [0, 2]]) < 0.35, f"{name}: a window in no wall"
+    q, _, _, g = where["roofing"]
+    assert (q[:, 1] > soil(q[:, 0], q[:, 2]) + 1.9).all(), f"{name}: a roof on the ground"
+    p, _, uv, f = where["paint"]
+    assert (uv[:, 4:6] > 0).all() and (uv[:, 4:6] < 1).all() and picture.max() > 0, f"{name}: a paint without a place"
+    ends = np.array([w[k:k + 2] for t in told for w in t["walls"] for k in (0, 2)])
+    for t in told:
+        assert len(t["outline"]) == 1 and len(t["outline"][0]) <= 9, f"{name}: an outline of {[len(r) for r in t['outline']]} corners"
+        for c in t["outline"][0]: assert np.hypot(*(ends - c).T).min() < 0.12, f"{name}: a corner without a wall at {c}"
+    out = work / ("homes_" + name)
+    out.mkdir(exist_ok=True)
+    write(out / "homes.glb.bin", groups)
+    (out / "homes.json").write_text(json.dumps({"version": 1, "palette": picture.ravel().tolist(), "walls": [[round(float(v), 2) for v in w] for t in told for w in t["walls"]]}))
+    print(f"PASS homes, {name}: {len(told)} houses, {sum(len(h['roofs']) for h in found)} slopes, {drawn.base.triangles()} + {drawn.fine.triangles()} triangles, {len(palette)} paints")
+
+
+def garden(name):
+    """A house beside a street that is there already: its drive and its path run straight to it, and the kerb goes down."""
+    kinds = gardens.Kinds(work / name)
+    ids = [tuple(map(int, f.name.split(".")[0].split("_")[1:])) for f in sorted((work / name).glob("s_*.glb.bin"))]
+    size = kinds.size
+    for way in ((0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)):
+        for x, z in ((i * size + a, j * size + b) for i, j in ids for a in np.arange(8, size - 8, 4) for b in np.arange(8, size - 8, 4)):
+            if kinds(x, z)[0] != "ground": continue
+            walk, road = gardens.ray(kinds, (x, z), way, 20)
+            if walk is None or road is None or not 5 < walk < 12: continue
+            # No side street before the house, either.
+            beside = [gardens.ray(kinds, (x - way[1] * s, z + way[0] * s), way, 20) for s in (-7, -3, 4.5, 7)]
+            if all(None not in b and abs(b[0] - walk) < 1.5 and abs(b[1] - road) < 1.5 for b in beside): break
+        else: continue
+        break
+    else: raise AssertionError(name + ": no ground beside a street")
+    way, side = np.array(way), np.array([-way[1], way[0]])
+    at = np.array([x, z])
+    ring = [at + side * a - way * b for a, b in ((-7, 0), (7, 0), (7, 9), (-7, 9))]
+    house = dict(outline=[[p.tolist() for p in ring]], gates=[[*(at + side * 4.5), *way, 2.7, 0.0]], doors=[[*(at - side * 3 + way * 1.4), *way, 1.7, 0.0]])
+    # The survey saw grass everywhere in front of the house, and nothing on the other side of the street.
+    seen = lambda px, pz: np.stack([np.hypot(px - x, pz - z) < 18, np.zeros(np.shape(px)), np.zeros(np.shape(px))], -1).astype(float)
+    plan = gardens.plan(kinds, [house], seen)
+    assert len(plan["drives"]) == len(plan["paths"]) == len(plan["aprons"]) == 1, f"{name}: {len(plan['drives'])} drives, {len(plan['paths'])} paths, {len(plan['aprons'])} kerbs"
+
+    def edge(p):
+        """Metres that a place lies inside a lawn, a bed and paving."""
+        i, j = int(p[0] // size), int(p[1] // size)
+        a = plan["sections"][i, j]
+        return (a[int((p[1] - j * size) / gardens.CELL), int((p[0] - i * size) / gardens.CELL)] / 255.0 - 0.5) * 2 * gardens.REACH
+    drive, path = at + side * 4.5, at - side * 3
+    for t in np.arange(0.5, walk - 1.5, 0.5):
+        assert edge(drive + way * t)[2] > 0.5, f"{name}: a gap in the drive {t} m from its gate"
+        assert edge(drive + way * t + side * 2.4)[2] < 0, f"{name}: a drive that spreads"
+    for t in np.arange(1.6, walk - 1.5, 0.5): assert edge(path + way * t)[2] > 0.2, f"{name}: a gap in the path"
+    assert edge(at + way * 0.4)[1] > 0 and edge(at + way * (walk - 1.5))[0] > 0, f"{name}: no bed along the wall, or no lawn before it"
+    kerb = plan["aprons"][0]
+    assert kinds(*(np.array(kerb["at"]) + way * 0.4))[0] in gardens.ROADS, f"{name}: a lowered kerb that is not at the street"
+    gardens.write(work / ("gardens_" + name.split("_")[0]), plan)
+    print(f"PASS gardens, {name}: a drive of {road:.1f} m, a path of {walk:.1f} m, {len(plan['sections'])} pictures")
+
+
+case("flat", FLAT, lambda x, z: 0.0 * np.asarray(x, float), 17, 0.0, "shingle")
+case("steep", STEEP, lambda x, z: 0.2 * np.asarray(x, float) + 0.05 * np.asarray(z, float), 9, 212.0, "tile")
+garden("avenue_town")
+garden("lane_town")
