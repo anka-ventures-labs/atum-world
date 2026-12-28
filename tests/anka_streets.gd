@@ -41,6 +41,7 @@ func run(work: String) -> void:
 		town.queue_free()
 		await process_frame
 	enclosed(work)
+	from_bytes(work)
 	forked()
 	bends()
 	parked()
@@ -57,6 +58,34 @@ func enclosed(work: String) -> void:
 	var spot := town.footing.standing(middle)
 	check(spot.is_finite() and (spot.x < 10 or spot.x > 95 or spot.z > -20 or spot.z < -82), "and nobody starts in it: %s" % spot)
 	town.free()
+
+
+# Town + Footing + Network + Sheet opened from in-memory bytes (no MEMFS town files on web) across two distinct towns.
+func from_bytes(work: String) -> void:
+	const Sheet := preload("res://addons/anka_world/streets/sheet.gd")
+	for name in ["town_right", "town_yard"]:
+		var dir := work.path_join(name)
+		var got := Town.read_from_bytes("res://virtual/" + name,
+			FileAccess.get_file_as_string(dir.path_join("town.json")),
+			FileAccess.get_file_as_bytes(dir.path_join("levels.bin")),
+			FileAccess.get_file_as_bytes(dir.path_join("walls.bin")))
+		check(not got.is_empty(), name + " read_from_bytes opens without disk folder")
+		var t := Town.new()
+		check(t.take(got), name + " takes byte-read town")
+		var net := Network.new()
+		var loader := Network.Loader.begin_bytes(net, FileAccess.get_file_as_bytes(dir.path_join("network.json")))
+		while not loader.step(0): pass
+		check(loader.ok, name + " network parsed from bytes")
+		t.set_network(net)
+		check(t.network() == net, name + " town.network() returns preloaded network")
+		if name == "town_yard":
+			var spot := t.footing.standing(Vector3(52, 0, -52))
+			check(spot.is_finite() and (spot.x < 10 or spot.x > 95 or spot.z > -20 or spot.z < -82), "byte-read footing finds streets without network.json on disk: %s" % spot)
+		var sheet := Sheet.new()
+		sheet.set_colours(JSON.stringify({"sections": {"s_0_0": [0, 0, 0.0]}, "light": {}}), PackedByteArray())
+		sheet.dress(t)
+		check(sheet.picture("s_0_0") == null and sheet._rows.has("s_0_0"), name + " sheet accepts in-memory colours")
+		t.free()
 
 
 func loading(town: Town) -> void:

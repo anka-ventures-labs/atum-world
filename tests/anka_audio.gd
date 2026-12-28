@@ -208,6 +208,58 @@ func run() -> void:
 	voices.queue_free()
 	still.queue_free()
 	flat.queue_free()
+
+	# Deferred per-clip bank via Later (zero MEMFS sounds.bin): silent beds never fetch, active beds & voices stream on demand.
+	var clips_dir := folder.path_join("clips")
+	DirAccess.make_dir_recursive_absolute(clips_dir)
+	var raw_bin := FileAccess.get_file_as_bytes(folder.path_join("test.bin"))
+	var idx_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("test.json")))
+	for cname in idx_json.clips:
+		for ci in idx_json.clips[cname].size():
+			var row: Dictionary = idx_json.clips[cname][ci]
+			var cf := FileAccess.open(clips_dir.path_join("%s_%d.bin" % [cname, ci]), FileAccess.WRITE)
+			cf.store_buffer(raw_bin.slice(int(row.at), int(row.at + row.bytes)))
+			cf.close()
+	var mock_later := Node.new()
+	mock_later.set_script(preload("res://addons/anka_world/onward/later.gd"))
+	mock_later.from = clips_dir
+	root.add_child(mock_later)
+	var deferred := Bank.open_later(folder.path_join("test.json"), clips_dir, mock_later)
+	check(deferred != null and deferred.is_deferred(), "deferred bank opens without sounds.bin")
+	var lazy_player := AudioStreamPlayer.new()
+	root.add_child(lazy_player)
+	var lazy_bed := Bed.new(deferred, "bed", lazy_player)
+	check(lazy_player.stream == null and not deferred.has_loaded("bed"), "silent deferred bed does not load clip in _init")
+	lazy_bed.set_level(-80.0, 0.1)
+	check(not deferred.has_loaded("bed") and not lazy_player.playing, "audible=0 keeps deferred bed unloaded")
+	lazy_bed.set_level(60.0, 5.0)
+	check(deferred.has_loaded("bed") and lazy_player.playing, "audible deferred bed loads clip on demand and plays")
+	var dv := Voices.new()
+	root.add_child(dv)
+	dv.setup(deferred, 2)
+	check(dv.play("knock", 60.0) != null and deferred.has_loaded("knock"), "deferred voices plays fetched clip")
+	# Simulate an in-flight clip (not yet delivered): play() returns null cleanly without crashing.
+	var hold_src := GDScript.new()
+	hold_src.source_code = "extends RefCounted\nvar asked := []\nfunc ask(p: String, cb: Callable, _a := 0.0) -> void:\n\tasked.append([p, cb])\n"
+	hold_src.reload()
+	var holder = hold_src.new()
+	var held_bank := Bank.open_later(folder.path_join("test.json"), "res://remote_clips", holder)
+	var held_voices := Voices.new()
+	root.add_child(held_voices)
+	held_voices.setup(held_bank, 2)
+	check(held_voices.play("knock", 60.0) == null and holder.asked.size() == 1, "in-flight remote clip returns null and queues ask()")
+	var krow: Dictionary = idx_json.clips["knock"][0]
+	check(holder.asked[0][1].call(raw_bin.slice(int(krow.at), int(krow.at + krow.bytes))) == true, "delivering clip bytes succeeds")
+	holder.asked.clear()
+	check(held_bank.has_loaded("knock") and held_voices.play("knock", 60.0) != null, "clip plays immediately after delivery")
+	lazy_bed.stop()
+	dv.silence(true)
+	held_voices.silence(true)
+	held_voices.queue_free()
+	dv.queue_free()
+	lazy_player.queue_free()
+	mock_later.queue_free()
+
 	await process_frame
 	await process_frame
 	if failed == 0: print("ANKA AUDIO OK")
