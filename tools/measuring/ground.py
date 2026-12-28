@@ -22,6 +22,8 @@ plan.json, all in the place's own metres, z to the south:
   level   [{"ring": [[lon, lat], ...], "height": 47.7, "ease": 30}, ...]: ground that a place of its own needs flat, such as a yard with tables. It meets the old ground over `ease` metres outside the ring. Without a
           height it is the mean of what lies in the ring, and is printed. A ring wants one step of the grid more than the place itself
           Instead of a height, `"heights": "its.npz"` beside the plan has a better survey of that place, as this tool saves it, in the metres of the same frame. It must cover the ring
+  banks   ["bluff.json", ...]: plans of tools/streets/bank.py beside this one, whose `outline` that tool draws and this ground leaves open. Inside them the ground goes on as it is outside, level with the nearest
+          point there. Without it the first cells beside a cliff already lean down it, and hang over its edge as teeth
   else    the height where no model knows any, such as 0 for plants. Without it, such a place is refused
   under   metres: a hole no wider than this is what a survey leaves below a large roof, and is filled smoothly from the ground around it. In a town no second model knows better
   even    metres, about a cell of a coarse model: evens out its steps and creases, which on a street are bumps that no street has. Of a survey fine enough to show the street itself, leave it out.
@@ -267,6 +269,19 @@ def bedded(height, x, z, frame, streets):
     return out
 
 
+def beside(height, x, z, outlines):
+    """The ground with what lies in these rings, in the grid's own metres, going on from outside them."""
+    import shapely
+    gx, gz = np.meshgrid(x, z)
+    within = np.zeros(gx.shape, bool)
+    for ring in outlines: within |= shapely.contains_xy(shapely.Polygon(ring), gx, gz)
+    if within.all(): raise ValueError("nothing of the grid lies outside the banks")
+    near = ndimage.distance_transform_edt(within, return_distances=False, return_indices=True)
+    out = np.where(within, np.asarray(height)[tuple(near)], height)
+    print(f"{within.sum()} points inside banks go on from their rim, up to {np.abs(out - height).max():.1f} m off")
+    return out
+
+
 def surveyed(file, gx, gz, wanted):
     """The heights of a survey at these points. Beside it, its edge goes on."""
     from scipy.interpolate import RegularGridInterpolator
@@ -336,6 +351,8 @@ def ground(plan):
         raise ValueError(f"{np.isnan(fine).mean():.1%} of the grid has no data in the models")
     if plan.get("even"): fine = ndimage.gaussian_filter(fine, plan["even"] / (grid["step"] / finer), mode="nearest")
     if plan.get("moved"): fine = dug(fine, *at, plan["frame"], plan["moved"])
+    # Before the streets: a shelf in a bank is as wide as its bed says, and not as wide as the bank leaves it.
+    if plan.get("banks"): fine = beside(fine, *at, plan["banks"])
     if plan.get("streets"): fine = bedded(fine, *at, plan["frame"], plan["streets"])
     if plan.get("level"): fine = flat(fine, *at, plan["frame"], plan["level"])
     for one in told:
@@ -358,8 +375,10 @@ if __name__ == "__main__":
         if "heights" in one: one["heights"] = Path(a.plan).parent / one["heights"]
     plan["streets"] = [dict(one, line=line) for one in plan.get("streets", []) for line in
                        ([s["line"] for s in json.loads((Path(a.plan).parent / one["lines"]).read_text())["streets"] if s.get("key") in one.get("only", [s.get("key")])] if "lines" in one else [one["line"]])]
-    beside = lambda m: str(Path(a.plan).parent / m) if (Path(a.plan).parent / m).is_file() else m
-    plan["model"] = [beside(m) for m in plan["model"]] if isinstance(plan["model"], list) else beside(plan["model"])
+    here = lambda m: str(Path(a.plan).parent / m) if (Path(a.plan).parent / m).is_file() else m
+    plan["model"] = [here(m) for m in plan["model"]] if isinstance(plan["model"], list) else here(plan["model"])
+    rings = [json.loads((Path(a.plan).parent / file).read_text())["outline"] for file in plan.get("banks", [])]
+    plan["banks"] = [ring for some in rings for ring in (some if isinstance(some[0][0], list) else [some])]
     try:
         got = ground(plan)
     except ValueError as wrong:
