@@ -63,7 +63,11 @@ static func along(road: Node, look := {}) -> void:
 		if later:
 			var pump := [Callable()]
 			pump[0] = func() -> void:
-				if is_instance_valid(side) and is_instance_valid(stretch) and stretch.land != null and side.more(): road.bits.add(pump[0])
+				if not is_instance_valid(side) or not is_instance_valid(stretch) or stretch.land == null: return
+				# Ground that is still on its way has no heights yet where it is not drawn: a verge laid on it stood in the sky. Asked again in the next frame.
+				if stretch.land.has_method("complete") and not stretch.land.complete():
+					if road.is_inside_tree(): road.get_tree().process_frame.connect(func() -> void: if is_instance_valid(road): road.bits.add(pump[0]), CONNECT_ONE_SHOT)
+				elif side.more(): road.bits.add(pump[0])
 			road.bits.add(pump[0])
 	var one := func(stretch: Node3D, later := true) -> void:
 		var path: String = stretch.folder.path_join("roadside.json")

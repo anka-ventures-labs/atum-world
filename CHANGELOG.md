@@ -9,6 +9,8 @@ A stretch's `growth.bin` held a byte for every cell of its whole ground: 20 MB i
 
 A place decides whether to thin: an app with memory to spare keeps the whole survey.
 
+`Roadside.along` lays a stretch that comes on the way only when its ground is whole (`land.complete()`): on ground still arriving the verge of Kirk Creek stood as two bands in the sky, since heights are not there before their piece is.
+
 ## A stretch's plants and roadside arrive without holding a frame up · 28 December 2026
 
 Measured in a browser at 110 mph: one frame of 0.4 to 0.8 s at every join, and a median of 33 ms where squares of plants were grown six at a time. Natively the roadside of one 6 km stretch took 320 ms to lay, its survey 41 ms to open.
