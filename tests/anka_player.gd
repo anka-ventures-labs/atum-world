@@ -36,6 +36,7 @@ func run() -> void:
 		drive(car)
 		boarding(car)
 		rates()
+	if failed == 0: print("ANKA PLAYER OK")
 	quit(1 if failed else 0)
 
 
