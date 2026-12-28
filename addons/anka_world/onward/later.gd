@@ -185,6 +185,11 @@ func _process(_dt: float) -> void:
 						if fine:
 							var file := FileAccess.open(place, FileAccess.WRITE)
 							fine = file != null
+							if fine:
+								# Pre-size once so Emscripten MEMFS allocates one Uint8Array instead of doubling 1->2->4->8->16 MiB.
+								file.seek(total_sz - 1)
+								file.store_8(0)
+								file.seek(0)
 							var off := 0
 							var chunk := 1 << 20
 							while fine and off < total_sz:

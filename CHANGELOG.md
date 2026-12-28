@@ -2,7 +2,7 @@
 
 ## Chunked 1 MiB parcel streaming in Later.bring() · 28 December 2026
 
-`tools/play/web/courier.js` and `addons/anka_world/onward/later.gd`: added `atumCourier.size(id)`, `atumCourier.slice(id, start, end)`, and `atumCourier.release(buf)` so `Later.bring()` streams remote `.pck` parcels to `/tmp/*.pck` in 1 MiB chunks and immediately detaches each temporary chunk `ArrayBuffer` instead of copying the whole parcel into WASM linear memory or leaving chunk buffers for V8 GC. Covered by `tests/page.mjs`.
+`tools/play/web/courier.js` and `addons/anka_world/onward/later.gd`: added `atumCourier.size(id)`, `atumCourier.slice(id, start, end)`, and `atumCourier.release(buf)` so `Later.bring()` pre-sizes `/tmp/*.pck` once, streams remote parcels in 1 MiB chunks, and immediately detaches each temporary chunk `ArrayBuffer` instead of copying the whole parcel into WASM linear memory or doubling MEMFS storage. Covered by `tests/page.mjs`.
 
 ## Byte-streamed towns, sheet colours, and per-clip deferred audio banks · 28 December 2026
 
