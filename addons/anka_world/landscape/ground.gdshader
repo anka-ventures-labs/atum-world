@@ -26,6 +26,8 @@ uniform float wet = 0.0;
 // What green ground reflects against what the photograph says, three numbers. A photograph from the air has the haze below the aeroplane in it and looks straight
 // down on lit crowns: from a road the same scrub is seen from its side, with its own shade in it, and is far darker. Photographs from the ground tell by how much.
 uniform vec3 green_tone = vec3(1.0);
+// The same for ground that is not green: the haze makes dry grass and dirt grey and blue.
+uniform vec3 dry_tone = vec3(1.0);
 // The most that open ground reflects there: dry sand gives back 0.42 of all light. A photograph has white lines, roofs and glare beside a road that are brighter, and
 // with the road taken out they would lie there as snow.
 uniform float brightest = 1.0;
@@ -155,7 +157,7 @@ void fragment() {
 		hidden = under.a * (1.0 - smoothstep(0.8 * below_to, below_to, far));
 		seen.rgb = mix(seen.rgb, under.rgb, hidden);
 	}
-	seen.rgb *= mix(vec3(1.0), green_tone, smoothstep(0.12, 0.5, seen.a));
+	seen.rgb *= mix(dry_tone, green_tone, smoothstep(0.12, 0.5, seen.a));
 	seen.rgb *= min(1.0, brightest / max(dot(seen.rgb, vec3(0.3, 0.59, 0.11)), 1e-3));
 	vec3 share = pow(abs(up), vec3(6.0));
 	share /= share.x + share.y + share.z;

@@ -4,10 +4,12 @@
 
 An aerial photograph looks straight down on lit crowns through the haze below the aeroplane. From a road the same scrub is seen from its side with its own shade in it, and was four times too bright beside a photograph from the same spot. Three words carry what a region's photographs say, each untold as before:
 
-- `landscape/ground.gd`: `"green": [r, g, b]` among the ground's names multiplies the photograph where it is green; `"stone": [r, g, b]` or `[r, g, b, share]` is the region's own rock and how much of a cliff is that. Until now every cliff was half a grey stone. `"brightest": 0.42` caps what the ground reflects at dry sand, for the paint and glare that a photograph has beside a road.
+- `landscape/ground.gd`: `"green": [r, g, b]` among the ground's names multiplies the photograph where it is green and `"dry"` where it is not; `"stone": [r, g, b]` or `[r, g, b, share]` is the region's own rock and how much of a cliff is that. Until now every cliff was half a grey stone. `"brightest": 0.42` caps what the ground reflects at dry sand, for the paint and glare that a photograph has beside a road.
 - `planting/grove.gd` and `thicket.gd`: `"tone": [r, g, b]` in the profile multiplies every leaf, near and far. Wood keeps its own.
 
-Checked by `tests/anka_country.gd` and `tests/anka_planting.gd` with two invented regions each.
+- `water/sea.gd`: `tint` takes `"white": [from, to]`, how bright the photograph is where white water lies. Pale sand under shallow water was taken for foam.
+
+Checked by `tests/anka_country.gd`, `tests/anka_planting.gd` and `tests/anka_swell.gd` with two invented regions each.
 
 ## The edge of a country road, and plants in fewer draws · 28 December 2026
 
