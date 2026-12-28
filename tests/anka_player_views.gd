@@ -40,23 +40,39 @@ func run() -> void:
 	ground.material = stone
 	floor_.mesh = ground
 	root.add_child(floor_)
+	eye.look_at_from_position(Vector3(0.5, 1.58, 3.3),Vector3.UP * 0.9)
+	for i in 12: await RenderingServer.frame_post_draw
+	var base := Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) + Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)
+	var draws := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 	root.add_child(you)
-	if not you.open("res://assets/people/players/" + args[1]):
+	for who in [args[1], "pm" if args[1] == "pf" else "pf"]:
+		var path := args[0] if who == args[1] else args[0].get_basename() + "-other.jpg"
+		await six(who, path, base, draws, sun)
+	car.free()
+	quit()
+
+
+func six(who: String, path: String, base: float, draws: float, sun: DirectionalLight3D) -> void:
+	print(who)
+	if not you.open("res://assets/people/players/" + who):
 		quit(1)
 		return
 	var at := Transform3D.IDENTITY
 	eye.fov = 40
 	for i in 4:
 		var speed := [1.5, 3.8, 0.0, 0.0][i] as float
-		for j in 60:
+		for j in [44, 53, 60, 60][i]:
 			at.origin.z -= speed / 60.0
 			you.step(1.0 / 60, {"how":"foot", "at":at, "speed":speed, "running":speed > 2})
 		var offset := Vector3(0.5, 1.58, 3.3) if i < 3 else Vector3(1.6, 1.58, -2.7)
 		eye.look_at_from_position(at.origin + offset, at.origin + Vector3.UP * 0.9)
 		await take(i)
+	if who == OS.get_cmdline_user_args()[1]: print("figure texture + buffer delta ", Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) + Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) - base)
+	print("figure draws incl depth and shadows ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME) - draws)
 	root.add_child(car)
 	car.open("res://assets/cars/model_y", {"inside":true, "probe":false})
 	car.move(0.0, 0, 0.09)
+	car.cabin.daylight(Vector3.ONE * 0.65, Vector3.ONE * sun.light_energy, sun.global_basis.z, true)
 	for i in [4,5]:
 		you.step(0.016, {"at":car.global_transform,"how":"car","wheel":Car.rim_angle(car.wheel_angle),"car":car,"seen":"headless" if i==5 else "all"})
 		if i == 4:
@@ -67,7 +83,22 @@ func run() -> void:
 			eye.global_transform = car.view(0, -0.22)
 		car.show_at(0.016, eye, {"daylight":1.0, "inside":i==5})
 		await take(i)
-	quit(sheet.save_jpg(args[0], 0.96))
+	if sheet.save_jpg(path, 0.96) != OK:
+		quit(1)
+		return
+	eye.fov = 48
+	eye.look_at_from_position(Vector3(-4,1.8,1.3),Vector3(-0.95,0.9,0))
+	car.show_at(0, eye, {"daylight":1.0, "inside":false})
+	var feet := Transform3D(Basis(Vector3.UP,-1.1),Vector3(-1.38,0,0.52))
+	you.step(0.016, {"how":"foot","at":feet})
+	for i in 6:
+		you.step(0.26, {"how":"in" if i < 3 else "out","at":car.global_transform,"car":car,"wheel":Car.rim_angle(car.wheel_angle)})
+		await take(i)
+		if i == 2: you.cut()
+	you.cut()
+	if sheet.save_jpg(path.get_basename() + "-door.jpg", 0.96) != OK: quit(1)
+	car.free()
+	car = Car.new()
 
 
 func take(index: int) -> void:
