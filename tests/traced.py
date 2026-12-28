@@ -136,6 +136,15 @@ def colours(work, town, plan):
     check(light("road", -60, 4) * 1.4 < light("road", 60, 4) and 0.1 < light("road", 60, 4) < 0.14 and abs(light("ground", -60, 60) - 0.3) < 0.03, f"brought to a known light: asphalt {light('road', -60, 4):.3f} to {light('road', 60, 4):.3f}, ground {light('ground', -60, 60):.3f}")
     # A photograph of a late hour is yellow. Who knows that asphalt is grey gets it grey, and everything else by as much bluer.
     before = at(60, 4)
+    def off(x, z):
+        i, j = math.floor(x / size), math.floor(z / size)
+        a, n, _ = index["sections"][f"s_{i}_{j}"]
+        import io
+        return np.asarray(Image.open(io.BytesIO(blob[a:a + n])).convert("RGBA"), float)[int((z / size - j) * 128), int((x / size - i) * 128), 3] / 255 * coloured.RUT
+    check(max(off(x, z) for x in (45, 55, 65) for z in (1, -2)) < 0.4 and min(off(x, z) for x in (45, 55, 65) for z in (2.6, -3.6)) > 1.2 and off(50, 20) == coloured.RUT, f"each place of a road knows how far the middle of its lane is: {[round(off(55, z), 2) for z in (1, 1.8, 2.6, -2, -3.6, 20)]}")
+    told = coloured.coloured(town, photos, pixels=128, known=dict(road=[0.115, 0.12, 0.125], ground=[0.3, 0.2, 0.1]))
+    much = told["light"]
+    check(np.size(much["road"]) == 1 and np.size(much["ground"]) == 3 and much["ground"][0] > much["ground"][1] > much["ground"][2], f"a second colour that is known belongs to its own kind: {much}")
     coloured.coloured(town, photos, pixels=128, known=dict(road=[0.115, 0.12, 0.125]))
     index, blob = json.loads((town / "colours.json").read_text()), (town / "colours.bin").read_bytes()
     was, now = ((c / 255) ** 2.2 for c in (before, at(60, 4)))
@@ -158,6 +167,17 @@ def lane(work):
     lanes = [np.array(l["points"]).reshape(-1, 3)[:, [0, 2]] for l in net["lanes"] if "junction" not in l]
     off = [np.median([along.where(p)[1] for p in l if 10 < along.where(p)[0] < 170]) * (1 if along.where(l[-1])[0] > along.where(l[0])[0] else -1) for l in lanes]
     check(len(off) == 2 and all(0.7 < o < 1.4 for o in off), f"everybody keeps left, along the bend: {np.round(off, 2)}")
+    # A house that goes aside takes no point of the traced lane along, though both get new points.
+    beside, plane = work / "lane_and_house", Plane(-37.0, 145.0)
+    beside.mkdir()
+    for one in ("map.json", "traced.json"): (beside / one).write_text((work / "lane" / one).read_text())
+    ring = [(70, 40), (84, 40), (84, 50), (70, 50)]
+    spots = "".join('<node id="%d" lon="%.9f" lat="%.9f"/>' % (500 + k, 145.0 + x / plane.east, -37.0 - z / plane.north) for k, (x, z) in enumerate(ring))
+    (beside / "map.osm").write_text((work / "lane/map.osm").read_text().replace("</osm>", spots + '<way id="9">' + "".join(f'<nd ref="{500 + k % 4}"/>' for k in range(5)) + '<tag k="building" v="yes"/></way></osm>'))
+    build.build(beside, work / "lane_and_house_town", dict(side="left", sheet=True), dict(traced="traced.json", shift={"way/9": [3.0, 1.0]}))
+    after = json.loads((work / "lane_and_house_town/network.json").read_text())["lanes"]
+    house = json.loads((work / "lane_and_house_town/buildings.json").read_text())[0]["middle"]
+    check([l["points"] for l in after] == [l["points"] for l in net["lanes"]] and np.allclose(house, [80, 46], atol=0.05), f"a house beside a traced street goes aside alone: {len(after)} lanes of {len(net['lanes'])}, the house at {house}")
     s, o = along.where(along.at(77.0, 1.5))
     check(abs(s - 77) < 0.3 and abs(o - 1.5) < 0.05, "a place along the line and back")
 

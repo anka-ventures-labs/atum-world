@@ -766,6 +766,11 @@ func coming() -> void:
 	town.free()
 	expect(later.waiting() == 0, "A freed town still owns a section request")
 	later.cancel("res://missing/cell.glb.bin")
+	# Whoever turns back lets go of a whole folder.
+	later.bring("res://missing_folder", func(): pass, 5.0)
+	expect(later.waiting() == 1, "The folder was never requested")
+	later.leave("res://missing_folder")
+	expect(later.waiting() == 0 and not Later.whole("res://missing_folder"), "A folder that nobody comes for is still fetched")
 	var come := {}
 	# What lies in the game is there at once, without a word to the server.
 	later.ask("res://addons/anka_world/onward/later.gd", func(bytes): come.here = bytes.size())

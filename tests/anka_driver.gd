@@ -53,6 +53,7 @@ func everywhere(folder: String, name: String) -> void:
 	traffic.setup(net, 1)
 	driver.setup(town.footing, traffic)
 	var lanes := range(net.lanes.size()).filter(func(id): return not net.is_turn(id) and net.length(id) > 16.0 and traffic.fits(id, driver.kind))
+	beginnings(net, lanes, name, town.footing)
 	var tried := 0
 	for id in lanes:
 		var from: int = lanes[(tried * 7 + 3) % lanes.size()]
@@ -114,6 +115,61 @@ func everywhere(folder: String, name: String) -> void:
 		driver.release()
 	check(Performance.get_monitor(Performance.OBJECT_COUNT) <= count + 2, "trips leave %d things behind" % (Performance.get_monitor(Performance.OBJECT_COUNT) - count))
 	town.free()
+
+
+# One search from several lanes finds what a search from each of them does.
+func beginnings(net, lanes: Array, name: String, ground) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var ways := 0
+	for go in 60:
+		var from := PackedInt32Array()
+		var already := PackedFloat32Array()
+		for i in 5:
+			var id: int = lanes[rng.randi() % lanes.size()]
+			if from.has(id): continue
+			from.append(id)
+			already.append(rng.randf_range(0.0, 20.0))
+		var to: int = lanes[rng.randi() % lanes.size()]
+		var least := INF
+		for i in from.size():
+			var alone: PackedInt32Array = net.route(from[i], to, 1.92, "car")
+			if not alone.is_empty(): least = minf(least, already[i] + seconds(net, alone))
+		var found: PackedInt32Array = net.quickest(from, already, to, 1.92, "car")
+		if found.is_empty():
+			check(least == INF, "%s: no way to %d, but there is one of %.1f s" % [name, to, least])
+			continue
+		ways += 1
+		var took: float = already[from.find(found[0])] + seconds(net, found)
+		check(absf(took - least) < 0.01, "%s: %.2f s to %d, the quickest is %.2f" % [name, took, to, least])
+	check(ways > 20, "%s: only %d of 60 had a way" % [name, ways])
+	# Out of a drive one goes the way that is shorter as a whole, also if the nearest lane leads the other way.
+	var traffic := Traffic.new()
+	traffic.setup(net, 1)
+	traffic.ground = ground
+	var turned := 0
+	for go in lanes.size() * 2:
+		# On either side of the street, for one drives on the left in some towns.
+		var id: int = lanes[go >> 1]
+		var out: Vector3 = net.way(id, net.length(id) * 0.5).cross(Vector3.UP) * (1.0 if go % 2 else -1.0)
+		var s: float = net.length(id) * 0.5
+		var beside: Vector3 = net.point(id, s) + out * 6.0
+		for other in lanes:
+			var there: Dictionary = net.project(other, beside)
+			if other == id or there.away > 20.0 or there.away < net.project(id, beside).away + 1.0 or net.way(other, there.s).dot(net.way(id, s)) > -0.8 or net.length(other) - there.s < 12.0: continue
+			var one: Dictionary = traffic.add_loose(Traffic.kind({}), Transform3D(Basis.looking_at(-out), beside), 0.0, other, net.length(other) - 1.0)
+			if one.is_empty(): continue
+			check(traffic._lane_for(one) == other, "%s: to the end of lane %d by way of lane %d" % [name, other, traffic._lane_for(one)])
+			turned += 1
+			break
+		if turned >= 5: break
+	check(turned > 0, "%s: no street with two ways" % name)
+
+
+func seconds(net, way: PackedInt32Array) -> float:
+	var out := 0.0
+	for i in range(1, way.size()): out += net.length(way[i]) / net.lanes[way[i]].speed + (1.5 if net.is_turn(way[i]) else 0.0)
+	return out
 
 
 # What a car does on an empty square.

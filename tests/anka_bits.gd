@@ -122,6 +122,14 @@ func run(work: String) -> void:
 				cars.beside(stand, "res://assets/cars", town.footing)
 			signals.show_as("a/1", "green")
 			check(signals.get_child(0).mesh == signals.get_child(2).mesh and signals.get_child(0).mesh != signals.get_child(1).mesh, name + ": masts that are alike are built twice, or others once")
+			# Whoever drives away and comes back finds the cars again, and the ground knows them already.
+			var known: int = town.footing._walls.size()
+			var again := LotCars.new()
+			again.still = true
+			root.add_child(again)
+			again.beside(stand, "res://assets/cars", town.footing)
+			check(known > 0 and town.footing._walls.size() == known, name + ": %d walls more for cars that the ground knew" % ((town.footing._walls.size() - known) / 5))
+			again.free()
 			grounds.append([things.get_child_count(), bank.get_child_count(), signals.get_child_count(), signals.posts, signals.lamps, cars.cars.size(), town.footing._walls, town.footing._feet])
 			for one in [things, bank, signals, cars, town]: one.free()
 		check(grounds[0] == grounds[1] and grounds[0][5] > 1, name + ": bit by bit it is another place")
