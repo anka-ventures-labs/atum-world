@@ -4,7 +4,7 @@
 
 - `streets/footing.gd`: `add_walls` counts the same rows once. A stretch of a street that is built again whenever somebody comes back added its railings and parked cars to the ground each time.
 - `onward/later.gd`: `leave(folder)` for a folder that somebody turned back from: it is not fetched on, and what came of it goes.
-- `tools/streets/fetch.py` keeps no addresses, telephone numbers, web sites or parcel numbers of a county in a map: no tool here reads them. `--clean FOLDER` does the same to a map that was fetched before. Only the tags go; the outlines stay as they are.
+- `tools/streets/fetch.py` keeps no addresses, telephone numbers, web sites or parcel numbers of a county in a map: no tool here reads them. `--clean FOLDER` does the same to a map that was fetched before. Only the tags go; the outlines stay as they are. In `map.json` only the checksum changes.
 - Each has a test that failed first. All three were found by a review of Wanderlust.
 
 ## The eye on foot stays on its side of a wall and out of a car · 28 December 2026

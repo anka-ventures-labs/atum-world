@@ -44,9 +44,9 @@ def clean(folder):
     folder = Path(folder)
     data = tidy((folder / "map.osm").read_bytes())
     (folder / "map.osm").write_bytes(data)
-    told = json.loads((folder / "map.json").read_text())
-    told["sha256"] = hashlib.sha256(data).hexdigest()
-    (folder / "map.json").write_text(json.dumps(told, indent=2, ensure_ascii=False) + "\n")
+    # Only the one line changes, however the file was laid out.
+    told = (folder / "map.json").read_text()
+    (folder / "map.json").write_text(told.replace(json.loads(told)["sha256"], hashlib.sha256(data).hexdigest()))
     return len(data)
 
 
