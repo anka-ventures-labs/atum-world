@@ -427,6 +427,14 @@ if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL, cv2' 2>/dev/nul
   python3 tests/planting.py "$work" >"$work/plants.log" 2>&1 & light=$!
   python3 tests/along.py "$work/along"
   python3 tests/scattered.py
+  python3 tests/traced.py "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^traced: all good' "$log"
+  python3 tests/homes.py "$work"
+  for one in sheet homes; do
+    "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_$one.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+    grep '^ANKA [A-Z]* OK' "$log"
+    if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  done
   python3 tests/laser_trees.py | grep '^LASER TREES OK'
   python3 tests/falls.py "$work"
   "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_falls.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
