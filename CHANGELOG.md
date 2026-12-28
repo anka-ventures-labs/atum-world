@@ -17,6 +17,33 @@ Checked by `tests/anka_country.gd`, `tests/anka_planting.gd` and `tests/anka_swe
 
 `planting/grove.gd` and `thicket.gd` take `variants` in their profile: no more than so many variants of each kind. Each variant is drawn by itself near, farther and as shade, so one of each is a third of the draws in a browser. Checked by `tests/anka_planting.gd`.
 
+## Occupied-ground road eviction, cross-road trim, Keep.aside unshut, ordered needs, and native eviction timing · 28 December 2026
+
+`onward/road.gd`: added `occupy()` and `trim_to_current()` so eviction never drops a stretch whose `own` box holds the car or walker (promoting the occupied stretch in the 16 m seam band before dropping the other) and cross-road jumps trim non-current neighbours first; scoped `_evict_wait = 2` to incremental/capped roads so native threaded `cross()` waits cleanly without skipping `_next()` (`anka_onward.gd` / `country` and `streets` suites pass with zero skips). `interface/keep.gd`: `aside()` clears `_shut` for the safeguarded slot once the `.aside` copy is written so autosave can resume after deliberate travel. `journey/trip.gd`: added `urgent_needs()` returning all needs below `service_at` ordered by urgency for next-need fallback. Covered by `tests/anka_browser.gd`, `tests/anka_everyday.gd`, `tests/anka_trip.gd`, and `tests/run.sh country` / `streets`.
+
+## Safe road jumps, parking rescue, courier fallback, and opt-in web caps · 28 December 2026
+
+`onward/road.gd`: explicit `start()`, `fill()`, and `bring()` cancel any active remote `_reader` so `fill()` never spins on a remote download and `bring()` is never blocked by a paused reader's `Later` callback; added `cancel_bring()` to release superseded staging requests; `bring()` evicts non-current neighbours before fetching and `start()` evicts obsolete stretches before `fill()` so jumps stay within `max_stretches`. `streets/driver.gd`: `rescue()` handles `pull_off`/`parked`/`wait_gap`/`rejoin` when `me` is empty, clearing parking state and preserving the continuation goal. `tools/play/web/courier.js`: keeps raw `whole` bytes until `DecompressionStream` succeeds so invalid deflate falls back cleanly with `code: 200`. `landscape/land.gd` (`compress_vertices`) and `onward/road.gd` (`max_stretches`) now default to neutral opt-in (`false` / `0`). Covered by `tests/anka_browser.gd`, `tests/anka_parking.gd`, and `tests/page.mjs`.
+
+## A page at a third of the room · 28 December 2026
+
+`tools/play/web/publish.mjs PAGE PLACE --lean` lays only the Brotli copy of each file that has one, and `serve.mjs` hands such a page out, unpacking it on the way for whoever does not take packed files. Fifteen stretches of Highway 1 take 0.8 GB this way in place of 2.4 GB. For a place behind a slow line or with little room; an ordinary file server cannot serve it. Checked in `tests/page.mjs`.
+
+## Seam-free compressed terrain vertices in Compatibility · 28 December 2026
+
+`landscape/land.gd` now builds `gl_compatibility` terrain pieces with `Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES` (20 → 12 B/vert, -40% VBO) on a shared seam-free quantization grid (`X/Z` anchored to `[0, 257 * cell]` for exact `0.0 m` grid points, `Y` anchored to `[y0, y0 + 510]` on 2 m steps with bin-center snapping for `<= 0.03 mm` ULP border seams and `<= 3.9 mm` height quantization, while `custom_aabb` keeps frustum culling tight). `onward/stretch.gd` passes `look.compress_land` through to `Land.compress_vertices`. Covered by `tests/anka_underfoot.gd`.
+
+## Two-stretch cap, piecewise streaming, and 4 ms join budgeting · 28 December 2026
+
+`onward/road.gd` caps live stretches on web at two (`max_stretches = 2`), evicting the stretch behind and releasing its memory two frames before starting the stretch ahead, reveals incoming incremental stretches once near terrain (`1600 m`) and streets (`400 m`) are ready, and uses `Stretch.fill_near(64 m)` on incremental `cross()` instead of a synchronous full-stretch `fill()`. `onward/stretch.gd`, `onward/later.gd`, and `tools/play/web/courier.js` stream remote stretches piecewise directly to GPU textures and structs via `Later.ask_texture()` / `Later.ask_inflated()` (worker-side `DecompressionStream` for `land.bin`, worker-side ATEX split, immediate `ArrayBuffer.transfer(0)` release, zero MEMFS for big files), with a 4 ms per-frame CPU budget across `Heights.Decoder`, banded `bed` conversion, `Footing` wall sorting, `Network.Loader`, `Land._PieceBuilder` (inlined vertex emission), `Fronts` deferred far/box build, and 5 cm 2D collinearity pruning in `Dash._simplify_2d` and `interface/chart.gd`. `streets/footing.gd` stores sparse bridge overrides over `Heights` instead of duplicating the 20–35 MB height grid. Covered by `tests/anka_browser.gd`.
+
+## Compact triangle-strip terrain buffers for Compatibility · 28 December 2026
+
+`landscape/land.gd` now compacts piece vertices to only cells inside `own`, not `taken`, and with at least one corner above `water - 3 m`, and emits a stitched vertical `PRIMITIVE_TRIANGLE_STRIP` in `gl_compatibility` whose triangles, diagonals and winding match the triangle list bit-for-bit at ~3× smaller index buffers (~35–45% smaller GPU terrain buffers with zero visual change). Covered by `tests/anka_underfoot.gd`.
+
+## Unchanged parts keep their address across versions · 28 December 2026
+
+`tools/play/web/publish.mjs` now hashes each folder and `.pck` parcel under `parts/` into its own immutable `part-<hash>/` folder and publishes a map in `window.atumParts`, read by `onward/later.gd` (with string fallback preserved). Updating one place or script leaves unchanged stretches and parcels at the same URL and on-disk folder so browsers and mirrors do not re-download them. `tests/page.mjs` covers per-group reuse, hard-linking inside changed folders, expiry and URL resolution.
 ## An anchorage that steps in, and the seams of a tower · 28 December 2026
 
 `tools/streets/suspension.py`: an anchorage takes `steps`, `lifts` (the bands of its pours, finish `concrete_b`) and `ribs`; a tower with `cells` shows the seams of its riveted plates on the legs that somebody stands near (finish `seam`), as strands that fade by themselves from afar. Checked on the invented strait of `tests/suspension.py`.
@@ -1397,3 +1424,9 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - `tests/anka_architecture.gd` knows the module's four shaders: `painted` and `sash` came with the brick and plaster street.
 - `trip.raise_to({id: level})`: after a road that was skipped, lifts needs and power that lie below a level and leaves the rest and the purse alone (28 December 2026).
 - `tests/anka_trip.gd`: 45 headless checks covering a coastal EV trip in USD, an invented Hokkaido winter trip in JPY with custom needs (`warmth`/`hydration`/`stamina`), and a 100 km assisted low-battery simulation starting at 12% charge.
+
+## Assisted pull-in and rejoin (`streets/parking.gd`) · 28 December 2026
+
+- `addons/anka_world/streets/parking.gd`: plain-data roadside stop representation and automatic kerb-side shoulder turnout search (`Parking.turnout()`), verified against `ground.body_clear()`, water, cross-slope, grade, `traffic.parked` bays, and traffic lanes. Declines (`no_shoulder`) rather than stopping in a lane with traffic behind.
+- `addons/anka_world/streets/driver.gd` & `ride.gd`: `pull_in()`, `rejoin()`, and `cancel_pull_in()` using $C^3$-smooth septic Frenet trajectories with bounded lateral acceleration (`<= 1.1 m/s²` base) and jerk (`<= 1.6 m/s³`), turn signals, TTC gap waiting, live `seen()` exposure so traffic behind passes without contact, and instant manual takeover.
+- `tests/anka_parking.gd`: headless verification across a right-hand straight road (with parked car and live passing/blocking traffic) and a left-hand winding 6%-sloped road with water hazards, manual takeover, and no-shoulder pass-by.
