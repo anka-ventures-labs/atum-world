@@ -1,5 +1,16 @@
 # Change log
 
+## CPU-copy and WASM parsing-peak reductions · 28 December 2026
+
+Zero visual changes; reduces transient WASM linear-memory growth and retained CPU duplicates:
+- `display/glb_meshes.gd`: stream mesh buffers directly via `FileAccess.open()` / `seek()` / `get_buffer()` instead of loading whole `.glb.bin` files into WASM via `FileAccess.get_file_as_bytes()`.
+- `vehicles/car.gd`: read unique player `cabin.glb.bin` directly via `Bodywork.read()` in `_furnish()` instead of packing and pinning a `PackedScene` copy (shared `body.glb.bin` remains cached via `_part()`).
+- `planting/growth.gd`: index `_data` in place with offsets instead of `.slice()` copies for `_high`, `_tone`, and `_cover`, and drop `_data` when `cells == 0`.
+- `streets/footing.gd` and `streets/town.gd`: erase `slope.y` right after building `PackedFloat32Array`, clear `_net_ref` in `Footing.release_memory()`, and clear `_preloaded_net` in `Town.close()`.
+- `fronts/fronts.gd`: release `_walls`, `_grid`, and `_strips` at the end of `begin_boxes()` and clear `_kinds`, `_worn`, `_more`, `_styles`, `_stale`, and `_made` in `release_memory()`.
+- `people/player.gd`: clear `bytes`, `state`, and `doc` before loading rig textures.
+- `environment/scanned.gd`, `landscape/ground.gd`, and `onward/road.gd`: add `Scanned.put_texture()`, `Scanned.release_raw_names()`, and `Ground.warm()`, free diffuse images before decoding normals in `Ground._pile()`, and open remote stretches in `Road.start()` via `Stretch.Reader.begin(..., consume_staged=true)` so staged files in `/tmp` are deleted as each phase finishes.
+
 ## Chunked 1 MiB parcel streaming in Later.bring() · 28 December 2026
 
 `tools/play/web/courier.js` and `addons/anka_world/onward/later.gd`: added `atumCourier.size(id)`, `atumCourier.slice(id, start, end)`, and `atumCourier.release(buf)` so `Later.bring()` pre-sizes `/tmp/*.pck` once, streams remote parcels in 1 MiB chunks, and immediately detaches each temporary chunk `ArrayBuffer` instead of copying the whole parcel into WASM linear memory or doubling MEMFS storage. Covered by `tests/page.mjs`.
