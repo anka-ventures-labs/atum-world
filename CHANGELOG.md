@@ -1,5 +1,22 @@
 # Change log
 
+## Coming and going without leaving traces · 28 December 2026
+
+- `streets/footing.gd`: `add_walls` counts the same rows once. A stretch of a street that is built again whenever somebody comes back added its railings and parked cars to the ground each time.
+- `onward/later.gd`: `leave(folder)` for a folder that somebody turned back from: it is not fetched on, and what came of it goes.
+- `tools/streets/fetch.py` keeps no addresses, telephone numbers, web sites or parcel numbers of a county in a map: no tool here reads them. `--clean FOLDER` does the same to a map that was fetched before. Only the tags go; the outlines stay as they are. In `map.json` only the checksum changes.
+- Each has a test that failed first. All three were found by a review of Wanderlust.
+
+## Fast A* street routing, lazy lane selection, budgeted WayBack and hedges · 28 December 2026
+
+`streets/network.gd`: replaced O(V²) linear-scan Dijkstra in `route()` with a binary min-heap A* using flat typed arrays and a strictly admissible Euclidean heuristic (`_end_at`, `_inv_max_speed`, guarded by edge-continuity and chord checks so synthetic/gapped graphs fall back cleanly to binary-heap Dijkstra). `streets/traffic.gd`: replaced repeated closure-allocating scans in `fits()` with an O(V+E) reverse-edge queue, sorted candidate lanes in `_lane_for()` before checking reachability (so first-try autopilot calls `route()` once instead of for every lane within 24 m), reused the route computed in `_stray()` on `_rejoin()`, and passed a 3 ms per-frame budget to `WayBack.think()`. `streets/driver.gd`: reused `_ends(to)` in `go()` -> `_aim(ends)`, stepped `_ends()` radii `[30, 80, 200, INF]`, and cached the chosen loose lane from `_finds()`. `vehicles/way_back.gd`: added optional `budget_usec` parameter to `think()`. `streets/footing.gd`: removed per-wall array allocations and per-block `sqrt` calls in `body_clear()`. `planting/hedges.gd`: split `_leaves_step()` incrementally across frames under a 3 ms budget in `follow()` while keeping `fill()` / `plant()` synchronous and emitting bit-for-bit identical meshes. Covered by `tests/anka_contact.gd`, `tests/anka_hedges.gd`, and `tests/anka_streets.gd`.
+## The eye on foot stays on its side of a wall and out of a car · 28 December 2026
+
+`camera/shoulder.gd` kept an arm of at least 0.48 m, so whoever stood with their back to a wall or a shut door was seen from behind it. There is no least arm any more: the eye comes up to the walker's own height as the arm goes, and `close()` says to draw a shadow only. `streets/ride.gd` told `footing.bodies` of the player's own car at height 0: in a town that lies higher, the eye went into the cabin. `anka_ride.gd` stands beside the car and against walls in both towns; both faults were seen to fail there first. Frames in a wall on foot went from 12 and 13 of 1,200 to 1 and 0. `ride.set_down()` shuts the door that somebody was getting through. Found by a review of Wanderlust.
+
+## Views: four in a car, over the shoulder on foot · 28 December 2026
+
+`streets/ride.gd` has `view` (`chase`, `wide`, `hood`, `seat`) and `next_view()` where it had one place behind the car; `outside` still works, and a save from before opens as it was. The eye hangs a little behind in a bend, sees along the slope of the road and opens with speed (`widens()`). New `camera/shoulder.gd` is the view of a game on foot, and `walker.gd` says which way the body faces. New `camera/sight.gd` tells a camera what stands round it, each thing as high as it is, so that a garden wall does not pull the eye in: `boom.gd` takes it in place of a function. `walking/ground.gd` and `streets/footing.gd` answer it with `sight()`. Covered by `anka_craft.gd` and `anka_ride.gd` in two invented towns: no frame in a wall in a car, at most 6 of 1,200 on foot, 0.04 to 0.18 ms a frame. `people/player.gd` is a figure for arm's length, with two people in `assets/people/players`: `anka_player.gd` runs in the suite, and `assets.gd` weighs them. `ride.swings_door` leaves the door to a figure, and `player.beside()` says where it stands for it. A player of Wanderlust had found the game stuck in first person: the only other view lay on a key that no hint named.
 ## Streets of small houses with true roofs and gardens · 28 December 2026
 
 - `tools/houses/planes.py`: every slope of a roof out of a laser survey as a plane with straight edges, hips and valleys too, and chimneys. `tools/houses/homes.py`: a whole house below them, windows, doors, garages, steps, porches, gutters and vents, by kind.
