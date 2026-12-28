@@ -276,6 +276,26 @@ func coast(folder: String, plants: String) -> void:
 	var now := growth.trees(Rect2(-400, -400, 800, 800))
 	var then := first_kind.trees(Rect2(-400, -400, 800, 800))
 	for n in range(0, now.size(), Thicket.ROW): expect(is_equal_approx(then[n + 6], maxf(now[n + 6] * 1.15, now[n + 5] * 0.22)), "A crown of version 1 is not as broad as it was")
+	# A survey kept only along a line (tools/landscape/thin.py) says the same near it, has every tree, and nothing low far from it.
+	var thin := Growth.new()
+	expect(thin.open(folder.path_join("thin/growth.json"), land), "A thinned survey is refused")
+	var by_line := Rect2(-450, 250, 900, 100)
+	var kept_ := thin.scrub(by_line)
+	var whole := growth.scrub(by_line)
+	var other := -1
+	for n in mini(kept_.size(), whole.size()):
+		if kept_[n] != whole[n]:
+			other = n
+			break
+	expect(kept_ == whole and kept_.size() > 0, "Other scrub along the line of a thinned survey: %d and %d numbers, the first other one is %d" % [kept_.size(), whole.size(), other])
+	expect(thin.under(by_line) == growth.under(by_line), "Other ferns along the line of a thinned survey")
+	expect(thin.trees(Rect2(-400, -400, 800, 800)) == now, "A thinned survey has lost trees")
+	var far_off := Rect2(-450, -400, 900, 250)
+	expect(thin.scrub(far_off).is_empty() and thin.under(far_off).is_empty() and thin.scrub(Rect2(-450, -450, 900, 900)).size() < growth.scrub(Rect2(-450, -450, 900, 900)).size(), "A thinned survey has scrub far from its line")
+	var same := true
+	for x in range(-390, 390, 7):
+		same = same and thin.height(x, 313.0) == growth.height(x, 313.0) and thin.height(x, -300.0) == 0.0
+	expect(same, "A thinned survey stands at other heights")
 	# Whoever has heights of a kind of their own may lend the ground as well.
 	var own := Plain.new()
 	expect(Growth.new().open(folder.path_join("growth.json"), own) and own.height_at(0, 0) == 3.0, "Heights of another kind are refused")

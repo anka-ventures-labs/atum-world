@@ -19,7 +19,7 @@ from shapely.geometry import LineString, Point
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from tools.landscape import colour, crags, far, growth, heights, shore, ways  # noqa: E402
+from tools.landscape import colour, crags, far, growth, heights, shore, thin, ways  # noqa: E402
 from tools.landscape.colour import linear, lit, shown, towards  # noqa: E402
 from tools.streets import bridge, build, gallery, straighten  # noqa: E402
 from tools.streets.grade import grade, seams  # noqa: E402,F401
@@ -644,6 +644,13 @@ def judge(coast):
             "under": {"kinds": ["ball", "storeys"], "share": 0.8 if coast.flip > 0 else 0.5, "high": [0.3, 0.8], "south": coast.flip < 0}}
     (at / "growing.json").write_text(json.dumps(plan))
     growth.main(at / "growing.json", at / "growth")
+    # The same survey kept only within 90 m of a line across it: anka_country.gd reads both and finds the same near the line.
+    sheet = json.loads((at / "growth.json").read_text())
+    more, thinned = thin.thin(sheet, zlib.decompress((at / "growth.bin").read_bytes()), [(float(x), 300.0) for x in range(-400, 401, 20)], 90.0)
+    assert more["version"] == 3 and 0 < more["blocks"]["kept"] < 0.6 * more["blocks"]["across"] * more["blocks"]["down"] and len(thinned) < 0.6 * sheet["bytes"], more["blocks"]
+    (at / "thin").mkdir(exist_ok=True)
+    (at / "thin" / "growth.bin").write_bytes(zlib.compress(thinned, 9))
+    (at / "thin" / "growth.json").write_text(json.dumps(more))
     trees, low = growth.growth(plan)[2:4]
     assert abs(len(trees) - len(kept)) <= 0.05 * len(kept), ("trees were lost or invented", len(trees), len(kept))
     for p in kept[:40]:

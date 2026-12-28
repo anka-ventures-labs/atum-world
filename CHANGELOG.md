@@ -1,5 +1,14 @@
 # Change log
 
+## A survey of plants only where somebody comes · 28 December 2026
+
+A stretch's `growth.bin` held a byte for every cell of its whole ground: 20 MB in memory for a 5 by 6 km stretch, of which scrub and ferns are only ever asked within some hundred metres of the eye. In a browser two such surveys, and the copies made while one is read, pushed the heap up by two of its steps (344 to 495 MB), and a heap never shrinks.
+
+- `tools/landscape/thin.py`: writes the same survey as version 3, in squares of 32 cells, only those within `--keep` metres of the lines somebody travels (`--roadside` a sheet of `streets/roadside.gd`, `--line` points). All trees stay. Nepenthe: 20.6 MB to 7 MB at 640 m.
+- `planting/growth.gd` reads versions 1, 2 and 3 alike: `scrub()`, `under()`, `height()` say the same near the line and nothing far from it. Tested on the invented country (`tests/country.py` thins it along a line, `tests/anka_country.gd` compares).
+
+A place decides whether to thin: an app with memory to spare keeps the whole survey.
+
 ## A stretch's plants and roadside arrive without holding a frame up · 28 December 2026
 
 Measured in a browser at 110 mph: one frame of 0.4 to 0.8 s at every join, and a median of 33 ms where squares of plants were grown six at a time. Natively the roadside of one 6 km stretch took 320 ms to lay, its survey 41 ms to open.
