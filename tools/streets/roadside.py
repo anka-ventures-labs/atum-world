@@ -4,8 +4,9 @@ Between the asphalt and the country a road has an edge of its own: gravel thrown
 that was cut for it, a steel rail where the ground falls away, and posts with reflectors that show the way at night. None of it is on a map. A road's
 authority builds it by rule, and those rules, with the lanes and the ground, say where it is. `streets/roadside.gd` lays what this writes.
 
-NETWORK.json is the lanes that tools/streets/build.py wrote, MAP the folder with heights.npz and rules.json. Under "roadside" there, or in
-RULES.json, which a road of many maps has once for all of them:
+NETWORK.json is the lanes that tools/streets/build.py wrote, MAP the folder with heights.npz and rules.json. MAP may as well be the `town`
+that build.py made: its land.bin is the ground as the game has it, which is all that is left where the survey was not kept. Under "roadside"
+in the map's rules, or in RULES.json, which a road of many maps has once for all of them:
 
   kinds    ["primary", "trunk"]: the lanes that have such an edge. Others only take room from it, as where a side road joins
   verge    {"wide": 2.2}: metres of gravel and grass beyond the asphalt. Narrower where the ground falls off or a bank begins
@@ -40,6 +41,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from .build import merged, surveyed
+from ..landscape.heights import unpack
 from .ground import Slope
 
 RULES = {
@@ -193,7 +195,11 @@ def main(network, folder, out, shared=None):
     folder = Path(folder)
     rules = json.loads((folder / "rules.json").read_text()) if (folder / "rules.json").exists() else {}
     if shared: rules = merged(rules, json.loads(Path(shared).read_text()))
-    heights = surveyed(folder)
+    if (folder / "town.json").exists():
+        head = json.loads((folder / "town.json").read_text()).get("land")
+        if head is None: raise SystemExit(f"{folder} has no ground")
+        heights = dict(cell=head["cell"], x=head["x"], z=head["z"], rows=head["rows"], columns=head["columns"], y=unpack(head, (folder / head["file"]).read_bytes())[0])
+    else: heights = surveyed(folder)
     if heights is None: raise SystemExit(f"No heights in {folder}")
     net = json.loads(Path(network).read_text())
     sheet = beside(net, Slope(heights), rules["roadside"] if "roadside" in rules else {"rail": None, "posts": None, "debris": None})

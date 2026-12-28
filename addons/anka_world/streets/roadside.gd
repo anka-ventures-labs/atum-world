@@ -25,7 +25,7 @@ const DEFAULTS := {
 	# `tone` multiplies the picture, each of red, green and blue by itself and by more than 1 if need be: the mean of a scan of gravel is not that of the gravel here.
 	"verge": {"metres": 2.0, "tone": Color(1, 1, 1), "lift": 0.04, "reach": 220.0},
 	# Tufts on every square metre of verge, how high the common ones and the few tall ones stand, their tones in even light.
-	"grass": {"thick": 2.0, "high": Vector2(0.16, 0.38), "tall": Vector2(0.5, 0.95), "few": 0.05, "blades": 16, "reach": 70.0,
+	"grass": {"thick": 2.0, "high": Vector2(0.16, 0.38), "tall": Vector2(0.5, 0.95), "few": 0.05, "blades": 26, "reach": 70.0,
 		"tones": [Color("a89a62"), Color("8f8a55"), Color("77793f"), Color("b3a577")]},
 	# A folder of scanned stones for stones/stones.gd, and what it is told. None without a folder.
 	"stones": "",
@@ -377,8 +377,8 @@ static func _grown(blades: int) -> ArrayMesh:
 	for b in blades:
 		var turn := dice.randf() * TAU
 		var lean := Vector3(cos(turn), 0.0, sin(turn))
-		var side := Vector3(-lean.z, 0.0, lean.x) * dice.randf_range(0.05, 0.1)
-		var foot := lean * dice.randf_range(0.0, 0.3)
+		var side := Vector3(-lean.z, 0.0, lean.x) * dice.randf_range(0.022, 0.045)
+		var foot := lean * dice.randf_range(0.0, 0.35)
 		var high := dice.randf_range(0.5, 1.0)
 		var bend := dice.randf_range(0.15, 0.7)
 		var knee := foot + lean * bend * 0.3 + Vector3.UP * high * 0.55
