@@ -253,6 +253,7 @@ func bring(folder: String, then: Callable, away := 0.0, proof := "") -> void:
 
 ## Remove the temporary parcel file written by bring() once all assets inside it have been loaded into memory.
 static func drop_pack(folder: String) -> void:
+	if not _packs.has(folder) and not _mounted_files.has(folder): return
 	_dropped[folder] = true
 	_mounted_files.erase(folder)
 	var held = _packs.get(folder, [])
