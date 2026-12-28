@@ -1,5 +1,10 @@
 # Change log
 
+## Disjoint parked-car shelves and deferred one-shot audio (`feat/textures-smaller`) · 28 December 2026
+
+- `streets/lot_cars.gd`: added `LotCars.car_dir(shelf, car)` and allowed `shelf` to be a folder `String` or an `Array` of folders so light parked-car parcels can live under their own disjoint path without overlapping destination vehicle parcels.
+- `audio/bank.gd`, `audio/voices.gd`: `Bank.prefetch()` accepts an optional `on_ready` callback and `Bank.take()` includes `index`; `Voices.play()` replays deferred one-shot clips automatically when their bytes arrive within `150 ms` (skipping stale arrivals).
+
 ## ATEX lightmap loading and no-mipmap packing (`feat/textures-smaller`) · 28 December 2026
 
 - `interior/furnished.gd`: `_page()` now loads unpacked baked lightmaps via `Pictures.load_texture(path, false)` so lightmap parcels support GPU-compressed ATEX (BC7/S3TC) with automatic software decompression fallback on hosts without `bptc`/`s3tc`.
