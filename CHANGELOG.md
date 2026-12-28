@@ -1,5 +1,12 @@
 # Change log
 
+## Coming and going without leaving traces · 28 December 2026
+
+- `streets/footing.gd`: `add_walls` counts the same rows once. A stretch of a street that is built again whenever somebody comes back added its railings and parked cars to the ground each time.
+- `onward/later.gd`: `leave(folder)` for a folder that somebody turned back from: it is not fetched on, and what came of it goes.
+- `tools/streets/fetch.py` keeps no addresses, telephone numbers, web sites or parcel numbers of a county in a map: no tool here reads them. `--clean FOLDER` does the same to a map that was fetched before. Only the tags go; the outlines stay as they are.
+- Each has a test that failed first. All three were found by a review of Wanderlust.
+
 ## The eye on foot stays on its side of a wall and out of a car · 28 December 2026
 
 `camera/shoulder.gd` kept an arm of at least 0.48 m, so whoever stood with their back to a wall or a shut door was seen from behind it. There is no least arm any more: the eye comes up to the walker's own height as the arm goes, and `close()` says to draw a shadow only. `streets/ride.gd` told `footing.bodies` of the player's own car at height 0: in a town that lies higher, the eye went into the cabin. `anka_ride.gd` stands beside the car and against walls in both towns; both faults were seen to fail there first. Frames in a wall on foot went from 12 and 13 of 1,200 to 1 and 0. `ride.set_down()` shuts the door that somebody was getting through. Found by a review of Wanderlust.
