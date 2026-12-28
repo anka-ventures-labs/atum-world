@@ -52,5 +52,29 @@ func run(work: String) -> void:
 		check(seen == town.shown.size() and seen > 5, "%s: %d sections" % [row[0], seen])
 		town.queue_free()
 		await process_frame
+	# Pictures that a section carries itself are those that lie in one file for all, and they go with it. With a photograph and without one.
+	for name in ["avenue_town", "lane_town"]:
+		var two := []
+		for at in [name, name + "_carried"]:
+			var town := Town.new()
+			root.add_child(town)
+			town.open(work.path_join(at))
+			var sheet := Sheet.new()
+			sheet.gardens = work.path_join(at + "_yards")
+			sheet.dress(town)
+			town.fill(Vector3.ZERO)
+			two.append([town, sheet])
+		var some := 0
+		for id: String in two[0][0].shown:
+			for what in ["picture", "yard"]:
+				var a: Image = two[0][1].call(what, id)
+				var b: Image = two[1][1].call(what, id)
+				some += int(a != null)
+				check((a == null) == (b == null) and (a == null or a.get_data() == b.get_data()), "%s: the %s of %s is the same out of its own file" % [name, what, id])
+		check(some >= two[0][0].shown.size() - 1, "%s has %d pictures to compare" % [name, some])
+		check(not two[1][1]._brought.is_empty(), name + ": some were carried")
+		two[1][0].follow(Vector3(1e5, 0, 0))
+		check(two[1][1]._brought.is_empty(), name + ": none stays when its section goes")
+		for pair in two: pair[0].queue_free()
 	if failed == 0: print("ANKA SHEET OK")
 	quit(mini(failed, 1))
