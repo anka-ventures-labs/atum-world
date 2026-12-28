@@ -25,7 +25,7 @@ func run() -> void:
 	var car := Car.new()
 	root.add_child(car)
 	car.open("res://assets/cars/model_y", {"inside":true, "probe":false})
-	for id in ["pf"]:
+	for id in ["pf", "pm"]:
 		if not you.open("res://assets/people/players/" + id):
 			quit(1)
 			return
@@ -34,6 +34,8 @@ func run() -> void:
 		walk()
 		uneven()
 		drive(car)
+		boarding(car)
+		rates()
 	quit(1 if failed else 0)
 
 
@@ -89,16 +91,22 @@ func drive(car: Car) -> void:
 		var turn := Car.rim_angle(rad)
 		var frame := car.global_transform * car.springs.body()
 		you.step(DT, {"how":"car","at":car.global_transform, "car":car, "wheel":turn, "seen":"headless" if i < 50 else "all"})
+		if i == 0 or i == 50:
+			for part in you._parts:
+				var expected := Player.ONLY if i == 0 and part != you._body else Player.ON
+				check(part.cast_shadow == expected, "headless restores all parts")
 		for side in ["L_", "R_"]:
 			var knuckle := frame.affine_inverse() * point(side+"Finger21") - center
-			var fixed := knuckle.rotated(axis,-turn)
+			# The finger curls around the tube. Measure movement along the rim,
+			# with a separate distance check across its section.
+			var fixed: Vector3 = knuckle.slide(axis).normalized().rotated(axis, -turn) * wheel.radius
 			far = maxf(far, Vector2(knuckle.slide(axis).length() - wheel.radius, knuckle.dot(axis)).length())
 			if not anchors.has(side): anchors[side] = fixed
 			error = maxf(error,fixed.distance_to(anchors[side]))
 			var end := frame.affine_inverse() * point(side+"Finger02") - center
 			thumb = minf(thumb, Vector2(end.slide(axis).length() - wheel.radius, end.dot(axis)).length())
-	print("rim drift ", error, " thumb distance ", thumb, " finger distance ", far)
-	check(error < 0.015 and far < 0.042 and thumb > wheel.section, "wheel grip")
+	print("along rim ", error, " thumb distance ", thumb, " finger distance ", far)
+	check(error < 0.009 and far < 0.042 and thumb > wheel.section, "wheel grip")
 
 
 func uneven() -> void:
@@ -128,3 +136,79 @@ func uneven() -> void:
 	var seated := at.affine_inverse() * point("Pelvis")
 	check(absf(seated.y - 0.156) < 0.025 and seated.length() < 0.2, "seat")
 	check(you.warm().size() == 4, "all variants to draw")
+
+
+func boarding(car: Car) -> void:
+	var events := []
+	var done := func(how: String): events.append(how)
+	you.finished.connect(done)
+	car.put(0)
+	car.move(0.0, 0, 0.21)
+	var at := car.global_transform
+	var feet := at * Transform3D(Basis(Vector3.UP, -1.1), Vector3(-1.38, 0, 0.52))
+	var landing := at * Transform3D(Basis(Vector3.UP, -0.25), Vector3(-1.48,0,0.25))
+	var now := {"how":"foot","at":feet,"car":car,"wheel":Car.rim_angle(car.wheel_angle)}
+	you.step(DT, now)
+	var worst := 0.0
+	var joint := ""
+	for action in ["in", "out"]:
+		var start := events.size()
+		var opened := 0.0
+		now.how = action
+		now.at = at
+		now.landing = landing
+		var prior := {}
+		for i in 98:
+			if i == 96:
+				now.how = "car" if action == "in" else "foot"
+				now.at = at if action == "in" else landing
+			for name in ["Head","L_Hand","R_Hand","Pelvis","L_Toe0","R_Toe0"]:
+				prior[name] = point(name)
+			you.step(DT, now)
+			for name in prior:
+				var jump := point(name).distance_to(prior[name])
+				if jump > worst:
+					joint = str(action, " ",name, " ", i)
+					worst = jump
+			opened = maxf(opened, car.doors.get("door-fl",0))
+		check(events.size() == start + 1 and events[-1] == action, "finish once in 1.6s")
+		check(opened > 0.99 and car.doors.get("door-fl",1) == 0, "opened then closed")
+	print("largest boarding step ", joint, " ", worst)
+	check(worst < 0.19, "boarding jump")
+	for action in ["in","out"]:
+		now.how = action
+		now.at = at
+		you.step(0.66, now)
+		check(car.doors["door-fl"] > 0.6, "door before cut")
+		you.cut()
+		you.cut()
+		check(car.doors["door-fl"] == 0, "door after cut")
+	check(events == ["in","out","in","out"], "cut ends once")
+	you.finished.disconnect(done)
+
+
+# A fast stop while crossing from run to walk used to release the pelvis
+# correction in one frame. A slower frame rate hid it.
+func rates() -> void:
+	var slip := 0.0
+	var head_speed := 0.0
+	for hz in [30,60,120]:
+		var dt: float = 1.0 / hz
+		for speed in [0.2,0.6,1.0,1.7,2.0,2.5,3.0,3.8,4.0]:
+			var at := Transform3D.IDENTITY
+			var previous := Vector3.INF
+			var contact := [Vector3.INF, Vector3.INF]
+			for frame in range(4 * hz):
+				var v := minf(speed, minf(frame * dt, 4.0 - frame * dt) * 6.0)
+				at.origin.z -= v * dt
+				you.step(dt, {"how":"foot", "at":at, "speed":v, "running":v > 2.4})
+				var head := point("Head")
+				if previous.is_finite(): head_speed = maxf(head_speed, head.distance_to(previous) / dt)
+				previous = head
+				for i in 2:
+					var p := point(["L_Toe0","R_Toe0"][i])
+					if not you._legs[i].anchor.is_finite(): contact[i] = Vector3.INF
+					elif contact[i].is_finite(): slip = maxf(slip, p.distance_to(contact[i]))
+					else: contact[i] = p
+	print("30/60/120 Hz slip ", slip, " head m/s ", head_speed)
+	check(slip < 0.003 and head_speed < 6.0, "foot or pelvis jumps")
