@@ -11,6 +11,32 @@
 ## Unchanged parts keep their address across versions · 28 December 2026
 
 `tools/play/web/publish.mjs` now hashes each folder and `.pck` parcel under `parts/` into its own immutable `part-<hash>/` folder and publishes a map in `window.atumParts`, read by `onward/later.gd` (with string fallback preserved). Updating one place or script leaves unchanged stretches and parcels at the same URL and on-disk folder so browsers and mirrors do not re-download them. `tests/page.mjs` covers per-group reuse, hard-linking inside changed folders, expiry and URL resolution.
+## An anchorage that steps in, and the seams of a tower · 28 December 2026
+
+`tools/streets/suspension.py`: an anchorage takes `steps`, `lifts` (the bands of its pours, finish `concrete_b`) and `ribs`; a tower with `cells` shows the seams of its riveted plates on the legs that somebody stands near (finish `seam`), as strands that fade by themselves from afar. Checked on the invented strait of `tests/suspension.py`.
+
+## The murky water of a bay · 28 December 2026
+
+`sea.tint({"fades", "deep", "sand"})` makes a sea other than the clear one of an open coast, and a stretch passes on what `look.sea` says of them. First used below the Golden Gate, where the clear sea came out as a lagoon. Checked by `tests/anka_swell.gd`.
+
+## A hung bridge from a sheet of its measures · 28 December 2026
+
+`tools/streets/suspension.py` builds a suspension bridge from one sheet: towers with struts, ribs and crossed bracing, piers with a fender, two cables over their saddles with a sag for each span, hangers, the stiffening truss with the deck, an arch under the approach, pylons, the bents of a viaduct, anchorages, lamps. All solids are one painted surface. Ropes and far bars are strands: two triangles each, which the new `streets/strand.gdshader` turns to the eye, never draws thinner than a dot and a half of the screen and makes fainter instead, so a hanger at two kilometres is a steady line. Bars where somebody stands are boxes, with strands of their own for when the same place is seen from far off. Lamps are lit dots among the strands. `streets/suspension.gd` reads it. `tests/suspension.py` builds two invented bridges of unlike proportions, a footbridge over a gorge and a road bridge over a strait, and with `GODOT` set reads one as a game does (`tests/anka_suspension.gd`). First used for the Golden Gate Bridge in Wanderlust: 20,700 triangles, 2 MB, 14 draws in Chrome.
+## What stands beside a street, and is hard · 28 December 2026
+
+- `tools/kerbside/street.py`: `python3 -m tools.kerbside.street PLAN.json TOWN OUT` builds everything that stands beside the streets of a town from one plan of places: wooden poles with their cross-arms, the wires between them, lamps, stop signs, bus stops, bins, hydrants, and flat skewed bridges overhead with columns, beams, barriers, sound walls and paved banks. One mesh for each square of the town, all paint in one surface. New in `things.py`: `stop_sign`, `bus_stop`, `bin_`. `mesh.write` takes meshes without a picture layout.
+- `kerbside/street.gd` shows it and tells the ground what is hard. `kerbside/wire.gdshader` draws a wire at least a point and a half broad and thinner by fading, so that it neither breaks into dashes nor turns into a rope far off.
+- `streets/footing.gd`: `add_posts` for trunks, posts and columns, `add_boxes` for what has four sides. Both become walls of the ground, of which only those within a few metres are ever asked: 17,500 of them cost a car nothing. One may drive under a wall that hangs overhead.
+- `streets/driver.gd`: the first narrow thing that a car meets takes its speed at once, as a house does. Before, a car kept two thirds of it past a trunk.
+- `streets/lot_cars.gd`: `still` cars are walls too, for hundreds along a road, and a car without a whole model stays a light copy instead of asking for one. Whole ones that nobody is near are kept and painted anew for the next (`Car.repaint`), instead of being put together while somebody drives by. `cast` ends their shadows some way off and draws them with a tenth of the triangles, by `Distant.CAST`.
+- `display/rehearsal.gd`: `Rehearsal.of(things, eye)` shows one of each kind of what is below a node behind a curtain, so that its shaders are made before it comes near. `LotCars.rehearse` and `Street.rehearse` use it. `distant.gd`: `other(folder, how)` makes the plain copy ahead.
+- `planting/hedges.gd`: a noted hedge grows a third of a piece in each frame. One of sixty metres at once had held a browser up for a tenth of a second.
+- `streets/signal_cycle.gd`: lights that change by the clock where nobody drives but the player.
+- `tools/vehicles/far.py`: the light copy of a car no longer looks dented from ten metres. A thinned corner lies in the gap between two doors as often as not, and gave its direction and its shade to the whole door. Both are now read from the car's surface inside each triangle, and which side of a triangle is out from the order of its corners. The same triangles, a tenth fewer bytes. Every car on the shelf is made anew.
+- `plain.glb.bin`, a third file beside `far.glb.bin`: some 2,000 triangles for a car a few pixels high, made by the same tool. `distant.gd` had thinned the light copy itself, which took the wheels, glass and lamps of every car beyond some 45 to 90 m. A folder without that file is thinned as before, but no further than it keeps its size, and holds only the corners it uses.
+- `tools/kerbside/street.py`: the deep sides of beams under a bridge are the grey of concrete in shade, `deck.deep`.
+- `vehicles/wreck.gd`: a pane faces where its area does, not where most of its corners do, and a blast breaks the windows that face the blast instead of those that face the dent beside them. A side window bursts at 55 mm instead of 60, for the crash test it follows bends this model by 60.
+- `tests/anka_standing.gd` drives and walks into all of it in two towns, `tests/kerb_street.py` builds streets for them, one flat and driven on the left, one on hills.
 ## Leaving a charger and coming back to a place · 28 December 2026
 
 Atum World counts the first moving frame of a trip even when the car began plugged in. A long frame only accelerates the clock for the part spent charging. Parcel overlays keep separate backing files, and a discarded parcel is fetched again. [Reproductions and scope](docs/trip-and-parcels.md).
