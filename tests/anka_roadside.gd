@@ -2,6 +2,7 @@ extends SceneTree
 # A road's edge as the game lays it: godot --headless --path . --script tests/anka_roadside.gd -- SHEET.json
 # SHEET.json is what tools/streets/roadside.py wrote; tests/roadside.py runs this on its invented pass when GODOT is set.
 const Roadside := preload("res://addons/anka_world/streets/roadside.gd")
+const Footing := preload("res://addons/anka_world/streets/footing.gd")
 var failed := false
 
 
@@ -58,5 +59,24 @@ func _initialize():
 	var third := _lay(sheet, {})
 	check(third.laid == side.laid, "the same twice")
 	check(side.laid.stones == 0, "no stones without a folder of them")
+	# Rails are walls: one for each span but the two that go into the ground, as high as the beam, and a ground that takes them stops whoever crosses one.
+	var spans := 0
+	for rail: Dictionary in sheet.rails: spans += maxi(rail.points.size() / 3 - 3, 0)
+	var walls: Array = side.walls(sheet)
+	check(walls.size() == spans and spans > 10, "a wall for each span of rail: %d of %d" % [walls.size(), spans])
+	check(walls.all(func(w): return w[4] - w[5] > 0.79 and w[4] - w[5] < 1.6 and Vector2(w[0], w[1]).distance_to(Vector2(w[2], w[3])) < 2.2), "walls as high and as long as a span of rail")
+	check(again.walls(sheet)[0][4] < walls[0][4] - 0.15, "a lower rail is a lower wall")
+	var footing := Footing.new()
+	var before: int = footing._walls.size() / 5
+	footing.add_walls(walls)
+	check(footing._walls.size() / 5 - before == spans, "the ground takes them")
+	var mid: Array = footing.wall(before + spans / 2)
+	var across: Vector2 = (mid[1] - mid[0]).orthogonal().normalized()
+	var middle: Vector2 = (mid[0] + mid[1]) * 0.5
+	var found := false
+	for n in footing._near.get(Vector2i(floori(middle.x / Footing.BLOCK), floori(middle.y / Footing.BLOCK)), []):
+		var w: Array = footing.wall(n)
+		if Geometry2D.segment_intersects_segment(middle - across * 1.5, middle + across * 1.5, w[0], w[1]) != null: found = true
+	check(found, "a path across the rail meets a wall where the ground looks for it")
 	print("ANKA ROADSIDE FAILED" if failed else "ANKA ROADSIDE OK")
 	quit(1 if failed else 0)

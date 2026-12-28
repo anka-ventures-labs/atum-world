@@ -1,5 +1,9 @@
 # Change log
 
+## Nobody drives through a steel rail · 28 December 2026
+
+`streets/roadside.gd`: `walls(sheet)` gives the rails as walls for `footing.add_walls`, one for each span between two posts, and `Roadside.along` hands them to each stretch's ground as it comes. They go with the stretch. Checked by `tests/anka_roadside.gd`.
+
 ## Green and stone as photographs from the ground have them · 28 December 2026
 
 An aerial photograph looks straight down on lit crowns through the haze below the aeroplane. From a road the same scrub is seen from its side with its own shade in it, and was four times too bright beside a photograph from the same spot. Three words carry what a region's photographs say, each untold as before:
