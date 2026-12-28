@@ -139,6 +139,18 @@ func soon(folder: String) -> void:
 	var gate := in_world(known.gate)
 	var at := gate + (Vector3(0, 0, -300) if known.side == 3 else Vector3(-300, 0, 0))
 	expect(road.start("one", at, 100.0) and road.stretches.size() == 1 and road.here.complete(at) and road.hills.complete(), "It waits for the next stretch, or is not whole itself")
+	# A stretch that is shown while its ground still arrives (in a browser, around the eye first): the hills give way only where that ground is drawn, and all of it when it is whole.
+	road._eye = at
+	road._give_way()
+	var whole: Vector4 = road.hills.material.get_shader_parameter("gives_way")[0]
+	road.here.land._left.append(Vector2i(0, 0))
+	road._give_way()
+	var part: Vector4 = road.hills.material.get_shader_parameter("gives_way")[0]
+	expect(road._giving and road.hills.material.get_shader_parameter("gives") == 1 and (part.z - part.x) * (part.w - part.y) < (whole.z - whole.x) * (whole.w - whole.y)
+		and part.x >= whole.x - 0.01 and part.z <= whole.z + 0.01 and part.y >= whole.y - 0.01 and part.w <= whole.w + 0.01, "Hills give way where no ground is yet: %s of %s" % [part, whole])
+	road.here.land._left.clear()
+	road._give_way()
+	expect(not road._giving and road.hills.material.get_shader_parameter("gives_way")[0] == whole, "Hills do not give way to ground that is whole")
 	var until := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < until and not (road.stretches.has("two") and road.stretches.two.visible):
 		road.follow(1 / 60.0, at)

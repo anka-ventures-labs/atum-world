@@ -48,6 +48,45 @@ func _initialize():
 	while slow.more(): turns += 1
 	check(turns > 20 and str(slow.laid) == str(side.laid) and slow.get_child_count() == side.get_child_count(), "in %d pieces the same: %s, %d meshes of %d" % [turns, slow.laid, slow.get_child_count(), side.get_child_count()])
 	slow.free()
+	# Whoever carries it is moved while it is being laid (a road sets its zero anew at every join): it is laid in its own frame, so it is the same edge in the same places.
+	var carried := Node3D.new()
+	root.add_child(carried)
+	var moved := Roadside.new()
+	carried.add_child(moved)
+	moved.open({})
+	moved.lay(sheet, func(_x: float, _z: float) -> float: return 99.8, true)
+	for k in turns / 2: moved.more()
+	carried.position += Vector3(-1920.0, 0.0, 3840.0)
+	while moved.more(): pass
+	var same := moved.get_child_count() == side.get_child_count() and str(moved.laid) == str(side.laid)
+	for k in mini(moved.get_child_count(), side.get_child_count()):
+		var a: Node3D = moved.get_child(k)
+		var b: Node3D = side.get_child(k)
+		same = same and a.position.is_equal_approx(b.position)
+		if a is MeshInstance3D and b is MeshInstance3D: same = same and a.mesh.get_aabb().is_equal_approx(b.mesh.get_aabb())
+	check(same, "moved in the middle of laying it is another edge")
+	carried.free()
+	# Two neighbours whose sheets overlap lay each what begins on its own ground: together all of it, once.
+	var split := 0.0
+	var count := 0
+	for edge: Dictionary in sheet.edges:
+		for k in range(0, edge.points.size(), 4):
+			split += edge.points[k]
+			count += 1
+	split /= count
+	var halves := []
+	for part: Rect2 in [Rect2(-1e6, -1e6, 1e6 + split, 2e6), Rect2(split, -1e6, 1e6, 2e6)]:
+		var half := Roadside.new()
+		root.add_child(half)
+		half.open({})
+		half.only = part
+		half.lay(sheet, func(_x: float, _z: float) -> float: return 99.8)
+		halves.append([half.laid, half.walls(sheet).size()])
+		half.free()
+	var l: Dictionary = halves[0][0]
+	var r: Dictionary = halves[1][0]
+	check(l.tufts > 0 and r.tufts > 0 and l.tufts + r.tufts == side.laid.tufts and l.posts + r.posts == side.laid.posts and absf(l.verge + r.verge - side.laid.verge) < 0.01 and absf(l.rail + r.rail - side.laid.rail) < 0.01
+		and halves[0][1] + halves[1][1] == side.walls(sheet).size(), "two halves are not the whole: %s and %s of %s" % [l, r, side.laid])
 	var rails := _box(side, side._steel)
 	check(absf(rails.end.y - (100.0 + 0.79)) < 0.05 and rails.position.y < 99.8, "a rail's top is 0.79 m over the road, its posts stand in the ground: %s" % rails)
 	var meshes := 0

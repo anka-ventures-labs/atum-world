@@ -1,5 +1,12 @@
 # Change log
 
+## Two things in the sky at a join · 29 December 2026
+
+Both were looked for as pieces begun before the world is moved and ended after it, and neither was: a roadside is laid in its stretch's own frame, and squares of plants that are half grown at a move are begun again. Tests now move the world in the middle of both (`tests/anka_roadside.gd`, `tests/anka_country.gd`).
+
+- Two brown bands in the sky ahead of a join: the verge of the stretch behind. Sheets of neighbours overlap as their grounds do, a ground is drawn only on its own part, and the heights of the part nobody sees need not be the neighbour's. `Roadside.only` (set by `Roadside.along` to the stretch's `own`) lays only what begins there: rails and their walls by their first point, verge, tufts, posts and stones each by its place. Two halves are the whole, once.
+- A slab of far ground hanging over nothing: the hills gave way over the whole box of a stretch as soon as it was shown, and in a browser a stretch is shown with its ground drawn 64 m around. `onward/road.gd` lets the hills give way only as far as `land.near_complete` says ground is drawn around the eye, and asks again in `follow()` until it is whole (`tests/anka_onward.gd`).
+
 ## A survey of plants only where somebody comes · 28 December 2026
 
 A stretch's `growth.bin` held a byte for every cell of its whole ground: 20 MB in memory for a 5 by 6 km stretch, of which scrub and ferns are only ever asked within some hundred metres of the eye. In a browser two such surveys, and the copies made while one is read, pushed the heap up by two of its steps (344 to 495 MB), and a heap never shrinks.

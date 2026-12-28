@@ -51,6 +51,8 @@ var look := {}
 var bits := Bits.new()
 ## Milliseconds of it in a frame.
 var spend := 3.0
+var _eye := Vector3.INF
+var _giving := false
 ## Optional onward/later.gd for fetching remote stretches (manifest.json) and town sections from parts/.
 var later: Later = null
 ## When true, read incoming stretches incrementally over frames without WorkerThreadPool (default on web).
@@ -449,6 +451,8 @@ func fill(at: Vector3, within := INF) -> void:
 
 ## Every frame, with the eye's place in the world.
 func follow(dt: float, eye: Vector3) -> void:
+	_eye = eye
+	if _giving and hills: _give_way()
 	if not bits.empty(): bits.more(spend)
 	if _grown_waiting: _plant_grown(eye)
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task): _wait()
@@ -853,8 +857,23 @@ static func _meet(a: Rect2, b: Rect2, side: int) -> bool:
 
 func _give_way() -> void:
 	var boxes := []
+	_giving = false
 	for one: Stretch in stretches.values():
-		if one.visible and boxes.size() < 4: boxes.append(Vector4(one.box().position.x, one.box().position.y, one.box().end.x, one.box().end.y))
+		if not one.visible or boxes.size() >= 4: continue
+		var box: Rect2 = one.box()
+		# A stretch that is shown while its ground still arrives has it around the eye first. The hills give way only as far as that ground is drawn,
+		# or there is sky where neither is: follow() asks again until it is whole.
+		if one.land != null and not one.land.complete() and _eye.is_finite():
+			_giving = true
+			var reach := 64.0
+			for wide: float in [8192.0, 4096.0, 2048.0, 1024.0, 512.0, 256.0, 128.0]:
+				if one.land.near_complete(_eye, wide):
+					reach = wide
+					break
+			# A square inside that circle.
+			box = box.intersection(Rect2(_eye.x - reach * 0.7, _eye.z - reach * 0.7, reach * 1.4, reach * 1.4))
+			if not box.has_area(): continue
+		boxes.append(Vector4(box.position.x, box.position.y, box.end.x, box.end.y))
 	hills.material.set_shader_parameter("gives", boxes.size())
 	hills.material.set_shader_parameter("gives_cell", hills.cell)
 	while boxes.size() < 4: boxes.append(Vector4.ZERO)

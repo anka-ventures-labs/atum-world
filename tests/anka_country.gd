@@ -10,6 +10,7 @@ const Ride := preload("res://addons/anka_world/streets/ride.gd")
 const Walker := preload("res://addons/anka_world/walking/walker.gd")
 const Surface := preload("res://addons/anka_world/landscape/ground.gd")
 const Growth := preload("res://addons/anka_world/planting/growth.gd")
+const Grown := preload("res://addons/anka_world/onward/grown.gd")
 const Thicket := preload("res://addons/anka_world/planting/thicket.gd")
 var failed := 0
 
@@ -353,6 +354,23 @@ func coast(folder: String, plants: String) -> void:
 	expect(scrub._queue.is_empty() and scrub._slow.is_empty() and scrub._tiles.values().map(func(tile): return tile.node) == before, "Moved by %s it grows anew" % by)
 	scrub.fill(eye + by)
 	expect(scrub.counts().near == first.near and scrub.counts().mid == first.mid, "After the move there is other scrub near: %s, before %s" % [scrub.counts(), first])
+	# The world is moved while squares are half grown (a road does that at every join): what was begun in the old frame is begun again, and the same scrub stands.
+	# As a road tells it: the survey's zero lies where the world's zero was before the moves.
+	var told := Grown.new()
+	told.kinds = {"scrub": growth.low}
+	told.parts = [[growth, Vector2(by.x, by.z), Rect2(-1e5, -1e5, 2e5, 2e5)]]
+	scrub.open(plants, {"far": 150.0, "mid": 50.0, "near": 15.0, "spend": 0.2, "tile": 80.0})
+	scrub.take(told, "scrub", growth.low)
+	for k in 4: scrub.follow(eye + by)
+	expect(not scrub._slow.is_empty() or not scrub._queue.is_empty(), "Nothing is half grown after four frames")
+	var once_more := Vector3(640.0, 0.0, -2560.0)
+	scrub.carry_over(once_more)
+	var retold := Grown.new()
+	retold.kinds = told.kinds
+	retold.parts = [[growth, Vector2(by.x + once_more.x, by.z + once_more.z), Rect2(-1e5, -1e5, 2e5, 2e5)]]
+	scrub.ask(retold)
+	scrub.fill(eye + by + once_more)
+	expect(scrub.counts().near == first.near and scrub.counts().mid == first.mid, "Moved while it grew there is other scrub: %s, before %s" % [scrub.counts(), first])
 	# Those that are as broad as they are made keep their shape and their green.
 	scrub.open(plants, {"far": 150.0, "mid": 50.0, "near": 15.0})
 	scrub.take(growth, "under", growth.shaded)
