@@ -151,6 +151,39 @@ def colours(work, town, plan):
     check(abs(now[0] / now[2] / 0.92 - 1) < 0.08 and was[0] / was[2] > 1.02 and abs(index["light"]["road"] * now.mean() - 0.12) < 0.03, f"and to a known colour: red to blue {was[0] / was[2]:.2f}, then {now[0] / now[2]:.2f}")
     turn = index["sections"]["s_0_0"][2]
     check(min(turn, 90 - turn) < 3, f"the streets run east there: {turn}")
+    carried(work, "avenue_town", index["sections"], blob)
+
+
+def carried(work, name, sections=None, blob=b""):
+    """The same town with every other section carrying its own pictures: tests/anka_sheet.gd wants both to look alike."""
+    import io, shutil, zlib
+    from tools.streets import carry
+    town, plan = work / name, json.loads((work / name / "town.json").read_text())
+    rows, pixels = {}, b""
+    for k, row in enumerate(plan["sections"][:-1]):
+        out = io.BytesIO()
+        Image.fromarray(np.full((64, 64, 3), (k * 7 % 256, 90, 200 - k), "u1")).save(out, "WEBP")
+        rows[row["id"]] = [len(pixels), len(out.getvalue())]
+        pixels += out.getvalue()
+    yards = work / (name + "_yards")
+    yards.mkdir()
+    (yards / "yards.bin").write_bytes(pixels)
+    (yards / "yards.json").write_text(json.dumps(dict(version=1, section=plan["section"], reach=1.0, sections=rows)))
+    shutil.copytree(town, work / (name + "_carried")); shutil.copytree(yards, work / (name + "_carried_yards"))
+    later = work / (name + "_later")
+    later.mkdir()
+    for row in plan["sections"][::2]: shutil.move(work / (name + "_carried") / (row["id"] + ".glb.bin"), later)
+    took = carry.carry(work / (name + "_carried"), later, work / (name + "_carried_yards"))
+    for f in list(later.iterdir()):
+        got, id_ = carry.blocks(f.read_bytes()), f.name.split(".")[0]
+        for what, of, data in (("COLR", sections or {}, blob), ("YARD", rows, pixels)):
+            want = data[of[id_][0]:of[id_][0] + of[id_][1]] if id_ in of else b""
+            check(got.get(what, b"").rstrip(b"\0") == want.rstrip(b"\0"), f"{id_} carries its {what}")
+        before = zlib.decompress((town / f.name).read_bytes())
+        check(zlib.decompress(f.read_bytes())[12:len(before)] == before[12:], f"and the rest of {id_} is as it was")
+        shutil.move(f, work / (name + "_carried"))
+    left = (work / (name + "_carried_yards") / "yards.bin").stat().st_size + ((work / (name + "_carried") / "colours.bin").stat().st_size if sections else 0)
+    check(sum(took.values()) + left == len(blob) + len(pixels) and all(v > 0 for v in took.values()) and len(took) == (2 if sections else 1), f"what one section carries nobody else brings: {took}, {left} stay")
 
 
 def lane(work):
@@ -167,6 +200,7 @@ def lane(work):
     lanes = [np.array(l["points"]).reshape(-1, 3)[:, [0, 2]] for l in net["lanes"] if "junction" not in l]
     off = [np.median([along.where(p)[1] for p in l if 10 < along.where(p)[0] < 170]) * (1 if along.where(l[-1])[0] > along.where(l[0])[0] else -1) for l in lanes]
     check(len(off) == 2 and all(0.7 < o < 1.4 for o in off), f"everybody keeps left, along the bend: {np.round(off, 2)}")
+    carried(work, "lane_town")
     # A house that goes aside takes no point of the traced lane along, though both get new points.
     beside, plane = work / "lane_and_house", Plane(-37.0, 145.0)
     beside.mkdir()
