@@ -5,6 +5,7 @@ extends RefCounted
 ##   street.begin("res://data/street", town.footing, bits)      # puts down what is to be done, and does nothing yet
 ##   if not bits.more(): ...                                     # every frame: some milliseconds of it. False when all is done
 ##   bits.all()                                                  # or at once, behind a curtain
+##   bits.drop()                                                 # whoever leaves before it is done says so, or all of it stays in memory
 ##
 ## `add` takes a callable, `each` one that wants a few of many rows at a time. A bit may put down more bits: they come next, before what was there already.
 
@@ -35,6 +36,12 @@ func more(ms := 4.0) -> bool:
 
 func all() -> void:
 	while _left: _one()
+
+
+## Forgets what is left. Work holds what it builds, which holds these bits in turn: without this neither ever goes.
+func drop() -> void:
+	_left.clear()
+	_new.clear()
 
 
 func _one() -> void:

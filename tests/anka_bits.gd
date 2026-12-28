@@ -44,6 +44,25 @@ func finished(bits: Bits) -> int:
 	return frames
 
 
+class Builder extends RefCounted:
+	var bits := Bits.new()
+	var made := 0
+
+	func begin(deep: bool) -> void:
+		var its := bits
+		for i in 3: bits.add(func():
+			made += 1
+			if deep: its.add(func(): made += 1))
+
+
+# Nobody holds it any more but its own work.
+func half(deep: bool) -> Array:
+	var one := Builder.new()
+	one.begin(deep)
+	one.bits.more(0.0)
+	return [weakref(one)]
+
+
 func run(work: String) -> void:
 	var order := []
 	var bits := Bits.new()
@@ -53,6 +72,15 @@ func run(work: String) -> void:
 		bits.each([3, 4, 5], 2, func(some): order.append_array(some)))
 	bits.add(func(): order.append(6))
 	check(finished(bits) == 5 and order == [1, 2, 3, 4, 5, 6] and bits.empty(), "bits come in another order: " + str(order))
+	# Left half done, a builder goes with its bits, whether it holds them or a bit does. Without the word that it is left, neither.
+	for says in [false, true]:
+		for deep in [false, true]:
+			var left := half(deep)
+			var held: WeakRef = left[0]
+			check(held.get_ref() != null and not held.get_ref().bits.empty() and held.get_ref().made == 1, "it did not stop half way")
+			if says: held.get_ref().bits.drop()
+			check((held.get_ref() == null) == says, "half a place %s" % ("stays in memory" if says else "goes by itself, and drop() is not needed"))
+			if held.get_ref(): held.get_ref().bits.drop()
 	for name in ["town_left", "town_high"]:
 		for path in ["things_%s/street.glb.bin" % name, "bank_%s/bank.glb.bin" % name]:
 			var file := Glb.open(work.path_join(path))

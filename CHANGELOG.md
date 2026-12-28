@@ -4,7 +4,7 @@
 
 A browser without threads built the next stretch of a street in steps of 50 to 250 ms, one a frame, and the first sea of a game took 0.8 s. Whoever drove past saw each of them.
 
-- `display/bits.gd`: work put down in small pieces and done some milliseconds in each frame, or all at once behind a curtain. A piece may put down more.
+- `display/bits.gd`: work put down in small pieces and done some milliseconds in each frame, or all at once behind a curtain. A piece may put down more. `drop()` forgets the rest when somebody leaves before it is done; without it half a place stayed in memory for good.
 - `display/glb_meshes.gd` reads the meshes of a file by `tools/kerbside/mesh.py` one at a time. Godot's reader takes such a file only as a whole and copies it several times.
 - `kerbside/street.gd`, `streets/bank.gd`, `streets/signals.gd`, `streets/lot_cars.gd` (`begin_beside`) and `fronts/fronts.gd` (also `begin_boxes`) have `begin`, which does what `open`, `setup` and `beside` do in such pieces. Those are `begin` and all of it at once, so nothing changes for who calls them.
 - `water/sea.gd`: `Sea.ahead(bits)` makes the sheet and the ripples that all seas share while the coast is still far off. The ripples are the same to the last dot.
