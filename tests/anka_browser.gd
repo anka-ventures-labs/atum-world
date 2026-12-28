@@ -704,6 +704,44 @@ func road_jump_and_cap() -> void:
 	expect(road1.start("alpha", Vector3(10, 0, 10), 50.0), "Finding 1: start() on current stretch while remote _reader active must not hang")
 	expect(road1._reader == null, "Finding 1: explicit start() must cancel and clear remote _reader")
 
+	# Point B (occupied ground in first 16 m after seam): alpha (here) + beta resident,
+	# player stands at z=105 (inside beta.own, < PAST=16 m so cross() keeps here=alpha).
+	# bring("gamma") must keep beta (occupied) and evict alpha instead of evicting the ground underfoot.
+	road1.bring("beta", 0.0)
+	guard = 0
+	while not loader1._wait.is_empty() and guard < 20:
+		guard += 1
+		var p: String = loader1._wait.keys()[0]
+		var row: Dictionary = loader1._wait[p]
+		loader1._wait.erase(p)
+		var rel := p.trim_prefix(sroot + "/")
+		var bytes := FileAccess.get_file_as_bytes(remote_src.path_join(rel))
+		loader1._answer(p, row, HTTPRequest.RESULT_SUCCESS, 200, bytes)
+	expect(road1.ready_stretch("beta"), "Point B setup: beta staged")
+	expect(road1.start("beta", Vector3.ZERO, 50.0), "Point B setup: beta mounted")
+	expect(road1.start("alpha", Vector3(0, 0, 95), 500.0), "Point B setup: alpha=here with beta resident (%s)" % [road1.stretches.keys()])
+	var seam_pos := Vector3(0, 0, 105) # 5 m into beta.own (< PAST = 16 m)
+	expect(not road1.cross(seam_pos) and road1.here.id == "alpha" and road1.whose(seam_pos) == road1.stretches.get("beta"), "Point B setup: in 16 m seam band, here=alpha while whose=beta")
+	road1.bring("gamma", 0.0)
+	expect(road1.stretches.has("beta") and not road1.stretches.has("alpha") and road1.here.id == "beta", "Point B: eviction must keep occupied stretch beta and drop alpha (got stretches=%s here=%s)" % [road1.stretches.keys(), road1.here.id if road1.here else "none"])
+	if road1.has_method("cancel_bring"): road1.cancel_bring()
+
+	# Point B straddle case: walker on alpha (z=95) and car on beta (z=105) -> NEITHER occupied stretch may be evicted!
+	expect(road1.start("alpha", Vector3(0, 0, 95), 500.0), "Point B straddle setup: alpha + beta resident")
+	if road1.has_method("occupy"):
+		road1.occupy([Vector3(0, 0, 95), Vector3(0, 0, 105)])
+	road1.bring("gamma", 0.0)
+	expect(road1.stretches.has("alpha") and road1.stretches.has("beta"), "Point B: when walker and car occupy both stretches, neither may be evicted (%s)" % [road1.stretches.keys()])
+	if road1.has_method("cancel_bring"): road1.cancel_bring()
+
+	# Point A engine helper: trim_to_current releases non-current neighbour and cancels readers.
+	if road1.has_method("occupy"):
+		road1.occupy([Vector3(0, 0, 20)])
+	expect(road1.has_method("trim_to_current"), "Point A: Road must provide trim_to_current()")
+	if road1.has_method("trim_to_current"):
+		road1.call("trim_to_current", [Vector3(0, 0, 20)])
+		expect(road1.stretches.keys() == ["alpha"], "Point A: trim_to_current leaves only occupied stretch (%s)" % [road1.stretches.keys()])
+
 	road1.free()
 	loader1.free()
 	Later.clear_dir(root_dir)
