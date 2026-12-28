@@ -65,6 +65,8 @@ func _initialize() -> void:
 	test_straight_right_hand_with_traffic_and_parked()
 	test_winding_left_hand_slope_water_and_takeover()
 	test_rescue_during_parking()
+	test_setting_off()
+	test_quickest()
 	if ok:
 		print("ANKA PARKING OK, %d checks" % checks)
 	quit(0 if ok else 1)
@@ -329,3 +331,59 @@ func test_rescue_during_parking() -> void:
 		check(driver.driving_itself(), "RESCUE(%s): autopilot resumes toward continuation goal" % target_state)
 		check(driver.goal.distance_to(onward) < 1.0, "RESCUE(%s): continuation goal preserved" % target_state)
 		check(absf(driver.pose.origin.x - 1.83) < 0.5, "RESCUE(%s): rescued back onto lane (x=%.2f)" % [target_state, driver.pose.origin.x])
+
+
+# Lanes one behind the other along -Z: rows of where each begins and ends, how fast it is and what comes next.
+func _lanes(rows: Array) -> Network:
+	var net := Network.new()
+	net.setup({"side": "right", "lanes": rows.map(func(r):
+		var pts := []
+		for i in 11: pts.append_array([0.0, 0.0, -lerpf(r[0], r[1], i / 10.0)])
+		return {"road": 0, "width": 3.4, "clear": 6.0, "speed": r[2], "enter": true, "leave": true, "next": r[3], "points": pts})})
+	return net
+
+
+func _sets_off(from: float, to: float, closed_at := NAN, beside := 0.0) -> Dictionary:
+	var net := _lanes([[0.0, 100.0, 14.0, []]])
+	var traffic := Traffic.new()
+	traffic.setup(net, 7)
+	var driver := Driver.new()
+	driver.setup(TestGround.new(), traffic)
+	driver.place(net.point(0, from) + Vector3(beside, 0, 0), 0.0)
+	var told := {"arrived": 0, "stuck": 0, "lost": 0, "joined": false, "far": 0.0}
+	driver.arrived.connect(func(): told.arrived += 1)
+	driver.stuck.connect(func(): told.stuck += 1)
+	traffic.lost.connect(func(_v): told.lost += 1)
+	told.goes = driver.go(net.point(0, to))
+	if is_finite(closed_at): traffic.stand([{"pose": Transform3D(Basis(), net.point(0, closed_at)), "half": Vector2(0.96, 2.4)}])
+	for i in 2400:
+		driver.step(DT)
+		traffic.step(DT, driver.seen())
+		if driver.me and not driver.me.has("gone") and not driver.me.loose: told.joined = true
+		told.far = maxf(told.far, absf(-driver.pose.origin.z - from))
+		if told.arrived or told.stuck: break
+	return told
+
+
+func test_setting_off() -> void:
+	var usual := _sets_off(10.0, 80.0)
+	check(usual.arrived == 1 and usual.stuck == 0, "sets off and arrives: %s" % usual)
+	# Somebody leaves a car across the lane after it was picked and before the first metre.
+	var closed := _sets_off(10.0, 80.0, 50.0)
+	check(not closed.joined and closed.arrived == 0, "a lane that has closed meanwhile is not taken: %s" % closed)
+	for to in [10.0, 10.5, 9.4]:
+		var there := _sets_off(10.0, to)
+		check(there.goes and there.arrived == 1 and there.stuck == 0 and there.far < 1.0, "who stands where they want to go is there (%.1f): %s" % [to, there])
+	var kerb := _sets_off(10.0, 12.0, NAN, 4.0)
+	check(kerb.arrived == 1 and kerb.stuck == 0 and kerb.far < 14.0, "and whoever comes into the lane just past it stops there: %s" % kerb)
+
+
+func test_quickest() -> void:
+	# Cost and estimate of a long lane do not add up to the same number twice in 32 bits.
+	var long := _lanes([[0.0, 100.0, 7.0, [1]], [100.0, 14436.0009765625, 7.0, []]])
+	check(long.quickest(PackedInt32Array([0]), PackedFloat32Array([0.0]), 1) == PackedInt32Array([0, 1]), "a long lane is found")
+	# Ends that do not quite meet: the straight line over the gap is quicker than any lane.
+	var gap := _lanes([[-5.0, 0.0, 10.0, [1]], [0.049, 10.0, 10.0, [2]], [10.0, 20.0, 10.0, []]])
+	check(gap.quickest(PackedInt32Array([0, 1]), PackedFloat32Array([0.0, 0.998]), 2) == PackedInt32Array([0, 1, 2]), "the estimate never promises too much: %s" % gap.quickest(PackedInt32Array([0, 1]), PackedFloat32Array([0.0, 0.998]), 2))
+	var twice := _lanes([[0.0, 10.0, 10.0, [2]], [0.0, 10.0, 10.0, [2]], [10.0, 20.0, 10.0, []]])
+	check(twice.quickest(PackedInt32Array([0, 0, 1]), PackedFloat32Array([0.0, 100.0, 1.1]), 2)[0] == 0, "a lane named twice counts as the nearer")

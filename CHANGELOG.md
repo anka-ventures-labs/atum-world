@@ -1,5 +1,21 @@
 # Change log
 
+## Houses that stop whoever runs into them, and six faults of the way out of a drive · 28 December 2026
+
+- `architecture/homes.gd`: `open(folder, footing)` and `begin(folder, bits, footing)` tell the ground where the walls stand, before the first of them is drawn. Without a footing one walks through the houses, as before. `anka_homes.gd` walks and drives into one.
+- `streets/traffic.gd`: whoever was on the way into a lane when `stand()` closed it looks for another. Before, it drove in all the same.
+- Whoever stands in their lane where they want to go has arrived. The shortest way back into a lane is 1.9 m long and led past it, and the car said that it was stuck. Whoever comes into the lane up to 12 m past the place (`PAST`) stops there.
+- `streets/network.gd` `quickest()`: a lane named twice counts as the nearer. Costs are added in 64 bits, for a lane of 14 km could not be left in 32. The estimate rests on the fewest seconds for a metre between the ends of any two lanes one after the other, so that it holds for lanes that do not quite meet as well, and no town falls back to the slow search.
+- Each has a test that failed first (`anka_parking.gd`, `anka_homes.gd`). Found by a review of Wanderlust.
+
+## Out of the drive to the left · 28 December 2026
+
+A car that was told to drive itself took the lane that lay nearest, wherever it led: in Wanderlust it left the drive to the right, went round the planted island at the end of the street in a turn that no car can make, and came back past the drive. `streets/traffic.gd` weighs how near a lane is against how long the way is from there (`PER_SECOND`). Whoever stands in a lane and along it drives on as before. New `network.quickest(from, already, to)` finds that in one search from all of them at once: 4 to 15 ms in a city of 2,000 lanes, where the nearest lane alone had cost 13 to 24. `anka_driver.gd` compares it with a search from each lane and asks for the shorter way out of a drive.
+
+## The way back into a lane does not depend on the machine in a test · 28 December 2026
+
+`streets/traffic.gd` `patience`: the microseconds in a step for whoever looks for their way back, 3,000 with a picture and none without. The limit had been fixed. A slow runner then looked at fewer ways a step than a fast one, `anka_driver.gd` ended elsewhere each time, and on GitHub it did not end within its 240 s.
+
 ## Coming and going without leaving traces · 28 December 2026
 
 - `streets/footing.gd`: `add_walls` counts the same rows once. A stretch of a street that is built again whenever somebody comes back added its railings and parked cars to the ground each time.
@@ -7,6 +23,9 @@
 - `tools/streets/fetch.py` keeps no addresses, telephone numbers, web sites or parcel numbers of a county in a map: no tool here reads them. `--clean FOLDER` does the same to a map that was fetched before. Only the tags go; the outlines stay as they are. In `map.json` only the checksum changes.
 - Each has a test that failed first. All three were found by a review of Wanderlust.
 
+## Fast A* street routing, lazy lane selection, budgeted WayBack and hedges · 28 December 2026
+
+`streets/network.gd`: replaced O(V²) linear-scan Dijkstra in `route()` with a binary min-heap A* using flat typed arrays and a strictly admissible Euclidean heuristic (`_end_at`, `_inv_max_speed`, guarded by edge-continuity and chord checks so synthetic/gapped graphs fall back cleanly to binary-heap Dijkstra). `streets/traffic.gd`: replaced repeated closure-allocating scans in `fits()` with an O(V+E) reverse-edge queue, sorted candidate lanes in `_lane_for()` before checking reachability (so first-try autopilot calls `route()` once instead of for every lane within 24 m), reused the route computed in `_stray()` on `_rejoin()`, and passed a 3 ms per-frame budget to `WayBack.think()`. `streets/driver.gd`: reused `_ends(to)` in `go()` -> `_aim(ends)`, stepped `_ends()` radii `[30, 80, 200, INF]`, and cached the chosen loose lane from `_finds()`. `vehicles/way_back.gd`: added optional `budget_usec` parameter to `think()`. `streets/footing.gd`: removed per-wall array allocations and per-block `sqrt` calls in `body_clear()`. `planting/hedges.gd`: split `_leaves_step()` incrementally across frames under a 3 ms budget in `follow()` while keeping `fill()` / `plant()` synchronous and emitting bit-for-bit identical meshes. Covered by `tests/anka_contact.gd`, `tests/anka_hedges.gd`, and `tests/anka_streets.gd`.
 ## The eye on foot stays on its side of a wall and out of a car · 28 December 2026
 
 `camera/shoulder.gd` kept an arm of at least 0.48 m, so whoever stood with their back to a wall or a shut door was seen from behind it. There is no least arm any more: the eye comes up to the walker's own height as the arm goes, and `close()` says to draw a shadow only. `streets/ride.gd` told `footing.bodies` of the player's own car at height 0: in a town that lies higher, the eye went into the cabin. `anka_ride.gd` stands beside the car and against walls in both towns; both faults were seen to fail there first. Frames in a wall on foot went from 12 and 13 of 1,200 to 1 and 0. `ride.set_down()` shuts the door that somebody was getting through. Found by a review of Wanderlust.
@@ -14,6 +33,16 @@
 ## Views: four in a car, over the shoulder on foot · 28 December 2026
 
 `streets/ride.gd` has `view` (`chase`, `wide`, `hood`, `seat`) and `next_view()` where it had one place behind the car; `outside` still works, and a save from before opens as it was. The eye hangs a little behind in a bend, sees along the slope of the road and opens with speed (`widens()`). New `camera/shoulder.gd` is the view of a game on foot, and `walker.gd` says which way the body faces. New `camera/sight.gd` tells a camera what stands round it, each thing as high as it is, so that a garden wall does not pull the eye in: `boom.gd` takes it in place of a function. `walking/ground.gd` and `streets/footing.gd` answer it with `sight()`. Covered by `anka_craft.gd` and `anka_ride.gd` in two invented towns: no frame in a wall in a car, at most 6 of 1,200 on foot, 0.04 to 0.18 ms a frame. `people/player.gd` is a figure for arm's length, with two people in `assets/people/players`: `anka_player.gd` runs in the suite, and `assets.gd` weighs them. `ride.swings_door` leaves the door to a figure, and `player.beside()` says where it stands for it. A player of Wanderlust had found the game stuck in first person: the only other view lay on a key that no hint named.
+## Streets of small houses with true roofs and gardens · 28 December 2026
+
+- `tools/houses/planes.py`: every slope of a roof out of a laser survey as a plane with straight edges, hips and valleys too, and chimneys. `tools/houses/homes.py`: a whole house below them, windows, doors, garages, steps, porches, gutters and vents, by kind.
+- `architecture/homes.gd` draws a square of such houses in at most six calls, bit by bit if asked. New shader: `architecture/roofing.gdshader`, five kinds of roof and no picture. `anka_architecture.gd` counts its roof shader with the others.
+- `tools/streets/gardens.py`: lawns, beds, straight drives and paths, lowered kerbs. `streets/sheet.gdshader` has one picture more for them, `yards`, and `sheet.gd` the folder `gardens`.
+- `tools/measuring/ground.py`: a street's bed no longer reaches through a bank (`banks`) to the ground above it. Seen from above, the park over a road in a cliff had hung down in teeth 15 m deep. Under the bank itself the bed goes on as far as it is wide, so that the road's kerb stays level. `tests/ground.py` lays a wide road below a bank in both of its settings and asks for both.
+- `planting/hedges.gd`: a clipped hedge ends square, its leaves lie differently on each pane with light and dark patches between, and no pale line runs from pane to pane. A hedge of four metres had looked like a loaf in a net.
+- `streets/sheet.gdshader`: a pool on the photograph is no blue ground where the town has gardens.
+- `tests/homes.py` and `tests/anka_homes.gd`: a level street under a dense survey and a slope under a thin one of another datum, gardens beside an avenue and a lane. `tests/traced.py` and `tests/anka_sheet.gd` existed but nobody ran them: they are in `tests/run.sh country` now.
+
 ## What comes near a road, a few milliseconds at a time · 28 December 2026
 
 A browser without threads built the next stretch of a street in steps of 50 to 250 ms, one a frame, and the first sea of a game took 0.8 s. Whoever drove past saw each of them.

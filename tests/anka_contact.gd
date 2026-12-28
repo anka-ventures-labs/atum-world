@@ -127,6 +127,19 @@ func _initialize() -> void:
 	var none := WayBack.new()
 	none.start(pose(0, 0, 1.5), pose(2, 0), 0.6, func(_t): return false, clear)
 	check(none.think() and none.plan.is_empty(), "Says so when there is no way")
+	# Time-budgeted think() runs at least one step per call and converges to a valid plan.
+	var budgeted := WayBack.new()
+	var start_car := pose(-3.4, 0, 1.5)
+	budgeted.start(start_car, pose(2, 0), 0.6, street, clear)
+	var b_calls := 0
+	var b_steps_per_call := 0
+	while not budgeted.ready and b_calls < 400:
+		var before_left := budgeted.left
+		budgeted.think(12, 1)
+		b_steps_per_call = maxi(b_steps_per_call, before_left - budgeted.left)
+		b_calls += 1
+	check(budgeted.ready and not budgeted.plan.is_empty() and b_steps_per_call <= 2 and b_calls > 1,
+		"Budgeted WayBack converges without hogging a frame (calls=%d max_steps=%d)" % [b_calls, b_steps_per_call])
 	check(open.call(pose(0, 0)), "Open ground")
 	if not failed: print("anka contact passed")
 	quit(1 if failed else 0)
