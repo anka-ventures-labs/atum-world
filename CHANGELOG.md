@@ -1,5 +1,9 @@
 # Change log
 
+## The eye on foot stays on its side of a wall and out of a car · 28 December 2026
+
+`camera/shoulder.gd` kept an arm of at least 0.48 m, so whoever stood with their back to a wall or a shut door was seen from behind it. There is no least arm any more: the eye comes up to the walker's own height as the arm goes, and `close()` says to draw a shadow only. `streets/ride.gd` told `footing.bodies` of the player's own car at height 0: in a town that lies higher, the eye went into the cabin. `anka_ride.gd` stands beside the car and against walls in both towns; both faults were seen to fail there first. Frames in a wall on foot went from 12 and 13 of 1,200 to 1 and 0. Found by a review of Wanderlust.
+
 ## Views: four in a car, over the shoulder on foot · 28 December 2026
 
 `streets/ride.gd` has `view` (`chase`, `wide`, `hood`, `seat`) and `next_view()` where it had one place behind the car; `outside` still works, and a save from before opens as it was. The eye hangs a little behind in a bend, sees along the slope of the road and opens with speed (`widens()`). New `camera/shoulder.gd` is the view of a game on foot, and `walker.gd` says which way the body faces. New `camera/sight.gd` tells a camera what stands round it, each thing as high as it is, so that a garden wall does not pull the eye in: `boom.gd` takes it in place of a function. `walking/ground.gd` and `streets/footing.gd` answer it with `sight()`. Covered by `anka_craft.gd` and `anka_ride.gd` in two invented towns: no frame in a wall in a car, at most 6 of 1,200 on foot, 0.04 to 0.18 ms a frame. `people/player.gd` is a figure for arm's length, with two people in `assets/people/players`: `anka_player.gd` runs in the suite, and `assets.gd` weighs them. `ride.swings_door` leaves the door to a figure, and `player.beside()` says where it stands for it. A player of Wanderlust had found the game stuck in first person: the only other view lay on a key that no hint named.
