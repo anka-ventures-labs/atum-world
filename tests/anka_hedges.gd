@@ -113,8 +113,8 @@ func comes(folder: String, at: Vector3) -> void:
 	expect(hedges.get_child_count() == 0 and hedges.materials().is_empty() and hedges.counts() == {"hedges": 0, "metres": 0.0, "panes": 0, "twigs": 0}, "A rehearsal leaves a hedge behind")
 	var made := 0
 	while hedges.follow(at): made += 1
-	# Three steps for each of the three, which are one piece long.
-	expect(made == 9 and hedges.counts().hedges == 3, "Near the eye stand %d" % hedges.counts().hedges)
+	# Three steps at least for each of the three, which are one piece long. A step ends after 3 ms: a slow machine takes more of them.
+	expect(made >= 9 and hedges.counts().hedges == 3, "Near the eye stand %d after %d steps" % [hedges.counts().hedges, made])
 	for mat in hedges.materials(): expect(mat.get_shader_parameter("daylight") == Vector3(1, 2, 3), "One that came later is dark")
 	hedges.fill(at + Vector3(400, 0, 0))
 	expect(hedges.counts().hedges == 5 and hedges.materials().size() == 15, "Halfway stand %s" % hedges.counts())

@@ -9,6 +9,7 @@ Found by a second review of Wanderlust: alleys that had been put right by 1.1 m 
 - `tools/streets/build.py` `lost()`: compares with the map as it came, without `frame` and `roads`, so that it also sees outlines that were moved. A lane too narrow for a car counts too if its middle now leads through a house.
 - `tools/streets/town.py`: a third number 0 in `roads` holds the joints of a drive where they are. Moved by a metre, one had come so near to a crossing that both became one.
 - `tools/houses/homes.py` `lacking()`: of a wall that runs along a known house for a part of its way, the rest is left and not the whole.
+- `tests/anka_hedges.gd`: a hedge grows for 3 ms in a frame, so a slow machine takes more than nine steps. The test counted exactly nine and failed on a slow runner.
 
 ## Houses that somebody measured, and the lanes beside them · 28 December 2026
 
