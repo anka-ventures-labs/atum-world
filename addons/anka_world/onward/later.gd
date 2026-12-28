@@ -190,6 +190,7 @@ func _process(_dt: float) -> void:
 							while fine and off < total_sz:
 								var part_js = _courier.slice(row.id, off, off + chunk)
 								var part := JavaScriptBridge.js_buffer_to_packed_byte_array(part_js) if part_js != null else PackedByteArray()
+								if part_js != null: _courier.release(part_js)
 								fine = not part.is_empty() and file.store_buffer(part) and file.get_error() == OK
 								part.clear()
 								off += chunk
@@ -215,6 +216,7 @@ func _process(_dt: float) -> void:
 					if code == 200:
 						var head_js = _courier.head(row.id, Pictures.HEADER_SIZE)
 						var head := JavaScriptBridge.js_buffer_to_packed_byte_array(head_js) if head_js != null else PackedByteArray()
+						if head_js != null: _courier.release(head_js)
 						var body_js = _courier.peek(row.id)
 						if Pictures.is_packed(head) and body_js != null:
 							var payload := JavaScriptBridge.js_buffer_to_packed_byte_array(body_js)

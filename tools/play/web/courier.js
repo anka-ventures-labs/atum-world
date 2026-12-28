@@ -76,6 +76,7 @@ window.atumCourier = (() => {
       if (!buf || start >= buf.byteLength) return null
       return buf.slice(start, Math.min(end, buf.byteLength))
     },
+    release: (buf) => release(buf),
     take(id, offset = 0) {
       const row = rows.get(id)
       if (!row) return null
