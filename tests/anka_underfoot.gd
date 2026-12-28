@@ -316,8 +316,8 @@ func land_strip() -> void:
 				taken[j * (cols - 1) + i] = 1
 	var h := Heights.new({"cell": 2.0, "x": 0.0, "z": 0.0, "columns": cols, "rows": rows}, vals)
 	var only := Rect2i(4, 3, 60, 62)
-	var ref_res: ImporterMesh = Land._piece(Vector2i(0, 0), h, taken, true, only, -2.1, 64, false)
-	var strip_res: ArrayMesh = Land._piece(Vector2i(0, 0), h, taken, false, only, -2.1, 64, true)
+	var ref_res: ImporterMesh = Land._piece(Vector2i(0, 0), h, taken, true, only, -2.1, 64, false, false)
+	var strip_res: ArrayMesh = Land._piece(Vector2i(0, 0), h, taken, false, only, -2.1, 64, true, false)
 	check(ref_res != null and strip_res != null, "Land piece built for both triangles and triangle strip")
 	var ref_arr := ref_res.get_surface_arrays(0)
 	var strip_arr := strip_res.surface_get_arrays(0)
@@ -340,3 +340,44 @@ func land_strip() -> void:
 		if not strip_set.has(key): missing += 1
 	check(ref_set.size() == strip_set.size() and missing == 0, "Triangle strip matches triangle list bit-for-bit (%d vs %d, missing %d)" % [ref_set.size(), strip_set.size(), missing])
 	check(st_i.size() < ref_i.size() / 2 and st_v.size() < 65 * 65, "Triangle strip and vertex compaction shrink buffers (idx %d vs %d, verts %d)" % [st_i.size(), ref_i.size(), st_v.size()])
+
+	# Seam-free compressed terrain attributes across two adjacent pieces with different height bands.
+	var c2 := 130
+	var r2 := 66
+	var v2 := PackedFloat32Array()
+	v2.resize(c2 * r2)
+	for j in r2:
+		for i in c2:
+			# Left piece [0..64] sits in ~10..115 m, right piece [64..128] climbs to ~330 m.
+			v2[j * c2 + i] = 12.0 + float(i) * 2.4 + sin(j * 0.23) * 18.0 + cos(i * 0.17) * 5.0
+	var t2 := PackedByteArray()
+	t2.resize((c2 - 1) * (r2 - 1))
+	var h2 := Heights.new({"cell": 2.0, "x": 0.0, "z": 0.0, "columns": c2, "rows": r2}, v2)
+	var full2 := Rect2i(0, 0, c2 - 1, r2 - 1)
+	var rawA: ArrayMesh = Land._piece(Vector2i(0, 0), h2, t2, false, full2, -10.0, 64, true, false)
+	var cmpA: ArrayMesh = Land._piece(Vector2i(0, 0), h2, t2, false, full2, -10.0, 64, true, true)
+	var cmpB: ArrayMesh = Land._piece(Vector2i(64, 0), h2, t2, false, full2, -10.0, 64, true, true)
+	var raw_vb: int = RenderingServer.mesh_get_surface(rawA.get_rid(), 0)["vertex_data"].size()
+	var cmp_vb: int = RenderingServer.mesh_get_surface(cmpA.get_rid(), 0)["vertex_data"].size()
+	check(cmp_vb < int(raw_vb * 0.65), "Compressed terrain VBO shrinks ~40%% (%d vs %d B)" % [cmp_vb, raw_vb])
+	var arrA: PackedVector3Array = cmpA.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var arrB: PackedVector3Array = cmpB.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var edgeA := {}
+	for k in arrA.size() - 2:
+		var p := arrA[k]
+		if absf(p.x - 128.0) < 0.01: edgeA[roundi(p.z / 2.0)] = p
+	var max_seam := 0.0
+	var max_xz := 0.0
+	var matched := 0
+	for k in arrB.size() - 2:
+		var p := arrB[k]
+		if absf(p.x) < 0.01:
+			var rz := roundi(p.z / 2.0)
+			if edgeA.has(rz):
+				var pA: Vector3 = edgeA[rz]
+				var pB := p + Vector3(128.0, 0.0, 0.0)
+				max_seam = maxf(max_seam, pA.distance_to(pB))
+				max_xz = maxf(max_xz, maxf(absf(pA.x - 128.0), absf(pA.z - float(rz) * 2.0)))
+				matched += 1
+	check(matched == 65 and max_seam < 0.0001 and max_xz < 1e-5, "Compressed piece border is seam-free (%d shared verts, max_seam=%.6f m, max_xz=%.6f m)" % [matched, max_seam, max_xz])
+	check(cmpA.custom_aabb.size.y < 200.0 and cmpB.custom_aabb.size.y < 250.0, "Compressed piece keeps tight custom_aabb (%s, %s)" % [cmpA.custom_aabb.size, cmpB.custom_aabb.size])

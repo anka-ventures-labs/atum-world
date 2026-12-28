@@ -1,5 +1,9 @@
 # Change log
 
+## Seam-free compressed terrain vertices in Compatibility · 28 December 2026
+
+`landscape/land.gd` now builds `gl_compatibility` terrain pieces with `Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES` (20 → 12 B/vert, -40% VBO) on a shared seam-free quantization grid (`X/Z` anchored to `[0, 257 * cell]` for exact `0.0 m` grid points, `Y` anchored to `[y0, y0 + 510]` on 2 m steps with bin-center snapping for `<= 0.03 mm` ULP border seams and `<= 3.9 mm` height quantization, while `custom_aabb` keeps frustum culling tight). `onward/stretch.gd` passes `look.compress_land` through to `Land.compress_vertices`. Covered by `tests/anka_underfoot.gd`.
+
 ## Two-stretch cap, piecewise streaming, and 4 ms join budgeting · 28 December 2026
 
 `onward/road.gd` caps live stretches on web at two (`max_stretches = 2`), evicting the stretch behind and releasing its memory two frames before starting the stretch ahead, reveals incoming incremental stretches once near terrain (`1600 m`) and streets (`400 m`) are ready, and uses `Stretch.fill_near(64 m)` on incremental `cross()` instead of a synchronous full-stretch `fill()`. `onward/stretch.gd`, `onward/later.gd`, and `tools/play/web/courier.js` stream remote stretches piecewise directly to GPU textures and structs via `Later.ask_texture()` / `Later.ask_inflated()` (worker-side `DecompressionStream` for `land.bin`, worker-side ATEX split, immediate `ArrayBuffer.transfer(0)` release, zero MEMFS for big files), with a 4 ms per-frame CPU budget across `Heights.Decoder`, banded `bed` conversion, `Footing` wall sorting, `Network.Loader`, `Land._PieceBuilder` (inlined vertex emission), `Fronts` deferred far/box build, and 5 cm 2D collinearity pruning in `Dash._simplify_2d` and `interface/chart.gd`. `streets/footing.gd` stores sparse bridge overrides over `Heights` instead of duplicating the 20–35 MB height grid. Covered by `tests/anka_browser.gd`.
