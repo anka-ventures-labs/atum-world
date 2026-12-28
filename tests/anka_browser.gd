@@ -33,6 +33,8 @@ func _init() -> void:
 	later_clear()
 	road_light_helpers()
 	road_jump_and_cap()
+	staged_floor_and_network()
+	courier_pack_chunks()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -259,7 +261,16 @@ func serve() -> void:
 		if path.contains("large"): body.resize(300000)
 		if path.ends_with("crowd.pck"): body = FileAccess.get_file_as_bytes("user://crowd.pck")
 		# Another folder than the one that was asked for comes the first time.
-		if path.ends_with("choir.pck"): body = FileAccess.get_file_as_bytes("user://crowd.pck" if asked.count(path) == 1 else "user://choir.pck")
+		if path.ends_with("choir.pck"):
+			var c_try := asked.count(path)
+			body = FileAccess.get_file_as_bytes("user://crowd.pck" if (c_try == 1 or c_try == 3) else "user://choir.pck")
+		if path.ends_with("pair.pck"):
+			var p_try := asked.count(path)
+			if p_try == 1:
+				line.to.put_data("HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_utf8_buffer())
+				line.to.disconnect_from_host()
+				continue
+			body = FileAccess.get_file_as_bytes("user://pair.pck")
 		# This one is answered with silence the first time.
 		if path.contains("silent") and asked.count(path) == 1:
 			silent.append(line.to)
@@ -604,16 +615,21 @@ func road_jump_and_cap() -> void:
 	_make_tiny_stretch(sroot.path_join("alpha"))
 	_make_tiny_stretch(remote_src.path_join("beta"))
 	_make_tiny_stretch(remote_src.path_join("gamma"))
+	_make_tiny_stretch(remote_src.path_join("bad_dest"))
+	var bf := FileAccess.open(remote_src.path_join("bad_dest/town/town.json"), FileAccess.WRITE)
+	bf.store_string(JSON.stringify({"version": 1, "kerb": 0.1, "cell": 1, "section": 32, "slope": {}, "sections": []}))
+	bf.close()
 	var rf := FileAccess.open(root_dir.path_join("road.json"), FileAccess.WRITE)
 	rf.store_string(JSON.stringify([
 		{"id": "alpha", "at": [0, 0], "own": [-100, -100, 100, 100], "ends": [3]},
 		{"id": "beta", "at": [0, 200], "own": [-100, -100, 100, 100], "ends": [1, 3]},
 		{"id": "gamma", "at": [0, 6000], "own": [-100, -100, 100, 100], "ends": [1]},
+		{"id": "bad_dest", "at": [0, 12000], "own": [-100, -100, 100, 100], "ends": [1]},
 	]))
 	rf.close()
 	var core := ["town/town.json", "town/land.bin", "town/network.json", "ground.webp"]
 	var mf := FileAccess.open(sroot.path_join("manifest.json"), FileAccess.WRITE)
-	mf.store_string(JSON.stringify({"alpha": core, "beta": core, "gamma": core}))
+	mf.store_string(JSON.stringify({"alpha": core, "beta": core, "gamma": core, "bad_dest": core}))
 	mf.close()
 
 	var scans := Scanned.new()
@@ -742,9 +758,189 @@ func road_jump_and_cap() -> void:
 		road1.call("trim_to_current", [Vector3(0, 0, 20)])
 		expect(road1.stretches.keys() == ["alpha"], "Point A: trim_to_current leaves only occupied stretch (%s)" % [road1.stretches.keys()])
 
+	# P1 a: jump to a distant stretch whose download completes but does not validate
+	# must leave the current occupied stretch completely intact (heights, plan, footing, drivable)
+	# and mark the malformed destination no longer ready.
+	road1.bring("bad_dest", 0.0)
+	guard = 0
+	while not loader1._wait.is_empty() and guard < 20:
+		guard += 1
+		var p: String = loader1._wait.keys()[0]
+		var row: Dictionary = loader1._wait[p]
+		loader1._wait.erase(p)
+		var rel := p.trim_prefix(sroot + "/")
+		var bytes := FileAccess.get_file_as_bytes(remote_src.path_join(rel))
+		loader1._answer(p, row, HTTPRequest.RESULT_SUCCESS, 200, bytes)
+	expect(road1.ready_stretch("bad_dest"), "P1 a setup: malformed bad_dest downloaded and staged")
+	var before_h := road1.height_at(0.0, 0.0)
+	expect(not road1.start("bad_dest", Vector3.ZERO, 50.0), "P1 a: start() on malformed destination must return false")
+	expect(not road1.ready_stretch("bad_dest"), "P1 a: malformed destination must no longer report ready_stretch()")
+	expect(road1.here != null and road1.here.id == "alpha" and road1.stretches.has("alpha"), "P1 a: occupied stretch alpha must remain mounted after failed jump")
+	expect(road1.here.land != null and road1.here.land.heights != null, "P1 a: occupied stretch land.heights destroyed by failed jump")
+	expect(road1.here.town != null and not road1.here.town.plan.is_empty(), "P1 a: occupied stretch town.plan destroyed by failed jump")
+	expect(is_finite(before_h) and absf(road1.height_at(0.0, 0.0) - before_h) < 0.01, "P1 a: cannot drive on occupied stretch after failed jump (h=%s)" % [road1.height_at(0.0, 0.0)])
+
 	road1.free()
 	loader1.free()
 	Later.clear_dir(root_dir)
+
+
+## P1 b (staged floor texture in _preloaded_tex, both floor-only & full-plants, .webp & .atex)
+## and P2 e (Stretch.take() hands network to town/footing after network.json is consumed, and Town.network() works repeatedly).
+func staged_floor_and_network() -> void:
+	var root_dir := OS.get_temp_dir().path_join("atum-floor-net-%d" % Time.get_ticks_usec())
+	var sroot := root_dir.path_join("stretches")
+	var remote_src := root_dir.path_join("remote")
+	DirAccess.make_dir_recursive_absolute(sroot)
+	var fdir := remote_src.path_join("forest")
+	_make_tiny_stretch(fdir)
+	# Give forest a real traffic lane so _find_streets() populates _streets from the Network object.
+	var nf := FileAccess.open(fdir.path_join("town/network.json"), FileAccess.WRITE)
+	nf.store_string(JSON.stringify({"version": 1, "side": "right", "lanes": [
+		{"id": 0, "kind": "road", "width": 3.5, "speed": 15.0, "points": [-50.0, 5.0, 0.0, 50.0, 5.0, 0.0], "next": []},
+	]}))
+	nf.close()
+	# Add growth.json + floor.webp (and a minimal growth.bin for full-plants mode).
+	var gf := FileAccess.open(fdir.path_join("growth.json"), FileAccess.WRITE)
+	gf.store_string(JSON.stringify({
+		"version": 2, "at": [-4.0, -4.0], "columns": 2, "rows": 2, "step": 4.0,
+		"floor": "floor.webp", "file": "growth.bin", "bytes": 8, "trees": 0, "kinds": [], "scrub": [],
+	}))
+	gf.close()
+	var gbf := FileAccess.open(fdir.path_join("growth.bin"), FileAccess.WRITE)
+	var gbuf := PackedByteArray(); gbuf.resize(8)
+	gbf.store_buffer(gbuf.compress(FileAccess.COMPRESSION_DEFLATE))
+	gbf.close()
+	var floor_img := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	floor_img.fill(Color(0.2, 0.3, 0.1, 1.0))
+	floor_img.save_webp(fdir.path_join("floor.webp"))
+	var floor_bytes := FileAccess.get_file_as_bytes(fdir.path_join("floor.webp"))
+
+	var rf := FileAccess.open(root_dir.path_join("road.json"), FileAccess.WRITE)
+	rf.store_string(JSON.stringify([{"id": "forest", "at": [0, 0], "own": [-100, -100, 100, 100], "ends": []}]))
+	rf.close()
+	var mf := FileAccess.open(sroot.path_join("manifest.json"), FileAccess.WRITE)
+	mf.store_string(JSON.stringify({"forest": ["town/town.json", "town/land.bin", "town/network.json", "ground.webp", "growth.json", "floor.webp"]}))
+	mf.close()
+
+	var scans := Scanned.new()
+	scans.rows = {"flat": {"metres": [2.0, 2.0]}}
+	# 1. Floor-only remote staging via road.bring() + road.start() (web path: floor.webp in _staged_textures only, NOT on disk).
+	var road := Road.new()
+	var loader := Later.new()
+	loader.together = 0
+	road.later = loader
+	road.incremental = true
+	road.max_stretches = 2
+	road.look = {"scans": scans, "ground": {"plants": "flat", "soil": "flat", "rock": "flat", "cliff": "flat"}}
+	root.add_child(road)
+	expect(road.open(root_dir.path_join("road.json"), sroot), "P1 b/e setup: road.open failed")
+	road.bring("forest", 0.0)
+	var guard := 0
+	while not loader._wait.is_empty() and guard < 20:
+		guard += 1
+		var p: String = loader._wait.keys()[0]
+		var row: Dictionary = loader._wait[p]
+		loader._wait.erase(p)
+		var rel := p.trim_prefix(sroot + "/")
+		var bytes := FileAccess.get_file_as_bytes(remote_src.path_join(rel))
+		loader._answer(p, row, HTTPRequest.RESULT_SUCCESS, 200, bytes)
+	expect(road.ready_stretch("forest"), "P1 b/e setup: forest staged")
+	expect(road.start("forest", Vector3.ZERO, 50.0), "P1 b/e setup: start forest failed")
+	var st: Stretch = road.here
+	expect(st.land.material.get_shader_parameter("below") != null, "P1 b: staged floor.webp lost (material 'below' is null)")
+	# P2 e: network.json was consumed by consume_staged; town.network() must work repeatedly and footing must find streets.
+	expect(not FileAccess.file_exists(st.folder.path_join("town/network.json")), "P2 e setup: staged network.json was consumed")
+	expect(st.town.network() == st.net, "P2 e: first town.network() must return stretch.net")
+	expect(st.town.network() == st.net, "P2 e: second town.network() must still return stretch.net")
+	st.town.footing._streets.clear()
+	st.town.footing._find_streets()
+	expect(not st.town.footing._streets.is_empty(), "P2 e: footing._find_streets() failed after network.json was consumed")
+	# Closed yard: gets_out() must return false when surrounded by walls (returns true if _streets is empty).
+	st.town.footing.blocks["yard_n"] = {"at": Vector3(0, 5, 28), "size": Vector3(6, 3, 0.5), "rotation": 0.0}
+	st.town.footing.blocks["yard_s"] = {"at": Vector3(0, 5, 32), "size": Vector3(6, 3, 0.5), "rotation": 0.0}
+	st.town.footing.blocks["yard_w"] = {"at": Vector3(-2.5, 5, 30), "size": Vector3(0.5, 3, 6), "rotation": 0.0}
+	st.town.footing.blocks["yard_e"] = {"at": Vector3(2.5, 5, 30), "size": Vector3(0.5, 3, 6), "rotation": 0.0}
+	expect(not st.town.footing.gets_out(Vector3(0, 5, 30), 0.35, 0.4, {}), "P2 e: gets_out() said yes to a closed yard after network.json was consumed")
+	road.free()
+	loader.free()
+
+	# 2. Full-plants mode (look.has("plants")) with floor.atex in preloaded_tex only (not on disk).
+	var full_dir := root_dir.path_join("full_copy")
+	_make_tiny_stretch(full_dir)
+	var gf2 := FileAccess.open(full_dir.path_join("growth.json"), FileAccess.WRITE)
+	gf2.store_string(FileAccess.get_file_as_string(fdir.path_join("growth.json")))
+	gf2.close()
+	var gbf2 := FileAccess.open(full_dir.path_join("growth.bin"), FileAccess.WRITE)
+	gbf2.store_buffer(FileAccess.get_file_as_bytes(fdir.path_join("growth.bin")))
+	gbf2.close()
+	var pre_tex := {"floor.atex": Pictures.texture_from_bytes(floor_bytes)}
+	var r2 := Stretch.Reader.begin(full_dir, {"id": "forest", "at": [0, 0], "own": [-100, -100, 100, 100], "ends": []},
+		{"scans": scans, "ground": {"plants": "flat", "soil": "flat", "rock": "flat", "cliff": "flat"}, "plants": {"folder": "", "scrub": [], "trees": []}},
+		"", false, pre_tex)
+	while not r2.step(0): pass
+	expect(r2.result.get("below") != null, "P1 b: full-plants Reader lost preloaded floor.atex (not on disk)")
+	Later.clear_dir(root_dir)
+
+
+## Fake courier for deterministic chunk-boundary & cleanup testing (P3 h) without WebGL/JS.
+class FakeCourier extends RefCounted:
+	var payloads := {}
+	var fail_at_offset := {}
+	var released := 0
+	var dropped := []
+	func ask(_id: int, _url: String, _mode: String) -> void: pass
+	func code(id: int) -> int: return 200 if payloads.has(id) else -1
+	func come(id: int) -> int: return payloads[id].size() if payloads.has(id) else 0
+	func size(id: int) -> int: return payloads[id].size() if payloads.has(id) else 0
+	func slice(id: int, a: int, b: int) -> PackedByteArray:
+		if fail_at_offset.get(id, -1) == a: return PackedByteArray()
+		var buf: PackedByteArray = payloads[id]
+		return buf.slice(a, mini(b, buf.size()))
+	func release(_buf) -> void: released += 1
+	func drop(id: int) -> void: dropped.append(id)
+
+
+## P3 h: chunked courier pack boundaries (1, 1 MiB, 1 MiB + 1, 2 MiB - 55) + cleanup of rejected/half-written temp files.
+func courier_pack_chunks() -> void:
+	var fake := FakeCourier.new()
+	var tmp_dir := OS.get_temp_dir().path_join("atum-chunk-test-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(tmp_dir)
+	var sizes := [1, 1 << 20, (1 << 20) + 1, (2 << 20) - 55]
+	var helper := Later.new()
+	var has_chunk := helper.has_method("_write_courier_pack")
+	for idx in sizes.size():
+		var sz: int = sizes[idx]
+		var src := PackedByteArray()
+		src.resize(sz)
+		# Put distinct non-repeating markers at start, 1 MiB - 1, 1 MiB, and end.
+		src[0] = (0x31 + idx) & 0xFF
+		src[sz - 1] = (0xA5 + idx) & 0xFF
+		if sz > (1 << 20):
+			src[(1 << 20) - 1] = 0x5A
+			src[1 << 20] = 0xC3
+		elif sz == (1 << 20):
+			src[(1 << 20) - 1] = 0x7E
+		fake.payloads[idx + 1] = src
+		var dst := tmp_dir.path_join("chunk_%d.pck" % sz)
+		var wrote: bool = helper.call("_write_courier_pack", fake, idx + 1, dst) if has_chunk else false
+		expect(wrote, "P3 h: chunk write failed for size %d" % sz)
+		if wrote:
+			var got := FileAccess.get_file_as_bytes(dst)
+			expect(got == src, "P3 h: chunk boundary mismatch for size %d (got=%d)" % [sz, got.size()])
+			DirAccess.remove_absolute(dst)
+	# Half-written temp file must be removed immediately when a mid-stream chunk fails.
+	var two_mb := PackedByteArray()
+	two_mb.resize((1 << 20) + 64)
+	two_mb[0] = 0x42
+	fake.payloads[99] = two_mb
+	fake.fail_at_offset[99] = 1 << 20
+	var half_dst := tmp_dir.path_join("half_fail.pck")
+	if has_chunk:
+		expect(not helper.call("_write_courier_pack", fake, 99, half_dst), "P3 h: mid-stream failure must return false")
+		expect(not FileAccess.file_exists(half_dst), "P3 h: half-written temp file stayed on disk after failure")
+	helper.free()
+	Later.clear_dir(tmp_dir)
 
 
 func coming() -> void:
@@ -842,13 +1038,47 @@ func coming() -> void:
 		await process_frame
 	expect(come.get("choir") == PackedStringArray(["one"]) and asked.count("/parts/data/choir.pck") == 2, "A parcel without the folder is taken for it")
 	Later.drop_pack("res://data/choir")
+	# P2 c: after drop_pack(), whole() with ANY proof (even one never asked before) must be false,
+	# AND a replacement parcel with wrong contents (try 3 serves crowd.pck) must be rejected and retried!
+	expect(not Later.whole("res://data/choir") and not Later.whole("res://data/choir", "one/who.txt"), "P2 c: discarded parcel still reports whole() for an unasked proof")
 	later.bring("res://data/choir", func(): come.again = true)
-	expect(not Later.whole("res://data/choir") and not come.has("again"), "A discarded parcel is reported ready on return")
+	expect(not come.has("again"), "A discarded parcel is reported ready on return")
 	since = Time.get_ticks_msec()
 	while not come.has("again") and Time.get_ticks_msec() - since < 15000:
 		serve()
 		await process_frame
-	expect(asked.count("/parts/data/choir.pck") == 3 and come.has("again") and FileAccess.get_file_as_string("res://data/choir/one/who.txt") == "music", "Revisiting a folder did not restore its bytes")
+	expect(asked.count("/parts/data/choir.pck") == 4 and come.has("again") and FileAccess.get_file_as_string("res://data/choir/one/who.txt") == "music", "P2 c: wrong replacement parcel was accepted after drop (asks=%d)" % asked.count("/parts/data/choir.pck"))
+	# P2 f: multiple callers of bring() on the same folder (queued, in-flight, and across a failed try) must ALL get called.
+	var pair_a := FileAccess.open("user://pair_a.txt", FileAccess.WRITE); pair_a.store_string("A"); pair_a.close()
+	var pair_b := FileAccess.open("user://pair_b.txt", FileAccess.WRITE); pair_b.store_string("B"); pair_b.close()
+	parcel.pck_start("user://pair.pck")
+	parcel.add_file("res://data/pair/a.txt", "user://pair_a.txt")
+	parcel.add_file("res://data/pair/b.txt", "user://pair_b.txt")
+	parcel.flush()
+	var pair_hits := [0, 0, 0]
+	later.bring("res://data/pair", func(): pair_hits[0] += 1, 10.0, "a.txt")
+	later.bring("res://data/pair", func(): pair_hits[1] += 1, 5.0, "b.txt")
+	await process_frame # first request is now in flight (or retrying after 503)
+	later.bring("res://data/pair", func(): pair_hits[2] += 1, 1.0, "a.txt")
+	since = Time.get_ticks_msec()
+	while (pair_hits[0] == 0 or pair_hits[1] == 0 or pair_hits[2] == 0) and Time.get_ticks_msec() - since < 15000:
+		for row in later._wait.values(): row.not_before = 0
+		serve()
+		await process_frame
+	expect(pair_hits == [1, 1, 1], "P2 f: all bring() callers must receive callbacks across queue/in-flight/retry (got %s)" % [pair_hits])
+	# P3 h: rejected parcel temp file must be removed immediately.
+	later.bring("res://data/bad_pack", func(): pass, 0.0)
+	since = Time.get_ticks_msec()
+	var saw_bad := false
+	while Time.get_ticks_msec() - since < 5000:
+		serve()
+		await process_frame
+		if asked.count("/parts/data/bad_pack.pck") >= 1 and later.failed > 0:
+			saw_bad = true
+			break
+	var leftover := Array(DirAccess.get_files_at(OS.get_temp_dir())).filter(func(n): return n.begins_with("bad_pack-") and n.ends_with(".pck"))
+	expect(saw_bad and leftover.is_empty(), "P3 h: rejected parcel temp file stayed on disk (%s)" % [leftover])
+	later.cancel("res://data/bad_pack.pck")
 	# Cancel removes queued or in-flight requests cleanly.
 	var cancelled_called := [false]
 	later.ask("res://data/never.bin", func(_bytes): cancelled_called[0] = true)

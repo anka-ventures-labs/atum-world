@@ -35,6 +35,33 @@ Found by a review of Wanderlust. Each has a test that failed first.
 - The small roof over a door has the colour and the cover of its house. Its colour had stood two places too early in the file, and every such roof was signal red. `tests/homes.py` asks for the colour of every roof.
 - `planting/thicket.gd`: a sheet may say how much of a colour a plant takes (`takes`). Pale and blossoming shrubs had all come out the same green.
 - Lawns have dry patches and bare ones. `tests/homes.py`, `tests/anka_homes.gd` and `tests/traced.py` try all of it on a level avenue with a pavement of 3 m and on a lane without one, blades on a slope of one in five.
+## Astra review fixes (a–h) for browser staging, parcels, and town bytes · 28 December 2026
+
+- **P1 a (`onward/road.gd`, `onward/stretch.gd`)**: never trim an occupied stretch before the incoming destination validates in `Road.start()`; mark failed destinations unready in `ready_stretch()` and remove `Stretch.trim_heavy()`.
+- **P1 b (`onward/stretch.gd`)**: check `_preloaded_tex` for both `.webp` and `.atex` before disk in `Stretch.Reader` floor-only (Phase 3) and full-plants (Phase 5) paths so staged Highway 1 stretches keep `below` (forest floor).
+- **P2 c/f/h (`onward/later.gd`)**: inspect incoming `.pck` directory entries (`_pck_entries()`) before mounting so stale VFS entries after `drop_pack()` never accept a wrong parcel; track dropped state across all proofs (only when a parcel was actually mounted, leaving local desktop folders intact); collect all `bring()` waiters (queued, in-flight, and across retries) so every caller receives its callback; unlink half-written or rejected temporary `.pck` files immediately via `_unlink_temp()`, with chunk-boundary tests (`1`, `1 MiB`, `1 MiB + 1`, `2 MiB - 55`) in `tests/anka_browser.gd`.
+- **P2 d (`streets/footing.gd`)**: copy `plan.slope` (`duplicate(false)`) before erasing `y` so the caller's plan stays intact for reuse.
+- **P2 e (`onward/stretch.gd`, `streets/town.gd`)**: hand `net` to `town.set_network(net)` after `town.take()` in `Stretch.take()`, and keep `_preloaded_net` in `Town.network()` until `Town.close()` so `network()` works repeatedly and `Footing._find_streets()` works after `network.json` is consumed.
+- **P2 g (`streets/town.gd`)**: `Town.read_from_bytes()` accepts optional `land_bytes` and refuses clearly (`{}`) when `slope.over == "land"` without land bytes.
+
+## CPU-copy and WASM parsing-peak reductions · 28 December 2026
+
+Zero visual changes; reduces transient WASM linear-memory growth and retained CPU duplicates:
+- `display/glb_meshes.gd`: stream mesh buffers directly via `FileAccess.open()` / `seek()` / `get_buffer()` instead of loading whole `.glb.bin` files into WASM via `FileAccess.get_file_as_bytes()`.
+- `vehicles/car.gd`: read unique player `cabin.glb.bin` directly via `Bodywork.read()` in `_furnish()` instead of packing and pinning a `PackedScene` copy (shared `body.glb.bin` remains cached via `_part()`).
+- `planting/growth.gd`: index `_data` in place with offsets instead of `.slice()` copies for `_high`, `_tone`, and `_cover`, and drop `_data` when `cells == 0`.
+- `streets/footing.gd` and `streets/town.gd`: erase `slope.y` right after building `PackedFloat32Array`, clear `_net_ref` in `Footing.release_memory()`, and clear `_preloaded_net` in `Town.close()`.
+- `fronts/fronts.gd`: release `_walls`, `_grid`, and `_strips` at the end of `begin_boxes()` and clear `_kinds`, `_worn`, `_more`, `_styles`, `_stale`, and `_made` in `release_memory()`.
+- `people/player.gd`: clear `bytes`, `state`, and `doc` before loading rig textures.
+- `environment/scanned.gd`, `landscape/ground.gd`, `onward/stretch.gd`, and `onward/road.gd`: add `Scanned.put_texture()`, `Scanned.release_raw_names()`, `Ground.warm()`, and `Stretch.trim_heavy()`, free diffuse images before decoding normals in `Ground._pile()`, and in `Road.start()` release obsolete distant stretch buffers before opening remote stretches via `Stretch.Reader.begin(..., consume_staged=true)` so staged files in `/tmp` are deleted as each phase finishes.
+
+## Chunked 1 MiB parcel streaming in Later.bring() · 28 December 2026
+
+`tools/play/web/courier.js` and `addons/anka_world/onward/later.gd`: added `atumCourier.size(id)`, `atumCourier.slice(id, start, end)`, and `atumCourier.release(buf)` so `Later.bring()` pre-sizes `/tmp/*.pck` once, streams remote parcels in 1 MiB chunks, and immediately detaches each temporary chunk `ArrayBuffer` instead of copying the whole parcel into WASM linear memory or doubling MEMFS storage. Covered by `tests/page.mjs`.
+
+## Byte-streamed towns, sheet colours, and per-clip deferred audio banks · 28 December 2026
+
+`audio/bank.gd`: added `Bank.open_later(index, clips_dir, later)`, `is_deferred()`, `has_loaded()`, and `prefetch()` to stream individual QOA clips via `Later.ask()` without keeping `sounds.bin` in browser MEMFS or loading unused clips. `audio/bed.gd`: defers `bank.stream()` until first audible `set_level()` on deferred banks so silent beds (`rain`, `crickets`, `horn`, etc.) stay unloaded until needed. `audio/voices.gd`: guards against `null` stream while an uncached remote clip is in flight. `streets/town.gd`, `streets/footing.gd`, and `streets/sheet.gd`: added `Town.read_from_bytes()`, `Town.set_network()` / `Footing.set_network()` (so `standing()` / `_find_streets()` never needs `network.json` on disk), and `Sheet.set_colours()` so towns can open straight from `Later` buffers without staying in MEMFS. Covered by `tests/anka_audio.gd` and `tests/anka_streets.gd`.
 ## Houses that stop whoever runs into them, and six faults of the way out of a drive · 28 December 2026
 
 - `architecture/homes.gd`: `open(folder, footing)` and `begin(folder, bits, footing)` tell the ground where the walls stand, before the first of them is drawn. Without a footing one walks through the houses, as before. `anka_homes.gd` walks and drives into one.
