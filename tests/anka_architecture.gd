@@ -216,7 +216,7 @@ func run():
 			var shader: Shader = load(DIR + file)
 			check(shader != null and not shader.get_shader_uniform_list().is_empty(), file + " does not parse")
 			shaders += 1
-	check(shaders == 4, "expected four shaders (fitting, frame, painted, sash), found %d" % shaders)
+	check(shaders == 5, "expected five shaders (fitting, frame, painted, roofing, sash), found %d" % shaders)
 	# A wall or glass shader of another game can include the two libraries.
 	var wall := Shader.new()
 	wall.code = "shader_type spatial;\n#include \"%swall.gdshaderinc\"\nuniform float seed;\nvoid fragment(){ vec4 place = vec4(UV, 6.0, 3.0); ALBEDO = vec3(anka_wall_joints(place, vec2(3.6, 3.2), 0.012) + anka_wall_runoff(place, seed) + anka_wall_foot(place.y, place.x, seed, 0.45)); }" % DIR

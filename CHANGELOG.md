@@ -7,6 +7,21 @@
 - `planting/turf.gd`: blades on the lawns of a whole town, on its hills too, out of the same pictures. `planting/lawn.gd` has `lay()` for that and is otherwise as it was.
 - `tools/streets/ground.py`: with `"houses": false` the ground goes on below the outlines of the map. A house that was measured is smaller than its outline or lies beside it, and one saw the sky through the ring between them.
 - Lawns have dry patches and bare ones. `tests/homes.py`, `tests/anka_homes.gd` and `tests/traced.py` try all of it on a level avenue with a pavement of 3 m and on a lane without one, blades on a slope of one in five.
+## Houses that stop whoever runs into them, and six faults of the way out of a drive · 28 December 2026
+
+- `architecture/homes.gd`: `open(folder, footing)` and `begin(folder, bits, footing)` tell the ground where the walls stand, before the first of them is drawn. Without a footing one walks through the houses, as before. `anka_homes.gd` walks and drives into one.
+- `streets/traffic.gd`: whoever was on the way into a lane when `stand()` closed it looks for another. Before, it drove in all the same.
+- Whoever stands in their lane where they want to go has arrived. The shortest way back into a lane is 1.9 m long and led past it, and the car said that it was stuck. Whoever comes into the lane up to 12 m past the place (`PAST`) stops there.
+- `streets/network.gd` `quickest()`: a lane named twice counts as the nearer. Costs are added in 64 bits, for a lane of 14 km could not be left in 32. The estimate rests on the fewest seconds for a metre between the ends of any two lanes one after the other, so that it holds for lanes that do not quite meet as well, and no town falls back to the slow search.
+- Each has a test that failed first (`anka_parking.gd`, `anka_homes.gd`). Found by a review of Wanderlust.
+
+## Out of the drive to the left · 28 December 2026
+
+A car that was told to drive itself took the lane that lay nearest, wherever it led: in Wanderlust it left the drive to the right, went round the planted island at the end of the street in a turn that no car can make, and came back past the drive. `streets/traffic.gd` weighs how near a lane is against how long the way is from there (`PER_SECOND`). Whoever stands in a lane and along it drives on as before. New `network.quickest(from, already, to)` finds that in one search from all of them at once: 4 to 15 ms in a city of 2,000 lanes, where the nearest lane alone had cost 13 to 24. `anka_driver.gd` compares it with a search from each lane and asks for the shorter way out of a drive.
+
+## The way back into a lane does not depend on the machine in a test · 28 December 2026
+
+`streets/traffic.gd` `patience`: the microseconds in a step for whoever looks for their way back, 3,000 with a picture and none without. The limit had been fixed. A slow runner then looked at fewer ways a step than a fast one, `anka_driver.gd` ended elsewhere each time, and on GitHub it did not end within its 240 s.
 
 ## Coming and going without leaving traces · 28 December 2026
 
@@ -28,7 +43,7 @@
 ## Streets of small houses with true roofs and gardens · 28 December 2026
 
 - `tools/houses/planes.py`: every slope of a roof out of a laser survey as a plane with straight edges, hips and valleys too, and chimneys. `tools/houses/homes.py`: a whole house below them, windows, doors, garages, steps, porches, gutters and vents, by kind.
-- `architecture/homes.gd` draws a square of such houses in at most six calls, bit by bit if asked. New shader: `architecture/roofing.gdshader`, five kinds of roof and no picture.
+- `architecture/homes.gd` draws a square of such houses in at most six calls, bit by bit if asked. New shader: `architecture/roofing.gdshader`, five kinds of roof and no picture. `anka_architecture.gd` counts its roof shader with the others.
 - `tools/streets/gardens.py`: lawns, beds, straight drives and paths, lowered kerbs. `streets/sheet.gdshader` has one picture more for them, `yards`, and `sheet.gd` the folder `gardens`.
 - `tools/measuring/ground.py`: a street's bed no longer reaches through a bank (`banks`) to the ground above it. Seen from above, the park over a road in a cliff had hung down in teeth 15 m deep. Under the bank itself the bed goes on as far as it is wide, so that the road's kerb stays level. `tests/ground.py` lays a wide road below a bank in both of its settings and asks for both.
 - `planting/hedges.gd`: a clipped hedge ends square, its leaves lie differently on each pane with light and dark patches between, and no pale line runs from pane to pane. A hedge of four metres had looked like a loaf in a net.
