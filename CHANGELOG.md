@@ -1,5 +1,12 @@
 # Change log
 
+## A window down and an arm on its sill (`feat/hands`) · 29 December 2026
+
+- New module `gestures`: `window.gd` opens the glass beside whoever drives and lays their near arm on the sill or holds it out into the wind, while the other hand stays on the wheel. `limbs.gd` lays an arm's turns over any pose. Moved from Wanderlust's
+  native Malibu (`people.gd` `_window_pose`, `game.gd` `move_window`), where the man's elbow went through door and glass on the way. The way is new (`DriveRaise`), so are the arm in the wind and the soft start.
+- `tools/people/gestures.py` and `assets/people/players/*/gestures.bin`: 11 kB for each figure beside the 2 MB that are there.
+- `tests/anka_gestures.gd` measures the skin of forearm and hand against the drawn door in rest and in motion.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
