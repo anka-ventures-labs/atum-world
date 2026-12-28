@@ -1,5 +1,15 @@
 # Change log
 
+## A street that moves takes a look at what stands beside it · 28 December 2026
+
+Found by a second review of Wanderlust: alleys that had been put right by 1.1 m ran into the trees and poles that had been set by them as they were. Each has a test that failed first.
+
+- `tools/streets/envelope.py`: how far the body of a wide car stays from everything solid on every lane and turn. `posts`, `boxes` and `ribbon` make the same walls as `streets/footing.gd` and its callers. `Way.aside` finds the nearest place beside the cars for whoever sets a trunk or a post, `blocked` names lanes that have less room than they had, by place, for the numbers of lanes change with every build.
+- `tools/streets/build.py`: a rule `stands` names a file that `envelope.save` writes, with what stands in the town and which lanes were tight already. The town is built, and the build ends with an error that names lane, thing and place if a car has less room than before.
+- `tools/streets/build.py` `lost()`: compares with the map as it came, without `frame` and `roads`, so that it also sees outlines that were moved. A lane too narrow for a car counts too if its middle now leads through a house.
+- `tools/streets/town.py`: a third number 0 in `roads` holds the joints of a drive where they are. Moved by a metre, one had come so near to a crossing that both became one.
+- `tools/houses/homes.py` `lacking()`: of a wall that runs along a known house for a part of its way, the rest is left and not the whole.
+
 ## Houses that somebody measured, and the lanes beside them · 28 December 2026
 
 Found by a review of Wanderlust. Each has a test that failed first.

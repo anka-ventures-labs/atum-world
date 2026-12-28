@@ -139,6 +139,10 @@ def case(name, rows, ground, dense, datum, cover):
     walls = [w for t in told for w in t["walls"]]
     assert homes.lacking(walls, []) == walls and not homes.lacking(walls, [r for t in told for r in t["outline"]]), f"{name}: walls told twice"
     assert homes.lacking(walls, told[0]["outline"]) == [w for t in told[1:] for w in t["walls"]], f"{name}: the walls of the wrong houses"
+    # A garden wall that begins behind a house: the town has what stands there, and only the rest of it is told.
+    house = [[0, 0], [8, 0], [8, 5], [0, 5]]
+    assert np.allclose(homes.lacking([[2, 5.1, 12, 5.1, 3.0], [12, 5.1, 2, 5.1, 3.0], [-4, 2, 11, 2, 1.0], [20, 0, 24, 0, 2.0]], [house]),
+                       [[8.28, 5.1, 12, 5.1, 3.0], [12, 5.1, 8.28, 5.1, 3.0], [-4, 2, -0.3, 2, 1.0], [8.3, 2, 11, 2, 1.0], [20, 0, 24, 0, 2.0]], atol=0.02), f"{name}: the piece of a wall that the town has is told again"
     out = work / ("homes_" + name)
     out.mkdir(exist_ok=True)
     write(out / "homes.glb.bin", groups)
