@@ -214,6 +214,12 @@ func cut() -> void:
 	finished.emit(_how)
 
 
+## Where they stand before they get into a car that stands `at`, or after they got out. The clip starts and ends there: walk them to it.
+func beside(at: Transform3D, entering := true) -> Vector3:
+	var row: Array = _sheet.boarding.enter[0] if entering else _sheet.boarding.exit[-1]
+	return at * Vector3(row[0], 0, row[1])
+
+
 func _begin(now: Dictionary) -> void:
 	var car = now.get("car")
 	if car:

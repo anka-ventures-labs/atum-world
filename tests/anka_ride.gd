@@ -138,6 +138,12 @@ func trip(folder: String, name: String) -> void:
 		wide = maxf(wide, ride.car.doors["door-fl"])
 		ride.eye(1 / 60.0)
 	check(wide > 0.9 and ride.car.doors["door-fl"] == 0.0, name + "the door opens, and shuts")
+	ride.swings_door = false
+	ride.enter()
+	for i in 20: ride.step(1 / 60.0)
+	check(ride.car.doors["door-fl"] == 0.0, name + "or a figure opens it")
+	ride.swings_door = true
+	ride._door = 9.0
 	var seat := ride.eye(1 / 60.0, 0.3)
 	check((ride.car.global_transform.affine_inverse() * seat.origin).distance_to(Vector3(-0.394, 1.34, 0.132)) < 0.2, name + "and ends in the seat")
 	check(ground.bodies.is_empty(), name + "from there nothing stops anybody on foot")

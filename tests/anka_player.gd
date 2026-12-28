@@ -139,6 +139,8 @@ func uneven() -> void:
 
 
 func boarding(car: Car) -> void:
+	var spot := car.global_transform.affine_inverse() * you.beside(car.global_transform)
+	check(spot.x < -1.0 and spot.x > -2.0 and absf(spot.z) < 1.5 and spot.y == 0.0, "beside the driver's door, %s" % spot)
 	var events := []
 	var done := func(how: String): events.append(how)
 	you.finished.connect(done)
