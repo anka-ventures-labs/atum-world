@@ -47,7 +47,7 @@ var _bits := Bits.new()
 ## For a road of onward/road.gd. A stretch's sheet is `roadside.json` in its folder, and its ground is its own.
 static func along(road: Node, look := {}) -> void:
 	var script: GDScript = load("res://addons/anka_world/streets/roadside.gd")
-	var lay_one := func(stretch: Node3D, sheet) -> void:
+	var lay_one := func(stretch: Node3D, sheet, later: bool) -> void:
 		if not sheet is Dictionary or stretch.has_node("Roadside"): return
 		var side: Node3D = script.new()
 		side.name = "Roadside"
@@ -56,25 +56,26 @@ static func along(road: Node, look := {}) -> void:
 		# Nobody drives through a steel rail. The walls go when the stretch's ground goes.
 		var town = stretch.get("town")
 		if town and town.get("footing"): town.footing.add_walls(side.walls(sheet))
-		# A stretch that comes while somebody drives is laid a little in each frame, among the road's other work; what is there at the beginning at once.
-		var later: bool = road.get("bits") != null and stretch != road.get("here")
+		# A stretch that comes while somebody drives is laid a little in each frame, among the road's other work (all of it at once in road.fill(), behind a curtain);
+		# what is there at the beginning at once.
+		later = later and road.get("bits") != null
 		side.lay(sheet, func(x: float, z: float) -> float: return stretch.land.height_at(x, z) if is_instance_valid(stretch) and stretch.land != null else 0.0, later)
 		if later:
 			var pump := [Callable()]
 			pump[0] = func() -> void:
 				if is_instance_valid(side) and is_instance_valid(stretch) and stretch.land != null and side.more(): road.bits.add(pump[0])
 			road.bits.add(pump[0])
-	var one := func(stretch: Node3D) -> void:
+	var one := func(stretch: Node3D, later := true) -> void:
 		var path: String = stretch.folder.path_join("roadside.json")
 		if stretch.has_node("Roadside"): return
-		if FileAccess.file_exists(path): lay_one.call(stretch, JSON.parse_string(FileAccess.get_file_as_string(path)))
+		if FileAccess.file_exists(path): lay_one.call(stretch, JSON.parse_string(FileAccess.get_file_as_string(path)), later)
 		# A stretch that travels piece by piece has its sheet where it came from: onward/road.gd knows whether, and onward/later.gd fetches it.
 		elif road.has_method("brings") and road.brings(stretch.id, "roadside.json"):
 			var id: String = stretch.id
 			road.later.ask(road.folder.path_join(id).path_join("roadside.json"), func(bytes: PackedByteArray) -> bool:
-				if is_instance_valid(stretch) and road.stretches.get(id) == stretch and stretch.land != null: lay_one.call(stretch, JSON.parse_string(bytes.get_string_from_utf8()))
+				if is_instance_valid(stretch) and road.stretches.get(id) == stretch and stretch.land != null: lay_one.call(stretch, JSON.parse_string(bytes.get_string_from_utf8()), true)
 				return true)
-	for stretch in road.stretches.values(): one.call(stretch)
+	for stretch in road.stretches.values(): one.call(stretch, false)
 	road.came.connect(one)
 
 

@@ -937,8 +937,18 @@ func streamed_growth() -> void:
 	expect(_answer_all(loader, sroot, remote_src) == 2, "streamed_growth: growth.json and growth.bin are asked for")
 	# The survey is sorted and handed over among the road's bits, some in each frame.
 	expect(beta.growth == null and not road.bits.empty(), "streamed_growth: the survey holds no frame up")
+	# Nothing is planted over ground that is not drawn yet.
+	beta.land.fill(Vector3.ZERO)
+	var whole: Array = beta.land._left.duplicate()
+	beta.land._left = [Vector2i.ZERO] as Array[Vector2i]
 	road.follow(0.016, Vector3.ZERO)
-	expect(road.bits.empty(), "streamed_growth: a small survey is done in one frame")
+	expect(road.bits.empty() and beta.growth == null, "streamed_growth: a small survey is done in one frame, and waits for its ground")
+	beta.land._left.assign(whole)
+	# The piece that was asked for meanwhile is built on another thread.
+	for turn in 400:
+		road.follow(0.016, Vector3.ZERO)
+		if beta.growth != null: break
+		OS.delay_msec(5)
 	expect(beta.growth != null and beta.growth.count == 1 and beta.growth.trees(Rect2(-64, -64, 128, 128)).size() == 8, "streamed_growth: the plants of beta are there")
 	expect(road.grown.parts.size() == 1, "streamed_growth: and the road knows them: %d" % road.grown.parts.size())
 	road._grow_later(beta)

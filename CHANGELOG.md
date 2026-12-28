@@ -9,6 +9,8 @@ Measured in a browser at 110 mph: one frame of 0.4 to 0.8 s at every join, and a
 - `streets/roadside.gd`: `lay(sheet, ground, true)` lays nothing yet, `more(ms)` a piece: one rail, 40 points of a verge, the mesh of one square. `Roadside.along` lays a stretch that comes on the way among `road.bits`, and the one somebody stands on at once. Laid in pieces it is the same edge.
 - `planting/thicket.gd`: `"spend"` in the profile is the milliseconds a frame in which squares are grown on this thread, in pieces of 48 m, the nearest first, instead of `tasks` squares at once on others: for a browser. And the squares' zero moves with the world (`carry_over`), so squares of any width go along over any distance: `fits()` is always true, and a far ring may have squares of 384 m beside stretches whose middles lie 192 m apart.
 
+A survey that has come is planted when the ground under it is drawn as far as plants are seen (`land.near_complete`), so no tree stands in the air over ground that is still on its way. A roadside whose sheet arrives after somebody is on its stretch is laid in pieces as well: only what is there when `along` is called is laid at once.
+
 Checked by `tests/anka_country.gd` (scrub grown in pieces is the same, and moves by an odd distance without growing anew), `tests/anka_roadside.gd`, `tests/anka_browser.gd`.
 
 ## Plants and the roadside on a stretch that streams in · 28 December 2026
