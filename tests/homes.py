@@ -65,6 +65,12 @@ def case(name, rows, ground, dense, datum, cover):
     corners = [np.array([[-6, -7], [6, -7], [6, 7], [-6, 7]]) @ np.array([[np.cos(h["yaw"]), np.sin(h["yaw"])], [-np.sin(h["yaw"]), np.cos(h["yaw"])]]) + h["at"] for h in rows]
     found = planes.houses(x, y, z, soil, [(str(i), r.tolist()) for i, r in enumerate(corners)])
     assert len(found) == len(rows), f"{name}: {len(found)} houses of {len(rows)}"
+    # What the laser met beside a house and nobody could tell from a roof is none of it: two square metres at the kerb would stand in the way. A small porch at its wall is, and so is a shed that is all there is.
+    one = max(found, key=lambda f: sum(r["shape"].area for r in f["roofs"]))
+    a, b, c, e = shapely.unary_union([r["shape"] for r in one["roofs"]]).bounds
+    bush, porch = ({"shape": q} for q in (box(c + 2, b, c + 3.4, b + 1.5), box(c - 0.02, b + 1, c + 1.4, b + 2.5)))
+    kept = planes.standing([r["shape"] for r in (*one["roofs"], bush, porch)])
+    assert kept == [True] * len(one["roofs"]) + [False, True] and planes.standing([bush["shape"]]) == [True], f"{name}: {kept} of {len(one['roofs'])} roofs, a bush and a porch"
     drawn, told = homes.Drawn(), []
     for h in rows:
         one = min(found, key=lambda f: np.hypot(*(np.asarray(f["at"]) - h["at"])))
@@ -107,17 +113,32 @@ def case(name, rows, ground, dense, datum, cover):
     assert (p[:, 1] > soil(p[:, 0], p[:, 2]) + 0.25).all(), f"{name}: a window in the ground"
     rim = shapely.unary_union([Polygon(r).exterior for t in told for r in t["outline"]])
     stands = np.array([rim.distance(Point(a, b)) for a, b in p[::4, [0, 2]]])
-    assert stands.max() < (0.65 if name == "flat" else 0.35), f"{name}: a window in no wall"
-    assert (stands > 0.5).sum() == 3 * sum("bay" in t for t in told), f"{name}: {(stands > 0.5).sum()} panes stand out"
+    assert stands.max() < 0.35, f"{name}: a window {stands.max():.2f} m from every wall that is told"
+    # A bay is part of the house: nobody walks behind its glass.
+    for t in told:
+        if "bay" not in t: continue
+        bay, whole = Polygon(t["bay"]), Polygon(t["outline"][0])
+        assert bay.area > 0.8 and whole.contains(bay.buffer(-0.02)), f"{name}: a bay outside the outline of its house"
+        assert sum(bay.exterior.distance(Point(a, b)) < 0.1 for a, b in p[::4, [0, 2]]) >= 3, f"{name}: a bay without three panes"
+        out = [k for k in range(4) if whole.exterior.distance(LineString([t["bay"][k], t["bay"][(k + 1) % 4]]).centroid) < 0.02]
+        assert len(out) == 3 and all(min(LineString([w[:2], w[2:4]]).hausdorff_distance(LineString([t["bay"][k], t["bay"][(k + 1) % 4]])) for w in t["walls"]) < 0.02 for k in out), f"{name}: a side of a bay that stops nobody"
     if name == "flat": assert any("bay" in t for t in told), "no wall was long enough for a bay"
-    q, _, _, g = where["roofing"]
+    q, _, over, g = where["roofing"]
+    # Every roof, also the small one over the door, has the colour of its house and nothing in the numbers before it.
+    known = np.array([(*np.sqrt(tone), homes.COVERS[what]) for what, tone in {(cover, (0.2, 0.1, 0.07)), ("felt", (0.2, 0.1, 0.07)), homes.LOOK["flat"], homes.LOOK["roof"]}])
+    away = np.abs(over[:, None, 4:8] - known[None]).max(2).min(1)
+    assert away.max() < 0.02 and not over[:, 2:4].any(), f"{name}: roofs of colours that nobody asked for: {np.unique(over[away >= 0.02, 2:8].round(2), axis=0)[:3].tolist()}"
     assert (q[:, 1] > soil(q[:, 0], q[:, 2]) + 1.9).all(), f"{name}: a roof on the ground"
     p, _, uv, f = where["paint"]
     assert (uv[:, 4:6] > 0).all() and (uv[:, 4:6] < 1).all() and picture.max() > 0, f"{name}: a paint without a place"
     ends = np.array([w[k:k + 2] for t in told for w in t["walls"] for k in (0, 2)])
     for t in told:
-        assert len(t["outline"]) == 1 and len(t["outline"][0]) <= 9, f"{name}: an outline of {[len(r) for r in t['outline']]} corners"
+        assert len(t["outline"]) == 1 and len(t["outline"][0]) <= (13 if "bay" in t else 9), f"{name}: an outline of {[len(r) for r in t['outline']]} corners"
         for c in t["outline"][0]: assert np.hypot(*(ends - c).T).min() < 0.12, f"{name}: a corner without a wall at {c}"
+    # A town that has these outlines already is told no wall twice, one that has never heard of them all of them.
+    walls = [w for t in told for w in t["walls"]]
+    assert homes.lacking(walls, []) == walls and not homes.lacking(walls, [r for t in told for r in t["outline"]]), f"{name}: walls told twice"
+    assert homes.lacking(walls, told[0]["outline"]) == [w for t in told[1:] for w in t["walls"]], f"{name}: the walls of the wrong houses"
     out = work / ("homes_" + name)
     out.mkdir(exist_ok=True)
     write(out / "homes.glb.bin", groups)
@@ -184,6 +205,16 @@ def garden(name):
     assert counts(line(2, 8, 4)) == (0, 0, 1), f"{name}: a drive through a hedge: {counts(line(2, 8, 4))}"
     assert counts(line(-6, -1, 4)) == (1, 1, 0), f"{name}: a path through a wall: {counts(line(-6, -1, 4))}"
     assert counts(line(-1.2, 1.8, 4), line(7.5, 12, 4)) == (1, 1, 1), f"{name}: neither is left out for a hedge that ends beside it"
+    # What counts is what is drawn: a broad gate has a broad drive, and the slabs over the strip at the kerb are a path too.
+    broad_gate = dict(house, gates=[[*(at + side * 4.0), *way, 4.9, 0.0]])
+    beside = [LineString([(at + side * (4.0 + s * 2.4) + way * 1).tolist(), (at + side * (4.0 + s * 2.4) + way * (walk - 1)).tolist()]).buffer(0.1) for s in (1, -1)]
+    over = [LineString([(path + side * a + way * (walk + (road - walk) * 0.6)).tolist() for a in (-2, 2)]).buffer(0.15)]
+    end = [LineString([(at + side * a + way * (road + 0.3)).tolist() for a in (0.5, 7)]).buffer(0.1)]
+    for what, one, bars, least in (("a hedge on both sides of a broad drive", broad_gate, beside, (1, 1)), ("a hedge at the end of the drive", house, end, (0, 1)), ("a hedge across the strip at the kerb", house, over, (1, int(broad > 2.5)))):
+        got = gardens.plan(kinds, [one], seen, verge=strip, barriers=bars)
+        for ring in (*got["drives"], *got["paths"]):
+            assert not any(Polygon(ring).intersects(b) for b in bars), f"{name}: {what}: {Polygon(ring).area:.1f} square metres are paved through it"
+        assert len(got["drives"]) >= least[0] and len(got["paths"]) >= least[1] and len(got["aprons"]) == len(got["drives"]), f"{name}: {what}: {len(got['drives'])} drives, {len(got['paths'])} paths are left"
     gardens.write(work / ("gardens_" + name.split("_")[0]), plan)
     print(f"PASS gardens, {name}: a drive of {road:.1f} m, a path of {walk:.1f} m, {len(plan['sections'])} pictures")
 

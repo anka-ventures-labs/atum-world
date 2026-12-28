@@ -171,6 +171,28 @@ def judge(folder, out, rules, at, sloping):
     assert known["drawn/1"] == "survey" and not {"way/6", "way/7"} & set(known) and "way/8" in known, known
     (folder / "drawn.json").write_text(json.dumps({**said, "gone": ["way/77"]}))
     refuses(lambda: builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}), "way/77")
+    # A lane that a car could take is there after the survey too: a house in it is wrong, or the line of the lane is.
+    ring = [(plane.lon + x / plane.east, plane.lat - z / plane.north) for x, z in (at(60.6, 20), at(70, 20), at(70, 30), at(60.6, 30))]
+    (folder / "drawn.json").write_text(json.dumps({"houses": [{"id": "drawn/2", "rings": [ring], "height": 5.0}]}))
+    refuses(lambda: builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}), "One Way")
+    refuses(lambda: builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}), "drawn/2")
+    # The photograph shows the lane farther east. It goes there with its joints: they stay on the streets that stay, and cars go through as before.
+    by = np.array(at(-2.5, 0)) - at(0, 0)
+    builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}, {"roads": {"way/3": by.tolist()}})
+    old, new = net["lanes"], json.loads((bare / "network.json").read_text())["lanes"]
+    assert [(l["name"], l.get("next")) for l in old] == [(l["name"], l.get("next")) for l in new], "a road that was moved lost its joints"
+    spots = lambda lanes, name: np.array([p for l in lanes if l["name"] == name and "junction" not in l for p in np.reshape(l["points"], (-1, 3))[:, [0, 2]]])
+    side_ = lambda p: (p - np.array(at(0, 0))) @ (np.array(at(1, 0)) - at(0, 0))
+    assert abs(side_(spots(new, "One Way")).max() - side_(spots(old, "One Way")).max() + 2.5) < 0.05, "the lane did not go where it was told"
+    long_ = lambda p: np.abs((p - np.array(at(0, 0))) @ (np.array(at(0, 1)) - at(0, 0)))
+    assert abs(long_(spots(new, "Long Road")).max() - long_(spots(old, "Long Road")).max()) < 0.02, "a joint pulled a street along that stays"
+    refuses(lambda: builder.build(folder, bare, rules, {"roads": {"way/6": [1, 0]}}), "way/6")
+    # A quarter whose houses were all drawn over a picture that lay two metres aside, the one with a yard too. Who has a correction of its own keeps that, and beyond the ring nothing moves.
+    degrees = lambda *p: [plane.lon + p[0] / plane.east, plane.lat - p[1] / plane.north]
+    builder.build(folder, bare, {**rules, "houses": False}, {"aside": {"way/7": [0.0, 1.0]}, "frame": [{"ring": [degrees(*at(*p)) for p in ((-95, -70), (30, -70), (30, 13), (70, 13), (70, 36), (-95, 36))], "by": [2.0, -1.0]}, {"ring": [degrees(*at(*p)) for p in ((0, -70), (70, -70), (70, -10), (0, -10))], "by": [2.0, -1.0]}]})
+    middle = lambda f: {h["id"]: np.array(h["middle"]) for h in json.loads((f / "buildings.json").read_text())}
+    went = {k: (m - middle(out)[k]).round(1).tolist() for k, m in middle(bare).items()}
+    assert went == {"way/6": [2.0, -1.0], "way/7": [0.0, 1.0], "way/8": [2.0, -1.0], "way/9": [0.0, 0.0], "relation/1": [2.0, -1.0]}, went
     (folder / "drawn.json").unlink()
     # Nine metres were measured, so nine it is, and three on either side of it.
     across = [kind(*at(-70, z / 10)) for z in range(-90, 91)]
