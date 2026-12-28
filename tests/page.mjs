@@ -555,6 +555,27 @@ for (const parallel of [true, false]) {
 
 // Proposal 1 (ahead.js pipeline recording, 0-pixel pre-warm with full GL state restoration, quiet skip, budget cap, throttling, reload prefer, progress).
 {
+  // Authoritative WebGL 1.0 + WebGL 2.0 IDL valid getParameter(pname) enums (excludes bind targets like 0x8CA8 READ_FRAMEBUFFER).
+  const VALID_WEBGL2_PNAMES = new Set([
+    0x0B21, 0x0B44, 0x0B45, 0x0B46, 0x0B70, 0x0B71, 0x0B72, 0x0B73, 0x0B74,
+    0x0B90, 0x0B91, 0x0B92, 0x0B93, 0x0B94, 0x0B95, 0x0B96, 0x0B97, 0x0B98,
+    0x0BA2, 0x0BD0, 0x0BE2, 0x0C02, 0x0C10, 0x0C11, 0x0C22, 0x0C23,
+    0x0CF2, 0x0CF3, 0x0CF4, 0x0CF5, 0x0D02, 0x0D03, 0x0D04, 0x0D05,
+    0x0D33, 0x0D3A, 0x0D50, 0x0D52, 0x0D53, 0x0D54, 0x0D55, 0x0D56, 0x0D57,
+    0x1F00, 0x1F01, 0x1F02, 0x2A00, 0x8005, 0x8009, 0x8037, 0x8038,
+    0x8069, 0x806A, 0x806D, 0x806E, 0x8073, 0x809E, 0x80A0, 0x80A8, 0x80A9, 0x80AA, 0x80AB,
+    0x80C8, 0x80C9, 0x80CA, 0x80CB, 0x80E8, 0x80E9, 0x8192, 0x846D, 0x846E,
+    0x84E0, 0x84E8, 0x84FD, 0x8514, 0x851C, 0x85B5, 0x86A3,
+    0x8800, 0x8801, 0x8802, 0x8803, 0x8824, 0x8825, 0x8826, 0x8827, 0x8828, 0x8829, 0x882A, 0x882B, 0x882C,
+    0x882D, 0x882E, 0x882F, 0x8830, 0x8831, 0x8832, 0x8833, 0x8834, 0x883D,
+    0x8869, 0x8872, 0x8894, 0x8895, 0x88ED, 0x88EF, 0x88FF, 0x8919,
+    0x8A28, 0x8A2B, 0x8A2D, 0x8A2E, 0x8A2F, 0x8A30, 0x8A31, 0x8A32, 0x8A33, 0x8A34,
+    0x8B49, 0x8B4A, 0x8B4B, 0x8B4C, 0x8B4D, 0x8B8B, 0x8B8C, 0x8B8D,
+    0x8C1D, 0x8C80, 0x8C89, 0x8C8A, 0x8C8B, 0x8C8F,
+    0x8CA3, 0x8CA4, 0x8CA5, 0x8CA6, 0x8CA7, 0x8CAA, 0x8CDF, 0x8D57, 0x8D69, 0x8D6B,
+    0x8DFB, 0x8DFC, 0x8DFD, 0x8E22, 0x8E23, 0x8E24, 0x8E25,
+    0x8F36, 0x8F37, 0x9111, 0x9122, 0x9123, 0x9124, 0x9125, 0x9240, 0x9241, 0x9243,
+  ])
   const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, storage = new Map() } = {}) => {
     const draws = [], errors = []
     let nextId = 1, syncPolls = 0, rafCb = null
@@ -563,13 +584,14 @@ for (const parallel of [true, false]) {
       constructor() {
         this.st = {
           prog: null, vao: null, drawFbo: null, readFbo: null, arrBuf: null, ubo: null,
-          ubo0: null, ubo0Start: 0, ubo0Size: 0, actTex: 33984, tex2d: new Map(), rb: null,
+          ubo0: null, ubo0Start: 0, ubo0Size: 0, actTex: 33984, tex2d: new Map(), texArr: new Map(), texCube: new Map(), rb: null,
           vp: [0, 0, 1280, 720], scOn: false, sc: [0, 0, 1280, 720],
           bOn: false, bSrcRgb: 1, bDstRgb: 0, bSrcA: 1, bDstA: 0, bEqRgb: 32774, bEqA: 32774,
           dOn: false, dFunc: 513, dMask: true, cOn: false, cMode: 1029, sOn: false,
-          cm: [true, true, true, true], disc: false,
+          cm: [true, true, true, true], disc: false, tfActive: false, tfPaused: false,
         }
         this.glErr = 0
+        this.badPnames = []
         this.linked = 0
         this.inFlightMax = 0
         this._inFlight = 0
@@ -665,14 +687,24 @@ for (const parallel of [true, false]) {
       cullFace(m) { this.st.cMode = m }
       colorMask(r, g, b, a) { this.st.cm = [!!r, !!g, !!b, !!a] }
       getParameter(p) {
+        if (!VALID_WEBGL2_PNAMES.has(p)) {
+          this.glErr = 0x0500
+          this.badPnames.push(p)
+          return null
+        }
         const s = this.st
         switch (p) {
-          case 0x8B8D: return s.prog; case 0x85B5: return s.vao; case 0x8CA6: return s.drawFbo; case 0x8CA8: return s.readFbo
-          case 0x8894: return s.arrBuf; case 0x8A28: return s.ubo; case 0x84E0: return s.actTex; case 0x8069: return s.tex2d.get(s.actTex) ?? null
+          case 0x8B8D: return s.prog; case 0x85B5: return s.vao; case 0x8CA6: return s.drawFbo; case 0x8CAA: return s.readFbo
+          case 0x8894: return s.arrBuf; case 0x8A28: return s.ubo; case 0x84E0: return s.actTex
+          case 0x8069: return s.tex2d.get(s.actTex) ?? null
+          case 0x8C1D: return s.texArr.get(s.actTex) ?? null
+          case 0x8514: return s.texCube.get(s.actTex) ?? null
           case 0x8CA7: return s.rb; case 0x0BA2: return Int32Array.from(s.vp); case 0x0C10: return Int32Array.from(s.sc)
           case 0x80C9: return s.bSrcRgb; case 0x80C8: return s.bDstRgb; case 0x80CB: return s.bSrcA; case 0x80CA: return s.bDstA
           case 0x8009: return s.bEqRgb; case 0x883D: return s.bEqA; case 0x0B74: return s.dFunc; case 0x0B72: return s.dMask
-          case 0x0B45: return s.cMode; case 0x0C23: return [...s.cm]; default: return null
+          case 0x0B45: return s.cMode; case 0x0C23: return [...s.cm]
+          case 0x8E24: return s.tfActive; case 0x8E23: return s.tfPaused
+          default: return null
         }
       }
       getIndexedParameter(p, idx) {
@@ -766,6 +798,7 @@ for (const parallel of [true, false]) {
 
   play.ctx.atumAhead.begin(play.canvas, pipeList)
   await play.ctx.atumAhead.ready
+  assert.deepEqual(pgl.badPnames, [], 'ahead.js queried invalid WebGL2 getParameter enum(s)')
   assert.deepEqual(pgl.snapshot(), beforeSnap, 'pipeline pre-warm altered WebGL state!')
   assert.equal(play.draws.length, 3, 'warmed 2 early + 1 drive pipelines behind boot curtain')
   assert.ok(play.draws.every((d) => d.count === 3 && d.scOn === true && d.scissor.join(',') === '0,0,0,0' && d.vp.join(',') === '0,0,1,1'), 'all warm draws must be 0-pixel scissor degenerate triangles')

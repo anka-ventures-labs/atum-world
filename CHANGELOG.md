@@ -5,6 +5,7 @@
 - `tools/play/web/ahead.js`, `tools/play/web/shell.html`: records per-program `(FBO formats/samples, VAO layout, render state, mode)` pipeline tuples alongside `programs.json` v2 and pre-warms them via 0-pixel scissor degenerate draws behind curtains with full GL state preservation, quiet skipping of unsupported formats/attributes, `fenceSync`-paced batching, a `4 s` boot budget cap (`bootBudgetMs`), open-play throttling (`LATER = 2`, skipping ticks when `rAF > 22 ms`), `progress(names)`, and `prefer(name)` for mid-trip reloads. Covered by `tests/page.mjs`.
 - `addons/anka_world/display/ahead.gd`, `addons/anka_world/interface/curtain.gd`: added `ahead.progress()`, `ahead.prefer()`, `ahead.curtain_elapsed_ms()`, and `curtain.show_progress()` for >2 s scene transitions.
 - `addons/anka_world/vehicles/lights.gd`, `car.gd`: added optional `glow_day` (default `true`) to gate turn-signal `OmniLight3D`s to `night > 0.05` while keeping indicator lamps blinking identically. Covered by `tests/anka_car.gd`.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F1): stopped touching `READ_FRAMEBUFFER` during pipeline pre-warm and enforced the WebGL2 IDL `getParameter` pname allowlist in the fake GL test harness.
 
 ## Shops and offices on their outlines · 28 December 2026
 

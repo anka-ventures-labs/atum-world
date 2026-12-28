@@ -518,7 +518,6 @@
       const prevProg = getParameter.call(on, 0x8B8D)
       const prevVao = getParameter.call(on, 0x85B5)
       const prevDrawFbo = getParameter.call(on, 0x8CA6)
-      const prevReadFbo = getParameter.call(on, 0x8CA8)
       const prevArrBuf = getParameter.call(on, 0x8894)
       const prevUbo = getParameter.call(on, 0x8A28)
       const hasIdx = typeof getIndexedParameter === 'function' && typeof bindBufferBase === 'function'
@@ -626,7 +625,6 @@
           }
           if (typeof bindBuffer === 'function') bindBuffer.call(on, 0x8A11, prevUbo)
           bindFramebuffer.call(on, 36009, prevDrawFbo)
-          bindFramebuffer.call(on, 36008, prevReadFbo)
           if (prevVp) viewport.call(on, prevVp[0], prevVp[1], prevVp[2], prevVp[3])
           if (prevScissor) scissor.call(on, prevScissor[0], prevScissor[1], prevScissor[2], prevScissor[3])
           if (prevScissorOn) enable.call(on, 0x0C11); else disable.call(on, 0x0C11)
