@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ## Two more words are numbers and not scans, both from photographs taken on the ground: "green": [r, g, b] multiplies the photograph where it is green, since scrub seen
 ## from a road is darker than from an aeroplane, and "stone": [r, g, b] or [r, g, b, share] is the region's own rock, linear, and how much of a cliff is that.
+## "brightest": 0.42 is the most that the ground reflects, dry sand: what the photograph has brighter beside a road was paint or glare.
 ##
 ## A fifth, "litter", is what lies below trees, where below() says that they stand and in the colour that its picture has there: {"litter": "forest_leaves_04"}. Without it the ground there is like that around.
 
@@ -33,6 +34,7 @@ static func surface(scans: RefCounted, photo: Texture2D, frame: Rect2, names: Di
 	if names.has("litter"): mat.set_shader_parameter("litter_size", scans.rows[names.litter].metres[0])
 	var green = names.get("green")
 	if green is Array and green.size() == 3: mat.set_shader_parameter("green_tone", Vector3(green[0], green[1], green[2]))
+	if names.has("brightest"): mat.set_shader_parameter("brightest", float(names.brightest))
 	var stone = names.get("stone")
 	if stone is Array and stone.size() >= 3: mat.set_shader_parameter("stone_tone", Vector4(stone[0], stone[1], stone[2], stone[3] if stone.size() > 3 else 0.55))
 	return mat

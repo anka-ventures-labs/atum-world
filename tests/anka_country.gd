@@ -205,11 +205,12 @@ func coast(folder: String, plants: String) -> void:
 	# A region's photographs say how dark its green ground is and what its stone is like. Untold, both are as they were; told, a red sandstone coast and a dark one differ.
 	var plain := Surface.surface(Scans.new(), under, growth.ground(), {"plants": "a", "soil": "b", "rock": "c", "cliff": "d"})
 	expect(plain.get_shader_parameter("green_tone") == null and plain.get_shader_parameter("stone_tone") == null, "Ground that was told no tones has some")
-	for told in [{"green": [0.4, 0.4, 0.5], "stone": [0.3, 0.16, 0.09]}, {"green": [1.1, 1.0, 0.8], "stone": [0.05, 0.05, 0.06, 0.8]}]:
+	for told in [{"green": [0.4, 0.4, 0.5], "stone": [0.3, 0.16, 0.09]}, {"green": [1.1, 1.0, 0.8], "stone": [0.05, 0.05, 0.06, 0.8], "brightest": 0.42}]:
 		var toned := Surface.surface(Scans.new(), under, growth.ground(), {"plants": "a", "soil": "b", "rock": "c", "cliff": "d"}.merged(told))
 		var stone: Vector4 = toned.get_shader_parameter("stone_tone")
 		expect(toned.get_shader_parameter("green_tone") == Vector3(told.green[0], told.green[1], told.green[2]), "Green %s" % [told.green])
 		expect(is_equal_approx(stone.x, told.stone[0]) and is_equal_approx(stone.w, told.stone[3] if told.stone.size() > 3 else 0.55), "Stone %s" % [told.stone])
+		expect(toned.get_shader_parameter("brightest") == told.get("brightest"), "Brightest %s" % [told.get("brightest")])
 		expect((toned.get_shader_parameter("tones") as Texture2DArray).get_layers() == 4, "Numbers were taken for scans")
 	# In a copy out of Git the word beside it names a file that nobody has made.
 	var copy: String = folder.path_join("copied.webp")
