@@ -1,5 +1,15 @@
 # Change log
 
+## Fronts, verges and grass as one sees them from a car · 28 December 2026
+
+- `tools/houses/homes.py`: a front has its windows in groups of one, two or three lights, as many as fit between doors and corners; over the door a small roof on two posts (`porch`: "shed", "gable", "slab"), a window that stands out (`bay`), shutters, awnings (`cloth`), brick or boards up to the sills (`base`), the ends of the rafters below the eaves. Sides that another street runs by have the windows of a front (`seen`). `room` says how far a porch may come out.
+- `tools/streets/gardens.py`: `plan(..., verge=, trees=)` lays the planted strip between a kerb and those who walk, grass or bed, or a bed round each trunk where it is paved. `streets/sheet.gdshader` draws it on the pavement, with soil and leaves on the stone beside it.
+- `planting/turf.gd`: blades on the lawns of a whole town, on its hills too, out of the same pictures. `planting/lawn.gd` has `lay()` for that and is otherwise as it was.
+- `tools/streets/ground.py`: with `"houses": false` the ground goes on below the outlines of the map. A house that was measured is smaller than its outline or lies beside it, and one saw the sky through the ring between them.
+- `plan(..., barriers=)`: hedges and garden walls that stand there already. A drive or a path that would go through one is left out. Found by a review: a drive went through a hedge.
+- `tools/streets/build.py`: `"drawn": "FILE"` among the rules names outlines that somebody measured, and those of the map that nobody draws any more. The ground is solid below the new ones and open where the old ones stood; houses that are not named stay as they are. Before, one ran into the outline of the map in a garden. `tests/streets.py` tries it, and `tests/homes.py` the hedge; both failed first.
+- `planting/thicket.gd`: a sheet may say how much of a colour a plant takes (`takes`). Pale and blossoming shrubs had all come out the same green.
+- Lawns have dry patches and bare ones. `tests/homes.py`, `tests/anka_homes.gd` and `tests/traced.py` try all of it on a level avenue with a pavement of 3 m and on a lane without one, blades on a slope of one in five.
 ## Houses that stop whoever runs into them, and six faults of the way out of a drive · 28 December 2026
 
 - `architecture/homes.gd`: `open(folder, footing)` and `begin(folder, bits, footing)` tell the ground where the walls stand, before the first of them is drawn. Without a footing one walks through the houses, as before. `anka_homes.gd` walks and drives into one.
@@ -40,6 +50,7 @@ A car that was told to drive itself took the lane that lay nearest, wherever it 
 - `tools/streets/gardens.py`: lawns, beds, straight drives and paths, lowered kerbs. `streets/sheet.gdshader` has one picture more for them, `yards`, and `sheet.gd` the folder `gardens`.
 - `tools/measuring/ground.py`: a street's bed no longer reaches through a bank (`banks`) to the ground above it. Seen from above, the park over a road in a cliff had hung down in teeth 15 m deep. Under the bank itself the bed goes on as far as it is wide, so that the road's kerb stays level. `tests/ground.py` lays a wide road below a bank in both of its settings and asks for both.
 - `planting/hedges.gd`: a clipped hedge ends square, its leaves lie differently on each pane with light and dark patches between, and no pale line runs from pane to pane. A hedge of four metres had looked like a loaf in a net.
+- `streets/sheet.gdshader`: asphalt has two dark, smooth wheel tracks in every lane, oil between them and worn paint where they cross it; pavements have slabs of unlike age, stains, dirt in the joints and leaves. `tools/streets/coloured.py` writes how far each place is from the middle of its lane into the alpha of `colours.bin`, and takes a second colour for a kind (`--known pavement=.32,.29,.25`), so that a photograph from the air does not decide how white concrete is.
 - `streets/sheet.gdshader`: a pool on the photograph is no blue ground where the town has gardens.
 - `tests/homes.py` and `tests/anka_homes.gd`: a level street under a dense survey and a slope under a thin one of another datum, gardens beside an avenue and a lane. `tests/traced.py` and `tests/anka_sheet.gd` existed but nobody ran them: they are in `tests/run.sh country` now.
 

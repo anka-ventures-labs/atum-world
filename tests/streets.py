@@ -143,6 +143,35 @@ def judge(folder, out, rules, at, sloping):
     up = np.abs(n[:, 0, 1]) < 0.1
     sides = [(kind(*(m + o * 0.2)[[0, 2]]), kind(*(m - o * 0.2)[[0, 2]])) for m, o in zip(p[up].mean(1), n[up, 0])]
     assert sum(s == (FLUSH, RAISED) for s in sides) > 0.95 * len(sides), "kerbs face away from the road"
+    # Whoever brings houses of their own finds whole ground below them, and nobody drives through it any more than before.
+    bare = out.parent / (out.name + "_bare")
+    builder.build(folder, bare, {**rules, "houses": False})
+    own = surfaces(bare)
+    assert not {"wall", "roof"} & set(own) and abs(sum(seen(*v) for v in own.values()) / whole - 1) < 0.004, "holes in the ground where houses would be"
+    assert (bare / "levels.bin").read_bytes() == raw, "another ground to walk on without the boxes"
+    p, n = own["kerb"]
+    up = np.abs(n[:, 0, 1]) < 0.1
+    assert not any(kind(*(m + o * 0.2)[[0, 2]]) == HOUSE for m, o in zip(p[up].mean(1), n[up, 0])), "a kerb across a house"
+    # A survey has the first house smaller and says that the second is no more. The third stays as the map has it.
+    plane = Plane(town["latitude"], town["longitude"])
+    ring = [(plane.lon + x / plane.east, plane.lat - z / plane.north) for x, z in (at(-88, 11), at(-70, 11), at(-70, 19), at(-88, 19))]
+    said = {"gone": ["way/6", "way/7"], "houses": [{"id": "drawn/1", "rings": [ring], "height": 5.0}]}
+    (folder / "drawn.json").write_text(json.dumps(said))
+    builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"})
+    plan, data = json.loads((bare / "town.json").read_text()), (bare / "levels.bin").read_bytes()
+
+    def stands(x, z):
+        key = (math.floor(x / size) * size, math.floor(z / size) * size)
+        a, n = next(r["levels"] for r in plan["sections"] if tuple(r["at"]) == key)
+        return zlib.decompress(data[a:a + n])[int((z - key[1]) / cell) * round(size / cell) + int((x - key[0]) / cell)] == HOUSE
+    was = [kind(*at(*p)) == HOUSE for p in ((-80, 15), (-63, 14), (-45, 14), (20, 24))]
+    now = [stands(*at(*p)) for p in ((-80, 15), (-63, 14), (-45, 14), (20, 24))]
+    assert was == [True] * 4 and now == [True, False, False, True], f"the ground knows other houses than those that stand there: {was}, {now}"
+    known = {h["id"]: h["known"] for h in json.loads((bare / "buildings.json").read_text())}
+    assert known["drawn/1"] == "survey" and not {"way/6", "way/7"} & set(known) and "way/8" in known, known
+    (folder / "drawn.json").write_text(json.dumps({**said, "gone": ["way/77"]}))
+    refuses(lambda: builder.build(folder, bare, {**rules, "houses": False, "drawn": "drawn.json"}), "way/77")
+    (folder / "drawn.json").unlink()
     # Nine metres were measured, so nine it is, and three on either side of it.
     across = [kind(*at(-70, z / 10)) for z in range(-90, 91)]
     assert abs(across.count(FLUSH) / 10 - 9) < 0.25, across.count(FLUSH)
