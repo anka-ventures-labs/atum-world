@@ -1,5 +1,14 @@
 # Change log
 
+## Astra review fixes (a–h) for browser staging, parcels, and town bytes · 28 December 2026
+
+- **P1 a (`onward/road.gd`, `onward/stretch.gd`)**: never trim an occupied stretch before the incoming destination validates in `Road.start()`; mark failed destinations unready in `ready_stretch()` and remove `Stretch.trim_heavy()`.
+- **P1 b (`onward/stretch.gd`)**: check `_preloaded_tex` for both `.webp` and `.atex` before disk in `Stretch.Reader` floor-only (Phase 3) and full-plants (Phase 5) paths so staged Highway 1 stretches keep `below` (forest floor).
+- **P2 c/f/h (`onward/later.gd`)**: inspect incoming `.pck` directory entries (`_pck_entries()`) before mounting so stale VFS entries after `drop_pack()` never accept a wrong parcel; track dropped state across all proofs; collect all `bring()` waiters (queued, in-flight, and across retries) so every caller receives its callback; unlink half-written or rejected temporary `.pck` files immediately via `_unlink_temp()`, with chunk-boundary tests (`1`, `1 MiB`, `1 MiB + 1`, `2 MiB - 55`) in `tests/anka_browser.gd`.
+- **P2 d (`streets/footing.gd`)**: copy `plan.slope` (`duplicate(false)`) before erasing `y` so the caller's plan stays intact for reuse.
+- **P2 e (`onward/stretch.gd`, `streets/town.gd`)**: hand `net` to `town.set_network(net)` after `town.take()` in `Stretch.take()`, and keep `_preloaded_net` in `Town.network()` until `Town.close()` so `network()` works repeatedly and `Footing._find_streets()` works after `network.json` is consumed.
+- **P2 g (`streets/town.gd`)**: `Town.read_from_bytes()` accepts optional `land_bytes` and refuses clearly (`{}`) when `slope.over == "land"` without land bytes.
+
 ## CPU-copy and WASM parsing-peak reductions · 28 December 2026
 
 Zero visual changes; reduces transient WASM linear-memory growth and retained CPU duplicates:
