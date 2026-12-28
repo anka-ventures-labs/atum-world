@@ -61,11 +61,11 @@ static func along(road: Node, look := {}) -> void:
 		# A stretch that comes while somebody drives is laid a little in each frame, among the road's other work (all of it at once in road.fill(), behind a curtain);
 		# what is there at the beginning at once.
 		later = later and road.get("bits") != null
-		side.lay(sheet, func(x: float, z: float) -> float: return stretch.land.height_at(x, z) if is_instance_valid(stretch) and stretch.land != null else 0.0, later)
+		side.lay(sheet, func(x: float, z: float) -> float: return stretch.land.height_at(x, z) if is_instance_valid(stretch) and stretch.land != null and stretch.land.heights != null else 0.0, later)
 		if later:
 			var pump := [Callable()]
 			pump[0] = func() -> void:
-				if not is_instance_valid(side) or not is_instance_valid(stretch) or stretch.land == null: return
+				if not is_instance_valid(side) or not is_instance_valid(stretch) or stretch.land == null or stretch.land.heights == null or stretch.is_queued_for_deletion(): return
 				# Ground that is still on its way has no heights yet where it is not drawn: a verge laid on it stood in the sky. Asked again in the next frame.
 				if stretch.land.has_method("complete") and not stretch.land.complete():
 					if road.is_inside_tree(): road.get_tree().process_frame.connect(func() -> void: if is_instance_valid(road): road.bits.add(pump[0]), CONNECT_ONE_SHOT)
