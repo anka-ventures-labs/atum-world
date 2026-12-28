@@ -32,6 +32,7 @@ func _init() -> void:
 	ahead_coordinator()
 	later_clear()
 	road_light_helpers()
+	road_jump_and_cap()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -561,6 +562,150 @@ func road_light_helpers() -> void:
 	mroad._reader = null
 	mroad.free()
 	mock_later.free()
+	Later.clear_dir(root_dir)
+
+
+func _make_tiny_stretch(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir.path_join("town"))
+	var vals := PackedByteArray()
+	vals.resize(4 * 4 * 2 + 3 * 3)
+	vals.encode_s16(0, 0)
+	var lf := FileAccess.open(dir.path_join("town/land.bin"), FileAccess.WRITE)
+	lf.store_buffer(vals.compress(FileAccess.COMPRESSION_DEFLATE))
+	lf.close()
+	var tf := FileAccess.open(dir.path_join("town/town.json"), FileAccess.WRITE)
+	tf.store_string(JSON.stringify({
+		"version": 1, "kerb": 0.1, "cell": 2.0, "section": 32.0, "slope": {}, "sections": [],
+		"land": {"file": "land.bin", "cell": 2.0, "x": -4.0, "z": -4.0, "columns": 4, "rows": 4, "unit": 0.25, "first": 5.0},
+	}))
+	tf.close()
+	var nf := FileAccess.open(dir.path_join("town/network.json"), FileAccess.WRITE)
+	nf.store_string(JSON.stringify({"version": 1, "side": "right", "lanes": []}))
+	nf.close()
+	var img := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.3, 0.5, 0.3, 1.0))
+	img.save_webp(dir.path_join("ground.webp"))
+
+
+func road_jump_and_cap() -> void:
+	# Finding 9: neutral engine defaults (opt-in compression and stretch cap).
+	const LandScript := preload("res://addons/anka_world/landscape/land.gd")
+	var def_land := LandScript.new()
+	var def_road := Road.new()
+	expect(not def_land.compress_vertices, "Finding 9: Land.compress_vertices must default to false (opt-in)")
+	expect(def_road.max_stretches == 0, "Finding 9: Road.max_stretches must default to 0 (opt-in)")
+	def_land.free()
+	def_road.free()
+
+	var root_dir := OS.get_temp_dir().path_join("atum-road-jump-%d" % Time.get_ticks_usec())
+	var sroot := root_dir.path_join("stretches")
+	var remote_src := root_dir.path_join("remote")
+	DirAccess.make_dir_recursive_absolute(sroot)
+	_make_tiny_stretch(sroot.path_join("alpha"))
+	_make_tiny_stretch(remote_src.path_join("beta"))
+	_make_tiny_stretch(remote_src.path_join("gamma"))
+	var rf := FileAccess.open(root_dir.path_join("road.json"), FileAccess.WRITE)
+	rf.store_string(JSON.stringify([
+		{"id": "alpha", "at": [0, 0], "own": [-100, -100, 100, 100], "ends": [3]},
+		{"id": "beta", "at": [0, 200], "own": [-100, -100, 100, 100], "ends": [1, 3]},
+		{"id": "gamma", "at": [0, 6000], "own": [-100, -100, 100, 100], "ends": [1]},
+	]))
+	rf.close()
+	var core := ["town/town.json", "town/land.bin", "town/network.json", "ground.webp"]
+	var mf := FileAccess.open(sroot.path_join("manifest.json"), FileAccess.WRITE)
+	mf.store_string(JSON.stringify({"alpha": core, "beta": core, "gamma": core}))
+	mf.close()
+
+	var scans := Scanned.new()
+	scans.rows = {"flat": {"metres": [2.0, 2.0]}}
+	var road := Road.new()
+	var loader := Later.new()
+	loader.together = 0
+	road.later = loader
+	road.incremental = true
+	road.max_stretches = 2
+	road.fetch = 500.0
+	road.drop = 1000.0
+	road.look = {"scans": scans, "ground": {"plants": "flat", "soil": "flat", "rock": "flat", "cliff": "flat"}}
+	root.add_child(road)
+	expect(road.open(root_dir.path_join("road.json"), sroot), "road_jump_and_cap: open failed")
+	expect(road.start("alpha", Vector3.ZERO, 50.0), "road_jump_and_cap: start alpha failed")
+
+	# Finding 2: follow() starts remote _reader for beta and queues its first later.ask();
+	# bring("beta") while follow() is paused must cancel _reader and complete staging.
+	road.follow(0.016, Vector3(0, 0, 50))
+	road.follow(0.016, Vector3(0, 0, 50))
+	expect(road._reader != null and road._reader.is_remote(), "Finding 2 setup: remote reader should be active on beta")
+	expect(loader.waiting() > 0, "Finding 2 setup: remote reader queued first request in later")
+	road.bring("beta", 0.0)
+	var guard := 0
+	while not loader._wait.is_empty() and guard < 20:
+		guard += 1
+		var p: String = loader._wait.keys()[0]
+		var row: Dictionary = loader._wait[p]
+		loader._wait.erase(p)
+		var rel := p.trim_prefix(sroot + "/")
+		var bytes := FileAccess.get_file_as_bytes(remote_src.path_join(rel))
+		loader._answer(p, row, HTTPRequest.RESULT_SUCCESS, 200, bytes)
+	expect(road.ready_stretch("beta"), "Finding 2: bring() on stretch already being fetched by _reader must complete staging")
+
+	# Finding 3: with alpha + beta resident (2 stretches), explicit jump to gamma must stay <= 2 and evict obsolete stretches before fill().
+	if road.ready_stretch("beta"):
+		expect(road.start("beta", Vector3.ZERO, 50.0), "Finding 3 setup: start beta failed")
+		expect(road.stretches.size() == 2, "Finding 3 setup: alpha + beta resident (%d)" % road.stretches.size())
+		road.bring("gamma", 0.0)
+		expect(road.stretches.size() == 1 and road.stretches.has("beta"), "Finding 3: bring(gamma) must evict non-current neighbour alpha before fetching (%s)" % [road.stretches.keys()])
+		guard = 0
+		while not loader._wait.is_empty() and guard < 20:
+			guard += 1
+			var p: String = loader._wait.keys()[0]
+			var row: Dictionary = loader._wait[p]
+			loader._wait.erase(p)
+			var rel := p.trim_prefix(sroot + "/")
+			var bytes := FileAccess.get_file_as_bytes(remote_src.path_join(rel))
+			loader._answer(p, row, HTTPRequest.RESULT_SUCCESS, 200, bytes)
+		expect(road.ready_stretch("gamma"), "Finding 3: gamma staged")
+		expect(road.start("gamma", Vector3.ZERO, 50.0), "Finding 3: start gamma failed")
+		expect(road.stretches.keys() == ["gamma"], "Finding 3: obsolete stretches must be released on far jump (%s)" % [road.stretches.keys()])
+
+	# Finding 2 cancel cleanup: cancel_bring clears pending staging & requests.
+	road.bring("gamma", 0.0)
+	if not road.ready_stretch("gamma"):
+		expect(loader.waiting() > 0, "Cancel test: gamma requests queued")
+	else:
+		road._staged.erase("beta")
+		if road.stretches.has("beta"): road._leave("beta")
+		road.bring("beta", 0.0)
+		expect(loader.waiting() > 0, "Cancel test: beta requests queued")
+	if road.has_method("cancel_bring"):
+		road.cancel_bring()
+	expect(loader.waiting() == 0, "Finding 2: cancel_bring must clear pending staging requests")
+
+	road.free()
+	loader.free()
+
+	# Finding 1 (P0): one stretch mounted (< max_stretches), neighbour downloading via remote _reader,
+	# start() on current stretch must cancel _reader and NOT spin forever in fill().
+	var road1 := Road.new()
+	var loader1 := Later.new()
+	loader1.together = 0
+	road1.later = loader1
+	road1.incremental = true
+	road1.max_stretches = 2
+	road1.fetch = 500.0
+	road1.drop = 1000.0
+	road1.look = {"scans": scans, "ground": {"plants": "flat", "soil": "flat", "rock": "flat", "cliff": "flat"}}
+	root.add_child(road1)
+	expect(road1.open(root_dir.path_join("road.json"), sroot), "Finding 1 setup: open failed")
+	expect(road1.start("alpha", Vector3.ZERO, 50.0), "Finding 1 setup: start alpha failed")
+	road1.follow(0.016, Vector3(0, 0, 50))
+	road1.follow(0.016, Vector3(0, 0, 50))
+	expect(road1.stretches.size() == 1 and road1._reader != null and road1._reader.is_remote(), "Finding 1 setup: 1 stretch + remote reader active on beta")
+	expect(road1.start("alpha", Vector3(10, 0, 10), 50.0), "Finding 1: start() on current stretch while remote _reader active must not hang")
+	expect(road1._reader == null, "Finding 1: explicit start() must cancel and clear remote _reader")
+
+	road1.free()
+	loader1.free()
 	Later.clear_dir(root_dir)
 
 

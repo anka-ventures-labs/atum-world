@@ -1,5 +1,9 @@
 # Change log
 
+## Safe road jumps, parking rescue, courier fallback, and opt-in web caps · 28 December 2026
+
+`onward/road.gd`: explicit `start()`, `fill()`, and `bring()` cancel any active remote `_reader` so `fill()` never spins on a remote download and `bring()` is never blocked by a paused reader's `Later` callback; added `cancel_bring()` to release superseded staging requests; `bring()` evicts non-current neighbours before fetching and `start()` evicts obsolete stretches before `fill()` so jumps stay within `max_stretches`. `streets/driver.gd`: `rescue()` handles `pull_off`/`parked`/`wait_gap`/`rejoin` when `me` is empty, clearing parking state and preserving the continuation goal. `tools/play/web/courier.js`: keeps raw `whole` bytes until `DecompressionStream` succeeds so invalid deflate falls back cleanly with `code: 200`. `landscape/land.gd` (`compress_vertices`) and `onward/road.gd` (`max_stretches`) now default to neutral opt-in (`false` / `0`). Covered by `tests/anka_browser.gd`, `tests/anka_parking.gd`, and `tests/page.mjs`.
+
 ## A page at a third of the room · 28 December 2026
 
 `tools/play/web/publish.mjs PAGE PLACE --lean` lays only the Brotli copy of each file that has one, and `serve.mjs` hands such a page out, unpacking it on the way for whoever does not take packed files. Fifteen stretches of Highway 1 take 0.8 GB this way in place of 2.4 GB. For a place behind a slow line or with little room; an ordinary file server cannot serve it. Checked in `tests/page.mjs`.

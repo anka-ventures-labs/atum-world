@@ -494,5 +494,36 @@ for (const parallel of [true, false]) {
     assert.ok(await settled(a4.ready) && slow.card.deleted === slow.card.linked, 'an unresponsive driver held startup or kept its programs')
   }
 }
+
+// courier.js: inflate failure must keep the original bytes and fall through with code 200 (not null whole -> code 0).
+{
+  const raw = new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05])
+  let workerSrc = ''
+  const msgs = []
+  let onWorkerMsg = null
+  const mockWorker = class {
+    constructor(url) {
+      this._fn = vm.runInNewContext(`(() => { let onmessage; const postMessage = (d) => __out(d); ${workerSrc}; return (d) => onmessage({ data: d }) })()`, {
+        __out: (d) => { msgs.push(d); if (this.onmessage) this.onmessage({ data: d }) },
+        fetch: async () => ({ status: 200, body: new Blob([raw]).stream() }),
+        AbortController, Blob, DecompressionStream, Map, Uint8Array, performance,
+      })
+    }
+    postMessage(data) { Promise.resolve().then(() => this._fn(data)) }
+  }
+  const window = {}
+  const mockBlob = class extends Blob {
+    constructor(parts, opts) { super(parts, opts); if (opts?.type === 'text/javascript') workerSrc = String(parts[0]) }
+  }
+  vm.runInNewContext(readFileSync(join(web, 'courier.js'), 'utf8'), {
+    window, Worker: mockWorker, Blob: mockBlob, URL: { createObjectURL: () => 'blob:mock' }, Map,
+  })
+  window.atumCourier.ask(1, 'http://mock/bad.bin', 'inflate')
+  for (let i = 0; i < 40 && window.atumCourier.code(1) < 0; i++) await new Promise((r) => setTimeout(r, 15))
+  assert.equal(window.atumCourier.code(1), 200, 'courier inflate fallback lost raw bytes and returned code 0')
+  assert.equal(window.atumCourier.inflated(1), false, 'courier marked invalid deflate as inflated')
+  assert.deepEqual(Array.from(new Uint8Array(window.atumCourier.peek(1))), Array.from(raw), 'courier inflate fallback altered raw bytes')
+  window.atumCourier.drop(1)
+}
 console.log('PASS page')
 process.exit()

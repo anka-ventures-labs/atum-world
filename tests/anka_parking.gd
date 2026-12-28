@@ -64,6 +64,7 @@ class TestGround extends RefCounted:
 func _initialize() -> void:
 	test_straight_right_hand_with_traffic_and_parked()
 	test_winding_left_hand_slope_water_and_takeover()
+	test_rescue_during_parking()
 	if ok:
 		print("ANKA PARKING OK, %d checks" % checks)
 	quit(0 if ok else 1)
@@ -295,3 +296,36 @@ func test_winding_left_hand_slope_water_and_takeover() -> void:
 	var fail_res := driver2.pull_in(net.point(0, 200.0) + Vector3(-6.0, 0.0, 0.0), {"continue_to": onward})
 	check(not fail_res.get("ok", false) and str(fail_res.get("reason", "")) == "no_shoulder", "LH: no clear shoulder with traffic behind passes by (reason=%s)" % str(fail_res.get("reason", "")))
 	check(driver2.driving_itself() and driver2.parking_state() == "", "LH: driver stays moving on lane after passing by")
+
+
+func test_rescue_during_parking() -> void:
+	var net := _build_straight_network("right")
+	var ground := TestGround.new()
+	var onward := net.point(0, 380.0)
+	for target_state in ["pull_off", "parked", "wait_gap", "rejoin"]:
+		var traffic := Traffic.new()
+		traffic.setup(net, 17)
+		traffic.ground = ground
+		var driver := Driver.new()
+		driver.setup(ground, traffic)
+		driver.place(Vector3(1.83, 0.0, -40.0), 0.0)
+		check(driver.go(onward), "RESCUE(%s): autopilot started" % target_state)
+		var res := driver.pull_in(Vector3(6.0, 0.0, -180.0), {"continue_to": onward})
+		check(res.get("ok", false), "RESCUE(%s): pull_in accepted" % target_state)
+		var reached := false
+		for _step in 2400:
+			driver.step(DT, 0.0, 0.0, false, 0.0)
+			traffic.step(DT, driver.seen())
+			if target_state == "wait_gap" and driver.parking_state() == "parked":
+				driver.rejoin(onward)
+			elif target_state == "rejoin" and driver.parking_state() == "parked":
+				driver.rejoin(onward)
+			if driver.parking_state() == target_state:
+				reached = true
+				break
+		check(reached, "RESCUE(%s): reached parking state" % target_state)
+		driver.rescue()
+		check(driver.parking_state() == "", "RESCUE(%s): parking state cleared after rescue" % target_state)
+		check(driver.driving_itself(), "RESCUE(%s): autopilot resumes toward continuation goal" % target_state)
+		check(driver.goal.distance_to(onward) < 1.0, "RESCUE(%s): continuation goal preserved" % target_state)
+		check(absf(driver.pose.origin.x - 1.83) < 0.5, "RESCUE(%s): rescued back onto lane (x=%.2f)" % [target_state, driver.pose.origin.x])
