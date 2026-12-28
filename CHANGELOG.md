@@ -1,5 +1,16 @@
 # Change log
 
+## What comes near a road, a few milliseconds at a time · 28 December 2026
+
+A browser without threads built the next stretch of a street in steps of 50 to 250 ms, one a frame, and the first sea of a game took 0.8 s. Whoever drove past saw each of them.
+
+- `display/bits.gd`: work put down in small pieces and done some milliseconds in each frame, or all at once behind a curtain. A piece may put down more.
+- `display/glb_meshes.gd` reads the meshes of a file by `tools/kerbside/mesh.py` one at a time. Godot's reader takes such a file only as a whole and copies it several times.
+- `kerbside/street.gd`, `streets/bank.gd`, `streets/signals.gd`, `streets/lot_cars.gd` (`begin_beside`) and `fronts/fronts.gd` (also `begin_boxes`) have `begin`, which does what `open`, `setup` and `beside` do in such pieces. Those are `begin` and all of it at once, so nothing changes for who calls them.
+- `water/sea.gd`: `Sea.ahead(bits)` makes the sheet and the ripples that all seas share while the coast is still far off. The ripples are the same to the last dot.
+- `vehicles/distant.gd`: cars of a folder share their light meshes wherever they stand, and `Distant.kept(folder)` holds them while no car is there. `streets/signals.gd`: masts that are alike share a mesh.
+- `tests/anka_bits.gd` builds the streets, banks, signals and cars of a flat town and a hilly one both ways and compares them, and reads their files with both readers. `tests/anka_fronts.gd` does the same with two quarters of houses.
+
 ## A road on a shelf in a bluff · 28 December 2026
 
 - `tools/streets/bank.py` and `streets/bank.gd` with `bank.gdshader`: a bank or bluff beside a street, drawn every metre and a half out of a laser survey in a hole that the town leaves for it. A town knows its ground every eight metres, which flattens whatever climbs twenty metres in ten. The slope meets the town's own ground along its rim, or ends upright against a wall that is built there and stops cars. `Bank.Heights` tells planting tools how high it is, without drawing it. The shader takes one picture.

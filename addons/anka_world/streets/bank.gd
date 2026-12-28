@@ -7,6 +7,8 @@ extends Node3D
 ##   bank.height_at(x, z)                                                   # NAN beside it. Heights.read(folder) with `beside` tells planting/growth.gd of both
 
 const Look := preload("bank.gdshader")
+const Bits := preload("../display/bits.gd")
+const Glb := preload("../display/glb_meshes.gd")
 
 ## Metres from which on a square is not drawn.
 var reach := 1400.0
@@ -14,11 +16,18 @@ var _heights: Heights
 
 
 func open(folder: String, footing: Object = null, looks := {}) -> bool:
-	_heights = Heights.read(folder)
+	var bits := Bits.new()
+	var fine := begin(folder, footing, looks, bits)
+	bits.all()
+	return fine
+
+
+## The same a bit at a time, a square of the town in each. `heights`, if somebody has read them already.
+func begin(folder: String, footing: Object, looks: Dictionary, bits: Bits, heights: Heights = null) -> bool:
+	_heights = heights if heights else Heights.read(folder)
 	if _heights == null: return false
-	var doc := GLTFDocument.new()
-	var state := GLTFState.new()
-	if doc.append_from_buffer(FileAccess.get_file_as_bytes(folder.path_join("bank.glb.bin")), "", state) != OK:
+	var file := Glb.open(folder.path_join("bank.glb.bin"))
+	if file == null:
 		push_error("Unreadable: " + folder.path_join("bank.glb.bin"))
 		return false
 	var earth := ShaderMaterial.new()
@@ -26,17 +35,16 @@ func open(folder: String, footing: Object = null, looks := {}) -> bool:
 	for key in looks: earth.set_shader_parameter(key, looks[key])
 	var stone: ShaderMaterial = earth.duplicate()
 	stone.set_shader_parameter("wall", 1.0)
-	for one: GLTFMesh in state.meshes:
-		var from := one.mesh
+	for i in file.count: bits.add(func():
 		var mesh := ArrayMesh.new()
-		for i in from.get_surface_count():
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, from.get_surface_arrays(i))
-			mesh.surface_set_material(i, stone if from.get_surface_material(i).resource_name == "bank.wall" else earth)
+		for part in file.surfaces(i):
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part[1])
+			mesh.surface_set_material(mesh.get_surface_count() - 1, stone if part[0] == "bank.wall" else earth)
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
 		node.visibility_range_end = reach + mesh.get_aabb().size.length() * .5
-		add_child(node)
-	if footing: footing.add_walls(_heights.walls)
+		add_child(node))
+	if footing: bits.each(_heights.walls, 120, footing.add_walls)
 	return true
 
 
