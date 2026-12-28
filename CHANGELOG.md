@@ -10,6 +10,7 @@
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F9): tagged each recorded pipeline tuple with its screen-density bitmask and filtered pipelines by active density before queueing while staying compatible with older 3-element lists.
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F4): adapted open-play throttling threshold to the machine's steady rAF frame time, added bounded postponements (`MAX_PLAY_POSTPONE = 4`) so slow machines always make forward progress, and stopped scheduling timers while the tab is hidden (`visibilitychange` resumes).
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F5): called `gl.flush()` after `fenceSync()`, added a per-fence timeout (`syncTimeoutMs = 2000`) that gives up optional warming, deletes the fence, releases waiters, and stops polling timers cleanly.
+- `tools/play/web/steady.js`, `tools/play/web/shell.html`, `tests/page.mjs` (F7): added single-try `atumSteady.once()` with its own short deadline (`optionalPatience = 8000`) for optional `programs.json` so a 404 or hung fetch never enters the 40-try retry loop.
 
 ## Shops and offices on their outlines · 28 December 2026
 

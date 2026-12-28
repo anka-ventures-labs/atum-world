@@ -178,6 +178,54 @@ try {
       server.on('request', (r, a) => a.writeHead(404).end())
       await assert.rejects((await window.fetch(at + 'lost')).arrayBuffer())
       assert.equal((await window.fetch(at + 'other')).status, 404)
+      // F7: optional programs.json listed in atumPieces must NOT enter steady.js's 40-try retry loop on 404 or hang forever.
+      const shellSrc = readFileSync(join(web, 'shell.html'), 'utf8')
+      const paintLine = shellSrc.match(/const paint = [^\n]+/)?.[0]
+      assert.ok(paintLine, 'shell.html must define const paint = ...')
+      window.atumPieces['programs.json'] = [['programs.json', 100]]
+      window.atumSteady.broken = 0
+      window.atumSteady.waits = false
+      window.atumSteady.tries = 5
+      window.atumSteady.pause = 50
+      let progReqs = 0
+      server.removeAllListeners('request')
+      server.on('request', (r, a) => { progReqs++; a.writeHead(404).end() })
+      const runShellPaint = async (deadlineMs) => {
+        if (deadlineMs !== undefined && window.atumSteady) window.atumSteady.optionalPatience = deadlineMs
+        let begun = null
+        const box = vm.createContext({
+          window, fetch: (u, o) => window.fetch(u === 'programs.json' ? at + u : u, o),
+          atumSteady: window.atumSteady,
+          atumAhead: { begin: (_c, txt) => { begun = txt } },
+          document: { getElementById: () => ({}) },
+          console: { warn: () => {} },
+        })
+        const paintExpr = paintLine.replace('programs.json', at + 'programs.json').replace('const paint = ', '')
+        await vm.runInContext(paintExpr, box)
+        return begun
+      }
+      const t404 = performance.now()
+      const res404 = await runShellPaint(120)
+      assert.equal(res404, null, '404 programs.json must skip atumAhead.begin')
+      assert.equal(progReqs, 1, 'optional programs.json must be tried at most once on 404, outside steady.js retries')
+      assert.equal(window.atumSteady.broken, 0, 'optional programs.json 404 must not increment atumSteady.broken')
+      assert.equal(window.atumSteady.waits, false, 'optional programs.json 404 must not set atumSteady.waits')
+      assert.ok(performance.now() - t404 < 250, '404 programs.json must return promptly')
+      // Stalled programs.json must abort after its short optional deadline without blocking start.
+      progReqs = 0
+      server.removeAllListeners('request')
+      server.on('request', () => { progReqs++ })
+      const tHang = performance.now()
+      const resHang = await runShellPaint(60)
+      assert.equal(resHang, null, 'timed-out programs.json must skip atumAhead.begin')
+      assert.equal(progReqs, 1, 'timed-out programs.json must not retry')
+      assert.ok(performance.now() - tHang < 300, 'stalled programs.json must time out at its short deadline')
+      // When present (200), optional fetch still delivers the text to atumAhead.begin.
+      progReqs = 0
+      server.removeAllListeners('request')
+      server.on('request', (r, a) => { progReqs++; a.writeHead(200).end('{"ok":1}') })
+      assert.equal(await runShellPaint(200), '{"ok":1}', '200 programs.json must pass text to atumAhead.begin')
+      assert.equal(progReqs, 1)
       server.closeAllConnections()
       server.close()
     }
