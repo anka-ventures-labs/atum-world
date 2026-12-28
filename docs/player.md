@@ -1,0 +1,5 @@
+# Close player, 28 December 2026
+
+Added to Atum World in people/player.gd, with bake and usage in [PLAYER.md](../addons/anka_world/people/PLAYER.md). Female_Adult_03 weighs 2,168,994 bytes. Counting every mip level as RGBA8, the five pictures take 18.9 MB, before the skin and mesh. No texture packing is required.
+
+Godot 4.7.2 headless on M2, 1,200 drawn poses accelerating from rest to 4 m/s then stopping. The first stop slid 28 mm, fixed by releasing the swinging foot and lowering the pelvis for the supporting foot. The test then measured 0.12 mm maximum across 964 contact samples. The middle knuckle moved at most 14.2 mm relative to the rotating wheel over 101 samples with suspension. The distal thumb joint stayed at least 24 mm from the rim centreline (tube radius 15.5 mm). This measures bones, not skin intersections. Mean step time varied from 29 to 111 microseconds in the native headless editor, excluding the host floor query cost and drawing. Browser performance, final light and compilation still require the host page.
