@@ -78,6 +78,8 @@ func run(work: String) -> void:
 		once.light(Color(.2, .3, .6), Color(.6, .6, .6), 1.0, 0.0)
 		once.queue_free()
 		slowly.queue_free()
+	# A script error ends this function before it says that all is well.
+	var quiet := 0
 	for name in ["avenue", "lane"]:
 		var town := Town.new()
 		root.add_child(town)
@@ -113,6 +115,16 @@ func run(work: String) -> void:
 			if lawn.is_finite(): break
 		check(lawn.is_finite(), name + ": a lawn")
 		var slope := func(x, z): return 30.0 + .2 * x - .1 * z
+		# Before it knows of any town, and in one whose pictures did not open, there is nothing to do.
+		for picture in [null, Callable()]:
+			var bare := Turf.new()
+			root.add_child(bare)
+			if picture != null: bare.setup(picture, town.plan.section, 1.0, slope)
+			bare.fill(Vector3(lawn.x, 0.0, lawn.y))
+			bare.follow(Vector3(lawn.x + 9.0, 0.0, lawn.y))
+			check(bare.lawn == null or not bare.lawn.visible, name + ": blades out of no picture")
+			bare.free()
+			quiet += 1
 		var turf := Turf.new()
 		root.add_child(turf)
 		turf.setup(sheet.yard, town.plan.section, 1.0, slope)
@@ -138,5 +150,6 @@ func run(work: String) -> void:
 		turf.free()
 		town.queue_free()
 		await process_frame
+	check(quiet == 4, "blades without a picture: %d of 4" % quiet)
 	if failed == 0: print("ANKA HOMES OK")
 	quit(mini(failed, 1))
