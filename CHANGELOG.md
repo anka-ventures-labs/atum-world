@@ -10,6 +10,15 @@
 - A building with two roofs is two blocks side by side, each with the wall between them as a wall of its own. `tests/blocks.py` has one: the higher one opens only above the lower one's roof.
 - `tools/houses/homes.py`: what stands in the court of a house lies within its outline, and `told["outline"]` has no second one for it. `tests/homes.py` tries flats round a court with a shed in it, twice.
 
+## Disjoint parked-car shelves and deferred one-shot audio (`feat/textures-smaller`) · 28 December 2026
+
+- `streets/lot_cars.gd`: added `LotCars.car_dir(shelf, car)` and allowed `shelf` to be a folder `String` or an `Array` of folders so light parked-car parcels can live under their own disjoint path without overlapping destination vehicle parcels.
+- `audio/bank.gd`, `audio/voices.gd`: `Bank.prefetch()` accepts an optional `on_ready` callback and `Bank.take()` includes `index`; `Voices.play()` replays deferred one-shot clips automatically when their bytes arrive within `150 ms` (skipping stale arrivals).
+
+## ATEX lightmap loading and no-mipmap packing (`feat/textures-smaller`) · 28 December 2026
+
+- `interior/furnished.gd`: `_page()` now loads unpacked baked lightmaps via `Pictures.load_texture(path, false)` so lightmap parcels support GPU-compressed ATEX (BC7/S3TC) with automatic software decompression fallback on hosts without `bptc`/`s3tc`.
+- `pictures.gd`, `pictures_pack.gd`: added optional `mipmaps := true` / `--no-mipmaps` so UV2 lightmaps can be ATEX-packed without allocating unused mip levels. Covered by `tests/anka_pictures.gd`.
 ## Sections that take their pictures along · 28 December 2026
 
 - `tools/streets/carry.py`: a page that fetches the far sections of a town on the way had still brought the colours and gardens of all of them with its first download, for they lie in one file each. Now each section that travels later carries its own, as two more blocks (`COLR`, `YARD`) behind the meshes of its glTF. `streets/town.gd` finds them, `streets/sheet.gd` draws them like the others and drops them when the section goes. Run it on the copy that is published, after the files of the sections were moved. An app and an older page notice nothing. `tests/traced.py` and `tests/anka_sheet.gd` compare both ways on an avenue with a photograph and on a lane without one.
