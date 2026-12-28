@@ -1,5 +1,10 @@
 # Change log
 
+## ATEX lightmap loading and no-mipmap packing (`feat/textures-smaller`) · 28 December 2026
+
+- `interior/furnished.gd`: `_page()` now loads unpacked baked lightmaps via `Pictures.load_texture(path, false)` so lightmap parcels support GPU-compressed ATEX (BC7/S3TC) with automatic software decompression fallback on hosts without `bptc`/`s3tc`.
+- `pictures.gd`, `pictures_pack.gd`: added optional `mipmaps := true` / `--no-mipmaps` so UV2 lightmaps can be ATEX-packed without allocating unused mip levels. Covered by `tests/anka_pictures.gd`.
+
 ## Astra review fixes (a–h) for browser staging, parcels, and town bytes · 28 December 2026
 
 - **P1 a (`onward/road.gd`, `onward/stretch.gd`)**: never trim an occupied stretch before the incoming destination validates in `Road.start()`; mark failed destinations unready in `ready_stretch()` and remove `Stretch.trim_heavy()`.
