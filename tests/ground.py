@@ -95,6 +95,15 @@ for size, high, rim in ((8.0, lambda x, z: np.where(x < 90, 30.0, np.where(x > 1
     edge_ = over_ == over_.min()
     assert abs(ends[down_[edge_], over_[edge_]] - leans[down_[edge_], over_[edge_] - 1]).max() < 1e-9 or size == 5.0, "it leans over the edge"
     if size == 5.0: assert ends[lies].min() > 60, "the hollow is still in it"
+    # A road close below the bank has a wide bed, but that does not reach through the bank and pull the ground above down.
+    beyond = np.meshgrid(bx, bx)[0] >= rim[1][0]
+    x_ = rim[0][0] - 9.0
+    road = [{"line": [[10 + x_ / 71000, 50 - s / 111000] for s in (20, 380)], "half": rim[1][0] - x_ + 12, "ease": 20, "even": 12}]
+    ground_ = ends + np.where(np.meshgrid(bx, bx)[0] < rim[0][0], -9.0, 0.0)
+    row = np.meshgrid(bx, bx)[1]
+    at_ = beyond & (row > rim[0][1]) & (row < rim[2][1]) & (row > 30) & (row < 370) & (np.meshgrid(bx, bx)[0] < rim[1][0] + 20)
+    assert abs(ground.bedded(ground_, bx, bx, frame, road) - ground_)[at_].max() > 2, "this road is too far off to say anything"
+    assert (ground.bedded(ground_, bx, bx, frame, road, [rim]) == ground_)[at_].all(), "a bed reaches through a bank"
 # Two surveys that are nine metres apart over a cliff: refused, unless one says that they may be.
 stepped = np.where(gx < 200, hill, np.nan), hill + np.where(abs(gz - 150) < 10, 9.0, 0.0)
 refuses("same datum", lambda: ground.join(stepped, 2.0))
