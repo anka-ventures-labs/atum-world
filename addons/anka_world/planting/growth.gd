@@ -42,7 +42,8 @@ func open(path: String, ground: Object) -> bool:
 
 
 ## The same out of what has travelled: growth.json as it was read, and the file it names, packed or `unpacked` already (onward/later.gd: ask_inflated).
-func open_bytes(sheet: Dictionary, packed: PackedByteArray, ground: Object, unpacked := false, path := "growth.json") -> bool:
+## With `bits` (display/bits.gd) the trees are sorted into their squares a few thousand at a time, and the survey is whole when those bits are done.
+func open_bytes(sheet: Dictionary, packed: PackedByteArray, ground: Object, unpacked := false, path := "growth.json", bits: Object = null) -> bool:
 	if sheet.get("version") not in [1.0, 2.0]:
 		push_error("No growth of version 1 or 2 in " + path)
 		return false
@@ -72,11 +73,17 @@ func open_bytes(sheet: Dictionary, packed: PackedByteArray, ground: Object, unpa
 	low = sheet.scrub
 	below = sheet.get("floor", "")
 	_blocks.clear()
-	for i in range(0, _trees.size(), TREE):
+	if bits == null: _sort_trees(0, _trees.size())
+	else:
+		for from in range(0, _trees.size(), TREE * 2000): bits.add(_sort_trees.bind(from, mini(from + TREE * 2000, _trees.size())))
+	return true
+
+
+func _sort_trees(from: int, to: int) -> void:
+	for i in range(from, to, TREE):
 		var key := Vector2i(floori(_trees[i] / BLOCK), floori(_trees[i + 1] / BLOCK))
 		if not _blocks.has(key): _blocks[key] = PackedInt32Array()
 		_blocks[key].append(i)
-	return true
 
 
 ## Read only the JSON header (footprint and `floor.webp` name) without decompressing `growth.bin`,

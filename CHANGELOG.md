@@ -1,5 +1,16 @@
 # Change log
 
+## A stretch's plants and roadside arrive without holding a frame up · 28 December 2026
+
+Measured in a browser at 110 mph: one frame of 0.4 to 0.8 s at every join, and a median of 33 ms where squares of plants were grown six at a time. Natively the roadside of one 6 km stretch took 320 ms to lay, its survey 41 ms to open.
+
+- `onward/road.gd`: `road.bits` (`display/bits.gd`) does such work `road.spend` milliseconds a frame in `follow()`, all of it in `fill()`. The survey of a stretch that streams in is sorted there, and handed to the plants when it is whole.
+- `planting/growth.gd`: `open_bytes(..., bits)` sorts its trees 2,000 at a time.
+- `streets/roadside.gd`: `lay(sheet, ground, true)` lays nothing yet, `more(ms)` a piece: one rail, 40 points of a verge, the mesh of one square. `Roadside.along` lays a stretch that comes on the way among `road.bits`, and the one somebody stands on at once. Laid in pieces it is the same edge.
+- `planting/thicket.gd`: `"spend"` in the profile is the milliseconds a frame in which squares are grown on this thread, in pieces of 48 m, the nearest first, instead of `tasks` squares at once on others: for a browser. And the squares' zero moves with the world (`carry_over`), so squares of any width go along over any distance: `fits()` is always true, and a far ring may have squares of 384 m beside stretches whose middles lie 192 m apart.
+
+Checked by `tests/anka_country.gd` (scrub grown in pieces is the same, and moves by an odd distance without growing anew), `tests/anka_roadside.gd`, `tests/anka_browser.gd`.
+
 ## Plants and the roadside on a stretch that streams in · 28 December 2026
 
 In a browser a stretch ahead is read piece by piece out of what travels (`road.incremental`, `Stretch.Reader.begin_remote`), and such a stretch came with its ground only: no plants, no picture of the forest's floor, no roadside. A page showed them on the stretch one began on and nowhere after it.
@@ -7,8 +18,6 @@ In a browser a stretch ahead is read piece by piece out of what travels (`road.i
 - `onward/road.gd`: where the look has `plants` and the stretch's row of `manifest.json` names `growth.json` and `growth.bin`, both are asked for when the stretch is shown, the plants stand when they have come, and the floor's picture follows. A stretch that has gone meanwhile gets nothing. `road.brings(id, file)` tells whether a stretch that travels has such a file.
 - `planting/growth.gd`: `open_bytes(sheet, packed, ground, unpacked)` opens a survey out of what has travelled; `open(path, ground)` is the same from files.
 - `streets/roadside.gd`: `Roadside.along` asks `road.later` for `roadside.json` of a stretch that `road.brings` it.
-
-A plant's squares (`tile`) must divide the metres between the middles of any two stretches, or `carry_over` refuses and says so: a place checks its own numbers (Bixby: 192 m).
 
 Checked by `tests/anka_browser.gd` (`streamed_growth`) on an invented road of two stretches.
 

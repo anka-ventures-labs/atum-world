@@ -315,6 +315,24 @@ func coast(folder: String, plants: String) -> void:
 		expect(scrub.profile.shade == ask[1] and throwing.call() == 0, "Shade for %s m" % ask[0])
 		expect(shades.call() == first.near if ask[0] < 50.0 else shades.call() >= first.mid, "%d plants throw it, %s stand there" % [shades.call(), first])
 		for tile in scrub._tiles.values(): expect(tile.node == null or tile.node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Panes throw shade beyond it")
+	# Grown here a little in each frame, in squares of another width, it is the same scrub; and it goes with the world over any distance without growing anew.
+	scrub.open(plants, {"far": 150.0, "mid": 50.0, "near": 15.0, "spend": 0.2, "tile": 80.0})
+	scrub.take(growth, "scrub", growth.low)
+	var frames := 0
+	scrub.follow(eye)
+	while (scrub._slow or not scrub._queue.is_empty()) and frames < 20000:
+		frames += 1
+		scrub.follow(eye)
+	scrub.fill(eye)
+	expect(frames > 3 and frames < 20000, "A fifth of a millisecond a frame: grown in %d frames" % frames)
+	expect(scrub.counts().near == first.near and scrub.counts().mid == first.mid, "Grown piece by piece it is other scrub: %s, at once %s" % [scrub.counts(), first])
+	var before := scrub._tiles.values().map(func(tile): return tile.node)
+	var by := Vector3(-1234.0, 0.0, 5678.0)
+	scrub.carry_over(by)
+	scrub.follow(eye + by)
+	expect(scrub._queue.is_empty() and scrub._slow.is_empty() and scrub._tiles.values().map(func(tile): return tile.node) == before, "Moved by %s it grows anew" % by)
+	scrub.fill(eye + by)
+	expect(scrub.counts().near == first.near and scrub.counts().mid == first.mid, "After the move there is other scrub near: %s, before %s" % [scrub.counts(), first])
 	# Those that are as broad as they are made keep their shape and their green.
 	scrub.open(plants, {"far": 150.0, "mid": 50.0, "near": 15.0})
 	scrub.take(growth, "under", growth.shaded)
@@ -322,7 +340,7 @@ func coast(folder: String, plants: String) -> void:
 	expect(scrub.counts().plants > 0 and scrub.counts().near > 0, "No fern grows: %s" % scrub.counts())
 	for tile in scrub._tiles.values():
 		if tile.node == null: continue
-		var laid: PackedFloat32Array = Thicket._grow(Vector2i((Vector2(tile.rows[1], tile.rows[3]) / 48.0).floor()), 48.0, growth, "under", scrub._shapes, 2).far
+		var laid: PackedFloat32Array = Thicket._grow(Rect2((Vector2(tile.rows[1], tile.rows[3]) / 48.0).floor() * 48.0, Vector2.ONE * 48.0), growth, "under", scrub._shapes, 2).far
 		for n in range(0, laid.size(), 16):
 			# On a slope both ways across it, taken together, are as much narrower as the slope asks.
 			var over := laid[n] * laid[n + 10] - laid[n + 2] * laid[n + 8]

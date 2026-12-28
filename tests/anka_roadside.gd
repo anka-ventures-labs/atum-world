@@ -39,6 +39,15 @@ func _initialize():
 	for rail: Dictionary in sheet.rails: metres += (rail.points.size() / 3 - 1) * 1.905
 	check(absf(side.laid.rail - metres) < metres * 0.01, "as many metres of rail as the sheet has: %.0f of %.0f" % [side.laid.rail, metres])
 	check(side.laid.posts == sheet.posts.size() / 4 and side.laid.tufts > 1000 and side.laid.verge > 1000.0, "posts, tufts and verge: " + str(side.laid))
+	# Laid a piece in each frame it is the same edge.
+	var slow := Roadside.new()
+	root.add_child(slow)
+	slow.open({})
+	check(slow.lay(sheet, func(_x: float, _z: float) -> float: return 99.8, true) and slow.get_child_count() == 0, "laid later, nothing lies yet")
+	var turns := 1
+	while slow.more(): turns += 1
+	check(turns > 20 and str(slow.laid) == str(side.laid) and slow.get_child_count() == side.get_child_count(), "in %d pieces the same: %s, %d meshes of %d" % [turns, slow.laid, slow.get_child_count(), side.get_child_count()])
+	slow.free()
 	var rails := _box(side, side._steel)
 	check(absf(rails.end.y - (100.0 + 0.79)) < 0.05 and rails.position.y < 99.8, "a rail's top is 0.79 m over the road, its posts stand in the ground: %s" % rails)
 	var meshes := 0

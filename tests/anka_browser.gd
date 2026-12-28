@@ -935,6 +935,10 @@ func streamed_growth() -> void:
 	road.look.plants = {}
 	road._grow_later(beta)
 	expect(_answer_all(loader, sroot, remote_src) == 2, "streamed_growth: growth.json and growth.bin are asked for")
+	# The survey is sorted and handed over among the road's bits, some in each frame.
+	expect(beta.growth == null and not road.bits.empty(), "streamed_growth: the survey holds no frame up")
+	road.follow(0.016, Vector3.ZERO)
+	expect(road.bits.empty(), "streamed_growth: a small survey is done in one frame")
 	expect(beta.growth != null and beta.growth.count == 1 and beta.growth.trees(Rect2(-64, -64, 128, 128)).size() == 8, "streamed_growth: the plants of beta are there")
 	expect(road.grown.parts.size() == 1, "streamed_growth: and the road knows them: %d" % road.grown.parts.size())
 	road._grow_later(beta)
@@ -942,6 +946,7 @@ func streamed_growth() -> void:
 	# Its roadside comes the same way, once.
 	Roadside.along(road, {})
 	expect(not beta.has_node("Roadside") and _answer_all(loader, sroot, remote_src) == 1, "streamed_growth: the sheet is asked for")
+	road.bits.all()
 	var side = beta.get_node_or_null("Roadside")
 	expect(side != null and side.laid.rail > 5.0, "streamed_growth: the roadside of beta is laid: %s" % [side.laid if side else "none"])
 	# One that leaves before the answer gets nothing, and nothing breaks.
