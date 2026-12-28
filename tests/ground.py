@@ -103,7 +103,13 @@ for size, high, rim in ((8.0, lambda x, z: np.where(x < 90, 30.0, np.where(x > 1
     row = np.meshgrid(bx, bx)[1]
     at_ = beyond & (row > rim[0][1]) & (row < rim[2][1]) & (row > 30) & (row < 370) & (np.meshgrid(bx, bx)[0] < rim[1][0] + 20)
     assert abs(ground.bedded(ground_, bx, bx, frame, road) - ground_)[at_].max() > 2, "this road is too far off to say anything"
-    assert (ground.bedded(ground_, bx, bx, frame, road, [rim]) == ground_)[at_].all(), "a bed reaches through a bank"
+    bedded_ = ground.bedded(ground_, bx, bx, frame, road, [rim])
+    assert (bedded_ == ground_)[at_].all(), "a bed reaches through a bank"
+    # And what lies under the bank as far as the bed is wide belongs to the road, or its kerb climbs to the ground above.
+    under_ = lies & (row > 40) & (row < 360)
+    own_ = np.broadcast_to(np.array([np.interp(x_, bx, r) for r in ground_])[:, None], ground_.shape)
+    assert abs(ground_ - own_)[under_].max() > 8, "this ground is level already"
+    assert abs(bedded_ - own_)[under_].max() < 1.5, "the road climbs its bank"
 # Two surveys that are nine metres apart over a cliff: refused, unless one says that they may be.
 stepped = np.where(gx < 200, hill, np.nan), hill + np.where(abs(gz - 150) < 10, 9.0, 0.0)
 refuses("same datum", lambda: ground.join(stepped, 2.0))

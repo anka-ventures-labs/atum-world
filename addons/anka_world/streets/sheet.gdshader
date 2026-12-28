@@ -93,6 +93,9 @@ void fragment() {
 		vec3 bare = below*mix(vec3(1.16, 1.06, .88), vec3(.74, .75, .72), smoothstep(.6, 1.5, broad))*mix(1., fine, .8);
 		c = mix(mix(bare, wild, grows), below*mix(1., seen_as_light(texture(slab, inside(q))).g/means.y, .8)*(1.-.3*worn.r), paved);
 		if (gardened) {
+			// A pool or a blue cover on the photograph would lie there as blue ground.
+			c.b = min(c.b, max(c.r, c.g)*1.04);
+			below.b = min(below.b, max(below.r, below.g)*1.04);
 			vec3 edge = (texture(yards, (p-place.xy)/place.z).rgb-.5)*2.*yard_reach;
 			// Blades and crumbs hang over an edge, stone is cut straight.
 			float ragged = (tufts-1.)*.07, soft = fwidth(p.x)+fwidth(p.y)+.012;
