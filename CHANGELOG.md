@@ -6,6 +6,8 @@
 - `tools/streets/gardens.py`: `plan(..., verge=, trees=)` lays the planted strip between a kerb and those who walk, grass or bed, or a bed round each trunk where it is paved. `streets/sheet.gdshader` draws it on the pavement, with soil and leaves on the stone beside it.
 - `planting/turf.gd`: blades on the lawns of a whole town, on its hills too, out of the same pictures. `planting/lawn.gd` has `lay()` for that and is otherwise as it was.
 - `tools/streets/ground.py`: with `"houses": false` the ground goes on below the outlines of the map. A house that was measured is smaller than its outline or lies beside it, and one saw the sky through the ring between them.
+- `plan(..., barriers=)`: hedges and garden walls that stand there already. A drive or a path that would go through one is left out. Found by a review: a drive went through a hedge.
+- `tools/streets/build.py`: `"drawn": "FILE"` among the rules names outlines that somebody measured, and those of the map that nobody draws any more. The ground is solid below the new ones and open where the old ones stood; houses that are not named stay as they are. Before, one ran into the outline of the map in a garden. `tests/streets.py` tries it, and `tests/homes.py` the hedge; both failed first.
 - Lawns have dry patches and bare ones. `tests/homes.py`, `tests/anka_homes.gd` and `tests/traced.py` try all of it on a level avenue with a pavement of 3 m and on a lane without one, blades on a slope of one in five.
 ## Houses that stop whoever runs into them, and six faults of the way out of a drive · 28 December 2026
 

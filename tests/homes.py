@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely.geometry import Point, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.houses import homes, planes
@@ -178,6 +178,12 @@ def garden(name):
         if (kinds(*(trunk[:, None] + way[:, None] * [-0.3, 0.3])) == "pavement").all(): assert len(plan["strips"]) and np.hypot(*(plan["strips"] - trunk).T).max() < 1.1, f"{name}: a bed that is not round the trunk"
     else: assert len(plan["strips"]) == 0 and kinds(*(at + way * (road + 0.5)))[0] in gardens.ROADS and edge(at + way * (road + 0.5))[0] < 0, f"{name}: something grows at a kerb with {broad:.1f} m beside it"
     print(f"PASS verge, {name}: a pavement of {broad:.1f} m, {len(plan['strips'])} places for low shrubs")
+    # A hedge or a wall across the way: nobody drives or walks through it. One that ends beside the drive is in nobody's way.
+    line = lambda a, b, t: LineString([(at + side * a + way * t).tolist(), (at + side * b + way * t).tolist()]).buffer(0.4)
+    counts = lambda *rows: tuple(len(gardens.plan(kinds, [house], seen, barriers=rows)[k]) for k in ("drives", "aprons", "paths"))
+    assert counts(line(2, 8, 4)) == (0, 0, 1), f"{name}: a drive through a hedge: {counts(line(2, 8, 4))}"
+    assert counts(line(-6, -1, 4)) == (1, 1, 0), f"{name}: a path through a wall: {counts(line(-6, -1, 4))}"
+    assert counts(line(-1.2, 1.8, 4), line(7.5, 12, 4)) == (1, 1, 1), f"{name}: neither is left out for a hedge that ends beside it"
     gardens.write(work / ("gardens_" + name.split("_")[0]), plan)
     print(f"PASS gardens, {name}: a drive of {road:.1f} m, a path of {walk:.1f} m, {len(plan['sections'])} pictures")
 

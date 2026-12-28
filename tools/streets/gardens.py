@@ -109,30 +109,35 @@ def verges(zone, half, seen=None, gx=None, gz=None, most=1.7, walk=1.25, least=2
     return mask, np.where(s.max(-1) > 0, s.argmax(-1), BED)
 
 
-def plan(kinds, houses, seen, bed=0.9, verge=None, trees=()):
+def plan(kinds, houses, seen, bed=0.9, verge=None, trees=(), barriers=()):
     """{"sections": {(i, j): h x w x 3 of 0 or 1 at CELL / 2}, "drives": [...], "paths": [...], "aprons": [...], "strips": [x, z] of every place where a bed lies beside a kerb}. A house is {"outline": rings, "gates", "doors"} as tools/houses/homes.py tells of it, and may have `lawn`, False
     for a front garden without one. `verge`: like `seen`, for the strip between the kerb and the pavement; without it pavements are stone from kerb to garden. `trees`: [x, z] of trunks: where such
-    a strip is paved, each has a bed of its own."""
+    a strip is paved, each has a bed of its own.
+    `barriers`: shapely shapes of hedges and garden walls."""
+    import shapely
     from shapely.geometry import Polygon
     solid = [Polygon(r).buffer(-0.3) for h in houses for r in h["outline"]]
     drives, paths, aprons, fronts = [], [], [], []
+    grown = shapely.STRtree(list(barriers))
+    # Nobody drives through a hedge or a garden wall, or walks through one. What was laid through it is left out: the survey saw the hedge, and the gate behind it is a guess.
+    barred = lambda at, way, long, wide: len(barriers) > 0 and len(grown.query(Polygon(strip(at, way, long, wide, back=0)), predicate="intersects")) > 0
     for h in houses:
         for x, z, ox, oz, wide, y in h["gates"]:
             walk, road = ray(kinds, (x + ox * 0.5, z + oz * 0.5), (ox, oz))
             if road is None: continue
             ring = strip((x, z), (ox, oz), road + 0.5, wide + 0.5)
-            if crossed(strip((x, z), (ox, oz), road + 0.5, wide * 0.6, back=-0.8), solid): continue
+            if crossed(strip((x, z), (ox, oz), road + 0.5, wide * 0.6, back=-0.8), solid) or barred((x, z), (ox, oz), road, wide * 0.9): continue
             drives.append(ring)
             if walk is not None or road > 1.2: aprons.append({"at": [x + ox * (road + 0.5), z + oz * (road + 0.5)], "way": [ox, oz], "wide": wide + 0.5})
         for x, z, ox, oz, wide, y in h["doors"]:
             walk, road = ray(kinds, (x, z), (ox, oz))
             to = walk if walk is not None else road
             if to is None or to > 24: continue
-            if crossed(strip((x, z), (ox, oz), to, 0.8, back=-0.4), solid): continue
+            fronts.append((h, np.array([ox, oz]), to))
+            if crossed(strip((x, z), (ox, oz), to, 0.8, back=-0.4), solid) or barred((x, z), (ox, oz), to, 1.0): continue
             paths.append(strip((x, z), (ox, oz), to + 0.3, 1.15))
             # Whoever gets out of a car at the kerb walks over the grass on a slab or two.
             if verge is not None and walk is not None and road is not None and road - walk < 6: paths.append(strip((x + ox * walk, z + oz * walk), (ox, oz), road - walk + 0.2, 1.3))
-            fronts.append((h, np.array([ox, oz]), to))
     half = CELL / 2
     n = round(kinds.size / half)
     sections, beds = {}, []
