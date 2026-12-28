@@ -85,6 +85,12 @@ if __name__ == "__main__":
     along = (b - a) / np.hypot(*(b - a))
     bank = np.array([abs((np.array([r[3], r[11]]) - a) @ [-along[1], along[0]]) < 0.01 for r in rows])
     assert not (bank & (kinds == "window") & (rows[:, 7] < 62)).any() and (bank & (kinds == "window") & (rows[:, 7] > 62)).any(), "a window in the bank"
+    # Two roofs: the higher half is a block of its own, whose wall over the lower roof has windows above it and none in it.
+    rows = made("blocks-two", [{"id": "d", "at": [9, -6], "yaw": 0, "use": "office", "high": 3.6, "ring": [[0, 0], [0, -12], [12, -12], [12, 0]], "fronts": [[0, 0, 12, 0]]},
+                               {"id": "d", "at": [9, -6], "yaw": 0, "use": "office", "high": 7.2, "ring": [[12, 0], [12, -12], [24, -12], [24, 0]], "soil": [3.6, 0, 0, 0], "fronts": [[12, 0, 24, 0]]}], work)[0]
+    kinds = np.array([KINDS[int(k)] for k in rows[:, 12]])
+    over = (abs(rows[:, 3] - 12) < 0.01) & (abs(rows[:, 0]) < 0.01) & (rows[:, 2] < -0.9)
+    assert (over & (kinds == "window") & (rows[:, 7] > 3.5)).any() and not (over & (kinds != "wall") & (rows[:, 7] < 3.5)).any(), "a window into the roof next door"
     if len(sys.argv) > 2:
         from tools.fronts.boards import rows as boards
         picture = boards(STYLES["signs"], sys.argv[2], 32)
