@@ -1,5 +1,13 @@
 # Change log
 
+## Shops and offices on their outlines · 28 December 2026
+
+- `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
+- `tools/fronts/bake.py`: a kind that `says` "office" takes only those `signs` that are `for` one, so that no baker hangs over a clinic.
+- `tools/fronts/boards.py` and `fronts.written()`: the boards over the shops as one small picture, drawn beforehand, for a place that arrives while somebody drives. `fronts.signs()` draws them at the start and reads two pictures back from the graphics card.
+- `awning_plain`: an awning in the one colour of its shop, without stripes.
+- `tests/blocks.py`: five shops on a level road, and an office round a court on a street that climbs, half a storey in the bank.
+
 ## Sections that take their pictures along · 28 December 2026
 
 - `tools/streets/carry.py`: a page that fetches the far sections of a town on the way had still brought the colours and gardens of all of them with its first download, for they lie in one file each. Now each section that travels later carries its own, as two more blocks (`COLR`, `YARD`) behind the meshes of its glTF. `streets/town.gd` finds them, `streets/sheet.gd` draws them like the others and drops them when the section goes. Run it on the copy that is published, after the files of the sections were moved. An app and an older page notice nothing. `tests/traced.py` and `tests/anka_sheet.gd` compare both ways on an avenue with a photograph and on a lane without one.
