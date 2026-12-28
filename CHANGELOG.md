@@ -2,6 +2,8 @@
 
 ## Two things in the sky at a join · 29 December 2026
 
+Also: what `Roadside.along` and the road call later (a sheet that arrives, pieces to lay, a survey to plant) knows its stretch by its instance number. A lambda that holds a stretch which has left meanwhile was an error at every call (14 in one drive of 15 stretches), though nothing went wrong.
+
 Both were looked for as pieces begun before the world is moved and ended after it, and neither was: a roadside is laid in its stretch's own frame, and squares of plants that are half grown at a move are begun again. Tests now move the world in the middle of both (`tests/anka_roadside.gd`, `tests/anka_country.gd`).
 
 - Two brown bands in the sky ahead of a join: the verge of the stretch behind. Sheets of neighbours overlap as their grounds do, a ground is drawn only on its own part, and the heights of the part nobody sees need not be the neighbour's. `Roadside.only` (set by `Roadside.along` to the stretch's `own`) lays only what begins there: rails and their walls by their first point, verge, tufts, posts and stones each by its place. Two halves are the whole, once.
