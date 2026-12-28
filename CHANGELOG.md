@@ -7,6 +7,7 @@
 - `tools/fronts/boards.py` and `fronts.written()`: the boards over the shops as one small picture, drawn beforehand, for a place that arrives while somebody drives. `fronts.signs()` draws them at the start and reads two pictures back from the graphics card.
 - `awning_plain`: an awning in the one colour of its shop, without stripes.
 - `tests/blocks.py`: five shops on a level road, and an office round a court on a street that climbs, half a storey in the bank.
+- A building with two roofs is two blocks side by side, each with the wall between them as a wall of its own. `tests/blocks.py` has one: the higher one opens only above the lower one's roof.
 
 ## Sections that take their pictures along · 28 December 2026
 
