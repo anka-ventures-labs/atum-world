@@ -19,6 +19,7 @@ func _initialize() -> void:
 	shapes()
 	elsewhere(folder)
 	few(folder)
+	toned(folder)
 	# Only then is anything in the tree.
 	await process_frame
 	await rehearsed(folder)
@@ -126,9 +127,24 @@ func few(folder: String) -> void:
 			kinds += 1
 		plants.finish()
 		plants.update(Vector3(0, 1.7, 0))
+		# Without a word every plant keeps the green it was grown with.
+		expect(plants.materials().all(func(mat): return mat.shader.resource_path.get_file() == "stem.gdshader" or mat.get_shader_parameter("hue") == Vector3.ONE), "A grove that was told no tone has one")
 		counts.append([kinds, plants.get_children().filter(func(n): return n is MultiMeshInstance3D and n.multimesh.mesh.get_surface_count() > 0 and n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and n.multimesh.mesh.get_faces().size() > 12).size()])
 		plants.free()
 	expect(counts[0][1] > counts[1][1] and counts[1][1] >= counts[1][0], "One variant of each kind is fewer meshes than all of them, and every kind still stands: %s" % [counts])
+
+
+# A place's photographs say how dark its plants are: every leaf, near and far, takes that, in another place another.
+func toned(folder: String) -> void:
+	for tone in [[0.4, 0.38, 0.5], [1.3, 1.1, 0.7]]:
+		var plants := Grove.new()
+		root.add_child(plants)
+		plants.open(folder.path_join("plants"), {"tone": tone})
+		for kind: String in plants.book.plants: plants.plant(kind, PackedFloat32Array([4, 0, 3, 0, 1, 300, 0, 40, 1, 1]))
+		plants.finish()
+		var leaves := plants.materials().filter(func(mat): return mat.shader.resource_path.get_file() != "stem.gdshader")
+		expect(leaves.size() > 2 and leaves.all(func(mat): return mat.get_shader_parameter("hue").is_equal_approx(Vector3(tone[0], tone[1], tone[2]))), "Not every leaf has the place's tone %s" % [tone])
+		plants.free()
 
 
 # A rehearsal draws one plant of each form in the way that the grove does, and leaves nothing behind. Here with rows of one sort and the other, near zero and far from it.
