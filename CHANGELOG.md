@@ -1,5 +1,36 @@
 # Change log
 
+## Unfinished at the checkpoint of 29 December 2026 (`wip:`)
+
+The four entries below are written and their own tests are named, but none of them has been seen or measured in a browser's page yet, and the place is not pinned to them. `tests/run.sh streets` and `tests/roadside.py` pass on this commit. `tests/run.sh country` failed once on one wrong sample in `tests/anka_sheet.gd` (an orange that lies inside the federal box), which is corrected here and not run again; `tests/anka_browser.gd` was not run. Run both before pinning. What the rings of 600 m bring to the heap is not known: if it is less than 30 MB, set `Roadside.rings` back to `[300.0]` and say so.
+
+## Whoever arrives with a stretch · 29 December 2026
+
+A car that reaches a stretch's line before the stretch is whole stood on bare ground: no edge for 7 to 18 s and no plants for 3 to 6 s (Highway 1 in Chrome, at 55 and at 110 miles an hour alike). A slab of ground in the sky ahead was the same thing seen from the other side: the ground of the stretch behind, in its right place, over sky where the new stretch's own far ground was not drawn yet. The browser's page carries no far hills that could stand in.
+
+- `onward/road.gd` asks for the stretch in front by time and not by metres alone. Where only `max_stretches` may be held, the one behind is let go as soon as somebody will be nearer to the one in front in `ahead` seconds (30), going on as now: `Road.sooner()`. A stretch's own ground is a rectangle, the one left behind stays near beside a road that turns, and by metres alone the next one was asked for some hundred metres before its line. On foot, driving back or towards the stretch behind nothing changes.
+- New signal `coming(id)` when a stretch that travels begins to arrive. The survey of what grows is asked for then, and `Roadside.along` asks for its sheet then: both are there when the stretch is seen, not a second or two after.
+- `streets/roadside.gd` lays what is nearest first. With `near` set (by `Roadside.along`: the eye) a sheet is laid in rings, `rings[0]` metres beyond its nearest point first, and each ring's rails, verge and grass stand before the next is begun. `drawn` is asked with some of a ring's places and the ring waits while the ground under them is not drawn; before, all of a stretch waited for all of its ground.
+- Plants by their own reach: a planting that is seen for some hundred metres has a stretch's survey as soon as ground is drawn `near_plants` metres (128) around the eye. Only those that reach four times as far wait for all the ground they reach, since a tree on a ridge that is not drawn stands in the sky.
+- Tests: `tests/anka_onward.gd` (how fast somebody goes, a jump is no speed, who is asked for at 110 and 55 miles an hour, on foot and driving back), `tests/anka_roadside.gd` (the first ring stands alone while the next waits, and in the end it is the same edge).
+
+## An edge in rings of 600 m · 29 December 2026
+
+One attempt at the browser's heap, which never shrinks: a whole stretch's edge was gathered before any of it was shown, by my count some 30 MB of corners for 6 km (rails 14, grass 13, gravel 4). `Roadside.rings` is now `[300, 600]`: after the first 300 m it goes on in rings of 600 m, and no more than one ring's corners are held at a time. A square that two rings share is two meshes there. What it brought is measured in the place that drives it (Wanderlust, `places/bixby/sources/road/views/README.md`).
+
+## The verge's colour from the photograph, place by place · 29 December 2026
+
+One tone of gravel for a whole road is a false note in every picture: the dirt beside a road is pale where the country is dry and dark where it is damp.
+
+- `tools/streets/verge_tone.py SHEET.json PLAN.json` reads the aerial photograph in the strip just beyond the asphalt, every 200 m of each edge, and writes `"tints"` into the sheet of `roadside.py`: what the verge's tone is to be multiplied with there. Leaves (by infrared), shade, burnt-out pixels and what is bluer than red are left out; bare pixels count alone where a place has enough of them. The light needs no dividing out on a level verge; how much brighter the photograph is than the ground's picture is taken from `colour.py`'s result beside the road. Brightness is bounded, hue stays.
+- `streets/roadside.gd` gives each square of verge the tints near it, weighed by nearness: a material of the same shader and pictures with another `tone`. No new program, no draw more.
+- Checked against two photographs from the ground at Bixby Creek, measured before as sRGB 150 130 100: the bare places there come out as 139 126 102.
+- Tests: `tests/roadside.py` (an invented photograph with red earth in the south, pale gravel in the north and leaves over a part, photographed twice as bright as the ground's picture) and `tests/anka_roadside.gd` (redder in the south, nothing but colours changes).
+
+## The yellow line by numbers · 29 December 2026
+
+`line_yellow` in `streets/sheet.gd` is now linear 0.541 0.358 0.045: chromaticity x 0.433, y 0.451, 0.37 of all light. The box that the United States set for yellow pavement markings by day (23 CFR 655, appendix to subpart F, table 5, read from Cornell's copy) is 0.560 0.440, 0.490 0.510, 0.420 0.440, 0.460 0.400, and it reaches well into orange. The old tone (x 0.448, y 0.445) lay inside it too, towards that side. A line photographed on Highway 1, measured against the white line beside it, lies at x 0.427, y 0.455, just beyond the box's yellow edge; the new tone is the nearest point inside. Green over red goes from 0.57 to 0.66. `tests/anka_sheet.gd` holds yellow and white inside their boxes and an orange outside.
+
 ## Two things in the sky at a join · 29 December 2026
 
 Also: what `Roadside.along` and the road call later (a sheet that arrives, pieces to lay, a survey to plant) knows its stretch by its instance number. A lambda that holds a stretch which has left meanwhile was an error at every call (14 in one drive of 15 stretches), though nothing went wrong.

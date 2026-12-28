@@ -18,6 +18,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.streets.roadside import beside  # noqa: E402
+from tools.streets.verge_tone import linear, tints  # noqa: E402
+
+
+def shown(v): return np.where(v <= 0.0031308, v * 12.92, 1.055 * np.maximum(v, 0) ** (1 / 2.4) - 0.055)
 
 failed = []
 
@@ -116,6 +120,34 @@ if __name__ == "__main__":
     other = beside(pass_road("left"), ground, {"rail": {"drop": 2.0, "within": 9.0, "post": 4.0}, "posts": None, "debris": None})
     check(other["posts"] == [] and other["stones"] == [] and abs(np.median(np.linalg.norm(np.diff(np.array(other["rails"][0]["points"]).reshape(-1, 3)[:, [0, 2]], axis=0), axis=1)) - 4.0) < 0.05,
           "another region's rules: posts 4 m apart, no delineators, no stones")
+    # The verge's colour place by place, out of an invented photograph: red earth beside the road up to z = 350 and pale gravel from there, leaves over it from
+    # z = 100 to 220, all of it photographed twice as bright as the ground's picture has it.
+    zs, xs = np.meshgrid(np.arange(-10, 710) + 0.5, np.arange(-150, 150) + 0.5, indexing="ij")
+    off = np.abs(xs - middle(zs))
+    photo = np.zeros(zs.shape + (4,), "u1")
+    photo[...] = (150, 160, 110, 120)
+    photo[(off < 8.0) & (zs < 350.0)] = (200, 110, 70, 100)
+    photo[(off < 8.0) & (zs >= 350.0)] = (215, 210, 195, 110)
+    photo[off < 3.0] = (120, 120, 120, 60)
+    photo[(zs > 100.0) & (zs < 220.0)] = (60, 110, 50, 250)
+    made = (shown(linear(photo[..., :3] / 255) * 0.5) * 255).round().astype("u1")
+    plan = {"area": {"at": [-150, -10]}, "step": 1, "beyond": [0.5, 2.0], "each": 100, "least": 20, "looks": [150, 130, 100], "bounds": [0.2, 3.0]}
+    found, gain, lost = tints(left, photo, plan, made)
+    rows = np.array(found).reshape(-1, 5)
+    check(abs(gain - 0.5) < 0.03, f"the ground is half as bright as its photograph: {gain:.2f}")
+    south, north = rows[rows[:, 1] < 300.0], rows[rows[:, 1] > 400.0]
+    want = lambda c: linear(np.array(c) / 255) * 0.5 / linear(np.array([150, 130, 100]) / 255)
+    check(len(south) >= 2 and len(north) >= 4 and lost >= 1 and np.abs(south[:, 2:] - want((200, 110, 70))).max() < 0.03 and np.abs(north[:, 2:] - want((215, 210, 195))).max() < 0.03,
+          f"red earth in the south and pale gravel in the north: {south[:, 2:].mean(0).round(2) if len(south) else south}, {north[:, 2:].mean(0).round(2) if len(north) else north}")
+    leafy = np.array(tints(left, photo, {**plan, "green": [2.0, 2.0]}, made)[0]).reshape(-1, 5)
+    check(leafy[:, 2].min() < south[:, 2].min() * 0.5, "leaves over the road give no tone, unless they are let in")
+    capped, _, _ = tints(left, photo, {**plan, "bounds": [0.5, 1.0]}, made)
+    capped = np.array(capped).reshape(-1, 5)
+    bright = (capped[:, 2:] * linear(np.array([150, 130, 100]) / 255)) @ np.array([0.2126, 0.7152, 0.0722])
+    last = int(np.where(rows[:, 1] > 400.0)[0][-1])
+    check(bright.max() < linear(np.array([150, 130, 100]) / 255) @ np.array([0.2126, 0.7152, 0.0722]) * 1.01 and abs(capped[last, 2] / capped[last, 4] - rows[last, 2] / rows[last, 4]) < 0.02,
+          "no verge brighter than its bounds, in its own hue")
+    left = {**left, "tints": {"looks": plan["looks"], "at": found}}
     if os.environ.get("GODOT") and not failed:
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as tmp:

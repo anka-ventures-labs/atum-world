@@ -87,6 +87,57 @@ func _initialize():
 	var r: Dictionary = halves[1][0]
 	check(l.tufts > 0 and r.tufts > 0 and l.tufts + r.tufts == side.laid.tufts and l.posts + r.posts == side.laid.posts and absf(l.verge + r.verge - side.laid.verge) < 0.01 and absf(l.rail + r.rail - side.laid.rail) < 0.01
 		and halves[0][1] + halves[1][1] == side.walls(sheet).size(), "two halves are not the whole: %s and %s of %s" % [l, r, side.laid])
+	# For somebody who arrives with the sheet: what is nearest stands first and whole, each ring only when its ground is there, and in the end it is all of it.
+	var first: Array = sheet.edges[0].points
+	var ringed := Roadside.new()
+	root.add_child(ringed)
+	ringed.open({})
+	ringed.near = Vector3(first[0], 0.0, first[2])
+	ringed.rings = [150.0, 250.0]
+	var there := [0.0]
+	var asked := []
+	ringed.drawn = func(places: PackedVector2Array) -> bool:
+		var most := INF if places.is_empty() else 0.0
+		for place in places: most = maxf(most, place.distance_to(Vector2(first[0], first[2])))
+		if not asked.has(most): asked.append(most)
+		return most <= there[0]
+	ringed.lay(sheet, func(_x: float, _z: float) -> float: return 99.8, true)
+	for k in 50: ringed.more()
+	check(ringed.waiting and ringed.get_child_count() == 0 and asked.size() == 1 and asked[0] > 100.0 and asked[0] < 400.0, "nothing is laid before the nearest ground is there: %s" % [asked])
+	there[0] = asked[0]
+	var turns_left := 100000
+	while ringed.more() and not ringed.waiting and turns_left > 0: turns_left -= 1
+	var reach := 0.0
+	for node in ringed.get_children():
+		var box: AABB = node.transform * (node as GeometryInstance3D).get_aabb()
+		reach = maxf(reach, Vector2(box.get_center().x - first[0], box.get_center().z - first[2]).length())
+	check(ringed.waiting and ringed.get_child_count() > 2 and reach < asked[0] + 96.0 and ringed.laid.verge > 100.0 and ringed.laid.verge < side.laid.verge * 0.6 and ringed.laid.tufts > 0 and ringed.laid.posts == 0,
+		"the first ring stands alone while the next waits: %d pieces as far as %.0f m, %s" % [ringed.get_child_count(), reach, ringed.laid])
+	there[0] = INF
+	while ringed.more(): pass
+	var whole: Dictionary = ringed.laid
+	check(asked.size() >= 4, "700 m of road in rings of 150 and then 250 m are three rings and what stands by posts: %s" % [asked])
+	check(whole.tufts == side.laid.tufts and whole.posts == side.laid.posts and absf(whole.verge - side.laid.verge) < 0.01 and absf(whole.rail - side.laid.rail) < 0.01 and asked.has(INF),
+		"in rings it is another edge: %s of %s" % [whole, side.laid])
+	ringed.free()
+	# The verge has the photograph's colour place by place where the sheet tells it: other numbers on the same shader, and no mesh more.
+	var tones := {}
+	var red := [0.0, 0.0]
+	for node in side.get_children():
+		var material := (node as GeometryInstance3D).material_override as ShaderMaterial
+		if material == null or material.shader != side._gravel.shader: continue
+		var tone: Vector3 = material.get_shader_parameter("tone")
+		tones[tone] = true
+		var k := 0 if node.position.z < 250.0 else 1 if node.position.z > 450.0 else -1
+		if k >= 0: red[k] = maxf(red[k], tone.x / tone.z)
+	if sheet.has("tints"):
+		var plain: Dictionary = sheet.duplicate()
+		plain.erase("tints")
+		var untold := _lay(plain, {})
+		check(tones.size() >= 2 and red[0] > red[1] * 1.5 and red[1] > 0.0, "the verge is redder in the south, as the sheet tells: %s of %s" % [red, tones.keys()])
+		check(untold.get_child_count() == side.get_child_count() and str(untold.laid) == str(side.laid), "tints change nothing but colours")
+		untold.free()
+	else: check(tones.size() == 1, "one tone where the sheet tells none")
 	var rails := _box(side, side._steel)
 	check(absf(rails.end.y - (100.0 + 0.79)) < 0.05 and rails.position.y < 99.8, "a rail's top is 0.79 m over the road, its posts stand in the ground: %s" % rails)
 	var meshes := 0
