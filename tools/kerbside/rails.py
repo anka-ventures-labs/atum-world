@@ -134,7 +134,9 @@ def footbridge(put, plan, height):
                 n = np.tile(right[k] * side, (4, 1))
                 m.add(finish, np.r_[low, top[::-1]], n, np.zeros((4, 2)), [[0, 1, 2], [0, 2, 3]] if side < 0 else [[0, 2, 1], [0, 3, 2]])
                 walls.append([*map(float, (top[0, 0], top[0, 2], top[1, 0], top[1, 2], top[:, 1].max() + (solid or 0), low[:, 1].min()))])
-        else: sweep(m, finish, two, dirs, [[-wide, 0], [wide, 0], [wide, -.3], [wide * .55, -deep], [-wide * .55, -deep], [-wide, -.3]])
+        else:
+            sweep(m, finish, two, dirs, [[-wide, -.3], [-wide, 0], [wide, 0], [wide, -.3]], close=False)
+            sweep(m, plan.get("under", finish), two, dirs, [[wide, -.3], [wide * .55, -deep], [-wide * .55, -deep], [-wide, -.3]], close=False)
         for side in (1, -1):
             if solid:
                 sweep(m, finish, two + right[k:k + 2] * side * (wide - .12), dirs, [[-.12, -.02], [-.12, solid], [.12, solid], [.12, -.02]], close=False)

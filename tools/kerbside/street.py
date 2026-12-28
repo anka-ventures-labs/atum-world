@@ -248,7 +248,7 @@ def build(plan, town, out):
         made["posts"] += posts
         made["walls"] += walls
     for p in plan.get("rails", []): made["walls"] += rails.rail(put, p, height)
-    for p in [*plan.get("footbridges", []), *({"wide": 10.0, "deep": 2.0, "column": 1.8, "parapet": .9, "every": 6.0, **p} for p in plan.get("viaducts", []))]:
+    for p in [*plan.get("footbridges", []), *({"under": "deck.deep", "wide": 10.0, "deep": 2.0, "column": 1.8, "parapet": .9, "every": 6.0, **p} for p in plan.get("viaducts", []))]:
         posts, walls = rails.footbridge(put, p, height)
         made["posts"] += posts
         made["walls"] += walls
