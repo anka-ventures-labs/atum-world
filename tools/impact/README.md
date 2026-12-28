@@ -1,5 +1,71 @@
 # Atum impact review
 
+## Vehicle weight 11.0
+
+Open `weight.tscn` in Godot 4.7.2 with Jolt, or run `godot --path . tools/impact/weight.tscn` at the repository root. Watch the blue Defender land after the pier strike. Use **V** to compare the same starting conditions and angle with the 10.0 settings. **T** slows the simulation. Real-time video and slowed replays of recorded frames keep the original physics ticks.
+
+| Key | Test or control |
+| --- | --- |
+| Q | Return from older street trials to the 11.0 motorway |
+| P | Five-car motorway, orange Model Y at 120 km/h, blue Defender at 46.8 km/h |
+| O / K | Model Y or Defender, 100 km/h, offset 44 cm from the pier |
+| U / Y / F | Defender on wheels, inverted onto its roof, or onto an offset concrete block |
+| V | Toggle 10.0 and 11.0 for any of those six tests |
+| X / Z / G | Bodywork, cabin or glass. Use X in F to see the block. O has the detailed cabin |
+| C / B / N / I | Cycle camera, driver, both occupants or damage view |
+| WASD / Space | Take the wheel or brake |
+| L / H / F2 | Reduced effects, help or clean view |
+| F5 / F9 | Save or restore the damage in the new `user://weight-11.save` slot |
+| 9 / M | Leave this suite for the earlier motorway or double impact |
+
+The top panel tracks the blue Defender in P and the player elsewhere. Height is the peak centre of mass above the road. Tilt is current inclination from upright. Bump is the greatest positive compression among loaded wheels. The speedometer always follows the player. Save after active crush ends. F9 restores a stationary aftermath including bent rails. Earlier saves use their own slots.
+
+Each drop starts at 5 m/s forward and 6° of lean. Set the upright release 1.12 m above normal height plus the bank correction. The inverted release uses 1.62 m clearance from the vehicle envelope. F adds a 0.58 × 0.56 × 0.76 m block offset 0.22 m towards the left rail. Its position is fixed at setup. Only the initial pose and velocity are prescribed. The estimates and assumptions are in [vehicle weight and landings](../../addons/anka_world/vehicles/README.md#weight-and-landings-110), [shell loads](../../addons/anka_world/vehicles/shell.md), [the stock bays](../../addons/anka_world/vehicles/bay.md) and [secondary impacts](debris11.md).
+
+### Matched recordings
+
+| Measurement | 10.0 | 11.0 |
+| --- | ---: | ---: |
+| P · peak Defender centre height | 2.98 m | 2.00 m |
+| P · peak angular speed | 6.48 rad/s | 5.70 rad/s |
+| P · longest measured interval without support | 1.10 s | 0.85 s |
+| P · pier contact after release | 1.983 s | 1.800 s |
+| P · tilt at the pier | 163.3° | 121.3° |
+| P · tilt at 4.17 s | 3.3° | 96.8° |
+| P · vehicles hit | 5 | 4 |
+| U · peak upward speed | 0.68 m/s | 0.60 m/s |
+| Y · residual peak roof depth | 880 mm | 228 mm |
+| F · residual rail lift | 0 mm | 51 mm |
+| F · peak tilt during the clip | 62.9° | 27.6° |
+
+In the P take the SUV stayed on its side. Two loose parts caused secondary contact events with a combined estimated 145 J. In Y the 11.0 roof depth advanced through 68, 148, 201, 226 and 228 mm. In F the front-to-rear rail angle reached −1.08°. The left rail rose without pressing the roof. The wheel landing is a smaller change. Peak upward speed in the block trial actually rose from 0.32 to 1.24 m/s. The rigid block and tyre stops can still produce a sharp kick.
+
+These numbers describe individual recordings. The runs share launch conditions, gravity, road and traffic. A replay can differ when Jolt resolves simultaneous contacts in a different order. Unsupported time counts consecutive samples without a loaded wheel or upward static contact (normal Y above 0.4). A lateral collision or another moving car may still be in contact. Roof depth and rail lift are modelled residual displacements. No crash-test footage or matched photographic camera has validated the magnitudes.
+
+### Reproduce the runs
+
+From the repository root use a fresh directory per take.
+
+```sh
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- weight log /tmp/atum-p11 to 250
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- weight old log /tmp/atum-p10 to 250
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- weight floor log /tmp/atum-floor to 124
+godot --path . --rendering-method gl_compatibility --resolution 768x432 --fixed-fps 30 --disable-vsync --audio-driver Dummy --script tools/impact/junction_proof.gd -- weight roof record /tmp/atum-roof from 2 to 130
+```
+
+Use `drop`, `roof`, `floor`, `pier` or `coolant` for U, Y, F, O or K. Omit the trial for P. Add `old` for 10.0 or `low` for reduced effects. `nose`, `high`, `shop`, `inside` and `windshield` select the recorded view. `trace.json` contains the existing motorway fields and one row per physics tick. Heights are metres, `vy` and `down` are m/s, `spin` is rad/s, `landed` is time of first reacquired support in seconds (negative before that), `spring` is compression in mm on loaded wheels, `loads` are newtons, `roof` and `floor` are mm, and `twist` is degrees. `secondary` and `work` count accepted released-part events and their cumulative work in joules. Earlier settings lack these counters. The comparison overlays use 60 Hz telemetry and 30 fps frames. The review mix reconstructs effects from events using `block_audio.py`.
+
+### Processing cost
+
+Six 210-tick P runs alternated 10, 11, 11, 10, 10, 11 under headless Godot 4.7.2 on shared Linux during other tests. Both settings use the optimized crush calculation. These are ranges of elapsed milliseconds between consecutive callbacks. They include physics, secondary effects and sampling, excluding graphical rendering and encoding.
+
+| Settings | Median | p95 | Maximum |
+| --- | ---: | ---: | ---: |
+| 10.0 | 7.16–7.92 | 13.81–15.09 | 19.05–72.04 |
+| 11.0 | 7.24–8.76 | 13.32–18.06 | 18.96–30.56 |
+
+The isolated metal calculation improved. Whole-scene ranges overlap and individual frames still exceed 16.7 ms. A stable rendering rate on target hardware remains unverified. Run `tests/anka_weight11.gd` at a fixed 60 Hz for the controls, landing, pose, comparison and save checks.
+
 ## Vehicle destruction 10.0
 
 Open `wreck.tscn` with Godot 4.7.2 and Jolt. All three scenarios use the existing Atum motorway geometry and stock car folders. The overpass and its 0.86 × 1.04 m concrete pier are a synthetic test fixture. The striped column is rigid. Only its upright has a collider. Car, barrier and pillar contacts determine the rollover. The camera and telemetry observe the result.

@@ -3,6 +3,7 @@ extends Node
 ## share LivingRun. The crash lab can still run as its own scene.
 const Live:=preload("living_run.gd")
 const Cross:=preload("junction.gd")
+const WeightTest:=preload("weight_run.gd")
 const WreckTest:=preload("wreck_run.gd")
 const Pile:=preload("pileup.gd")
 const Rig:=preload("living_camera.gd")
@@ -14,6 +15,7 @@ const Motor:=preload("res://addons/anka_world/audio/car_sound.gd")
 const Voices:=preload("res://addons/anka_world/audio/voices.gd")
 const SAMPLES:="res://assets/sounds/everyday/sounds"
 const DT:=1./60.
+@export var open_weight:=false
 @export var open_wreck:=false
 @export var open_pileup:=false
 @export var open_junction:=false
@@ -27,6 +29,7 @@ var lab:Node
 var reduced:=false
 var slow:=false
 var save_path:=Live.SAVE
+var weight_path:="user://weight-11.save"
 var wreck_path:="user://wreck-10.save"
 var pile_path:="user://pileup-9.save"
 var cross_path:="user://junction-8.save"
@@ -38,7 +41,8 @@ func _ready() -> void:
 func build() -> void:
 	_rate=Engine.time_scale
 	shelf=Bank.open(SAMPLES+".json",SAMPLES+".bin")
-	if open_wreck: crossing(6)
+	if open_weight: crossing(9)
+	elif open_wreck: crossing(6)
 	elif open_pileup: crossing(4)
 	elif open_junction: crossing()
 	else: start()
@@ -71,7 +75,13 @@ func start(auto:=true,restored:={},test_speed:=0.,barrier_mode:=0,cross:=0,revis
 	cam.fresh=true
 	cam.make_current()
 	var incident:Dictionary=restored.get("incident",{})
-	if cross in [6,7,8] or incident.get("wreck_run",false):
+	if cross>=9 or incident.get("weight_run",false):
+		var trial:=WeightTest.new()
+		trial.trial=incident.get("trial",cross-9)
+		trial.modern=incident.get("modern",revised)
+		run=trial
+		cam.view=Rig.ROAD
+	elif cross in [6,7,8] or incident.get("wreck_run",false):
 		var test:=WreckTest.new()
 		test.trial=incident.get("trial",cross-6)
 		test.enabled=incident.get("enabled",revised)
@@ -142,6 +152,7 @@ func _step() -> void:
 	dash.queue_redraw()
 
 func snapshot_path()->String:
+	if run is WeightTest: return weight_path
 	if run is WreckTest: return wreck_path
 	if run is Pile: return pile_path
 	return cross_path if run is Cross else save_path
@@ -183,8 +194,13 @@ func _input(event:InputEvent) -> void:
 			crossing(4,run.latest if run is Pile else true)
 		KEY_M:
 			crossing(5,run.latest if run is Pile else true)
-		KEY_P,KEY_O,KEY_K:
-			crossing(6+[KEY_P,KEY_O,KEY_K].find(key),run.enabled if run is WreckTest else true)
+		KEY_Q:
+			crossing(9)
+		KEY_P,KEY_O,KEY_K,KEY_U,KEY_Y,KEY_F:
+			var index:=[KEY_P,KEY_O,KEY_K,KEY_U,KEY_Y,KEY_F].find(key)
+			if run is WeightTest or index>=WeightTest.DROP:
+				crossing(9+index,run.modern if run is WeightTest else true)
+			else: crossing(6+index,run.enabled if run is WreckTest else true)
 		KEY_X,KEY_Z,KEY_G:
 			if run is WreckTest:
 				var angle:=Rig.NOSE if key==KEY_X else (Rig.GLASS if key==KEY_G else Rig.CABIN)
@@ -192,7 +208,8 @@ func _input(event:InputEvent) -> void:
 				cam.fresh=true
 				dash.notice(dash.VIEWS[cam.view])
 		KEY_V:
-			if run is WreckTest: crossing(6+run.trial,not run.enabled)
+			if run is WeightTest: crossing(9+run.trial,not run.modern)
+			elif run is WreckTest: crossing(6+run.trial,not run.enabled)
 			elif run is Pile: crossing(5 if run.squeeze else 4,not run.latest)
 			elif run is Cross: crossing(2 if run.mirror else (3 if run.swap else 1),not run.revised)
 			else: crossing()
@@ -211,7 +228,7 @@ func _input(event:InputEvent) -> void:
 		KEY_F5:
 			if run is Cross:
 				for car in run.cars:
-					if car.pair and car.pair.active:
+					if (car.pair and car.pair.active) or (car.shell_load and car.shell_load.active):
 						dash.notice("Wait for contact to end")
 						return
 			dash.notice("Street saved" if Store.save(run,"living",snapshot_path()) else "Save failed")

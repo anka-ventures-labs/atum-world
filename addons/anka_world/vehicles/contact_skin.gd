@@ -38,15 +38,17 @@ func update() -> void:
 	var end_damage:=maxf(d[0],d[1])>.01
 	var side_damage:=maxf(d[2],d[3])>.01
 	var roof_damage:=d[4]>.01
-	if not active and not (end_damage or side_damage or roof_damage): return
+	var floor_damage:=_wreck.rails!=Vector4.ZERO
+	if not active and not (end_damage or side_damage or roof_damage or floor_damage): return
 	_used=0
-	active=end_damage or side_damage or roof_damage
+	active=end_damage or side_damage or roof_damage or floor_damage
 	_stock[0].disabled=active
 	_stock[1].disabled=side_damage or roof_damage
 	if active:
 		# Split only across damaged faces. At most 42 lower hulls when
 		# the ends and a side have both been pressed. Common case is 7.
-		_layer(_stock[0], ACROSS if end_damage else WHOLE, ALONG if side_damage else WHOLE, false)
+		var xs:=ACROSS if end_damage else (ROOF if floor_damage else WHOLE)
+		_layer(_stock[0], xs, ALONG if side_damage or floor_damage else WHOLE, false)
 		if _stock[1].disabled: _layer(_stock[1],ROOF if roof_damage else WHOLE,ALONG,true)
 	for i in range(_used,cells.size()): cells[i].disabled=true
 	revisions+=1
@@ -63,6 +65,8 @@ func _layer(stock: CollisionShape3D, xs: Array, zs: Array, cab: bool) -> void:
 			if cab:
 				var roof:=_wreck.at(p+Vector3.UP*half.y)
 				top.y+=clampf(roof.y,-half.y*1.52,0.)
+			elif _wreck.rails!=Vector4.ZERO:
+				bottom.y+=clampf(_wreck.at(p-Vector3.UP*half.y).y,0.,half.y*.7)
 			grid.append(bottom)
 			grid.append(top)
 	var stride:=xs.size()*2
@@ -97,8 +101,8 @@ func _cell(points: PackedVector3Array) -> void:
 	_used+=1
 
 func point(p: Vector3) -> Vector3:
-	# Keep the floor and beltline at fixed height. The wheel stops and roof
-	# have separate support. Hood folds are too thin to carry the chassis.
+	# Sample the beltline in plan. _layer adds the roof and floor heights.
+	# Hood folds are too thin to carry the chassis.
 	var shift:=_wreck.at(p)
 	return p+Vector3(shift.x,0.,shift.z)
 
@@ -107,6 +111,10 @@ func includes(p:Vector3, allowance:float) -> bool:
 	var h:Vector3=box.shape.size*.5
 	var mid:=box.position
 	if absf(p.y-mid.y)>h.y+allowance: return false
+	if _wreck.rails!=Vector4.ZERO:
+		var floor_y:=mid.y-h.y
+		var bend:=_wreck.at(Vector3(p.x,floor_y,p.z)).y
+		if p.y < floor_y+clampf(bend,0.,h.y*.7)-allowance: return false
 	var q:=Vector3(p.x,mid.y,p.z)
 	return (p.z>=point(Vector3(p.x,q.y,mid.z-h.z)).z-allowance and
 		p.z<=point(Vector3(p.x,q.y,mid.z+h.z)).z+allowance and

@@ -38,6 +38,7 @@ func _draw() -> void:
 	var factor:=clampf(minf(size.x/1100.,size.y/620.),.48,1.36)
 	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*factor)
 	var extent:=size/factor
+	var weighted:bool=run.mode=="weight"
 	var wreck:bool=run.mode=="wreck"
 	var highway:bool=run.mode=="pileup"
 	var crossing:bool=run.mode=="junction"
@@ -51,8 +52,8 @@ func _draw() -> void:
 	var signal_color:=MINT if power>.92 else GOLD if power>.3 else RED
 	panel(24,22,260,44)
 	panel(24,22,5,44,MINT)
-	label(44,50,"ATUM    /    WRECK" if wreck else "ATUM    /    PILEUP" if highway else ("ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO"),18)
-	label(231,50,"10.0" if wreck and run.enabled else "9.0" if wreck or (highway and run.latest) else ("8.0" if highway or (crossing and run.revised) else "7.0"),16,MINT)
+	label(44,50,"ATUM    /    WEIGHT" if weighted else "ATUM    /    WRECK" if wreck else "ATUM    /    PILEUP" if highway else ("ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO"),18)
+	label(231,50,("11.0" if run.modern else "10.0") if weighted else "10.0" if wreck and run.enabled else "9.0" if wreck or (highway and run.latest) else ("8.0" if highway or (crossing and run.revised) else "7.0"),16,MINT)
 	if run.clock<until:
 		panel(24,73,260,35)
 		label(43,97,text,15,GOLD)
@@ -74,6 +75,21 @@ func _draw() -> void:
 	panel(24,y-32,200,28)
 	var mode:="BRAKE" if automatic and run.brake_trial else ("DEMO" if automatic else "MANUAL")
 	label(39,y-12,mode+"    /    "+VIEWS[cam.view].to_upper(),13)
+	if weighted and not guide:
+		var top:=116. if run.clock<until else 74.
+		var target=run.focus_car()
+		var body=target.car.wreck
+		var aim:String=["ROLLOVER","EV PILLAR","DIESEL PILLAR","WHEELS FIRST","ROOF FIRST","FLOOR STRIKE"][run.trial]
+		var travel:=0.
+		for wheel in target.wheels.values():
+			if wheel.load>0.: travel=maxf(travel,wheel.compression)
+		var rail:float=target.shell_load.floor_crush if target.shell_load else 0.
+		panel(24,top,268,124)
+		label(42,top+22,aim+"    /    "+("MODEL Y" if run.trial==1 else "DEFENDER"),14,GOLD)
+		label(42,top+44,"Peak centre height    %.2f m"%run.apex,14)
+		label(42,top+66,"Tilt   %3d°      Bump   %3d mm"%[roundi(rad_to_deg(acos(clampf(target.global_basis.y.y,-1.,1.)))),roundi(travel*1000.)],14,MUTED)
+		label(42,top+88,"Roof   %3d mm     Rail   %3d mm"%[roundi(body.depth[4]*1000.),roundi(rail*1000.)],14)
+		label(42,top+110,"Panes lost   %d      Parts off   %d"%[target.car.glazing.broken_count,target.mounts.loose.size()],14,GOLD)
 	if wreck and not guide:
 		var top:=116. if run.clock<until else 74.
 		var target=run.traffic if run.trial==0 else car
@@ -120,6 +136,7 @@ func _draw() -> void:
 		label(42,140,"NOSE    %3d mm     /    %s"%[roundi(car.car.wreck.depth[0]*1000.),run.Barrier.NAMES[run.barrier_mode]],14,GOLD)
 	if not guide:
 		var help:="WASD   Drive     3–5   Crash tests     H   Controls" if automatic else "Space   Brake     0   Demo     H   Controls"
+		if weighted: help="P / O / K   Crashes     U / Y / F   Drops     V   Compare     H   Help"
 		if wreck: help="P / O / K   Trials     V   Compare     X / Z / G   Inspect     H   Help"
 		if highway: help="9 / M   Trials     V   Compare     C   Views     B / N   Cabin     H   Help"
 		if crossing: help="6–8   Replay     V   Compare     B / N   Cabin     H   Controls"
@@ -133,6 +150,7 @@ func _draw() -> void:
 		["3 / 4 / 5","Wall, left or right corner"],
 		["6 / 7 / 8","Crossing, mirror, swap cars"],["9 / M","Motorway or double impact"],
 		["P / O / K","Roll, electric or diesel pillar"],["X / Z / G","Bodywork, cabin or glass"],
+		["Q","Return to 11.0 rollover"],["U / Y / F","Wheel, roof or floor landing"],
 		["V","Compare physics versions"],
 		["C","Chase, street, overhead, shop"],
 		["B / N / I","Driver, both seats or damage"],["T  /  L","Slow motion or reduce effects"],
@@ -143,5 +161,5 @@ func _draw() -> void:
 	label(x+22,111,"STREET CONTROLS",18,MINT)
 	label(x+309,111,"H  Close",15,MUTED)
 	for i in lines.size():
-		label(x+22,145+i*26,lines[i][0],15,GOLD)
-		label(x+143,145+i*26,lines[i][1],15)
+		label(x+22,141+i*24,lines[i][0],15,GOLD)
+		label(x+143,141+i*24,lines[i][1],15)

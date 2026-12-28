@@ -15,7 +15,7 @@ var _heading := 0.
 var _boom := 6.9
 
 func track(run,dt:float) -> void:
-	if run.mode in ["junction","pileup","wreck"] and view in [ROAD,HIGH,SHOP,BELT,DASH,NOSE,CABIN,GLASS]:
+	if run.mode in ["junction","pileup","wreck","weight"] and view in [ROAD,HIGH,SHOP,BELT,DASH,NOSE,CABIN,GLASS]:
 		run.camera_at(self,view)
 		_shot=view
 		fresh=false

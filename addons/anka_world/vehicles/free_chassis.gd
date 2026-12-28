@@ -15,6 +15,11 @@ const Pane := preload("../breaking/pane.gd")
 const Blow := preload("../blow.gd")
 signal collision(at: Vector3, speed: float, energy: float)
 signal panel_lost(key: String, panel: RigidBody3D)
+const ShellLoad := preload("shell_load.gd")
+var shell_load: ShellLoad
+const RideLoad := preload("ride_load.gd")
+var ride_load: RideLoad
+var weighted := false
 var car: Car
 var adaptive := false # set before take() for persistent mechanical damage
 var dynamics6 := false # per-axle drive and loaded tyre response, set with adaptive before take()
@@ -30,6 +35,7 @@ const MultiCrush := preload("multi_crush.gd")
 var pair_crush := false # both cars opt in before take()
 var multi_crush := false # simultaneous and oblique contacts when both cars enable pair_crush
 var pair: PairCrush
+var _suspension_ray := PhysicsRayQueryParameters3D.new()
 var road_mask := 1
 var breakable_mask := 0 # opt in to bumper sweeps against Breakable layers
 var brake := 0.0
@@ -61,6 +67,7 @@ const TRAVEL := .125
 
 func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) -> void:
 	assert(not car and kilograms > 0.)
+	_suspension_ray.exclude = [get_rid()]
 	car = view
 	if car.glazing: car.glazing.carrier = self
 	mass = kilograms
@@ -99,6 +106,12 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 		if adaptive:
 			wheels[key].stop = stop
 			wheels[key].center = stop.position
+	if weighted:
+		ride_load = RideLoad.new()
+		ride_load.setup(self,wheels,car.axle,size[2])
+		# Jolt handles metal sliding and rebounds. Tyre grip is separate.
+		physics_material_override.friction = .34
+		physics_material_override.bounce = .018
 	if adaptive:
 		mechanics = Mechanical.new()
 		mechanics.setup(self)
@@ -121,6 +134,7 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 		skin = ContactSkin.new()
 		skin.reuse=pair_crush
 		skin.bind(lower, upper, car.wreck)
+		if weighted: shell_load = ShellLoad.new(car.wreck, upper.shape.size.y)
 		if pair_crush: pair=MultiCrush.new(lower) if multi_crush else PairCrush.new(lower)
 	if assemblies and car.wreck:
 		mounts = Mounts.new()
@@ -149,6 +163,7 @@ func restore_mechanical(data: Dictionary) -> void:
 	if mounts: mounts.refund(self)
 	if mechanics: mechanics.restore(self, data)
 	if mounts: mounts.restore(self, data.get("assemblies", {}))
+	if ride_load: ride_load.refresh(self)
 
 
 ## Call just before handing the car to another controller if the body
@@ -187,6 +202,7 @@ func _service() -> void:
 	if car.wreck and not car.wreck.whole(): return
 	_reset_panels()
 	if mechanics: mechanics.reset(self)
+	if ride_load: ride_load.refresh(self)
 	for key in wheels: wheels[key].failed = false
 
 
@@ -268,9 +284,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if not is_instance_valid(car): return
 	var t := state.transform
 	var up := t.basis.y
-	var query := PhysicsRayQueryParameters3D.new()
-	query.exclude = [get_rid()]
+	var query := _suspension_ray
 	query.collision_mask = road_mask
+	var space := state.get_space_state()
 	grounded = 0
 	if tyres: tyres.begin(wheels)
 	for key in wheels:
@@ -290,7 +306,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if pair_crush and mechanics: rest -= mechanics.drop[key]
 		query.from = t * mount
 		query.to = query.from - up * (rest+DROOP)
-		var hit := state.get_space_state().intersect_ray(query)
+		var hit := space.intersect_ray(query)
 		wheel.travel = -DROOP
 		if not hit or up.dot(hit.normal)<.4: continue
 		var x := clampf(rest-query.from.distance_to(hit.position),-DROOP,TRAVEL)
@@ -303,7 +319,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if mechanics: damper *= 1. - .60 * wear
 		var load := mass * .25 * clampf(9.81 + 100.*x - damper*v.dot(n),0.,48.)
 		if tyres:
-			load = tyres.normal_load(wheel, wheels, mass*.25, x, v.dot(n), wear)
+			if ride_load: load = RideLoad.support(wheel, wheels, mass*.25, x, v.dot(n), wear)
+			else: load = tyres.normal_load(wheel, wheels, mass*.25, x, v.dot(n), wear)
 			wheel.normal = t.basis.transposed() * n
 		if load<=0.: continue
 		grounded += 1
@@ -368,6 +385,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var normal := state.get_contact_local_normal(i)
 		var collider := state.get_contact_collider_object(i)
 		if not is_instance_valid(collider): continue
+		# Tracked debris accounts for work once from the other side.
+		if collider.has_meta(&"_anka_ballistic_part"): continue
 		var id := _target(collider)
 		var other := collider as RigidBody3D
 		if _recent.has(id):
@@ -459,9 +478,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				# it pushes deeper and cannot slice through the whole cab.
 				if pillar > 0.: width = maxf(pillar, .11 + .19 * smoothstep(90000., 500000., work))
 		patch.wide = width
-		# The crush grid has a roof but no underside. Landing on the
-		# suspension still sounds a hit without folding the roof inward.
-		if car.wreck and work > 480. and local_push.y <= maxf(absf(local_push.x), absf(local_push.z)):
+		# Route vertical work to the loaded face before the legacy crush grid.
+		var vertical := shell_load and shell_load.contact(self, state, best, local_push, work, target)
+		if not vertical and car.wreck and work > 480. and local_push.y <= maxf(absf(local_push.x), absf(local_push.z)):
 			car.wreck.press(t.affine_inverse()*point,local_push,work,patch)
 		if mechanics: mechanics.impact(self, t.affine_inverse()*point, local_push, work)
 		load_panels(point,direction*(2.*work / best))
@@ -476,6 +495,7 @@ func _physics_process(dt:float) -> void:
 	if not is_instance_valid(car):
 		if pair: pair.release(self)
 		return
+	if shell_load: shell_load.advance(dt)
 	if pair: pair.step(self,dt)
 	if pulse and car.wreck: pulse.step(self,dt)
 	if skin: skin.update()
@@ -506,6 +526,7 @@ func _physics_process(dt:float) -> void:
 		_hinges(dt)
 		_mirrors(dt)
 		if mounts: mounts.step(self, dt)
+	if ride_load: ride_load.refresh(self)
 	_last_velocity = linear_velocity
 	for pane in _cutting.duplicate():
 		if is_instance_valid(pane):

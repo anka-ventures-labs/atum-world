@@ -63,6 +63,7 @@ var _shades := true
 const CRUMPLE_SECONDS := .115
 var _crumple := 1.
 var _last_grid: Texture3D
+var _last_rails := Vector4.ZERO
 var _last_depth := PackedFloat32Array()
 var _repairs := {}
 var _lost_mirrors := {}
@@ -233,6 +234,7 @@ func wear(it: Wreck) -> void:
 	_repair_doors()
 	_last_grid = null
 	_last_depth.clear()
+	_last_rails = Vector4.ZERO
 	_bent(false)
 
 
@@ -266,7 +268,7 @@ func _bent(live := true) -> void:
 			if sheet.parts[key].role not in ["wheel", "hub"]: continue
 			for node: MeshInstance3D in body.parts.get(key, []):
 				if node.material_override in body.finishes.values(): node.material_override = node.material_override.duplicate()
-	var dent := live and not it._field.is_empty() and it.depth != _last_depth
+	var dent := live and not it._field.is_empty() and (it.depth != _last_depth or it.rails != _last_rails)
 	var clear := it._field.is_empty() or not live
 	if it.whole(): _repair_doors()
 	if it.whole() or not live:
@@ -285,6 +287,7 @@ func _bent(live := true) -> void:
 			mat.set_shader_parameter("bent_before", _last_grid if dent else null)
 		_last_grid = it._picture if not it._field.is_empty() else null
 		_last_depth = it.depth.duplicate()
+		_last_rails = it.rails
 	lights.out = it.dark()
 	if glazing: glazing.sync()
 	_place(0.0)

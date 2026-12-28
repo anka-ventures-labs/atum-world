@@ -72,7 +72,7 @@ func _double_hit()->void:
 		else: lead=striker
 
 func detach(key:String,panel:RigidBody3D)->void:
-	if latest and key.begins_with("wheel-"): loose_hits.track(panel)
+	if latest and (loose_hits.heavy or key.begins_with("wheel-")): loose_hits.track(panel)
 	super.detach(key,panel)
 
 func pilot(dt:float) -> void:

@@ -1,7 +1,8 @@
 extends SceneTree
-## -- [wreck] [pier|coolant] [nose|inside|windshield] [pileup] [squeeze] [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
+## -- [weight [drop|roof|floor]] [wreck] [pier|coolant] [nose|inside|windshield] [pileup] [squeeze] [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
 ## Capture one frame per draw. For all collision samples use --fixed-fps 60.
 const Scene:=preload("junction.gd")
+const MassTrial:=preload("weight_run.gd")
 const Destruction:=preload("wreck_run.gd")
 const Rig:=preload("living_camera.gd")
 const DT:=1./60.
@@ -28,9 +29,16 @@ func start()->void:
 	if "dash" in args: camera.view=Rig.DASH
 	if "shop" in args: camera.view=Rig.SHOP
 	root.add_child(camera)
-	if "wreck" in args:
-		street=Destruction.new()
-		street.enabled="old" not in args
+	if "weight" in args or "wreck" in args:
+		if "weight" in args:
+			street=MassTrial.new()
+			street.modern="old" not in args
+			if "drop" in args: street.trial=MassTrial.DROP
+			if "roof" in args: street.trial=MassTrial.ROOF
+			if "floor" in args: street.trial=MassTrial.FLOOR
+		else:
+			street=Destruction.new()
+			street.enabled="old" not in args
 		if "pier" in args: street.trial=Destruction.CABIN
 		if "coolant" in args: street.trial=Destruction.DIESEL
 		if "windshield" in args: camera.view=Rig.GLASS
@@ -95,6 +103,25 @@ func advance()->void:
 			row.systems=street.cars.map(func(c):return c.mechanics.cooling.state())
 			row.parts=street.cars.map(func(c):return [c.mounts.yielded(),c.mounts.loose.keys()])
 			row.panes=street.cars.map(func(c):return [c.car.glazing.stars,c.car.glazing.broken_count,c.car.glazing.bursts])
+	if street is MassTrial:
+		var car=street.focus_car()
+		var com:Vector3=car.to_global(car.center_of_mass)
+		row.height=com.y
+		row.vy=car.linear_velocity.y
+		row.spin=car.angular_velocity.length()
+		row.highest=street.apex
+		row.air=street.air_time
+		row.landed=street.first_touch
+		row.down=street.touch_speed
+		row.support=car.grounded
+		row.mass=car.mass
+		row.spring=car.wheels.values().map(func(w):return roundi(w.compression*1000.) if w.load>0. else 0)
+		row.loads=car.wheels.values().map(func(w):return roundi(w.load))
+		row.roof=car.car.wreck.depth[4]*1000.
+		row.floor=car.shell_load.floor_crush*1000. if car.shell_load else 0.
+		row.twist=rad_to_deg(car.shell_load.twist) if car.shell_load else 0.
+		row.secondary=street.loose_hits.secondary
+		row.work=street.loose_hits.work
 	trace.append(row)
 	if folder=="" and tick==last: finish()
 
@@ -123,6 +150,9 @@ func finish()->void:
 		"events":street.events,"ticks":drawing,"contacts":street.contacts,"timings":stats}
 	if street is Motorway: data.version=9 if street.latest else 8
 	if street is Destruction: data.version=10 if street.enabled else 9
+	if street is MassTrial:
+		data.version=11 if street.modern else 10
+		data.trial=street.trial
 	if folder or "log" in args:
 		if not folder:
 			folder=args[args.find("log")+1]
@@ -132,5 +162,6 @@ func finish()->void:
 		file.close()
 	print("JUNCTION ",JSON.stringify(trace.back())," timing ",stats)
 	var ok:=last<66 or street.first>0.
+	if street is MassTrial and street.trial>=MassTrial.DROP: ok=last<66 or street.first_touch>0.
 	if ok: print("ANKA JUNCTION OK")
 	quit(int(not ok))

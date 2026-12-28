@@ -22,7 +22,7 @@ func _ready()->void:
 	store_x=11.8
 	latest=true
 	destruction=enabled
-	reactions.deform_cabin=enabled and trial!=DIESEL
+	reactions.deform_cabin=enabled and trial in [CHAIN, CABIN]
 	super._ready()
 	mode="wreck"
 	_pier()

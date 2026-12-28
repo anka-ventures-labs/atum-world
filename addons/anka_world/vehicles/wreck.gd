@@ -70,6 +70,9 @@ var loading_front := false # the current update already represents one physical 
 var form: Dictionary
 ## Metres that the nose, tail, left, right and roof are in, at most.
 var depth := PackedFloat32Array([0, 0, 0, 0, 0])
+## Residual upward bends at the four ends of the lower rails, in the order
+## front left, front right, rear left, rear right. Independent of roof crush.
+var rails := Vector4.ZERO
 ## Numbers of the panes and lamps in `form` that are gone.
 var gone := {}
 ## Cracks in what holds together: Vector4(place, how far they run).
@@ -106,6 +109,7 @@ func heal() -> void:
 		none.resize(_columns(face).x * _columns(face).y)
 		_k.append(none)
 	depth.fill(0.0)
+	rails = Vector4.ZERO
 	gone.clear()
 	cracks.clear()
 	flat.clear()
@@ -117,7 +121,11 @@ func whole() -> bool: return _field.is_empty() and gone.is_empty() and cracks.is
 
 
 ## For a saved game, and back.
-func state() -> Dictionary: return {} if whole() else {"pressed": _k.duplicate(true), "depth": depth.duplicate(), "gone": gone.keys(), "cracks": cracks.duplicate(), "flat": flat.keys()}
+func state() -> Dictionary:
+	if whole(): return {}
+	var out := {"pressed": _k.duplicate(true), "depth": depth.duplicate(), "gone": gone.keys(), "cracks": cracks.duplicate(), "flat": flat.keys()}
+	if rails != Vector4.ZERO: out.rails = rails
+	return out
 
 
 func restore(from: Dictionary) -> void:
@@ -128,6 +136,7 @@ func restore(from: Dictionary) -> void:
 	if pressed.size() == 5 and range(5).all(func(i): return pressed[i].size() == _k[i].size()):
 		_k = pressed.duplicate(true)
 		depth = PackedFloat32Array(from.get("depth", depth))
+		rails = from.get("rails", Vector4.ZERO)
 	for i in from.get("gone", []): if i < form.panes.size(): gone[i] = true
 	cracks.assign(from.get("cracks", []))
 	for key in from.get("flat", []): flat[key] = true
@@ -213,7 +222,9 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 	var a := _along(face)
 	var u := 2 if a == 0 else 0
 	var h := 2 if a == 1 else 1
-	var law: Array = form.crush.get(NAMES[face], CRUSH[NAMES[face]]).map(func(x): return x * CURVED[NAMES[face]])
+	var law: Array = form.crush.get(NAMES[face], CRUSH[NAMES[face]])
+	var yield_force: float = law[0] * CURVED[NAMES[face]]
+	var hardening: float = law[1] * CURVED[NAMES[face]]
 	var wide: float = patch.get("wide", INF)
 	var low: float = patch.get("low", 0.0) if h == 1 else at.z - wide
 	var high: float = patch.get("high", INF) if h == 1 else at.z + wide
@@ -223,10 +234,17 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 	var tilt := 0.0
 	if wide > 0.3 and absf(into[a]) > 0.2: tilt = clampf(-into[u] / absf(into[a]), -1.5, 1.5)
 	var weighted:bool = continuous_front and face == FRONT and not patch.get("skin", false)
-	var rows := [] # column, how far its metal is from the face, share of the strength, how much later it is met, its depth now
+	# Column, distance from face, strength share, tilt offset, current depth, coverage.
+	var rows := []
+	# The vertical strength profile is common to every column on this face.
+	var profile := PackedFloat64Array()
+	for j in many.y: profile.append(_strength(j, h))
+	var surface: PackedFloat32Array = form.near[face]
+	var pressed: PackedFloat32Array = _k[face]
+	var origin: Vector3 = form.from
 	var lead := -INF
 	for i in many.x:
-		var there: float = form.from[u] + i * step[u]
+		var there: float = origin[u] + i * step[u]
 		if absf(there - at[u]) > wide + step[u] * 0.5: continue
 		# Each partially loaded column has a continuous ramp across its cell.
 		# Use the same coverage in the work integral and in the final shape.
@@ -237,16 +255,16 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 		var strong := 0.0
 		# What lies far behind the front of its column, such as the back of a grille, bears nothing.
 		var first := INF
-		for j in many.y: if _strength(j, h) == 1.0 or h != 1: first = minf(first, form.near[face][i + j * many.x])
-		for j in many.y: strong += _strength(j, h) if form.near[face][i + j * many.x] < first + BEHIND else 0.0
+		for j in many.y: if profile[j] == 1.0 or h != 1: first = minf(first, surface[i + j * many.x])
+		for j in many.y: strong += profile[j] if surface[i + j * many.x] < first + BEHIND else 0.0
 		if strong <= 0.0: continue
 		for j in many.y:
 			var col := i + j * many.x
-			var near: float = form.near[face][col]
-			var up: float = form.from[h] + j * step[h]
+			var near: float = surface[col]
+			var up: float = origin[h] + j * step[h]
 			if not is_finite(near) or up < low - step[h] * 0.5 or up > high + step[h] * 0.5: continue
-			var k: float = _k[face][col]
-			rows.append([col, near, (_strength(j, h) / strong if near < first + BEHIND else 0.0) * step[u], tilt * there, k * _share(near, k, face), cover])
+			var k: float = pressed[col]
+			rows.append([col, near, (profile[j] / strong if near < first + BEHIND else 0.0) * step[u], tilt * there, k * _share(near, k, face), cover])
 			lead = maxf(lead, tilt * there - near)
 	if rows.is_empty(): return 0.0
 	var least := 0.0
@@ -264,17 +282,28 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 	for share in width.values(): loaded += share
 	var elastic := smoothstep(.16,.44,wide)*.8+.2 if weighted else (.2 if wide < .3 else 1.)
 	# A compliant impact has already set aside its recoverable energy.
-	var left: float = energy if patch.get("plastic",false) else energy - .5 * law[0] * law[0] / law[1] * step[u] * loaded * elastic
+	var left: float = energy if patch.get("plastic",false) else energy - .5 * yield_force * yield_force / hardening * step[u] * loaded * elastic
 	if left <= 0.0: return 0.0
 	var most: float = form.size[a] * (0.42 if a == 2 else 0.6 if a == 0 else 0.5)
 	# What came in from the other side is in the way.
-	if a != 1: most = clampf(form.size[a] * 0.75 - depth[face ^ 1], 0.0, most)
+	if a == 1: most = minf(most, patch.get("ceiling", most))
+	else: most = clampf(form.size[a] * 0.75 - depth[face ^ 1], 0.0, most)
+	# Retain every surface for the final displacement. Only the load-bearing
+	# columns can contribute to the work integral. Keep their data at full
+	# precision and in contact order throughout all 18 bisection steps.
+	var contacts := PackedFloat64Array()
+	for row in rows:
+		if row[2] == 0.: continue
+		for j in range(1,6): contacts.append(row[j])
 	for i in 18:
 		var mid := (least + most) * 0.5
 		var work := 0.0
-		for row in rows:
-			var c: float = (mid + row[3] - lead - row[1]) * row[5]
-			if c > row[4]: work += row[2] * (law[0] * (c - row[4]) + 0.5 * law[1] * (c * c - row[4] * row[4]))
+		for r in range(0, contacts.size(), 5):
+			var c := (mid + contacts[r+2] - lead - contacts[r]) * contacts[r+4]
+			var before := contacts[r+3]
+			if c <= before: continue
+			work += contacts[r+1] * (yield_force * (c - before) + 0.5 * hardening * (c * c - before * before))
+			if work >= left: break
 		if work < left: least = mid
 		else: most = mid
 	return _pushed(face, rows, least, lead, came, batch)
@@ -415,6 +444,11 @@ func _bend() -> void:
 		var k := _dragged(face)
 		var near: PackedFloat32Array = form.near[face]
 		var pitch := step[a]
+		# Address the packed grid with a signed stride along this face.
+		# Skip constructing a transposed Vector3i for every touched voxel.
+		var stride := 4 * (n.x*n.y if a == 2 else n.x if a == 1 else 1)
+		var edge_offset := (n[a]-1) * stride if sign_ < 0. else 0
+		if sign_ < 0.: stride = -stride
 		var corner := fold_corners and a == 0 and maxf(depth[FRONT],depth[REAR]) > .02
 		for col in k.size():
 			var deep := k[col]
@@ -436,13 +470,13 @@ func _bend() -> void:
 			if corner:
 				edge = .50 - .68 * mini(i, n.z - 1 - i) * step.z
 				if edge > -.28: height = smoothstep(.28,.78,up) * (1. - smoothstep(1.12,1.5,up))
+			var base := i + n.x*j if a == 2 else n.x*(j + i*n.y) if a == 0 else i + j*n.x*n.y
+			var start := 4*base + edge_offset
 			for q in n[a]:
 				var d: float = q * pitch
 				var share := 1.0 - d / reach
 				if share <= 0.0: break
-				var slice := q if sign_ > 0.0 else n[a] - 1 - q
-				var cell := Vector3i(i, j, slice) if a == 2 else Vector3i(slice, j, i) if a == 0 else Vector3i(i, slice, j)
-				var at_ := (cell.x + (cell.y + cell.z * n.y) * n.x) * 4
+				var at_ := start + q*stride
 				_field[at_ + a] += sign_ * deep * share
 				if height > 0. and absf(d - edge) < .28:
 					# Each end is already integrated into the field. Only
@@ -464,7 +498,35 @@ func _bend() -> void:
 		# The roof is always last and needs no separate copy.
 		if sheet_metal and face < TOP: _prefix[face] = _field.duplicate()
 	_start = TOP if sheet_metal else 0
-	if not any: _field.clear()
+	if rails != Vector4.ZERO:
+		_bend_floor(n, step)
+	elif not any: _field.clear()
+
+
+## Fold the rail field into the same grid as all five exterior faces.
+## A twisted floor lifts one sill and twists the opposite end less.
+## Keep this out of prefix caches so another blow cannot apply it twice.
+func _bend_floor(n: Vector3i, pitch: Vector3) -> void:
+	var weight := PackedFloat32Array()
+	for iy in n.y:
+		weight.append(1. - smoothstep(.15, .85, iy * pitch.y / form.size.y))
+	for iz in n.z:
+		var rear := smoothstep(.12, .88, iz * pitch.z / form.size.z)
+		var left := lerpf(rails.x, rails.z, rear)
+		var right := lerpf(rails.y, rails.w, rear)
+		for ix in n.x:
+			var lift := lerpf(left, right, smoothstep(.12, .88, ix * pitch.x / form.size.x))
+			if lift < .0001: continue
+			for iy in n.y:
+				var slot := 4 * (ix + n.x * (iy + iz * n.y))
+				_field[slot + 1] += lift * weight[iy]
+
+
+## Plastic displacement, to be committed alongside other loads with flush_batch().
+func bend_rails(stroke: Vector4) -> void:
+	if stroke == rails: return
+	rails = stroke
+	_pending_bend = true
 
 
 # The lid before the windscreen, or behind the rear one, folds up: its length stays, and the room for it does not.

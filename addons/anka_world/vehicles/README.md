@@ -1,5 +1,33 @@
 # vehicles
 
+## Weight and landings 11.0
+
+[Six review trials](../../../tools/impact/README.md#vehicle-weight-110) use these options together. The existing car folders, installed games and earlier scenes keep their settings.
+
+* For the free chassis, set `adaptive`, `dynamics6` and `weighted` before `take()`. Supply a worn car, mass in kg, launch velocity in m/s and centre height in metres. The street also uses `pair_crush`, `multi_crush` and `assemblies`. Jolt still integrates translation and rotation. Rolling and sliding are never keyframed.
+* [Shell loads](shell.md) describe progressive roof compression and permanent rail lift. The same displacement grid supplies the visuals and the collision skin. The last grid remembers rail changes even with unchanged front, rear, side and roof depths.
+* [Stock compartments](bay.md) add a fitted engine bay or front trunk and underbody. These follow the grid visually. Individual engine components have no separate mass, joints or collision bodies.
+* [Secondary contacts](../../../tools/impact/debris11.md) document the review scene's handling of released hardware, damage limits and controlled launches.
+
+### Estimating rotation and tyre support
+
+`ride_load.gd` uses the fleet regressions from Allen, Klyde, Rosenthal and Smith, [Estimation of Passenger Vehicle Inertial Properties and Their Effect on Stability and Handling](https://doi.org/10.4271/2003-01-0966), 2003, [equation 17 and tables 2–4](https://www.jurispro.com/files/articles/RWadeAllen.pdf). Convert the wheelbase, mean track and vehicle height to feet, mass to the corresponding weight in pounds, and the result from slug ft² to kg m². X is pitch, Y yaw and Z roll. The 2,350 kg Defender with a 2.803 m wheelbase, 1.5932 m track and 1.962 m height gives approximately 4,566, 4,582 and 1,068 kg m². The inertia no longer changes when a convex strip replaces a box. A change in vehicle mass scales all three moments in proportion to mass, preserving the radii of gyration. Unusable dimensions fall back to the engine default.
+
+These are estimates from historical fleet data. They cannot reproduce the actual mass distribution of a modern EV or loaded 4×4. We assume principal axes aligned with the car and fixed centre height. Losing a door does not relocate that centre. The metal contact material uses friction 0.34 and bounce 0.018. Loaded wheel grip remains separate. At their lowest compression the tyre rays gradually load over the first 90 mm of travel. Each sound corner uses a spring rate of 92 per second squared times quarter mass, compression and rebound damping rates of 12.8 and 18.8 per second, an anti-roll term from the previous tick, and a progressive bump stop between 69 and 125 mm. The support force cannot pull the car down. Gravity and the time step are unchanged. All suspension and contact settings are gameplay estimates.
+
+### Cost and checks
+
+The crush solver now samples the vertical strength profile once per face and packs only columns with nonzero resistance into the work integral. It preserves their order, all 18 bisections and all surface rows for displacement. Each column traverses the grid with a signed stride. The suspension reuses a ray query per chassis. A seeded comparison against commit `dd13bae` tried 32 sequences of 10 presses on each stock model across all five faces with varied angles, widths and loads. Hashes of the displacement grid, peak depths, columns and save state matched after each sequence was accumulated. One of the 960 strikes added no deformation in either build.
+
+The ten-strike sequence from `tests/anka_metal10.gd` was timed headless with sheet metal, corner folds and continuous front enabled. For each run, discard four warmup sequences and measure 35 sequences per car with a repair before each sequence. Time the press only. The ranges below cover three runs per build alternating 10, 11, 11, 10, 10, 11 on shared Linux with Godot 4.7.2. The reference uses the actual previous commit. The in-game comparison changes vehicle settings and shares the faster calculation.
+
+| Per press, ms | 10.0 median | 11.0 median | 10.0 p95 | 11.0 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Model Y | 1.86–2.24 | 1.35–1.61 | 4.67–4.84 | 3.54–4.23 |
+| Defender | 2.42–2.53 | 1.99–2.13 | 6.12–6.23 | 5.44–5.53 |
+
+Use `tests/anka_ride11.gd` to check the tensor reference, invented compact-car dimensions, mass changes, force direction, wear and travel limits. The companion tests are `anka_shell11.gd`, `anka_bay11.gd`, `anka_debris11.gd` and `anka_weight11.gd`. See the review trials for whole-scene timings.
+
 ## Vehicle destruction 10.0
 
 The opt-in [sheet metal](metal.md), [progressive body mounts](parts.md) and [automotive glass](glass.md) use an existing car, damage grid and rigid chassis. Each linked note includes model coverage, estimates, tests and costs. The [wreck trials](../../../tools/impact/README.md#vehicle-destruction-100) show the combinations.

@@ -1,5 +1,11 @@
 # Change log
 
+## Living physics 11.0 · 28 December 2026
+
+Atum World gains optional vehicle inertia from mass and dimensions, progressive spring and damper loading, staged roof deformation, persistent floor rail bending and fitted compartments for three stock cars. The crush solver reuses strength profiles and integrates only load-bearing columns. Earlier vehicle options and saves remain available.
+
+The [weight trials](tools/impact/README.md#vehicle-weight-110) add six paired tests with a dedicated save and 60 Hz telemetry. The released-part damage listener stays in the review scene pending wider use. Five new tests cover the handling model, vertical impacts, internal geometry, secondary impacts and playable controls. The engine bay is visual, the vehicle is a single rigid body and the coefficients are estimates. Collision spikes can still exceed a frame budget.
+
 ## Living physics 10.0 · 27 December 2026
 
 Atum World gained opt-in [vehicle destruction](addons/anka_world/vehicles/README.md#vehicle-destruction-100). Repeated loads buckle the skin, stress individual mounts, shed rigid panels and break the affected glass. Radiator and oil pan damage can cut propulsion. The Model Y cabin follows front bulkhead intrusion.
