@@ -82,8 +82,8 @@ def check_bend(rays, region, limit):
     expected /= np.linalg.norm(expected, axis=-1, keepdims=True)
     cosine = np.sum(expected * rays[1:-1], axis=-1)
     error = np.degrees(np.arccos(np.clip(cosine, -1, 1)))
-    print(f"VF 7 bonnet {region}: peak bend {error.max():.3f} degrees")
-    assert np.isfinite(error).all() and error.max() < limit, "Kink in bonnet reflection"
+    print(f"VF 7 {region}: peak bend {error.max():.3f} degrees")
+    assert np.isfinite(error).all() and error.max() < limit, f"Kink in {region} reflection"
 
 
 v, triangles = body["body", "paint"]
@@ -92,13 +92,13 @@ across = np.linspace(-.379, .379, 380)
 rays = reflected(v, triangles, paint_normals, across, along)
 # At this pitch the fitted centre turns by at most 0.09 degrees.
 # Thinning the centre to the same tolerance as the creases facets its highlight.
-check_bend(rays, "centre lengthwise", .12)
-check_bend(rays.transpose(1, 0, 2), "centre crosswise", .12)
+check_bend(rays, "bonnet centre lengthwise", .12)
+check_bend(rays.transpose(1, 0, 2), "bonnet centre crosswise", .12)
 # The sharp crosswise changes on the creases themselves are intentional.
 for side in (-1, 1):
     across = np.sort(side * np.linspace(.461, .619, 80))
     rays = reflected(v, triangles, paint_normals, across, along)
-    check_bend(rays, f"crease {side:+d}", .30)
+    check_bend(rays, f"bonnet crease {side:+d}", .30)
 
 
 # Reflected elevation should flow along the paint beside the vertical lamp.
@@ -111,6 +111,49 @@ for side in (-1, 1):
     travel = np.sum(np.abs(np.diff(elevation, axis=0)), axis=0)
     print(f"VF 7 rear reflection {side:+d}: {travel.max():.2f} degrees")
     assert np.isfinite(travel).all() and travel.max() < 20, "Unfair reflection beside rear lamp"
+
+
+# Follow each crease in side view. A flat horizontal scan would cross
+# the intended sharp fold. Track rays 12 to 70 mm above it every 2 mm.
+def check_door(part, side, start, intercept, slope, direction):
+    points, faces = body[part, "paint"]
+    y = np.linspace(.89, 1.15, 261)
+    z = start + .002 * np.arange(201)
+    rays = reflected(points, faces, normals_by_part[part, "paint"], y, z, axis=0, sign=side)
+    angle = np.degrees(np.arctan2(rays[..., 1], side * rays[..., 0]))
+    heights = intercept + slope*z[:, None] + np.arange(12, 72, 2) / 1000
+    tracks = np.stack([np.interp(h, y, row) for h, row in zip(heights, angle)])
+    step = direction * np.diff(tracks, axis=0)
+    backward = np.maximum(-step, 0).sum(axis=0).max()
+    bend = np.abs(np.diff(step, axis=0)).max() / 2
+    print(f"VF 7 {part} shoulder {side:+d}: reverse {backward:.3f}, bend {bend:.3f} degrees")
+    assert step.sum(axis=0).min() > 2, "Missing reflection sweep on door"
+    assert backward < .4 and bend < .10, "Door reflection turns back or kinks"
+
+    # Sweeping along the broad door below the handles reveals long facets
+    # missed by the scan along the crease. Include the fore/aft component.
+    height = np.linspace(.575, .84, 134)
+    lower_start = -.69 if direction < 0 else .32
+    lower = reflected(points, faces, normals_by_part[part, "paint"], height,
+                      lower_start + .002 * np.arange(301), axis=0, sign=side)
+    check_bend(lower, f"{part} lower panel {side:+d}", .03)
+
+
+normals_by_part = {(part, finish): n for part, finish, _, n, _, _ in rows}
+for side, door in ((-1, "door-fl"), (1, "door-fr")):
+    check_door(door, side, -.62, .965, .053, -1)
+    check_door("body", side, .36, 1.008, .068, 1)
+
+
+# The bow should carry the highlight up the windscreen without flattening
+# or turning back near the header. Compare successive 20 mm steps in plan.
+glass_key = "body", "windscreen"
+rays = reflected(*body[glass_key], normals_by_part[glass_key],
+                 np.linspace(-.50, .50, 101), np.linspace(-1.04, -.44, 31))
+turn = np.diff(np.degrees(np.arctan2(rays[..., 2], rays[..., 1])), axis=0)
+spread = np.ptp(turn, axis=0).max()
+print(f"VF 7 glass turn: {turn.min():.3f} to {turn.max():.3f}, spread {spread:.3f} degrees")
+assert turn.min() > .10 and turn.max() < 1.05 and spread < .55, "Uneven windscreen curvature"
 
 
 # Look down through the corners of the screen, header and A-pillars.
@@ -172,9 +215,28 @@ for side in [-1, 1]:
     for row in surface:
         above = np.flatnonzero(row > 1.)
         assert len(above) > 100, "Missing upper wing"
+        assert np.diff(above).max() == 1, "Gap across upper wing"
         steps.append(np.max(np.abs(np.diff(row[above]))))
     print(f"VF 7 bonnet shoulder {side:+d}: {max(steps) * 1000:.1f} mm")
-    assert max(steps) < .015, "Bonnet and wing diverge"
+    assert max(steps) < .0065, "Bonnet and wing diverge"
+
+
+# View the rounded corner at 45 degrees, moving a quarter millimetre
+# per ray. Follow the top join as it sweeps rearward. The bonnet shut
+# line farther down the wing is a separate, deliberately sharp cut.
+for side in (-1, 1):
+    diagonal = np.array([[side, side, 0], [-1, 1, 0], [0, 0, np.sqrt(2)]]) / np.sqrt(2)
+    across = np.linspace(-.20, -.136, 257)
+    along = np.linspace(-1.50, -1.25, 51)
+    points, faces = body["body", "paint"]
+    rays = reflected(points @ diagonal, faces, paint_normals @ diagonal, across, along)
+    cosine = np.sum(rays[:, :-1] * rays[:, 1:], axis=2)
+    middle = (across[1:] + across[:-1]) / 2
+    join = -.146 - .145 * (along + 1.50)
+    strip = np.abs(middle - join[:, None]) < .006
+    turn = np.degrees(np.arccos(np.clip(cosine[strip], -1, 1))).max()
+    print(f"VF 7 wing reflection {side:+d}: {turn:.2f} degrees")
+    assert turn < 3, "Abrupt reflection across bonnet shoulder"
 
 
 # Check that the projector is visible through each housing on axis.

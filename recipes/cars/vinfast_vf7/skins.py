@@ -43,7 +43,10 @@ def fair_front_glass(pane, roof):
     """
     glass = pane.C.reshape(6, 6, 3)
     across = [1, 1, .90, .61, .26, 0]
-    glass[:, :, 1] += np.outer(across, [0, 5, 16, 18, 2.7, -3]) / 1000
+    # Equalise the change of slope along the screen. Least squares on
+    # curvature over the centre section, regularised against the g7 fit.
+    # Both ends stay fixed, so the four wsT projections do not move.
+    glass[:, :, 1] += np.outer(across, [0, 7.4, 15.5, 15.2, 3.6, -3]) / 1000
     glass[:, :, 2] += np.outer(across, [0, 0, -5, -6, 2, 6]) / 1000
     pane.grid()
 

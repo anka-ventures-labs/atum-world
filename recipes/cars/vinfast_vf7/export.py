@@ -58,7 +58,9 @@ if __name__ == "__main__":
     H = pickle.load(open(WORK / "body.pkl", "rb"))
     info = json.loads((WORK / "body.json").read_text())
     PANE = info["pane"]
-    TOL = dict(paint=0.00015, rubber=0.0009, rim=0.0004, trim=0.0004, black=0.00035, metal=0.0005, alloy=0.0003, aero=0.0004, chrome=0.0003, piano=0.00006)
+    # Allow 0.10 mm more simplification on black trim so the door panels
+    # can keep their normals within the same whole-body triangle budget.
+    TOL = dict(paint=0.00015, rubber=0.0009, rim=0.0004, trim=0.0004, black=.00045, metal=0.0005, alloy=0.0003, aero=0.0004, chrome=0.0003, piano=0.00006)
     clear = ("paint", "black", "tint", "trim", "lens", "smoke", "roof", "windscreen", "rearscreen", "pane-l", "pane-r", "mirror")
     out = WORK / "body.glb"
     # Preserve bends and shading normals where a clear coat reflects long lines.
@@ -73,8 +75,28 @@ if __name__ == "__main__":
     # Keep the sampled crown as well as the long ridges. Even in the
     # shallow centre, large triangles make the moving highlight facet.
     bonnet = (abs(x) < .648) & (z > -2.03) & (z < -1.27) & (y > .82)
+    # The front door is a separate rigid part. Preserve matching paint
+    # directions over the shoulder of each door when reducing the shell.
+    points = np.vstack([paint] + [
+        v for part in ("door-fl", "door-fr") for v, _, _ in H[part, "paint"]
+    ])
+    x, y, z = points.T
+    front = (z > -.68) & (z < -.14)
+    back = (z > .28) & (z < .87)
+    line = np.where(front, .965 + .053*z, 1.008 + .068*z)
+    shine = (front | back) & (abs(x) > .78) & (y > line + .003) & (y < line + .08)
+    # Preserve the broad convex panels below the character lines.
+    panel = (abs(x) > .79) & (y > .545) & (y < .868)
+    panel &= ((z > -.721) & (z < -.075)) | ((z > .295) & (z < .946))
+    # Keep the shared section across the top join under reduction with
+    # baked lighting too. Its reflected highlight is narrow and steep.
+    diagonal = (abs(x) - y) / np.sqrt(2)
+    corner = (z > -1.53) & (z < -1.21) & (abs(x) > .72)
+    corner &= abs(diagonal + .146 + .145*(z + 1.50)) < .013
+    held = np.vstack([paint[bonnet], points[shine | panel | corner]])
+    print("Held door vertices", (shine | panel).sum())
     pack.write(
-        H, str(out), held={"paint": paint[bonnet]}, mirrors=mirrors, error=TOL, turn=dict.fromkeys(clear, 0.02), tone={"paint": 0.003, "black": 0.0015, "trim": 0.001}, rounded=CURVED,
+        H, str(out), held={"paint": held}, mirrors=mirrors, error=TOL, turn=dict.fromkeys(clear, 0.02), tone={"paint": 0.003, "black": 0.0015, "trim": 0.001}, rounded=CURVED,
         shade=dict(clear=GLASS, ground=[-0.93, -2.25, 0.93, 2.2], alone=["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"], samples=int(os.environ.get("SAMPLES", 128))), kept=kept or fast, seams=dict(paint=0.006, black=0.006), tmp=str(WORK / ("bake-none" if fast else "bake-body")),
     )  # fmt: skip
     ASSET.mkdir(parents=True, exist_ok=True)

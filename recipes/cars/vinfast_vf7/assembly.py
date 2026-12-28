@@ -161,9 +161,26 @@ def width(points):
     rear = blend(z, 1.60, 1.86) * blend(abs(x), .802, .918)
     return -np.sign(x) * (front * lip * blend(-z, 1.97, 1.84) + .013 * rear * blend(y, .78, .55) * blend(y, .27, .49))
 
+
+def door_crown(points):
+    """Ease the front of the shoulder into the rising g7 handle line.
+
+    Just above the line the two creases pull the reflection in opposite
+    directions. Add up to 1.7 mm of crown, dying out before the window rail.
+    """
+    x, y, z = points.T
+    level = y - .053*z
+    height = blend(level, .970, 1.080) * blend(level, 1.14, 1.080)
+    along = blend(z, -.36, -.15) * blend(z, .024, -.158)
+    return .0017 * np.sign(x) * height * along
+
+
 def fit_body(heap):
     """Move every adjoining piece with the paint. Leave the chassis and running gear fixed."""
     for (part, finish), pieces in heap.items():
+        if part in ("door-fl", "door-fr") and finish in ("paint", "black"):
+            for i, item in enumerate(pieces):
+                pieces[i] = displace(item, 0, door_crown)
         if part != "body" or finish == "liner":
             continue
         for i, item in enumerate(pieces):
@@ -173,6 +190,96 @@ def fit_body(heap):
             if np.abs(z).max() > 1.60 and np.abs(x).max() > .802 and y.min() < .78:
                 item = displace(item, 0, width)
             pieces[i] = item
+
+
+class Shoulder:
+    """One rounded section through the two survey sheets, before panel cuts.
+
+    In the transverse plane x-y increases both going out over the bonnet
+    and going down the wing. Fit x+y in these coordinates to avoid the
+    near-vertical tangent beside the bonnet shut line.
+    """
+    def __init__(self, bonnet, wing):
+        from scipy.interpolate import LinearNDInterpolator
+        # Sample either side of the corner on the original fit. The only
+        # traces of the large bonnet ridges are well inboard of this strip.
+        z = np.linspace(-1.62, -1.16, 47)
+        edge = wing.P.reshape(*wing.shape, 3)[:, -1]
+        edge = edge[(edge[:, 0] > .65) & (edge[:, 2] < -.75)]
+        x, y, along = edge[np.argsort(edge[:, 2])].T
+        fit = lambda values: np.poly1d(np.polyfit(z + 1.4, values, 3))
+        self.corner = fit(np.interp(z, along, x-y))
+
+        def limits(sheet, end):
+            x, y, along = sheet.P.T
+            take = (x > .66) & (along < -.78) & (along > -1.85) & (y > .775)
+            model = LinearNDInterpolator(np.c_[x-y, along][take], (x+y)[take])
+            at = self.corner(z+1.4) + end
+            height = model(at, z)
+            slope = (model(at+.004, z) - model(at-.004, z)) / .008
+            if not np.isfinite([height, slope]).all():
+                raise ValueError("Missing bonnet or wing section")
+            return fit(height), fit(slope)
+
+        self.a, self.da = limits(bonnet, -.045)
+        self.b, self.db = limits(wing, .055)
+
+    @staticmethod
+    def extent(z):
+        return blend(z, -1.62, -1.51) * blend(z, -1.17, -1.25)
+
+    def section(self, s, z):
+        # Hermite interpolation across 100 mm of diagonal coordinate.
+        t = (s + .045) / .100
+        r = z + 1.4
+        h = ((1-t)**2 * ((1+2*t)*self.a(r) + .100*t*self.da(r))
+             + t**2 * ((3-2*t)*self.b(r) + .100*(t-1)*self.db(r)))
+        d = s + self.corner(r)
+        return np.stack([.5*(h+d), .5*(h-d), z], axis=-1)
+
+    def bridge(self, strip):
+        """Keep the return tucked in, but shade it like the adjoining sheets."""
+        v, n, f = strip
+        x, y, z = v.T
+        s = x - y - self.corner(z + 1.4)
+        step = .00001
+        across = self.section(s+step, z) - self.section(s-step, z)
+        along = self.section(s, z+step) - self.section(s, z-step)
+        normal = np.cross(along, across)
+        normal /= np.linalg.norm(normal, axis=1)[:, None]
+        w = self.extent(z)[:, None]
+        normal = (1-w)*n + w*normal
+        return v, normal / np.linalg.norm(normal, axis=1)[:, None], f
+
+    def fair(self, p):
+        x, y, z = p.T
+        s = x - y - self.corner(z + 1.4)
+        w = self.extent(z) * blend(s, -.045, -.034) * blend(s, .055, .044)
+        return p + w[:, None] * (self.section(s, z) - p)
+
+
+class ShoulderSheet:
+    """Adjust the sheet and its tangents together, before adding the rolled rim."""
+
+    def __init__(self, sheet, shoulder):
+        self.sheet, self.shoulder = sheet, shoulder
+
+    def eval(self, u, v):
+        return self.shoulder.fair(self.sheet.eval(u, v))
+
+    def frame(self, u, v):
+        a, b, n = self.sheet.frame(u, v)
+        p = self.sheet.eval(u, v)
+        corner = (p[:, 2] > -1.62) & (p[:, 2] < -1.17) & (p[:, 0] > .68)
+        if corner.any():
+            for tangent in (a, b):
+                q = p[corner]
+                d = tangent[corner] * .00001
+                tangent[corner] = (self.shoulder.fair(q+d) - self.shoulder.fair(q-d)) / .00002
+            normal = np.cross(a[corner], b[corner])
+            normal /= np.linalg.norm(normal, axis=1)[:, None]
+            n[corner] = normal * np.sign(np.sum(normal*n[corner], axis=1))[:, None]
+        return a, b, n
 
 
 def aerial(heap, roof, length):

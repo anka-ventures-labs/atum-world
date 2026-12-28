@@ -13,16 +13,25 @@ H=Heap()
 assembly.platform(H)
 folds()
 B,HD,WS,RF,SG=[Skin(SK[n]) for n in('band','bonnet','screen','roof','side')]
+corner_fit = assembly.Shoulder(SK['bonnet'].base, SK['band'].base)
+def panel_sheet(s):
+    if s is HD or s is B:
+        return assembly.ShoulderSheet(s.S, corner_fit)
+    return s.S
+
 UB,VB=B.F.pu[-1],B.F.pv[-1]
 def cut(s,part,fin,poly,mirror=True,dark='black',**k):
     w=[]
     for p in getattr(poly,'geoms',[poly]):
         if p.area>3e-5:
-            v,n,f=panels.cut(s.S,s.F,p,walls=w,**k); mid=np.abs(v[:,0])<1e-3; n=n.copy(); n[mid,0]=0; H.put(part,fin,(v,nrm(n),f),mirror=mirror)
+            v, n, f = panels.cut(panel_sheet(s), s.F, p, walls=w, **k)
+            n = n.copy()
+            n[np.abs(v[:, 0]) < 1e-3, 0] = 0
+            H.put(part, fin, (v, nrm(n), f), mirror=mirror)
     for m in w: H.put(part,dark,m,mirror=mirror)
 def back(s,part,poly,inset=.02,grow=.004,fin='black'):
     for p in getattr(poly,'geoms',[poly]):
-        if p.area>3e-4: H.put(part,fin,panels.cut(s.S,s.F,p.buffer(grow).intersection(sg.box(0,0,s.F.pu[-1],s.F.pv[-1])),gap=0,inset=inset,cell=.022,step=.02,radius=.001,depth=.002))
+        if p.area>3e-4: H.put(part,fin,panels.cut(panel_sheet(s),s.F,p.buffer(grow).intersection(sg.box(0,0,s.F.pu[-1],s.F.pv[-1])),gap=0,inset=inset,cell=.022,step=.02,radius=.001,depth=.002))
 f3=lambda s,p:s.on(A([p,A(p,float)+[1e-4,0,0]]))[0]
 clean=lambda q,lo=.004:q[q[:,0]>lo]
 poly=lambda q:panels.big(sg.Polygon(q).buffer(0))
@@ -77,7 +86,7 @@ opening=loop(lampO,28)
 cut(B,'body','paint',Pf.difference(opening),**SIDE); back(B,'body',Pf.difference(opening.buffer(-.004)))
 fl=loop(flap,60)
 fend=pick(R(.905,.80,-.98)); cut(B,'body','paint',fend.difference(fl),**SIDE); cut(B,'body','paint',fl,gap=.0030); back(B,'body',fend.intersection(sg.box(0,0,UB,VB-.022)),grow=0)
-xf=float(bon[len(bon)//2,0]); flank=between(xf,bon,VB,.6); print('flank',round(flank.area,4)); cut(B,'body','paint',flank,**SIDE); back(B,'body',flank.buffer(-.004),grow=0)
+xf=float(bon[len(bon)//2,0]); flank=between(xf,bon,VB,.6); print('flank',round(flank.area,4)); cut(B,'body','paint',flank,open=lambda q: q[:,1] > VB-.004,**SIDE); back(B,'body',flank.buffer(-.004),grow=0)
 def handle(v,o,q): return loop(B.lay(v,[(o[0]+x,o[1]+y) for x,y in q]),25).buffer(.0005)
 hF=handle('g7',(1600,980),[(222,545),(235,522),(345,517),(375,502),(396,502),(410,522),(400,539),(300,542)])
 hR=handle('g7',(2500,980),[(180,512),(192,490),(305,485),(335,468),(355,470),(375,490),(362,508),(270,511)])
@@ -264,7 +273,17 @@ def close(u,z0,z1,n=40):
     "bonnet and wall were fitted apart and differ by some millimetres along the shoulder: a narrow painted strip from edge to edge"
     z=np.linspace(z0,z1,n); by=lambda q:(lambda o:np.stack([np.interp(z,o[:,2],o[:,k]) for k in range(3)],1))(q[np.argsort(q[:,2])])
     a=by(HD.at(np.c_[np.full(200,u),np.linspace(.3,1,200)*HD.F.pv[-1]])); q=B.S.P.reshape(*B.S.shape,3)[:,-1]; b=by(q[(q[:,0]>.6)&(q[:,2]<-.6)])
-    H.put('body','paint',face(skin([a-[.004,.0015,0],a-[0,.0012,0],lerp(a,b,.5)+[.0008,.0002,0],b-[0,.0035,0],b-[.001,.010,0]],[1,2,2,1]),(30,6,-1.4)))
+    # Continue the same section between the open edges. Tuck both ends
+    # just underneath the panels and keep the original returns at the tips.
+    old = [a-[.004,.0015,0], a-[0,.0012,0], lerp(a,b,.5)+[.0008,.0002,0],
+           b-[0,.0035,0], b-[.001,.010,0]]
+    weight = corner_fit.extent(z)[:, None]
+    rails = []
+    for p, across, inset in zip(old, [-.014,-.008,-.002,.004,.010], [.001,.0003,0,.0001,.001]):
+        fair = corner_fit.section(across, z) - [inset, inset, 0]
+        rails.append(lerp(p, fair, weight))
+    strip = face(skin(rails, [1, 2, 2, 1]), (30, 6, -1.4))
+    H.put("body", "paint", corner_fit.bridge(strip))
 zc=float(bon3[np.argmax(bon3[:,2]),2]) if (bon3:=L3['bonnet']) is not None else 0; close(HD.F.pu[-1]-.001,-1.62,zc-.012); close(uc-.001,zc-.002,-1.000,24)
 # screen: dark border, clear middle
 ws=full(WS); U_,V_=WS.F.pu[-1],WS.F.pv[-1]

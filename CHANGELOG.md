@@ -1395,3 +1395,12 @@ The largest errors along the windscreen and bonnet in the side view fell from 27
 25.1 mm to 8.9 and 7.5 mm. The same 660 samples gave a 90th percentile of 8.8 mm.
 Only the VF 7 changed. The [recipe](recipes/cars/vinfast_vf7/README.md) records where the
 fit got worse and the cost of preserving the bonnet reflections.
+
+## VF 7 surface continuity · 28 December 2026
+
+Atum World gained [checks for moving reflections](tools/vehicles/PIPELINE.md) along
+creases, on broad door surfaces, over steep joins and up curved glass. The VF 7 now
+keeps the door highlights through mesh reduction, shares a rounded section between
+bonnet and wing, and carries a more even bow up to the windscreen header. The four
+meshes use 2.1% fewer bytes. Changes to geometry are confined to this car.
+The [recipe](recipes/cars/vinfast_vf7/README.md) records the limits and tradeoffs.

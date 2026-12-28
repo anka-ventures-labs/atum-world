@@ -41,7 +41,23 @@ def folds():
         S=SK[n]; F=panels.Flat(S); f=[]
         for k,q in L.items():
             if q['sheet']==n:
-                s=lean.Strip(S,F,q['line'],q['up'],q['down'],stations=120,**{a:q[a] for a in('axis','keep','sharp','crest') if a in q}); f.append(s.fold(q['above'],q['below'],q['ends'])); FOLD[k]=A(q['line'])
+                s=lean.Strip(S,F,q['line'],q['up'],q['down'],stations=120,**{a:q[a] for a in('axis','keep','sharp','crest') if a in q})
+                section = s.fold(q['above'], q['below'], q['ends'])
+                if k in ('shoulder', 'handle line'):
+                    # Work along the measured crease, keeping its position and
+                    # the difference in lean across it. Isolated changes in
+                    # slope here make reflections double back over the doors.
+                    from scipy.ndimage import gaussian_filter
+                    rise = section['rise']
+                    span = np.diff(s.t).mean()
+                    sigma = (.065 / span, .003 / np.diff(s.d).mean())
+                    u = section['line'][:, 0]
+                    weight = np.clip((4.22-u)/.55, 0, 1)
+                    weight *= np.clip((u-1.78)/.45, 0, 1)
+                    weight = weight**2*(3-2*weight)
+                    section['rise'] = rise + weight[:, None] * (gaussian_filter(rise, sigma) - rise)
+                f.append(section)
+                FOLD[k] = A(q['line'])
         if n == "bonnet":
             # Smooth small variations in the offset field, preserving the
             # original skin and the panel boundaries. Lengths are in metres.

@@ -267,3 +267,68 @@ Total across the four meshes changed by -2.02%. The first lighting run used 32 s
 Repacking the bonnet with cached lighting took 716.7 s. A verified unchanged release
 took 1.56 s inside the driver. These timings are observations on a shared
 four-core Linux runner, with concurrent tests. Target frame time remains unmeasured.
+
+## VF 7 surface continuity relative to `cd797da`
+
+Keep the finish, glass transmission, wheel centres and door pivots fixed. Compare
+the released close body with the previous one using `python3 tests/vf7.py`.
+The reflection checks use an orthographic viewer and the exported vertex normals.
+They measure surface direction independently of the scene, gloss and sky.
+
+| Largest value in the sampled region | Previous | New |
+| --- | ---: | ---: |
+| Backward angular travel along the doors | 2.123° | 0.119° |
+| Local bend under the handles | 0.206° | 0.015° |
+| Bonnet shoulder height change per transverse sample | 9.8 mm | 5.6 mm |
+| Range of turn per 20 mm step up one windscreen section | 0.984° | 0.449° |
+| Glass and roof outline error in `g6` | 12.49 mm | 9.36 mm |
+| Lower front corner error in `g4` | 5.29 mm | 6.04 mm |
+
+- **Doors.** In `flatmap.py`, smooth the rise field in the measured crease
+  coordinates over the door region. The filter widths are 65 mm along and 3 mm
+  across. Ease the start of the shoulder with up to 1.7 mm of estimated crown
+  above the handle line. Sample the reflected angle projected into the side
+  section along 30 tracks, 12–70 mm above each crease. Sum the steps against the
+  expected travel along each 400 mm track. Also bound the deviation from the
+  mean of the adjacent reflected rays on the broad panels at a 2 mm pitch.
+  The two sides agreed before reduction. Independent reductions produced a
+  much worse right rear reflection. Preserve the sampled fields in `export.py`.
+- **Bonnet and wing.** Fit a cubic section to positions and slopes from the
+  existing sheets at 47 stations. The horizontal coordinate of this section
+  is lateral distance minus height. Sample the transition before cutting
+  the panels. The bridging strip remains tucked under both panels but shades
+  like the same curve. The height check measures steepness and any step
+  together, at 1 mm pitch. Check the reflected direction across the upper
+  join at 45° in 51 sections, leaving the intentional shut line below it.
+  Tucking the normals too produced a 26° jump. A later preview passed but
+  the lit mesh still jumped 5.80° on the left. Protecting the join cost 394
+  triangles and brought the largest jump per 0.25 mm down to 1.14° on both
+  sides. Check the two ends separately in the game.
+- **Windscreen.** Adjust the interior control rows in `skins.py` with a
+  curvature penalty and the `g7` outline, keeping both edges fixed. In the
+  middle metre, look down at 101 sections. Over 30 steps of 20 mm in plan,
+  the reflected angle now turns by 0.248–0.874° per step. The maximum
+  observed contact offset over 2,706 wiper samples is 0.36 mm. The four
+  upper edge projections still disagree, with median vertical errors of
+  3.3, 8.4, 9.1 and 24.6 pixels in `g4`, `high`, `mias` and `far`.
+
+The raw 90th percentile went from 8.93 to 8.96 mm. After packing, the same
+660 outline samples went from 8.75 to 8.57 mm. The median went from 3.14 to
+3.09 mm. The lower front trace worsened and the largest side-view bonnet
+error is unchanged at about 7.5 mm. These are fit checks on the same survey.
+There is no independent holdout. Inspect the corners, front pillar and panel
+gaps under changing light. No target-device frame time has been measured.
+
+| Mesh | Previous triangles | New triangles | Previous bytes | New bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Body | 341,697 | 342,366 | 12,585,400 | 12,197,488 |
+| Cabin | 184,655 | 184,946 | 4,692,412 | 4,697,308 |
+| Mid | 11,998 | 11,998 | 554,704 | 561,248 |
+| Far | 2,498 | 2,499 | 175,228 | 170,724 |
+
+The black trim reduction tolerance rises from 0.35 to 0.45 mm to preserve
+the paint within the body budget. Inspect the black trim in the close views.
+On the shared Linux runner the initial 32-sample exterior and assembly took
+491 and 1,391 seconds respectively. Repacking with cached lighting including
+the two traffic meshes and verification took 552 seconds. A cached repeat
+matched all nine files and took 2.06 seconds in the driver.
