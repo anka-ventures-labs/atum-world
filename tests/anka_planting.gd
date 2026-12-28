@@ -18,6 +18,7 @@ func _initialize() -> void:
 	grove(folder)
 	shapes()
 	elsewhere(folder)
+	few(folder)
 	# Only then is anything in the tree.
 	await process_frame
 	await rehearsed(folder)
@@ -107,6 +108,27 @@ func elsewhere(folder: String) -> void:
 			var root_: Vector3 = pose * Vector3(3, 0, 4)
 			expect(absf(root_.distance_to(mat.get_shader_parameter("eye")) - Vector3(0, 1.7, 5).length()) < 0.001, "The shaders count another distance than the grove")
 		place.free()
+
+
+# Where every draw counts a grove takes one variant of each kind: a third of the meshes, and the same plants stand.
+func few(folder: String) -> void:
+	var counts := []
+	for most in [0, 1]:
+		var plants := Grove.new()
+		root.add_child(plants)
+		expect(plants.open(folder.path_join("plants"), {"variants": most}), "The grove does not open with %d variants" % most)
+		var kinds := 0
+		for kind: String in plants.book.plants:
+			if most > 0: expect(plants.book.plants[kind].variants.size() == 1, "More than one variant of " + kind)
+			var rows := PackedFloat32Array()
+			for i in 24: rows.append_array([i * 7.3, 0, i * 3.1, 0, 1])
+			plants.plant(kind, rows)
+			kinds += 1
+		plants.finish()
+		plants.update(Vector3(0, 1.7, 0))
+		counts.append([kinds, plants.get_children().filter(func(n): return n is MultiMeshInstance3D and n.multimesh.mesh.get_surface_count() > 0 and n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and n.multimesh.mesh.get_faces().size() > 12).size()])
+		plants.free()
+	expect(counts[0][1] > counts[1][1] and counts[1][1] >= counts[1][0], "One variant of each kind is fewer meshes than all of them, and every kind still stands: %s" % [counts])
 
 
 # A rehearsal draws one plant of each form in the way that the grove does, and leaves nothing behind. Here with rows of one sort and the other, near zero and far from it.

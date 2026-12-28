@@ -1,5 +1,11 @@
 # Change log
 
+## The edge of a country road, and plants in fewer draws · 28 December 2026
+
+`tools/streets/roadside.py` writes what stands and lies beside a country road from its lanes, the ground and a region's rules: a verge of gravel and grass, steel rails over a drop, delineators spaced by the curve, loose rock at the foot of a cut bank. `streets/roadside.gd` lays it in squares, one mesh a kind, and `Roadside.along(road)` gives it to every stretch of a long road as it comes. First used on Highway 1 at Bixby Creek. Checked on an invented pass with left-hand traffic by `tests/roadside.py` and `tests/anka_roadside.gd`.
+
+`planting/grove.gd` and `thicket.gd` take `variants` in their profile: no more than so many variants of each kind. Each variant is drawn by itself near, farther and as shade, so one of each is a third of the draws in a browser. Checked by `tests/anka_planting.gd`.
+
 ## An anchorage that steps in, and the seams of a tower · 28 December 2026
 
 `tools/streets/suspension.py`: an anchorage takes `steps`, `lifts` (the bands of its pours, finish `concrete_b`) and `ribs`; a tower with `cells` shows the seams of its riveted plates on the legs that somebody stands near (finish `seam`), as strands that fade by themselves from afar. Checked on the invented strait of `tests/suspension.py`.

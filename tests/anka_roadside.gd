@@ -1,0 +1,62 @@
+extends SceneTree
+# A road's edge as the game lays it: godot --headless --path . --script tests/anka_roadside.gd -- SHEET.json
+# SHEET.json is what tools/streets/roadside.py wrote; tests/roadside.py runs this on its invented pass when GODOT is set.
+const Roadside := preload("res://addons/anka_world/streets/roadside.gd")
+var failed := false
+
+
+func check(ok: bool, what: String) -> void:
+	if ok: return
+	push_error(what)
+	failed = true
+
+
+func _lay(sheet: Dictionary, more: Dictionary) -> Node3D:
+	var side := Roadside.new()
+	root.add_child(side)
+	side.open(more)
+	# Ground that lies 0.2 m under the road everywhere.
+	check(side.lay(sheet, func(_x: float, _z: float) -> float: return 99.8), "it lays")
+	return side
+
+
+func _box(side: Node3D, material: Material) -> AABB:
+	var box := AABB()
+	var first := true
+	for node in side.get_children():
+		if not node is MeshInstance3D or node.material_override != material: continue
+		var one: AABB = node.transform * node.mesh.get_aabb()
+		box = one if first else box.merge(one)
+		first = false
+	return box
+
+
+func _initialize():
+	var sheet: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
+	var side := _lay(sheet, {})
+	var metres := 0.0
+	for rail: Dictionary in sheet.rails: metres += (rail.points.size() / 3 - 1) * 1.905
+	check(absf(side.laid.rail - metres) < metres * 0.01, "as many metres of rail as the sheet has: %.0f of %.0f" % [side.laid.rail, metres])
+	check(side.laid.posts == sheet.posts.size() / 4 and side.laid.tufts > 1000 and side.laid.verge > 1000.0, "posts, tufts and verge: " + str(side.laid))
+	var rails := _box(side, side._steel)
+	check(absf(rails.end.y - (100.0 + 0.79)) < 0.05 and rails.position.y < 99.8, "a rail's top is 0.79 m over the road, its posts stand in the ground: %s" % rails)
+	var meshes := 0
+	var far := 0.0
+	for node in side.get_children():
+		if node is GeometryInstance3D:
+			meshes += 1
+			far = maxf(far, node.visibility_range_end)
+			check(node.visibility_range_end > 0.0, "nothing is drawn without an end")
+	# 700 m of road in squares of 96 m and more: tens of meshes, not thousands.
+	check(meshes > 6 and meshes < 90, "few meshes: %d" % meshes)
+	check(side.get_children().filter(func(n): return n is MultiMeshInstance3D and n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF).is_empty(), "grass and posts throw no shadow")
+	# The same sheet a second time gives the same blades, and another region's sizes another rail.
+	var again := _lay(sheet, {"rail": {"top": 0.6, "steel": "#70757a"}, "grass": {"thick": 1.0, "high": [0.1, 0.2]}, "verge": {"tone": [1.2, 1.5, 1.9]}})
+	check(absf(_box(again, again._steel).end.y - 100.6) < 0.05, "a rail of 0.6 m where that is asked for")
+	check(again.laid.tufts < side.laid.tufts * 0.6 and again.laid.tufts > side.laid.tufts * 0.4, "half the grass where half is asked for: %d of %d" % [again.laid.tufts, side.laid.tufts])
+	check(again.profile.rail.steel == Color("70757a") and again.profile.grass.high == Vector2(0.1, 0.2), "colours and pairs as a file has them")
+	var third := _lay(sheet, {})
+	check(third.laid == side.laid, "the same twice")
+	check(side.laid.stones == 0, "no stones without a folder of them")
+	print("ANKA ROADSIDE FAILED" if failed else "ANKA ROADSIDE OK")
+	quit(1 if failed else 0)
