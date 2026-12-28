@@ -97,6 +97,52 @@ func shoulder(walker, ride, name: String) -> void:
 	print("%sshoulder: %.2f m at most in a frame, %d in a wall, %.0f µs" % [name, worst, in_wall, spent / 1200.0])
 
 
+# With a car behind them, and with a wall: the eye stays on their side of either.
+func backed(walker, ride, name: String) -> void:
+	var ground = ride.town.footing
+	var car: Transform3D = ride.car.global_transform
+	var half := Vector2(ride._half.x, ride._half.y)
+	var tried := 0
+	for way in [-1.0, 1.0]:
+		for off in [half.x + 0.25, half.x + 0.6, half.x + 1.8, half.x + 2.4]:
+			var at: Vector3 = ground.standing(car * Vector3(way * off, 0, 0))
+			if not at.is_finite() or not ground.opens(car.origin + car.basis.x * way * (half.x + 0.2), at, 0.2, 0.3): continue
+			tried += 1
+			walker.place(at)
+			ride.step(1 / 60.0, Vector2.ZERO, false, 0.0, walker.body)
+			var over := Shoulder.new()
+			var yaw: float = ride.car.rotation.y - way * PI * 0.5
+			for pitch in [0.25, 0.0, 0.6]:
+				over.reset()
+				for i in 40:
+					var p: Vector3 = car.affine_inverse() * over.eye(walker, yaw, pitch, 1 / 60.0).origin
+					if absf(p.x) < half.x and absf(p.z) < half.y and p.y < 1.4:
+						check(false, name + "the eye is in the car: %s, %.2f m from its middle" % [p, off])
+						break
+	check(tried > 1, name + "room beside the car")
+	var walls := 0
+	for i in ground._walls.size() / 5:
+		if walls > 20: break
+		var a: Vector2 = ground.wall(i)[0]
+		var b: Vector2 = ground.wall(i)[1]
+		if a.distance_to(b) < 3.0: continue
+		var out := (b - a).normalized().orthogonal()
+		for way in [-1.0, 1.0]:
+			var mid: Vector2 = (a + b) * 0.5 + out * way * 0.21
+			var at: Vector3 = ground.standing(Vector3(mid.x, 0, mid.y))
+			if not at.is_finite() or Vector2(at.x, at.z).distance_to(mid) > 0.02 or ground._walls[i * 5 + 4] < at.y + 1.9: continue
+			walls += 1
+			walker.place(at)
+			var over := Shoulder.new()
+			var away: float = atan2(-out.x * way, -out.y * way)
+			for k in 40:
+				var p := over.eye(walker, away, 0.25, 1 / 60.0).origin
+				if (Vector2(p.x, p.z) - a).dot(out) * way < 0.05:
+					check(false, name + "the eye is behind the wall at their back, %.2f m" % ((Vector2(p.x, p.z) - a).dot(out) * way))
+					break
+	check(walls > 4, name + "walls to stand against, %d" % walls)
+
+
 func trip(folder: String, name: String) -> void:
 	var town := Town.new()
 	root.add_child(town)
@@ -195,6 +241,8 @@ func trip(folder: String, name: String) -> void:
 	var stand := ride.leave()
 	check(stand.is_finite() and not ride.seated and ride.away(stand) > 0.2 and ride.away(stand) < 3.0 and ground.hit(stand, stand, 0.18) < 0 and not is_nan(ground.floor_height_at(stand)), name + "out, beside it, %.2f" % ride.away(stand))
 	walker.place(stand)
+	backed(walker, ride, name)
+	walker.place(stand)
 	shoulder(walker, ride, name)
 	var walked := 0.0
 	for turn in 8:
@@ -204,6 +252,13 @@ func trip(folder: String, name: String) -> void:
 			walker.step(1 / 60.0, Vector2(0, 1), turn * PI / 4, 1.4)
 		walked = maxf(walked, walker.body.distance_to(stand))
 	check(walked > 0.8, name + "and free to go, %.1f" % walked)
+
+	ride.enter(eye)
+	for i in 20: ride.step(1 / 60.0)
+	var swung: float = ride.car.doors[ride._handle]
+	ride.set_down(ride.car.global_transform)
+	ride.step(1 / 60.0)
+	check(swung > 0.5 and ride.car.doors[ride._handle] == 0.0, name + "its door is shut where it is set down (%.2f)" % swung)
 
 	# Kept, and put back in another town that has a house there by now.
 	ride.restore(kept)
