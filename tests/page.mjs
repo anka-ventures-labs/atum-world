@@ -883,6 +883,49 @@ for (const parallel of [true, false]) {
   f8gl.st.tfPaused = true
   await tfDone
   assert.equal(f8Env.draws.length, drawsBeforeTf + 1, 'warm draw must resume once transform feedback is paused')
+
+  // 8. F9: density bitmask on each pipeline tuple; filter before queueing; older 3-element tuples still work.
+  const recD1 = makeStatefulEnv({ record: true, dpr: 1 }), glD1 = recD1.canvas.getContext('webgl2')
+  const vD1 = glD1.createVertexArray(); glD1.bindVertexArray(vD1); glD1.enableVertexAttribArray(0); glD1.vertexAttribPointer(0, 3, 5126, false, 12, 0)
+  const fD1 = glD1.createFramebuffer(), tD1 = glD1.createTexture()
+  glD1.bindTexture(3553, tD1); glD1.texStorage2D(3553, 1, 0x8058, 1280, 720)
+  glD1.bindFramebuffer(36009, fD1); glD1.framebufferTexture2D(36009, 36064, 3553, tD1, 0)
+  make(glD1, vertex(1), fragment(1))
+  glD1.drawArrays(4, 0, 6)
+  const listD1 = recD1.ctx.atumAhead.list()
+  const recD2 = makeStatefulEnv({ record: true, dpr: 2 }), glD2 = recD2.canvas.getContext('webgl2')
+  recD2.ctx.atumAhead.begin(recD2.canvas, listD1)
+  await recD2.ctx.atumAhead.ready
+  const vD2 = glD2.createVertexArray(); glD2.bindVertexArray(vD2); glD2.enableVertexAttribArray(0); glD2.vertexAttribPointer(0, 3, 5126, false, 12, 0)
+  const fD2 = glD2.createFramebuffer(), tD2 = glD2.createTexture()
+  glD2.bindTexture(3553, tD2); glD2.texStorage2D(3553, 1, 0x881A, 2560, 1440)
+  glD2.bindFramebuffer(36009, fD2); glD2.framebufferTexture2D(36009, 36064, 3553, tD2, 0)
+  make(glD2, vertex(1), fragment(1))
+  glD2.drawArrays(4, 0, 6)
+  // Also draw the shared default FBO at dpr=2 (not dpr=1) and record a shared pipeline at both densities via a second draw into RGBA8.
+  const listD12 = recD2.ctx.atumAhead.list()
+  const parsedD12 = JSON.parse(listD12)
+  assert.equal(parsedD12.pipelines.byProgram[0].length, 2, 'program shared across 1x and 2x has 2 density-specific pipelines')
+  assert.deepEqual(parsedD12.pipelines.byProgram[0].map((t) => t[3]), [1, 2], 'each pipeline tuple stores its density bitmask')
+  const playD1 = makeStatefulEnv({ record: false, dpr: 1 })
+  playD1.ctx.atumAhead.begin(playD1.canvas, listD12)
+  await playD1.ctx.atumAhead.ready
+  assert.equal(playD1.ctx.atumAhead.pipesAll, 1, 'dpr=1 must filter out dpr=2-only pipeline before queueing')
+  assert.equal(playD1.ctx.atumAhead.pipesWarmed, 1)
+  assert.equal(playD1.draws.length, 1)
+  const playD2 = makeStatefulEnv({ record: false, dpr: 2 })
+  playD2.ctx.atumAhead.begin(playD2.canvas, listD12)
+  await playD2.ctx.atumAhead.ready
+  assert.equal(playD2.ctx.atumAhead.pipesAll, 1, 'dpr=2 must filter out dpr=1-only pipeline before queueing')
+  assert.equal(playD2.ctx.atumAhead.pipesWarmed, 1)
+  // Older 3-element pipeline tuples without density bitmask still work.
+  const legacyPlan = JSON.parse(listD12)
+  legacyPlan.pipelines.byProgram = legacyPlan.pipelines.byProgram.map((arr) => arr.map(([fi, vi, si]) => [fi, vi, si]))
+  const playLegacy = makeStatefulEnv({ record: false, dpr: 1 })
+  playLegacy.ctx.atumAhead.begin(playLegacy.canvas, JSON.stringify(legacyPlan))
+  await playLegacy.ctx.atumAhead.ready
+  assert.equal(playLegacy.ctx.atumAhead.pipesAll, 2, 'legacy 3-element pipeline list must still work')
+  assert.equal(playLegacy.ctx.atumAhead.pipesWarmed, 2)
 }
 console.log('PASS page')
 process.exit()

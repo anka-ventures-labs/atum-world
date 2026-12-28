@@ -7,6 +7,7 @@
 - `addons/anka_world/vehicles/lights.gd`, `car.gd`: added optional `glow_day` (default `true`) to gate turn-signal `OmniLight3D`s to `night > 0.05` while keeping indicator lamps blinking identically. Covered by `tests/anka_car.gd`.
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F1): stopped touching `READ_FRAMEBUFFER` during pipeline pre-warm and enforced the WebGL2 IDL `getParameter` pname allowlist in the fake GL test harness.
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F8): skipped pipeline pre-warm while transform feedback is active and unpaused, and restored non-zero sampler uniforms back to `0` before handing programs to Godot.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F9): tagged each recorded pipeline tuple with its screen-density bitmask and filtered pipelines by active density before queueing while staying compatible with older 3-element lists.
 
 ## Shops and offices on their outlines · 28 December 2026
 

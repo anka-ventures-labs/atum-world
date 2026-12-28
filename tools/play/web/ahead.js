@@ -49,8 +49,8 @@
   const recFbos = [], recFboMap = new Map()
   const recVaos = [], recVaoMap = new Map()
   const recStates = [], recStateMap = new Map()
-  const rowPipes = new WeakMap() // row -> Array<[fboIdx, vaoIdx, stateIdx]>
-  const rowPipeSet = new WeakMap() // row -> Set<string>
+  const rowPipes = new WeakMap() // row -> Array<[fboIdx, vaoIdx, stateIdx, densityMask]>
+  const rowPipeMap = new WeakMap() // row -> Map<string, tuple>
 
   const intern = (arr, map, obj) => {
     const key = JSON.stringify(obj)
@@ -58,15 +58,17 @@
     if (idx === undefined) { idx = arr.push(obj) - 1; map.set(key, idx) }
     return idx
   }
-  const addRowPipe = (row, fi, vi, si) => {
-    let set = rowPipeSet.get(row)
-    if (!set) { set = new Set(); rowPipeSet.set(row, set) }
+  const addRowPipe = (row, fi, vi, si, dMask = BIT) => {
+    let map = rowPipeMap.get(row)
+    if (!map) { map = new Map(); rowPipeMap.set(row, map) }
     const k = `${fi}:${vi}:${si}`
-    if (set.has(k)) return
-    set.add(k)
+    const prev = map.get(k)
+    if (prev) { prev[3] |= dMask; return }
+    const tuple = [fi, vi, si, dMask]
+    map.set(k, tuple)
     let list = rowPipes.get(row)
     if (!list) { list = []; rowPipes.set(row, list) }
-    list.push([fi, vi, si])
+    list.push(tuple)
   }
 
   const occBit = (name, create = false) => {
@@ -309,9 +311,11 @@
         for (let i = 0; i < normalized.length; i++) {
           const listP = byProgram[i]
           if (!Array.isArray(listP)) continue
-          for (const [fi, vi, si] of listP) {
+          for (const p of listP) {
+            if (!Array.isArray(p) || p.length < 3) continue
+            const [fi, vi, si, dm] = p
             if (fMap[fi] !== undefined && vMap[vi] !== undefined && sMap[si] !== undefined) {
-              addRowPipe(normalized[i], fMap[fi], vMap[vi], sMap[si])
+              addRowPipe(normalized[i], fMap[fi], vMap[vi], sMap[si], typeof dm === 'number' ? dm : 3)
             }
           }
         }
@@ -321,7 +325,9 @@
         playStates = states
         for (let i = 0; i < normalized.length; i++) {
           const listP = byProgram[i]
-          if (Array.isArray(listP) && listP.length) rowPipes.set(normalized[i], listP)
+          if (!Array.isArray(listP) || !listP.length) continue
+          const matched = listP.filter((p) => Array.isArray(p) && p.length >= 3 && (p.length < 4 || (p[3] & BIT) !== 0))
+          if (matched.length) rowPipes.set(normalized[i], matched)
         }
       }
     }
