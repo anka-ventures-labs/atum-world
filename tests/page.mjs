@@ -552,5 +552,282 @@ for (const parallel of [true, false]) {
   assert.equal(stepOf(344, 374), 374, '344 MiB needing +30 MiB grows to 374 MiB without +68 MiB overshoot')
   assert.equal(stepOf(500, 501), 516, '500 MiB caps step at max 16 MiB -> 516 MiB')
 }
+
+// Proposal 1 (ahead.js pipeline recording, 0-pixel pre-warm with full GL state restoration, quiet skip, budget cap, throttling, reload prefer, progress).
+{
+  const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, storage = new Map() } = {}) => {
+    const draws = [], errors = []
+    let nextId = 1, syncPolls = 0, rafCb = null
+    class StatefulGL {
+      COMPILE_STATUS = 1; LINK_STATUS = 2
+      constructor() {
+        this.st = {
+          prog: null, vao: null, drawFbo: null, readFbo: null, arrBuf: null, ubo: null,
+          ubo0: null, ubo0Start: 0, ubo0Size: 0, actTex: 33984, tex2d: new Map(), rb: null,
+          vp: [0, 0, 1280, 720], scOn: false, sc: [0, 0, 1280, 720],
+          bOn: false, bSrcRgb: 1, bDstRgb: 0, bSrcA: 1, bDstA: 0, bEqRgb: 32774, bEqA: 32774,
+          dOn: false, dFunc: 513, dMask: true, cOn: false, cMode: 1029, sOn: false,
+          cm: [true, true, true, true], disc: false,
+        }
+        this.glErr = 0
+        this.linked = 0
+        this.inFlightMax = 0
+        this._inFlight = 0
+      }
+      snapshot() {
+        const s = this.st
+        return {
+          ...s,
+          tex2d: Object.fromEntries([...s.tex2d.entries()].filter(([, v]) => v != null).map(([k, v]) => [k, v.id])),
+          prog: s.prog?.id ?? null, vao: s.vao?.id ?? null,
+          drawFbo: s.drawFbo?.id ?? null, readFbo: s.readFbo?.id ?? null,
+          arrBuf: s.arrBuf?.id ?? null, ubo: s.ubo?.id ?? null, ubo0: s.ubo0?.id ?? null, rb: s.rb?.id ?? null,
+          vp: [...s.vp], sc: [...s.sc], cm: [...s.cm],
+        }
+      }
+      getExtension(n) { return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 'done' } : {} }
+      isContextLost() { return false }
+      getError() { const e = this.glErr; this.glErr = 0; return e }
+      createShader(k) { return { id: nextId++, k } }
+      shaderSource(s, t) { s.text = t }
+      compileShader(s) { s.ok = !s.text.includes('BAD') }
+      getShaderParameter(s) { return s.ok }
+      getShaderInfoLog() { return '' }
+      deleteShader() {}
+      createProgram() { return { id: nextId++, with: [], samplers: {} } }
+      attachShader(p, s) { p.with.push(s) }
+      detachShader(p, s) { p.with = p.with.filter((x) => x !== s) }
+      transformFeedbackVaryings(p, n, m) { p.out = n; p.how = m }
+      linkProgram(p) { p.linked = true; p.polls = 0; this.linked++; this._inFlight++; if (this._inFlight > this.inFlightMax) this.inFlightMax = this._inFlight }
+      getProgramParameter(p, w) {
+        if (w === 'done') { if (++p.polls > 1) { this._inFlight = Math.max(0, this._inFlight - 1); return true } return false }
+        if (w === 0x8B86) return 2 // 2 active uniforms (sampler2D + samplerCube)
+        return p.linked
+      }
+      getActiveUniform(_p, i) { return i === 0 ? { name: 'u_tex', type: 0x8B5E, size: 1 } : { name: 'u_cube', type: 0x8B60, size: 1 } }
+      getUniformLocation(p, name) { return { p, name } }
+      uniform1i(loc, val) { loc.p.samplers[loc.name] = val }
+      getProgramInfoLog() { return '' }
+      deleteProgram(p) { p.gone = true }
+      useProgram(p) { this.st.prog = p }
+      createBuffer() { return { id: nextId++, bytes: 0 } }
+      deleteBuffer() {}
+      bindBuffer(t, b) { if (t === 34962) this.st.arrBuf = b; else if (t === 0x8A11) this.st.ubo = b }
+      bindBufferBase(t, idx, b) { if (t === 0x8A11 && idx === 0) { this.st.ubo = b; this.st.ubo0 = b; this.st.ubo0Start = 0; this.st.ubo0Size = 0 } }
+      bindBufferRange(t, idx, b, st, sz) { if (t === 0x8A11 && idx === 0) { this.st.ubo = b; this.st.ubo0 = b; this.st.ubo0Start = st; this.st.ubo0Size = sz } }
+      bufferData(t, d) { const b = t === 34962 ? this.st.arrBuf : this.st.ubo; if (b) b.bytes = d?.byteLength ?? 0 }
+      createVertexArray() { return { id: nextId++, en: new Set(), at: new Map(), div: new Map() } }
+      deleteVertexArray() {}
+      bindVertexArray(v) { this.st.vao = v }
+      enableVertexAttribArray(i) { this.st.vao?.en.add(i) }
+      disableVertexAttribArray(i) { this.st.vao?.en.delete(i) }
+      vertexAttribPointer(i, sz, ty, norm, str, off) { this.st.vao?.at.set(i, [0, sz, ty, norm, str, off]) }
+      vertexAttribIPointer(i, sz, ty, str, off) { this.st.vao?.at.set(i, [1, sz, ty, 0, str, off]) }
+      vertexAttribDivisor(i, d) { this.st.vao?.div.set(i, d) }
+      createFramebuffer() { return { id: nextId++, att: new Map(), bufs: null, bad: false } }
+      deleteFramebuffer() {}
+      bindFramebuffer(t, f) { if (t === 36160) { this.st.drawFbo = f; this.st.readFbo = f } else if (t === 36009) this.st.drawFbo = f; else if (t === 36008) this.st.readFbo = f }
+      createTexture() { return { id: nextId++, fmt: 0 } }
+      deleteTexture() {}
+      activeTexture(u) { this.st.actTex = u }
+      bindTexture(t, tex) { if (t === 3553) this.st.tex2d.set(this.st.actTex, tex) }
+      texImage2D(_t, _l, fmt) { const tex = this.st.tex2d.get(this.st.actTex); if (tex) tex.fmt = fmt }
+      texStorage2D(_t, _l, fmt) {
+        if (badFormats.has(fmt)) { this.glErr = 0x0500; if (this.st.drawFbo) this.st.drawFbo.bad = true; return }
+        const tex = this.st.tex2d.get(this.st.actTex); if (tex) tex.fmt = fmt
+      }
+      createRenderbuffer() { return { id: nextId++, fmt: 0, samp: 1 } }
+      deleteRenderbuffer() {}
+      bindRenderbuffer(_t, r) { this.st.rb = r }
+      renderbufferStorage(_t, fmt) {
+        if (badFormats.has(fmt)) { this.glErr = 0x0500; if (this.st.drawFbo) this.st.drawFbo.bad = true; return }
+        if (this.st.rb) { this.st.rb.fmt = fmt; this.st.rb.samp = 1 }
+      }
+      renderbufferStorageMultisample(_t, samp, fmt) {
+        if (badFormats.has(fmt) || samp > 8) throw new Error('unsupported msaa')
+        if (this.st.rb) { this.st.rb.fmt = fmt; this.st.rb.samp = samp }
+      }
+      framebufferTexture2D(_t, att, _tt, tex) { if (this.st.drawFbo) { this.st.drawFbo.att.set(att, tex); if (tex && badFormats.has(tex.fmt)) this.st.drawFbo.bad = true } }
+      framebufferRenderbuffer(_t, att, _rt, rb) { if (this.st.drawFbo) { this.st.drawFbo.att.set(att, rb); if (rb && badFormats.has(rb.fmt)) this.st.drawFbo.bad = true } }
+      drawBuffers(b) { if (this.st.drawFbo) this.st.drawFbo.bufs = Array.from(b) }
+      checkFramebufferStatus() { return this.st.drawFbo?.bad ? 36054 : 36053 }
+      viewport(x, y, w, h) { this.st.vp = [x, y, w, h] }
+      scissor(x, y, w, h) { this.st.sc = [x, y, w, h] }
+      enable(c) { if (c === 0x0C11) this.st.scOn = true; else if (c === 0x0BE2) this.st.bOn = true; else if (c === 0x0B71) this.st.dOn = true; else if (c === 0x0B44) this.st.cOn = true; else if (c === 0x0B90) this.st.sOn = true; else if (c === 0x8C89) this.st.disc = true }
+      disable(c) { if (c === 0x0C11) this.st.scOn = false; else if (c === 0x0BE2) this.st.bOn = false; else if (c === 0x0B71) this.st.dOn = false; else if (c === 0x0B44) this.st.cOn = false; else if (c === 0x0B90) this.st.sOn = false; else if (c === 0x8C89) this.st.disc = false }
+      isEnabled(c) { return c === 0x0C11 ? this.st.scOn : c === 0x0BE2 ? this.st.bOn : c === 0x0B71 ? this.st.dOn : c === 0x0B44 ? this.st.cOn : c === 0x0B90 ? this.st.sOn : c === 0x8C89 ? this.st.disc : false }
+      blendFunc(a, b) { this.st.bSrcRgb = this.st.bSrcA = a; this.st.bDstRgb = this.st.bDstA = b }
+      blendFuncSeparate(a, b, c, d) { this.st.bSrcRgb = a; this.st.bDstRgb = b; this.st.bSrcA = c; this.st.bDstA = d }
+      blendEquation(a) { this.st.bEqRgb = this.st.bEqA = a }
+      blendEquationSeparate(a, b) { this.st.bEqRgb = a; this.st.bEqA = b }
+      depthFunc(f) { this.st.dFunc = f }
+      depthMask(m) { this.st.dMask = !!m }
+      cullFace(m) { this.st.cMode = m }
+      colorMask(r, g, b, a) { this.st.cm = [!!r, !!g, !!b, !!a] }
+      getParameter(p) {
+        const s = this.st
+        switch (p) {
+          case 0x8B8D: return s.prog; case 0x85B5: return s.vao; case 0x8CA6: return s.drawFbo; case 0x8CA8: return s.readFbo
+          case 0x8894: return s.arrBuf; case 0x8A28: return s.ubo; case 0x84E0: return s.actTex; case 0x8069: return s.tex2d.get(s.actTex) ?? null
+          case 0x8CA7: return s.rb; case 0x0BA2: return Int32Array.from(s.vp); case 0x0C10: return Int32Array.from(s.sc)
+          case 0x80C9: return s.bSrcRgb; case 0x80C8: return s.bDstRgb; case 0x80CB: return s.bSrcA; case 0x80CA: return s.bDstA
+          case 0x8009: return s.bEqRgb; case 0x883D: return s.bEqA; case 0x0B74: return s.dFunc; case 0x0B72: return s.dMask
+          case 0x0B45: return s.cMode; case 0x0C23: return [...s.cm]; default: return null
+        }
+      }
+      getIndexedParameter(p, idx) {
+        if (idx !== 0) return null
+        return p === 0x8A28 ? this.st.ubo0 : p === 0x8A29 ? this.st.ubo0Start : p === 0x8A2A ? this.st.ubo0Size : null
+      }
+      drawArrays(mode, first, count) {
+        draws.push({
+          mode, first, count, prog: this.st.prog?.id, scissor: [...this.st.sc], scOn: this.st.scOn, vp: [...this.st.vp],
+          fbo: this.st.drawFbo?.id ?? null, samplers: { ...(this.st.prog?.samplers ?? {}) }, uboBytes: this.st.ubo0?.bytes ?? 0,
+        })
+      }
+      drawElements(mode, count) { this.drawArrays(mode, 0, count) }
+      drawArraysInstanced(mode, first, count) { this.drawArrays(mode, first, count) }
+      drawElementsInstanced(mode, count) { this.drawArrays(mode, 0, count) }
+      drawRangeElements(mode, _s, _e, count) { this.drawArrays(mode, 0, count) }
+      flush() {}
+      fenceSync() { return { id: nextId++, polls: 0 } }
+      getSyncParameter(s) { syncPolls++; return slowSync ? 0x9118 : (++s.polls >= 1 ? 0x9119 : 0x9118) }
+      deleteSync() {}
+      get canvas() { return { width: 1280, height: 720 } }
+    }
+    for (const n of ['getActiveAttrib', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) StatefulGL.prototype[n] = () => 0
+    class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext() { return (this.gl ??= new StatefulGL()) } }
+    const localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) }
+    const ctx = vm.createContext({
+      WebGL2RenderingContext: StatefulGL, HTMLCanvasElement, performance, setTimeout, console, devicePixelRatio: dpr,
+      Uint8Array, Uint16Array, Uint32Array, Int32Array, localStorage,
+      requestAnimationFrame: (fn) => { rafCb = fn; return 1 },
+    })
+    ctx.window = ctx
+    ctx.atumAheadRecord = record
+    vm.runInContext(readFileSync(join(web, 'ahead.js'), 'utf8'), ctx)
+    return { ctx, canvas: new HTMLCanvasElement(), draws, errors, tickRaf: (t) => rafCb?.(t), getSyncPolls: () => syncPolls }
+  }
+
+  // 1. Record pipelines across early, drive, town, and big_sur.
+  const rec = makeStatefulEnv({ record: true })
+  const rgl = rec.canvas.getContext('webgl2')
+  const vao1 = rgl.createVertexArray()
+  rgl.bindVertexArray(vao1)
+  rgl.enableVertexAttribArray(0)
+  rgl.vertexAttribPointer(0, 3, 5126, false, 12, 0)
+  rgl.vertexAttribDivisor(0, 0)
+  const fbo1 = rgl.createFramebuffer()
+  const tex1 = rgl.createTexture()
+  rgl.bindTexture(3553, tex1)
+  rgl.texStorage2D(3553, 1, 0x8058, 1280, 720)
+  rgl.bindFramebuffer(36009, fbo1)
+  rgl.framebufferTexture2D(36009, 36064, 3553, tex1, 0)
+  rgl.enable(0x0B71); rgl.depthFunc(515); rgl.depthMask(true); rgl.enable(0x0B44); rgl.cullFace(1029)
+  const pEarly = make(rgl, vertex(1), fragment(1))
+  rgl.drawArrays(4, 0, 36)
+  // Second pipeline on same program (default FBO + blend enabled).
+  rgl.bindFramebuffer(36009, null)
+  rgl.enable(0x0BE2); rgl.blendFuncSeparate(770, 771, 1, 771)
+  rgl.drawArrays(4, 0, 6)
+  rec.ctx.atumAhead.seen()
+  make(rgl, vertex(2), fragment(2))
+  rgl.drawArrays(4, 0, 12) // drive
+  rec.ctx.atumAhead.at('town')
+  make(rgl, vertex(3), fragment(3))
+  rgl.drawArrays(4, 0, 12) // town
+  rec.ctx.atumAhead.at('big_sur')
+  make(rgl, vertex(4), fragment(4))
+  rgl.drawArrays(4, 0, 12) // big_sur
+  const pipeList = rec.ctx.atumAhead.list()
+  const parsedPipe = JSON.parse(pipeList)
+  assert.ok(parsedPipe.pipelines && parsedPipe.pipelines.fbos.length === 2, 'recorded FBO descriptors')
+  assert.deepEqual(parsedPipe.pipelines.byProgram.map((p) => p.length), [2, 1, 1, 1], 'recorded per-program pipeline counts')
+
+  // 2. Full GL state preservation + 0-pixel scissor draw + unique sampler units + UBO binding.
+  const play = makeStatefulEnv({ record: false })
+  const pgl = play.canvas.getContext('webgl2')
+  // Put every GL register into a non-default state BEFORE ahead.js warms pipelines!
+  const sentinelProg = pgl.createProgram(); pgl.useProgram(sentinelProg)
+  const sentinelVao = pgl.createVertexArray(); pgl.bindVertexArray(sentinelVao)
+  const sentinelDrawFbo = pgl.createFramebuffer(), sentinelReadFbo = pgl.createFramebuffer()
+  pgl.bindFramebuffer(36009, sentinelDrawFbo); pgl.bindFramebuffer(36008, sentinelReadFbo)
+  const sentinelArr = pgl.createBuffer(); pgl.bindBuffer(34962, sentinelArr)
+  const sentinelUbo = pgl.createBuffer(); pgl.bindBufferRange(0x8A11, 0, sentinelUbo, 256, 512)
+  const sentinelTex = pgl.createTexture(); pgl.activeTexture(33986); pgl.bindTexture(3553, sentinelTex)
+  const sentinelRb = pgl.createRenderbuffer(); pgl.bindRenderbuffer(36161, sentinelRb)
+  pgl.viewport(17, 29, 640, 360)
+  pgl.enable(0x0C11); pgl.scissor(11, 22, 333, 444)
+  pgl.enable(0x0BE2); pgl.blendFuncSeparate(770, 771, 1, 772); pgl.blendEquationSeparate(32774, 32778)
+  pgl.enable(0x0B71); pgl.depthFunc(516); pgl.depthMask(false)
+  pgl.enable(0x0B44); pgl.cullFace(1028)
+  pgl.enable(0x0B90); pgl.colorMask(true, false, true, false); pgl.enable(0x8C89)
+  const beforeSnap = pgl.snapshot()
+
+  play.ctx.atumAhead.begin(play.canvas, pipeList)
+  await play.ctx.atumAhead.ready
+  assert.deepEqual(pgl.snapshot(), beforeSnap, 'pipeline pre-warm altered WebGL state!')
+  assert.equal(play.draws.length, 3, 'warmed 2 early + 1 drive pipelines behind boot curtain')
+  assert.ok(play.draws.every((d) => d.count === 3 && d.scOn === true && d.scissor.join(',') === '0,0,0,0' && d.vp.join(',') === '0,0,1,1'), 'all warm draws must be 0-pixel scissor degenerate triangles')
+  assert.ok(play.draws.every((d) => d.samplers.u_tex !== d.samplers.u_cube && d.uboBytes >= 65536), 'warm draws assign distinct sampler units and bind a scratch UBO')
+  assert.equal(play.ctx.atumAhead.pipesWarmed, 3)
+  assert.equal(play.ctx.atumAhead.pipesSkipped, 0)
+  // progress(names) counts both link + pipeline warms for standby occasions.
+  assert.deepEqual({ ...play.ctx.atumAhead.progress('big_sur') }, { done: 0, total: 2 })
+  await play.ctx.atumAhead.soon('big_sur', true)
+  assert.deepEqual({ ...play.ctx.atumAhead.progress('big_sur') }, { done: 2, total: 2 })
+  assert.deepEqual(pgl.snapshot(), beforeSnap, 'scene curtain pre-warm also leaves WebGL state untouched')
+
+  // 3. Quiet skip for unsupported FBO format, throwing MSAA sample count, and invalid VAO attribute.
+  const badPlan = JSON.parse(pipeList)
+  badPlan.pipelines.fbos.push({ att: [[36064, 'T', 0x9999, 1]] }) // unsupported texture format
+  badPlan.pipelines.fbos.push({ att: [[36064, 'R', 0x8058, 16]] }) // throwing MSAA samples
+  badPlan.pipelines.vaos.push([[0, 0, 99, 5126, 0, 12, 0]]) // invalid attrib size 99
+  badPlan.pipelines.byProgram[0].push([2, 0, 0], [3, 0, 0], [0, 1, 0])
+  const badEnv = makeStatefulEnv({ record: false, badFormats: new Set([0x9999]) })
+  const bgl = badEnv.canvas.getContext('webgl2')
+  const badBefore = bgl.snapshot()
+  badEnv.ctx.atumAhead.begin(badEnv.canvas, JSON.stringify(badPlan))
+  await badEnv.ctx.atumAhead.ready
+  assert.deepEqual(bgl.snapshot(), badBefore, 'quietly skipped bad pipelines still restore GL state')
+  assert.equal(bgl.getError(), 0, 'bad pipelines must drain GL errors')
+  assert.equal(badEnv.ctx.atumAhead.pipesWarmed, 3)
+  assert.equal(badEnv.ctx.atumAhead.pipesSkipped, 3)
+
+  // 4. Boot budget cap: slow GPU fence stops waiting once bootBudgetMs is spent.
+  const budEnv = makeStatefulEnv({ record: false, slowSync: true })
+  budEnv.ctx.atumAhead.bootBudgetMs = 30
+  const tBud = performance.now()
+  budEnv.ctx.atumAhead.begin(budEnv.canvas, pipeList)
+  await budEnv.ctx.atumAhead.ready
+  assert.ok(performance.now() - tBud < 500, 'boot warm-up must exit promptly when bootBudgetMs is spent')
+
+  // 5. Open-play throttling: skips ticks when last rAF > 22 ms and caps in-flight links to <= 2.
+  const thrEnv = makeStatefulEnv({ record: false })
+  thrEnv.ctx.atumAhead.begin(thrEnv.canvas, pipeList)
+  await thrEnv.ctx.atumAhead.ready
+  thrEnv.ctx.atumAhead.seen()
+  thrEnv.ctx.curtain = 'open'
+  thrEnv.tickRaf(100); thrEnv.tickRaf(140) // 40 ms slow frame!
+  const beforeSlowLinks = thrEnv.canvas.gl.linked
+  thrEnv.ctx.atumAhead.soon('town', false)
+  await new Promise((r) => setTimeout(r, 120))
+  assert.equal(thrEnv.canvas.gl.linked, beforeSlowLinks, 'must pause background links while frame time > 22 ms')
+  thrEnv.tickRaf(156) // 16 ms healthy frame!
+  await new Promise((r) => setTimeout(r, 220))
+  assert.ok(thrEnv.canvas.gl.linked > beforeSlowLinks, 'resumes background links once frames are healthy')
+
+  // 6. Reload in the middle of the trip (prefer('big_sur')): prepares big_sur FIRST and skips Santa Monica drive at boot!
+  const sharedStorage = new Map()
+  const preEnv = makeStatefulEnv({ record: false, storage: sharedStorage })
+  preEnv.ctx.atumAhead.prefer('big_sur')
+  assert.equal(sharedStorage.get('atumAheadPlace'), 'big_sur')
+  const reloadEnv = makeStatefulEnv({ record: false, storage: sharedStorage })
+  reloadEnv.ctx.atumAhead.begin(reloadEnv.canvas, pipeList)
+  await reloadEnv.ctx.atumAhead.ready
+  assert.equal(reloadEnv.ctx.atumAhead.readyFor('big_sur'), true, 'reloaded place big_sur must be ready at boot')
+  assert.equal(reloadEnv.ctx.atumAhead.readyFor('drive'), false, 'Santa Monica drive stays deferred when reloading at big_sur')
+  assert.equal(reloadEnv.canvas.gl.linked, 2, 'only early + big_sur linked on mid-trip reload')
+}
 console.log('PASS page')
 process.exit()

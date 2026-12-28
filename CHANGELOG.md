@@ -1,5 +1,10 @@
 # Change log
 
+## Pre-warmed WebGL/Metal render pipelines in `ahead.js` (`feat/programs-and-screens`) · 29 December 2026
+
+- `tools/play/web/ahead.js`, `tools/play/web/shell.html`: records per-program `(FBO formats/samples, VAO layout, render state, mode)` pipeline tuples alongside `programs.json` v2 and pre-warms them via 0-pixel scissor degenerate draws behind curtains with full GL state preservation, quiet skipping of unsupported formats/attributes, `fenceSync`-paced batching, a `4 s` boot budget cap (`bootBudgetMs`), open-play throttling (`LATER = 2`, skipping ticks when `rAF > 22 ms`), `progress(names)`, and `prefer(name)` for mid-trip reloads. Covered by `tests/page.mjs`.
+- `addons/anka_world/display/ahead.gd`, `addons/anka_world/interface/curtain.gd`: added `ahead.progress()`, `ahead.prefer()`, `ahead.curtain_elapsed_ms()`, and `curtain.show_progress()` for >2 s scene transitions.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
