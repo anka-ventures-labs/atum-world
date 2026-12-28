@@ -68,6 +68,23 @@ def case(name, height, a, b):
         assert abs(p[:, 1].min() - y) < 1e-6 and abs(p[:, 1].max() - y - high) < 0.011, f"{name}: the {what} stands {p[:, 1].min() - y:.2f}..{p[:, 1].max() - y:.2f} m"
         assert np.hypot(p[:, 0] - x, p[:, 2] - z).max() < wide, f"{name}: the {what} is {np.hypot(p[:, 0] - x, p[:, 2] - z).max():.2f} m from its foot"
         total += m.triangles()
+    # A stop sign looks where it is told to, and its red lies before its back. A bus stop's posts are where it says.
+    to = np.array([way[0], way[1]])
+    x, z = a + way * 7 + left * 0.6
+    y = height(x, z)
+    m = Mesh()
+    things.stop_sign(m, x, y, z, to)
+    p = sound(f"{name} stop sign", m)
+    red, back = (np.concatenate([r[0] for r in m.parts[k]])[:, [0, 2]] @ to for k in ("stop.red", "stop.back"))
+    assert red.min() > back.max() and 2.85 < p[:, 1].max() - y < 2.95, f"{name}: the stop sign's face {red.min() - back.max():.3f} m before its back, {p[:, 1].max() - y:.2f} m high"
+    m = Mesh()
+    feet = things.bus_stop(m, x, y, z, to, canopy=True, bench=True)
+    p = sound(f"{name} bus stop", m)
+    for fx, fz, thick in feet: assert (np.hypot(p[:, 0] - fx, p[:, 2] - fz) < thick).any(), f"{name}: no post at {fx:.1f}, {fz:.1f}"
+    assert ((p[:, [0, 2]] - (x, z)) @ to).max() < 0.55, f"{name}: the bus stop stands in the road"
+    m = Mesh()
+    things.bin_(m, x, y, z)
+    assert abs(sound(f"{name} bin", m)[:, 1].max() - y - 1.08) < 0.01
     return total
 
 

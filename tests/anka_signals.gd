@@ -3,6 +3,7 @@ extends SceneTree
 #   godot --path . --script tests/anka_signals.gd -- screen OUT.png
 const Signals := preload("res://addons/anka_world/streets/signals.gd")
 const Clock := preload("res://addons/anka_world/streets/signal_clock.gd")
+const Cycle := preload("res://addons/anka_world/streets/signal_cycle.gd")
 const Traffic := preload("res://addons/anka_world/streets/traffic.gd")
 const Network := preload("res://addons/anka_world/streets/network.gd")
 const WIDE := {"id": "coast", "arm": 13.72, "lamp": 4.57, "heads": [13.5, 5.8], "beside": [0.0], "walk": [0.0], "button": 90.0}
@@ -26,6 +27,7 @@ func _initialize():
 
 func run():
 	clock()
+	cycle()
 	drivers()
 	masts()
 	town()
@@ -33,6 +35,28 @@ func run():
 	if OS.get_cmdline_user_args().has("screen"): await screen()
 	if not failed: print("ANKA SIGNALS OK")
 	quit(int(failed))
+
+
+# Two roads and three, that take turns by the clock.
+func cycle() -> void:
+	for turns in [[Cycle.turn(15.6, 17.0, 26.0), Cycle.turn(11.2, 21.0, 14.0)], [Cycle.turn(8.3, 7.0, 10.0), Cycle.turn(8.3, 9.0, 10.0), Cycle.turn(20.1, 24.8, 30.0)]]:
+		var c := Cycle.new(turns, 5.0)
+		var seen := {}
+		var last := []
+		for i in int(c.length * 10.0) + 1:
+			var now: Array = c.at(i * 0.1)
+			check(now.filter(func(row): return row.lamp != "red").size() <= 1, "two roads may go at once")
+			for k in now.size():
+				check(now[k].walk == "wait" or now[k].lamp == "red", "people walk before cars that have " + now[k].lamp)
+				if last and last[k].lamp != now[k].lamp: check([last[k].lamp, now[k].lamp] in [["green", "amber"], ["amber", "red"], ["red", "green"]], "from %s to %s" % [last[k].lamp, now[k].lamp])
+				seen[[k, now[k].lamp]] = true
+				seen[[k, now[k].walk]] = true
+				# Whoever sees the seconds has enough of them: at least what a slow walker needs, counted down to nothing.
+				if last and last[k].walk == "hurry" and now[k].walk == "wait": check(last[k].left < 0.2, "the seconds end at %.1f" % last[k].left)
+			last = now
+		check(seen.size() == turns.size() * 6, "not every road gets everything: %s" % [seen.keys()])
+		var plain := func(t): return c.at(t).map(func(row): return [row.lamp, row.walk, snappedf(row.left, 0.01)])
+		check(plain.call(3.0) == plain.call(3.0 + c.length * 40.0), "it drifts")
 
 
 func clock() -> void:
