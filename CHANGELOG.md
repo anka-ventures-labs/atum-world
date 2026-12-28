@@ -1,5 +1,17 @@
 # Change log
 
+## Plants and the roadside on a stretch that streams in · 28 December 2026
+
+In a browser a stretch ahead is read piece by piece out of what travels (`road.incremental`, `Stretch.Reader.begin_remote`), and such a stretch came with its ground only: no plants, no picture of the forest's floor, no roadside. A page showed them on the stretch one began on and nowhere after it.
+
+- `onward/road.gd`: where the look has `plants` and the stretch's row of `manifest.json` names `growth.json` and `growth.bin`, both are asked for when the stretch is shown, the plants stand when they have come, and the floor's picture follows. A stretch that has gone meanwhile gets nothing. `road.brings(id, file)` tells whether a stretch that travels has such a file.
+- `planting/growth.gd`: `open_bytes(sheet, packed, ground, unpacked)` opens a survey out of what has travelled; `open(path, ground)` is the same from files.
+- `streets/roadside.gd`: `Roadside.along` asks `road.later` for `roadside.json` of a stretch that `road.brings` it.
+
+A plant's squares (`tile`) must divide the metres between the middles of any two stretches, or `carry_over` refuses and says so: a place checks its own numbers (Bixby: 192 m).
+
+Checked by `tests/anka_browser.gd` (`streamed_growth`) on an invented road of two stretches.
+
 ## Nobody drives through a steel rail · 28 December 2026
 
 `streets/roadside.gd`: `walls(sheet)` gives the rails as walls for `footing.add_walls`, one for each span between two posts, and `Roadside.along` hands them to each stretch's ground as it comes. They go with the stretch. Checked by `tests/anka_roadside.gd`.
