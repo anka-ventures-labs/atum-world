@@ -32,7 +32,7 @@
   } = gl
   const open = HTMLCanvasElement.prototype.getContext
   const TOGETHER = 32, LATER = 2, BOOT_PIPE_BATCH = 96, URGENT_PIPE_BATCH = 64
-  const PLAY_TICK_MS = 80, FAST_TICK_MS = 4, PLAY_FRAME_LIMIT_MS = 22
+  const PLAY_TICK_MS = 80, FAST_TICK_MS = 4, PLAY_FRAME_FLOOR_MS = 22, MAX_PLAY_POSTPONE = 4
   const PREFER_KEY = 'atumAheadPlace'
   // Bit 1 = ordinary screen (dpr <= 1), bit 2 = dense / Retina screen (dpr > 1, renderer.js uses HDR).
   const BIT = (globalThis.devicePixelRatio ?? 1) > 1 ? 2 : 1
@@ -96,15 +96,37 @@
   // Shader hashes expected to be handed from ahead (skip duplicate compile in gl.compileShader), and refused by this GPU.
   const expected = new Set(), refused = new Set()
   let home = null, settle = null, drop = null, enqueue = null, kick = null, releaseSource = null, queuePipes = null
-  let activeMask = 3, urgentMask = 0, scheduled = false, bootDone = false
-  let lastRaf = 0, lastFrameMs = 16.7
+  let activeMask = 3, urgentMask = 0, scheduled = false, bootDone = false, playPostponed = 0
+  let lastRaf = 0, lastFrameMs = 16.7, steadyFrameMs = 16.7
+  const rafWindow = [16.7, 16.7, 16.7, 16.7]
+  const isHidden = () => !!globalThis.document?.hidden
   if (typeof requestAnimationFrame === 'function') {
     const rafTick = (t) => {
-      if (lastRaf) lastFrameMs = t - lastRaf
-      lastRaf = t
+      if (!isHidden()) {
+        if (lastRaf) {
+          const dt = t - lastRaf
+          if (dt > 0) {
+            lastFrameMs = dt
+            if (dt < 250) {
+              rafWindow.push(dt)
+              if (rafWindow.length > 8) rafWindow.shift()
+              const sorted = rafWindow.slice().sort((a, b) => a - b)
+              steadyFrameMs = sorted[sorted.length >> 1]
+            }
+          }
+        }
+        lastRaf = t
+      } else {
+        lastRaf = 0
+      }
       requestAnimationFrame(rafTick)
     }
     requestAnimationFrame(rafTick)
+  }
+  if (typeof globalThis.document?.addEventListener === 'function') {
+    globalThis.document.addEventListener('visibilitychange', () => {
+      if (!isHidden()) { lastRaf = 0; if (kick) kick() }
+    })
   }
 
   const meta = new WeakMap() // row -> { queued, ready, taken, pipesTotal, pipesDone }
@@ -769,7 +791,7 @@
       try { if (home === on) step() } catch (why) { console.warn('No more shaders ahead:', why); forget() }
     }
     kick = () => {
-      if (!scheduled && home === on && (waiting.length || under.length || pipeQueue.length || warmSync)) {
+      if (!scheduled && !isHidden() && home === on && (waiting.length || under.length || pipeQueue.length || warmSync)) {
         scheduled = true
         const fast = !bootDone || urgentMask !== 0
         setTimeout(turn, fast ? FAST_TICK_MS : PLAY_TICK_MS)
@@ -803,11 +825,21 @@
       if (!isUrgent) urgentMask = 0
       const behindCurtain = !bootDone || watching || isUrgent || window.curtain === 'shut'
       const openPlay = !behindCurtain
-      const frameSlow = openPlay && lastFrameMs > PLAY_FRAME_LIMIT_MS
+      if (openPlay && isHidden()) return
+      const frameLimitMs = Math.max(PLAY_FRAME_FLOOR_MS, steadyFrameMs * 1.35)
+      const frameSlow = openPlay && lastFrameMs > frameLimitMs
+      let skipWork = false, singleItem = false
+      if (frameSlow) {
+        if (playPostponed < MAX_PLAY_POSTPONE) { playPostponed++; skipWork = true }
+        else { playPostponed = 0; singleItem = true }
+      } else {
+        playPostponed = 0
+      }
       const limit = !side ? 1 : behindCurtain ? TOGETHER : LATER
       const slice = !bootDone ? 12 : behindCurtain ? 14 : 2
       const began = performance.now()
-      if (!frameSlow) {
+      let didLink = false
+      if (!skipWork) {
         while (waiting.length && under.length < limit && performance.now() - began < slice) {
           const row = waiting.shift(), [v, f, , , varyings, mode] = row
           const program = createProgram.call(on)
@@ -818,11 +850,13 @@
           linkProgram.call(on, program)
           const key = named(keys[v], keys[f], varyings, mode)
           under.push([program, key, [v, f], row, performance.now()])
+          didLink = true
+          if (singleItem) break
         }
       }
       // Pre-warm recorded Metal/ANGLE pipelines via 0-pixel degenerate draws, paced by fenceSync.
-      if (!recording && !warmSync && pipeQueue.length && !frameSlow && !tfActiveUnpaused()) {
-        const batch = !bootDone ? BOOT_PIPE_BATCH : behindCurtain ? URGENT_PIPE_BATCH : 1
+      if (!recording && !warmSync && pipeQueue.length && !skipWork && !(singleItem && didLink) && !tfActiveUnpaused()) {
+        const batch = singleItem ? 1 : !bootDone ? BOOT_PIPE_BATCH : behindCurtain ? URGENT_PIPE_BATCH : 1
         let ran = 0
         while (pipeQueue.length && ran < batch && (ran === 0 || performance.now() - began < slice)) {
           const item = pipeQueue.shift()
@@ -858,9 +892,11 @@
         }
       }
       if (waiting.length || under.length || pipeQueue.length || warmSync) {
-        scheduled = true
-        const fast = !bootDone || isUrgent || (watching && under.length > 0)
-        setTimeout(turn, fast ? FAST_TICK_MS : PLAY_TICK_MS)
+        if (!isHidden()) {
+          scheduled = true
+          const fast = !bootDone || isUrgent || (watching && under.length > 0)
+          setTimeout(turn, fast ? FAST_TICK_MS : PLAY_TICK_MS)
+        }
       } else if (!recording) {
         compactSource()
       }

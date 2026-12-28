@@ -578,7 +578,10 @@ for (const parallel of [true, false]) {
   ])
   const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, storage = new Map() } = {}) => {
     const draws = [], errors = []
-    let nextId = 1, syncPolls = 0, rafCb = null
+    let nextId = 1, syncPolls = 0, rafCb = null, timersScheduled = 0
+    const doc = new EventTarget()
+    doc.hidden = false
+    const trackedSetTimeout = (fn, ms) => { timersScheduled++; return setTimeout(fn, ms) }
     class StatefulGL {
       COMPILE_STATUS = 1; LINK_STATUS = 2
       constructor() {
@@ -732,14 +735,14 @@ for (const parallel of [true, false]) {
     class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext() { return (this.gl ??= new StatefulGL()) } }
     const localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) }
     const ctx = vm.createContext({
-      WebGL2RenderingContext: StatefulGL, HTMLCanvasElement, performance, setTimeout, console, devicePixelRatio: dpr,
-      Uint8Array, Uint16Array, Uint32Array, Int32Array, localStorage,
+      WebGL2RenderingContext: StatefulGL, HTMLCanvasElement, performance, setTimeout: trackedSetTimeout, console, devicePixelRatio: dpr,
+      Uint8Array, Uint16Array, Uint32Array, Int32Array, localStorage, document: doc,
       requestAnimationFrame: (fn) => { rafCb = fn; return 1 },
     })
     ctx.window = ctx
     ctx.atumAheadRecord = record
     vm.runInContext(readFileSync(join(web, 'ahead.js'), 'utf8'), ctx)
-    return { ctx, canvas: new HTMLCanvasElement(), draws, errors, tickRaf: (t) => rafCb?.(t), getSyncPolls: () => syncPolls }
+    return { ctx, canvas: new HTMLCanvasElement(), draws, errors, doc, tickRaf: (t) => rafCb?.(t), getSyncPolls: () => syncPolls, getTimers: () => timersScheduled }
   }
 
   // 1. Record pipelines across early, drive, town, and big_sur.
@@ -926,6 +929,42 @@ for (const parallel of [true, false]) {
   await playLegacy.ctx.atumAhead.ready
   assert.equal(playLegacy.ctx.atumAhead.pipesAll, 2, 'legacy 3-element pipeline list must still work')
   assert.equal(playLegacy.ctx.atumAhead.pipesWarmed, 2)
+
+  // 9. F4: steady 30 fps machine prepares work, bounded postponements guarantee progress under spikes, hidden tab schedules no timers.
+  const fps30 = makeStatefulEnv({ record: false })
+  fps30.ctx.atumAhead.begin(fps30.canvas, pipeList)
+  await fps30.ctx.atumAhead.ready
+  fps30.ctx.atumAhead.seen()
+  fps30.ctx.curtain = 'open'
+  for (let i = 0; i < 8; i++) fps30.tickRaf(100 + i * 33.4) // steady 30 fps
+  const linkedBefore30 = fps30.canvas.gl.linked
+  fps30.ctx.atumAhead.soon('town', false)
+  await new Promise((r) => setTimeout(r, 320))
+  assert.ok(fps30.canvas.gl.linked > linkedBefore30 && fps30.ctx.atumAhead.readyFor('town'), 'steady 30 fps machine must prepare background work instead of starving at 22 ms')
+  // Sustained spike well above steady frame time: postpones initially, then forces 1 single item after bounded postponements.
+  const linkedBeforeSpike = fps30.canvas.gl.linked
+  fps30.tickRaf(500); fps30.tickRaf(620) // 120 ms spike!
+  fps30.ctx.atumAhead.soon('big_sur', false)
+  await new Promise((r) => setTimeout(r, 120))
+  assert.equal(fps30.canvas.gl.linked, linkedBeforeSpike, 'spike above steady frame time should postpone initially')
+  await new Promise((r) => setTimeout(r, 600))
+  assert.ok(fps30.canvas.gl.linked > linkedBeforeSpike, 'bounded postponements must eventually make progress on 1 item')
+  // Hidden tab: stops scheduling timers while hidden, resumes on visibilitychange.
+  const hidEnv = makeStatefulEnv({ record: false })
+  hidEnv.ctx.atumAhead.begin(hidEnv.canvas, pipeList)
+  await hidEnv.ctx.atumAhead.ready
+  hidEnv.ctx.atumAhead.seen()
+  hidEnv.ctx.curtain = 'open'
+  await new Promise((r) => setTimeout(r, 120)) // let initial drive settle
+  hidEnv.doc.hidden = true
+  const timersHiddenBefore = hidEnv.getTimers()
+  hidEnv.ctx.atumAhead.soon('town', false)
+  await new Promise((r) => setTimeout(r, 220))
+  assert.equal(hidEnv.getTimers(), timersHiddenBefore, 'must not schedule timers while tab is hidden')
+  hidEnv.doc.hidden = false
+  hidEnv.doc.dispatchEvent(new Event('visibilitychange'))
+  await new Promise((r) => setTimeout(r, 320))
+  assert.equal(hidEnv.ctx.atumAhead.readyFor('town'), true, 'must resume background work when tab becomes visible')
 }
 console.log('PASS page')
 process.exit()
