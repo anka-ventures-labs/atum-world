@@ -1,8 +1,8 @@
 extends RefCounted
 ## Drive into and out of a surveyed site. Keep each arm connected to the
 ## aisle and stop where its centreline first leaves the loaded ground.
-const Network := preload("../streets/network.gd")
-const Footing := preload("../streets/footing.gd")
+const Network := preload("network.gd")
+const Footing := preload("footing.gd")
 
 var net: Network
 var parking := Transform3D.IDENTITY

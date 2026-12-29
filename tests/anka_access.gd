@@ -1,6 +1,6 @@
 extends SceneTree
 ## A long street past a harbour and a hillside service road with traffic on the left.
-const Access := preload("res://addons/anka_world/shore/access.gd")
+const Access := preload("res://addons/anka_world/streets/access.gd")
 
 const Traffic := preload("res://addons/anka_world/streets/traffic.gd")
 const Driver := preload("res://addons/anka_world/streets/driver.gd")

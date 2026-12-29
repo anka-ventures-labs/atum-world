@@ -37,4 +37,4 @@ vec3 lane_surface(vec3 asphalt, vec2 mark, vec2 space, float grain_light) {
 	return mix(painted, edge_tint * chalk, max(outer_line, broken));
 }
 #define LOT_LANES
-#include "../streets/lot.gdshaderinc"
+#include "res://addons/anka_world/landscape/lot.gdshaderinc"

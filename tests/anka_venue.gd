@@ -1,7 +1,7 @@
 extends SceneTree
 ## Synthetic stops written by tests/venue.py. Run with -- WORK.
 
-const Venue := preload("res://addons/anka_world/shore/venue.gd")
+const Venue := preload("res://addons/anka_world/streets/venue.gd")
 const Underfoot := preload("res://addons/anka_world/underfoot.gd")
 var errors := 0
 

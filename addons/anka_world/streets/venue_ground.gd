@@ -1,4 +1,4 @@
-extends "../streets/footing.gd"
+extends "footing.gd"
 ## A shoreline or inland foreground on a Land grid. Decks and steps share the same walls as the terrain.
 ## height_at returns bare ground. base and floor_height_at include the deck. Coordinates are local metres.
 

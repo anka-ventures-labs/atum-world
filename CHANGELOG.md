@@ -2,7 +2,9 @@
 
 ## Access to a surveyed site · 29 December 2026
 
-- The shore module can fit two driveable lanes and a parked pose to a surveyed surface, retaining the driving side and clipping each road to the connected loaded terrain. The approach, aisle and departure are world data. A failed replacement leaves the old network intact.
+- The streets module can fit two driveable lanes and a parked pose to a surveyed surface, retaining the driving side and clipping each road to the connected loaded terrain. The approach, aisle and departure are world data. A failed replacement leaves the old network intact.
+- Roads out of town and streets use the same pavement shader in landscape. The previous include paths still work.
+
 ## Grading a long country road · 29 December 2026
 
 - The street compiler now clips work to the area that can touch a road, in small batches. It retains contacts at a corner and preserves the order of the original cells and survey points. Five fixture worlds yielded identical output before and after the change.
@@ -195,8 +197,8 @@ CC0 field recordings. The place supplies the sand patches and visitor barriers.
 ## Stops on surveyed ground · 29 December 2026
 
 - `tools/shore` builds a Land grid, colour field and batched foreground from measured outlines, lines and elevations. It reuses the terrain, street and kerbside tools. The map, profiles, stand-ins and their rights stay with the place.
-- `addons/anka_world/shore/venue.gd` opens that foreground from a folder or bytes. Land, Sea, Grove, Bench, street and beach props and the player's ground now share the same deck heights, steps, clear openings and seat transforms. Hands can pick up the centres of a plate and a cup resting on the table.
-- `tests/venue.py` and `tests/anka_venue.gd` try wheels and feet in a garden and at a pier. The [shore guide](addons/anka_world/shore/README.md) records the measurements from nine further stops and what remains approximate.
+- `addons/anka_world/streets/venue.gd` opens that foreground from a folder or bytes. Land, Sea, Grove, Bench, street and beach props and the player's ground now share the same deck heights, steps, clear openings and seat transforms. Hands can pick up the centres of a plate and a cup resting on the table.
+- `tests/venue.py` and `tests/anka_venue.gd` try wheels and feet in a garden and at a pier. The [street guide](addons/anka_world/streets/README.md#a-stop-on-the-ground) records the measurements from nine further stops and what remains approximate.
 - Review caught a missing terrain header entry that could stall a load and invisible trunks when no plant collection was installed. The reader now checks the dimensions and contiguous ranges first. The writer groups trunks by species and the reader registers a trunk only with its model. Both cases have regression tests.
 - Shore venues distinguish leafy ground from bare soil in the map palette and pass the local water level to the landscape shader, including when another scene draws the sea.
 - The optional `flat_water_m` style fits a submerged bed where an elevation survey filled the open sea to its observed surface. Disconnected inland flats stay at their original height.
