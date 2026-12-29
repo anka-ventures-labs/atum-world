@@ -33,6 +33,7 @@ func _init() -> void:
 	later_clear()
 	road_light_helpers()
 	road_jump_and_cap()
+	streamed_growth()
 	staged_floor_and_network()
 	courier_pack_chunks()
 	await coming()
@@ -597,6 +598,23 @@ func road_light_helpers() -> void:
 	expect(mroad._next(Vector3(0, 0, 80)) and mroad._reader != null and mroad.stretches.size() == 1, "Did not start ahead stretch after evicting behind")
 	mroad._reader.cancel()
 	mroad._reader = null
+	# Heading towards s2 at z=-80, the s0 sheet is still closer now. Prefer s2
+	# after the eviction as well, until the driver turns back.
+	mroad._manifest.s0 = ["town/town.json"]
+	mroad._going = Vector3(0, 0, 8)
+	var at := Vector3(0, 0, -80)
+	expect(mroad._next(at) and mroad._coming.id == "s2", "A nearer sheet behind us stole the request for the road ahead")
+	mroad._cancel_reader()
+	var st2 := Stretch.new()
+	st2.id = "s2"
+	st2.own = st1.own
+	st2.position = Vector3(0, 0, 200)
+	mroad.add_child(st2)
+	mroad.stretches.s2 = st2
+	expect(not mroad._next(at) and mroad.stretches.has("s2"), "The prediction evicted its own choice on the next frame")
+	mroad._going = -mroad._going
+	expect(not mroad._next(at) and not mroad.stretches.has("s2") and mroad._next(at) and mroad._coming.id == "s0", "Reversing did not bring the road back")
+	mroad._cancel_reader()
 	mroad.free()
 	mock_later.free()
 	Later.clear_dir(root_dir)
@@ -1125,3 +1143,172 @@ func coming() -> void:
 	later._hear()
 	expect(later.silent() == 0.0, "Something came, and it is still called silent")
 	later.queue_free()
+
+
+# What the loader waits for is answered out of a folder, as a server would.
+func _answer_all(loader: Later, here: String, there: String) -> int:
+	var answered := 0
+	while not loader._wait.is_empty() and answered < 40:
+		answered += 1
+		var p: String = loader._wait.keys()[0]
+		var row: Dictionary = loader._wait[p]
+		loader._wait.erase(p)
+		loader._answer(p, row, HTTPRequest.RESULT_SUCCESS, 200, FileAccess.get_file_as_bytes(there.path_join(p.trim_prefix(here + "/"))))
+	return answered
+
+
+# A stretch that has come without what grows on it (as one that streams in piece by piece does) gets its plants and its roadside afterwards, where plants are wanted;
+# one that has gone meanwhile gets nothing, and without plants nobody asks.
+func streamed_growth() -> void:
+	const Roadside := preload("res://addons/anka_world/streets/roadside.gd")
+	var root_dir := OS.get_temp_dir().path_join("atum-road-grow-%d" % Time.get_ticks_usec())
+	var sroot := root_dir.path_join("stretches")
+	var remote_src := root_dir.path_join("remote")
+	DirAccess.make_dir_recursive_absolute(sroot)
+	_make_tiny_stretch(sroot.path_join("alpha"))
+	_make_tiny_stretch(remote_src.path_join("beta"))
+	# A survey of two by two cells with one tree, and a sheet with one rail of three spans.
+	var raw := PackedByteArray()
+	raw.resize(4 + 4 + 24)
+	for i in 4: raw[i] = 50
+	for i in 6: raw.encode_float(8 + i * 4, [1.0, 1.0, 9.0, 2.0, 0.0, 0.5][i])
+	var gf := FileAccess.open(remote_src.path_join("beta/growth.bin"), FileAccess.WRITE)
+	gf.store_buffer(raw.compress(FileAccess.COMPRESSION_DEFLATE))
+	gf.close()
+	gf = FileAccess.open(remote_src.path_join("beta/growth.json"), FileAccess.WRITE)
+	gf.store_string(JSON.stringify({"version": 2, "file": "growth.bin", "bytes": raw.size(), "columns": 2, "rows": 2, "at": [0, 0], "step": 2.0, "trees": 1, "kinds": ["pine"], "scrub": ["sage"]}))
+	gf.close()
+	gf = FileAccess.open(remote_src.path_join("beta/roadside.json"), FileAccess.WRITE)
+	gf.store_string(JSON.stringify({"version": 1, "rails": [{"points": [-3, 5, -3, -1, 5, -3, 1, 5, -3, 3, 5, -3]}], "edges": [], "posts": []}))
+	gf.close()
+	var rf := FileAccess.open(root_dir.path_join("road.json"), FileAccess.WRITE)
+	rf.store_string(JSON.stringify([
+		{"id": "alpha", "at": [0, 0], "own": [-100, -100, 100, 100], "ends": [3]},
+		{"id": "beta", "at": [0, 200], "own": [-100, -100, 100, 100], "ends": [1]},
+	]))
+	rf.close()
+	var core := ["town/town.json", "town/land.bin", "town/network.json", "ground.webp"]
+	var mf := FileAccess.open(sroot.path_join("manifest.json"), FileAccess.WRITE)
+	mf.store_string(JSON.stringify({"alpha": core, "beta": core}))
+	mf.close()
+	var scans := Scanned.new()
+	scans.rows = {"flat": {"metres": [2.0, 2.0]}}
+	var road := Road.new()
+	var loader := Later.new()
+	loader.together = 0
+	road.later = loader
+	road.look = {"scans": scans, "ground": {"plants": "flat", "soil": "flat", "rock": "flat", "cliff": "flat"}}
+	root.add_child(road)
+	expect(road.open(root_dir.path_join("road.json"), sroot) and road.start("alpha", Vector3.ZERO, 50.0), "streamed_growth: the road does not open")
+	# A player can jump to the very neighbour that is arriving ahead of the car.
+	# No old request may hold one of its staging paths.
+	var whole_manifest := core + ["growth.json", "growth.bin", "roadside.json"]
+	road._manifest.beta = whole_manifest
+	road.incremental = true
+	road.look.plants = {}
+	Roadside.along(road, {})
+	for attempt in 2:
+		expect(road._next(Vector3.ZERO, 400.0), "The next sheet should be requested again")
+		expect(loader._wait.has(sroot.path_join("beta/growth.json")) and loader._wait.has(sroot.path_join("beta/roadside.json")), "Early survey or verge request missing")
+		if attempt == 0:
+			road._cancel_reader()
+			expect(loader.waiting() == 0 and not road._survey_asked.has("beta"), "A cancelled neighbour kept files in flight")
+		else:
+			road.bring("beta")
+			_answer_all(loader, sroot, remote_src)
+			expect(road.ready_stretch("beta"), "An early request blocked the jump to the same stretch")
+			road.cancel_bring()
+			Later.clear_dir(road._stage_root.path_join("beta"))
+			road._staged.clear()
+			road._staged_textures.clear()
+	road.look.erase("plants")
+	road._manifest.beta = core
+	road.bring("beta", 0.0)
+	_answer_all(loader, sroot, remote_src)
+	expect(road.ready_stretch("beta") and road.start("beta", Vector3.ZERO, 50.0), "streamed_growth: beta does not come")
+	var beta = road.stretches.get("beta")
+	expect(beta != null and beta.growth == null, "streamed_growth: beta came bare")
+	# Now the server has more for it, as for a stretch that streams in.
+	road._manifest.beta = whole_manifest
+	expect(road.brings("beta", "roadside.json") and not road.brings("alpha", "roadside.json") and not road.brings("beta", "falls.json"), "streamed_growth: brings() tells what travels")
+	road._grow_later(beta)
+	expect(loader.waiting() == 0, "streamed_growth: without plants nobody asks for growth")
+	road.look.plants = {}
+	road._grow_later(beta)
+	# The courier can supply already inflated data. A short answer must leave the request
+	# with Later so it retries even when the owning stretch is already in view.
+	var json_path := sroot.path_join("beta/growth.json")
+	var bin_path := sroot.path_join("beta/growth.bin")
+	var answer: Dictionary = loader._wait[json_path]
+	loader._wait.erase(json_path)
+	loader._answer(json_path, answer, HTTPRequest.RESULT_SUCCESS, 200, FileAccess.get_file_as_bytes(remote_src.path_join("beta/growth.json")))
+	answer = loader._wait[bin_path]
+	loader._wait.erase(bin_path)
+	var before_bad: int = loader.failed
+	loader._answer(bin_path, answer, HTTPRequest.RESULT_SUCCESS, 200, raw.slice(0, 7), true)
+	expect(loader.failed == before_bad + 1 and loader._wait.has(bin_path) and road._survey_asked.has("beta"), "streamed_growth: a short survey gets another chance")
+	expect(_answer_all(loader, sroot, remote_src) == 1, "streamed_growth: only growth.bin needs asking again")
+	# The survey is sorted and handed over among the road's bits, some in each frame.
+	expect(beta.growth == null and not road.bits.empty(), "streamed_growth: the survey holds no frame up")
+	# Nothing is planted over ground that is not drawn yet.
+	beta.land.fill(Vector3.ZERO)
+	var whole: Array = beta.land._left.duplicate()
+	beta.land._left = [Vector2i.ZERO] as Array[Vector2i]
+	road.follow(0.016, Vector3.ZERO)
+	expect(road.bits.empty() and beta.growth == null, "streamed_growth: a small survey is done in one frame, and waits for its ground")
+	beta.land._left.assign(whole)
+	# The piece that was asked for meanwhile is built on another thread.
+	for turn in 400:
+		road.follow(0.016, Vector3.ZERO)
+		if beta.growth != null: break
+		OS.delay_msec(5)
+	expect(beta.growth != null and beta.growth.count == 1 and beta.growth.trees(Rect2(-64, -64, 128, 128)).size() == 8, "streamed_growth: the plants of beta are there")
+	expect(road.grown.parts.size() == 1, "streamed_growth: and the road knows them: %d" % road.grown.parts.size())
+	# The same survey serves shrubs and distant trees. A missing patch at the
+	# observer holds back both, one a few hundred metres away only the trees.
+	const Thicket := preload("res://addons/anka_world/planting/thicket.gd")
+	var shrubs := Thicket.new()
+	var trees := Thicket.new()
+	shrubs.profile = {"far": 300.0, "tile": 48.0}
+	trees.profile = {"far": 1200.0, "tile": 192.0}
+	road._planted.assign([shrubs, trees])
+	beta.land.fill(Vector3.ZERO)
+	beta.land._left = [Vector2i.ZERO] as Array[Vector2i]
+	road._grown_waiting.append([beta, "beta", beta.growth, beta.folder])
+	beta.growth = null
+	road._plant_grown(Vector3.ZERO)
+	expect(shrubs._from == null and trees._from == null, "Plants appear over a local gap")
+	road._plant_grown(Vector3(-220, 0, 0))
+	expect(shrubs._from != null and shrubs._from.parts.size() == 1 and trees._from == null, "A distant gap should delay only the trees")
+	beta.land._left.clear()
+	road._plant_grown(Vector3(-220, 0, 0))
+	expect(trees._from != null and trees._from.parts.size() == 1 and beta.growth != null and road._early.is_empty(), "The trees never caught up")
+	road._planted.clear()
+	shrubs.free()
+	trees.free()
+	road._grow_later(beta)
+	expect(loader.waiting() == 0, "streamed_growth: nobody asks twice")
+	# Its roadside comes the same way, once.
+	road.came.emit(beta)
+	expect(not beta.has_node("Roadside") and _answer_all(loader, sroot, remote_src) == 1, "streamed_growth: the sheet is asked for")
+	var side = beta.get_node_or_null("Roadside")
+	if side != null:
+		side.drawn = func(_places): return false
+		side.more()
+		expect(side.waiting and side.laid.rail == 0.0, "A single rail went up before its ground")
+		side.drawn = func(_places): return true
+	road.bits.all()
+	expect(side != null and side.laid.rail > 5.0, "streamed_growth: the roadside of beta is laid: %s" % [side.laid if side else "none"])
+	# One that leaves before the answer gets nothing, and nothing breaks.
+	beta.growth = null
+	road._survey_asked.erase("beta")
+	road._grow_later(beta)
+	expect(loader.waiting() > 0, "No survey was in flight when leaving")
+	road.start("alpha", Vector3.ZERO, 50.0)
+	road._leave("beta")
+	expect(loader.waiting() == 0, "Leaving a stretch kept its optional downloads alive")
+	_answer_all(loader, sroot, remote_src)
+	expect(not road.stretches.has("beta") and road.grown.parts.is_empty(), "streamed_growth: a stretch that left stays gone")
+	road.free()
+	loader.free()
+	Later.clear_dir(root_dir)

@@ -18,7 +18,7 @@ def case(work, name, at, askew):
             "wires": [[0, 1], [2, 1]], "lamps": [{"at": [x, z + 9], "to": [x + 2.2, z + 9], "high": 9.0}], "stops": [{"at": [x + 5, z + 9], "to": [0, 1], "all": True}],
             "buses": [{"at": [x + 12, z + 9], "to": [0, -1], "canopy": True, "bench": True, "bin": True}, {"at": [x + 20, z + 9], "to": [1, 0]}], "bins": [{"at": [x, z - 5]}], "hydrants": [{"at": [x, z - 7]}],
             "decks": [{"zero": [x + 60, z], "way": [np.cos(askew), np.sin(askew)], "edge": [-9, 9], "ends": [[-16, 12], [-10, 18]], "deck": [[-20, high], [20, high + .3]], "slab": .2, "beam": [1.0, .35, 2.3], "bents": [.3, .7],
-                       "column": [.8, 5.0], "barrier": .8, "middle": 0.0, "walls": [{"line": [[-30, 9], [30, 9]], "top": high + 3}]}]}
+                       "column": [.8, 5.0], "barrier": .8, "middle": 0.0, "walls": [{"line": [[-30, 9], [30, 9]], "top": high + 3}], "joints": .06, "panels": {"long": 5.0, "wide": .02, "foot": .8}}]}
     # A balustrade that bends on the ground, a low wall, a rail of bars, and a bridge for people with a ramp that turns.
     up = float(base(x - 40, z)) + 5.0
     plan["rails"] = [{"line": [[x - 10, z + 12], [x + 8, z + 14], [x + 20, z + 20]], "style": "arches"}, {"line": [[x - 10, z - 12], [x + 20, z - 12]], "style": "wall", "high": .8, "thick": .6}, {"line": [[x, z - 16], [x + 12, z - 16]], "style": "bars"}]
@@ -70,6 +70,14 @@ def case(work, name, at, askew):
     # The road over it rises by 0.3 m from end to end, so it is 0.15 higher in the middle.
     hangs = high + .15 - under[:, 1].min()
     assert .95 < hangs < 1.1, f"{name}: its underside hangs {hangs:.2f} m below the road"
+    # It is parted over every row of columns and at both ends, wall and rail alike, and the wall once more in between.
+    face = points[(abs(o - 9.11) < .005) & (points[:, 1] > high + 1)]
+    cuts = np.unique(((face[:, [0, 2]] - d["zero"]) @ way).round(2))
+    for share in (0, .3, .7, 1):
+        at = -10 + 28 * share
+        assert sum(abs(abs(cuts - at) - .03) < .011) == 2, f"{name}: no joint in the wall at {at}: {cuts}"
+        assert any((abs(s - at + .03) < .01) & (abs(o - 9.01) < .005)), f"{name}: no joint in the edge at {at}"
+    assert np.diff(cuts).max() < 7.5, f"{name}: a wall in one piece {np.diff(cuts).max():.1f} m long"
     columns = [r for r in made["posts"] if len(r) == 5 and r[2] == .8]
     assert len(columns) >= 6 and all(r[3] < high for r in columns), f"{name}: {len(columns)} columns"
     # Whoever leans on a rail does not fall: along each of them a wall as high as it is, and concrete over the whole of it.

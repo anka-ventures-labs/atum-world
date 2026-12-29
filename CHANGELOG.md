@@ -13,6 +13,109 @@
 - `tools/play/web/steady.js`, `tools/play/web/shell.html`, `tests/page.mjs` (F7): added single-try `atumSteady.once()` with its own short deadline (`optionalPatience = 8000`) for optional `programs.json` so a 404 or hung fetch never enters the 40-try retry loop.
 - `tools/play/web/ahead.js`, `addons/anka_world/display/ahead.gd`, `tests/page.mjs`, `tests/anka_browser.gd` (F2/F3): kept `drive` rows in standby on fresh starts so they can be dropped and rebuilt on return, allowed urgent `ask()` and `drop()` on `base_name` in `Ahead`, and supported multi-occasion `prefer()` for evening/mid-trip reloads.
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F6): hoisted GL state save/restore, scratch buffer/VAO setup, texture-unit unbinding, and `getError()` checks once per warm batch instead of per pipeline to eliminate warm-boot IPC overhead.
+## Arrival, reversal and cancellation · 29 December 2026
+
+A road now chooses and replaces a neighbour against the same predicted position. Jumping clears the old speed. The road releases outstanding growth, ground and edge requests on cancellation, failed reads, departure and teardown. `Roadside.along` sets the eye before splitting a sheet, handles one rail, reports outstanding work and releases the last reference to its pump. A short or rejected survey stays on the retry queue until it arrives or its stretch leaves. A thicket no longer schedules a second copy of an active square. Clearing it resets both the job and its translation.
+
+`tests/anka_browser.gd` exercises early requests, replacement and cancellation with a local server. `tests/anka_planting.gd` checks repeated growth and a fresh visit. Both tests caught the old faults. Ring size defaults to 300 m pending evidence that a larger second ring is worth its extra temporary storage. The effects on page memory and frame time still need measurement on the target GPU.
+
+## Whoever arrives with a stretch · 29 December 2026
+
+A car that reaches a stretch's line before the stretch is whole stood on bare ground: no edge for 7 to 18 s and no plants for 3 to 6 s (Highway 1 in Chrome, at 55 and at 110 miles an hour alike). A slab of ground in the sky ahead was the same thing seen from the other side: the ground of the stretch behind, in its right place, over sky where the new stretch's own far ground was not drawn yet. The browser's page carries no far hills that could stand in.
+
+- `onward/road.gd` asks for the stretch in front by time and not by metres alone. Where only `max_stretches` may be held, the one behind is let go as soon as somebody will be nearer to the one in front in `ahead` seconds (30), going on as now: `Road.sooner()`. A stretch's own ground is a rectangle, the one left behind stays near beside a road that turns, and by metres alone the next one was asked for some hundred metres before its line. On foot, driving back or towards the stretch behind nothing changes.
+- New signal `coming(id)` when a stretch that travels begins to arrive. The survey of what grows is asked for then, and `Roadside.along` asks for its sheet then: both are there when the stretch is seen, not a second or two after.
+- `streets/roadside.gd` lays what is nearest first. With `near` set (by `Roadside.along`: the eye) a sheet is laid in rings, `rings[0]` metres beyond its nearest point first, and each ring's rails, verge and grass stand before the next is begun. `drawn` is asked with some of a ring's places and the ring waits while the ground under them is not drawn; before, all of a stretch waited for all of its ground.
+- Plants by their own reach: a planting that is seen for some hundred metres has a stretch's survey as soon as ground is drawn `near_plants` metres (128) around the eye. Only those that reach four times as far wait for all the ground they reach, since a tree on a ridge that is not drawn stands in the sky.
+- Tests: `tests/anka_onward.gd` (how fast somebody goes, a jump is no speed, who is asked for at 110 and 55 miles an hour, on foot and driving back), `tests/anka_roadside.gd` (the first ring stands alone while the next waits, and in the end it is the same edge).
+
+## The verge's colour from the photograph, place by place · 29 December 2026
+
+One tone of gravel for a whole road is a false note in every picture: the dirt beside a road is pale where the country is dry and dark where it is damp.
+
+- `tools/streets/verge_tone.py SHEET.json PLAN.json` reads the aerial photograph in the strip just beyond the asphalt, every 200 m of each edge, and writes `"tints"` into the sheet of `roadside.py`: what the verge's tone is to be multiplied with there. Leaves (by infrared), shade, burnt-out pixels and what is bluer than red are left out; bare pixels count alone where a place has enough of them. The light needs no dividing out on a level verge; how much brighter the photograph is than the ground's picture is taken from `colour.py`'s result beside the road. Brightness is bounded, hue stays.
+- `streets/roadside.gd` gives each square of verge the tints near it, weighed by nearness: a material of the same shader and pictures with another `tone`. No new program, no draw more.
+- Checked against two photographs from the ground at Bixby Creek, measured before as sRGB 150 130 100: the bare places there come out as 139 126 102.
+- Tests: `tests/roadside.py` (an invented photograph with red earth in the south, pale gravel in the north and leaves over a part, photographed twice as bright as the ground's picture) and `tests/anka_roadside.gd` (redder in the south, nothing but colours changes).
+
+## The yellow line by numbers · 29 December 2026
+
+`line_yellow` in `streets/sheet.gd` is now linear 0.541 0.358 0.045: chromaticity x 0.433, y 0.451, 0.37 of all light. The box that the United States set for yellow pavement markings by day (23 CFR 655, appendix to subpart F, table 5, read from Cornell's copy) is 0.560 0.440, 0.490 0.510, 0.420 0.440, 0.460 0.400, and it reaches well into orange. The old tone (x 0.448, y 0.445) lay inside it too, towards that side. A line photographed on Highway 1, measured against the white line beside it, lies at x 0.427, y 0.455, just beyond the box's yellow edge; the new tone is the nearest point inside. Green over red goes from 0.57 to 0.66. `tests/anka_sheet.gd` holds yellow and white inside their boxes and an orange outside.
+
+## Two things in the sky at a join · 29 December 2026
+
+Also: what `Roadside.along` and the road call later (a sheet that arrives, pieces to lay, a survey to plant) knows its stretch by its instance number. A lambda that holds a stretch which has left meanwhile was an error at every call (14 in one drive of 15 stretches), though nothing went wrong.
+
+Both were looked for as pieces begun before the world is moved and ended after it, and neither was: a roadside is laid in its stretch's own frame, and squares of plants that are half grown at a move are begun again. Tests now move the world in the middle of both (`tests/anka_roadside.gd`, `tests/anka_country.gd`).
+
+- Two brown bands in the sky ahead of a join: the verge of the stretch behind. Sheets of neighbours overlap as their grounds do, a ground is drawn only on its own part, and the heights of the part nobody sees need not be the neighbour's. `Roadside.only` (set by `Roadside.along` to the stretch's `own`) lays only what begins there: rails and their walls by their first point, verge, tufts, posts and stones each by its place. Two halves are the whole, once.
+- A slab of far ground hanging over nothing: the hills gave way over the whole box of a stretch as soon as it was shown, and in a browser a stretch is shown with its ground drawn 64 m around. `onward/road.gd` lets the hills give way only as far as `land.near_complete` says ground is drawn around the eye, and asks again in `follow()` until it is whole (`tests/anka_onward.gd`).
+
+## A survey of plants only where somebody comes · 28 December 2026
+
+A stretch's `growth.bin` held a byte for every cell of its whole ground: 20 MB in memory for a 5 by 6 km stretch, of which scrub and ferns are only ever asked within some hundred metres of the eye. In a browser two such surveys, and the copies made while one is read, pushed the heap up by two of its steps (344 to 495 MB), and a heap never shrinks.
+
+- `tools/landscape/thin.py`: writes the same survey as version 3, in squares of 32 cells, only those within `--keep` metres of the lines somebody travels (`--roadside` a sheet of `streets/roadside.gd`, `--line` points). All trees stay. Nepenthe: 20.6 MB to 7 MB at 640 m.
+- `planting/growth.gd` reads versions 1, 2 and 3 alike: `scrub()`, `under()`, `height()` say the same near the line and nothing far from it. Tested on the invented country (`tests/country.py` thins it along a line, `tests/anka_country.gd` compares).
+
+A place decides whether to thin: an app with memory to spare keeps the whole survey.
+
+`Roadside.along` lays a stretch that comes on the way only when its ground is whole (`land.complete()`): on ground still arriving the verge of Kirk Creek stood as two bands in the sky, since heights are not there before their piece is.
+
+## A stretch's plants and roadside arrive without holding a frame up · 28 December 2026
+
+Measured in a browser at 110 mph: one frame of 0.4 to 0.8 s at every join, and a median of 33 ms where squares of plants were grown six at a time. Natively the roadside of one 6 km stretch took 320 ms to lay, its survey 41 ms to open.
+
+- `onward/road.gd`: `road.bits` (`display/bits.gd`) does such work `road.spend` milliseconds a frame in `follow()`, all of it in `fill()`. The survey of a stretch that streams in is sorted there, and handed to the plants when it is whole.
+- `planting/growth.gd`: `open_bytes(..., bits)` sorts its trees 2,000 at a time.
+- `streets/roadside.gd`: `lay(sheet, ground, true)` lays nothing yet, `more(ms)` a piece: one rail, 40 points of a verge, the mesh of one square. `Roadside.along` lays a stretch that comes on the way among `road.bits`, and the one somebody stands on at once. Laid in pieces it is the same edge.
+- `planting/thicket.gd`: `"spend"` in the profile is the milliseconds a frame in which squares are grown on this thread, in pieces of 48 m, the nearest first, instead of `tasks` squares at once on others: for a browser. And the squares' zero moves with the world (`carry_over`), so squares of any width go along over any distance: `fits()` is always true, and a far ring may have squares of 384 m beside stretches whose middles lie 192 m apart.
+
+A survey that has come is planted when the ground under it is drawn as far as plants are seen (`land.near_complete`), so no tree stands in the air over ground that is still on its way. A roadside whose sheet arrives after somebody is on its stretch is laid in pieces as well: only what is there when `along` is called is laid at once.
+
+Checked by `tests/anka_country.gd` (scrub grown in pieces is the same, and moves by an odd distance without growing anew), `tests/anka_roadside.gd`, `tests/anka_browser.gd`.
+
+## Plants and the roadside on a stretch that streams in · 28 December 2026
+
+In a browser a stretch ahead is read piece by piece out of what travels (`road.incremental`, `Stretch.Reader.begin_remote`), and such a stretch came with its ground only: no plants, no picture of the forest's floor, no roadside. A page showed them on the stretch one began on and nowhere after it.
+
+- `onward/road.gd`: where the look has `plants` and the stretch's row of `manifest.json` names `growth.json` and `growth.bin`, both are asked for when the stretch is shown, the plants stand when they have come, and the floor's picture follows. A stretch that has gone meanwhile gets nothing. `road.brings(id, file)` tells whether a stretch that travels has such a file.
+- `planting/growth.gd`: `open_bytes(sheet, packed, ground, unpacked)` opens a survey out of what has travelled; `open(path, ground)` is the same from files.
+- `streets/roadside.gd`: `Roadside.along` asks `road.later` for `roadside.json` of a stretch that `road.brings` it.
+
+Checked by `tests/anka_browser.gd` (`streamed_growth`) on an invented road of two stretches.
+
+## Nobody drives through a steel rail · 28 December 2026
+
+`streets/roadside.gd`: `walls(sheet)` gives the rails as walls for `footing.add_walls`, one for each span between two posts, and `Roadside.along` hands them to each stretch's ground as it comes. They go with the stretch. Checked by `tests/anka_roadside.gd`.
+
+## Green and stone as photographs from the ground have them · 28 December 2026
+
+An aerial photograph looks straight down on lit crowns through the haze below the aeroplane. From a road the same scrub is seen from its side with its own shade in it, and was four times too bright beside a photograph from the same spot. Three words carry what a region's photographs say, each untold as before:
+
+- `landscape/ground.gd`: `"green": [r, g, b]` among the ground's names multiplies the photograph where it is green and `"dry"` where it is not; `"stone": [r, g, b]` or `[r, g, b, share]` is the region's own rock and how much of a cliff is that. Until now every cliff was half a grey stone. `"brightest": 0.42` caps what the ground reflects at dry sand, for the paint and glare that a photograph has beside a road.
+- `planting/grove.gd` and `thicket.gd`: `"tone": [r, g, b]` in the profile multiplies every leaf, near and far. Wood keeps its own.
+
+- `water/sea.gd`: `tint` takes `"white": [from, to]`, how bright the photograph is where white water lies. Pale sand under shallow water was taken for foam.
+
+Checked by `tests/anka_country.gd`, `tests/anka_planting.gd` and `tests/anka_swell.gd` with two invented regions each.
+
+## The edge of a country road, and plants in fewer draws · 28 December 2026
+
+`tools/streets/roadside.py` writes what stands and lies beside a country road from its lanes, the ground and a region's rules: a verge of gravel and grass, steel rails over a drop, delineators spaced by the curve, loose rock at the foot of a cut bank. `streets/roadside.gd` lays it in squares, one mesh a kind, and `Roadside.along(road)` gives it to every stretch of a long road as it comes. First used on Highway 1 at Bixby Creek. Checked on an invented pass with left-hand traffic by `tests/roadside.py` and `tests/anka_roadside.gd`.
+
+`planting/grove.gd` and `thicket.gd` take `variants` in their profile: no more than so many variants of each kind. Each variant is drawn by itself near, farther and as shade, so one of each is a third of the draws in a browser. Checked by `tests/anka_planting.gd`.
+## Keeping parked cars clear of turns · 29 December 2026
+
+- `tools/streets/envelope.py` now returns all wall indices that reduce lane clearance through `Way.obstructions`. That lets a place choose a shorter parked car or move a post before building. The town check and the new query share the same limits, including known tight lanes. The source survey, choice of car and curb placement stay with the place.
+
+## Joints of a bridge · 29 December 2026
+
+- `tools/kerbside/street.py`: a deck takes `joints`, how wide the gaps are that part its edge, its rail and the walls on it over every row of columns and at both ends, and `panels`, the lengths that those walls are laid in and the foot of concrete that they stand on. A wall without either is one grey plane from bank to bank. They are lines a centimetre off the face in a finish that the deck has already, so no draw is added. `tests/kerb_street.py` measures them on a straight and on a skewed bridge.
+
+## Homes on piers · 29 December 2026
+
+- `tools/houses/homes.py`: a kind of house `mobile`, for parks of mobile homes: the floor stands 0.62 m over the ground, small windows run along the sides, and `skirt` hides the piers with boards all the way round, from below the ground up to the floor. `eaves` is a look of its own now: a flat roof that ends in a board and has no parapet. No new shader. `tests/homes.py` draws one with a flat roof on level ground and one with a low gable on a slope.
 
 ## Shops and offices on their outlines · 28 December 2026
 
