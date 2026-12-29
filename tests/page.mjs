@@ -624,7 +624,7 @@ for (const parallel of [true, false]) {
     0x8DFB, 0x8DFC, 0x8DFD, 0x8E22, 0x8E23, 0x8E24, 0x8E25,
     0x8F36, 0x8F37, 0x9111, 0x9122, 0x9123, 0x9124, 0x9125, 0x9240, 0x9241, 0x9243,
   ])
-  const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, slowDrawMs = 0, storage = new Map(), clock = false } = {}) => {
+  const makeStatefulEnv = ({ generic = null, record = false, dpr = 1, badFormats = new Set(), slowSync = false, slowDrawMs = 0, storage = new Map(), clock = false } = {}) => {
     const draws = [], errors = []
     let nextId = 1, syncPolls = 0, rafCb = null, timersScheduled = 0
     let fencesCreated = 0, fencesDeleted = 0, flushesAfterFence = 0, fenceNeedsFlush = false, extraMs = 0
@@ -700,9 +700,12 @@ for (const parallel of [true, false]) {
       linkProgram(p) { p.linked = true; p.polls = 0; this.linked++; this._inFlight++; if (this._inFlight > this.inFlightMax) this.inFlightMax = this._inFlight }
       getProgramParameter(p, w) {
         if (w === 'done') { if (++p.polls > 1) { this._inFlight = Math.max(0, this._inFlight - 1); return true } return false }
+        if (w === 0x8B89) return this.inputs?.length ?? 0 // ACTIVE_ATTRIBUTES
         if (w === 0x8B86) return 2 // 2 active uniforms (sampler2D + samplerCube)
         return p.linked
       }
+      getActiveAttrib(_p, i) { return this.inputs[i] }
+      getAttribLocation(_p, name) { return this.inputs.find(a => a.name === name).location }
       getActiveUniform(_p, i) { return i === 0 ? { name: 'u_tex', type: 0x8B5E, size: 1 } : { name: 'u_cube', type: 0x8B60, size: 1 } }
       getUniformLocation(p, name) { return { p, name } }
       uniform1i(loc, val) { loc.p.samplers[loc.name] = val }
@@ -793,7 +796,7 @@ for (const parallel of [true, false]) {
         if (this.st.tfActive && !this.st.tfPaused) { this.glErr = 0x0502; throw new Error('drawArrays while transform feedback active') }
         if (slowDrawMs > 0) extraMs += slowDrawMs
         draws.push({
-          mode, first, count, prog: this.st.prog?.id, scissor: [...this.st.sc], scOn: this.st.scOn, vp: [...this.st.vp],
+          mode, first, count, generic: generic && { ...generic }, prog: this.st.prog?.id, scissor: [...this.st.sc], scOn: this.st.scOn, vp: [...this.st.vp],
           fbo: this.st.drawFbo?.id ?? null, samplers: { ...(this.st.prog?.samplers ?? {}) }, uboBytes: this.st.ubo0?.bytes ?? 0,
         })
       }
@@ -807,7 +810,13 @@ for (const parallel of [true, false]) {
       deleteSync() { fencesDeleted++ }
       get canvas() { return { width: 1280, height: 720 } }
     }
-    for (const n of ['getActiveAttrib', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) StatefulGL.prototype[n] = () => 0
+    if (generic) Object.assign(StatefulGL.prototype, {
+      getVertexAttrib(i, pname) { return pname === 0x8626 ? generic[i] : null },
+      vertexAttribI4uiv(i, val) { generic[i] = new Uint32Array(val) },
+      vertexAttribI4iv(i, val) { generic[i] = new Int32Array(val) },
+      vertexAttrib4fv(i, val) { generic[i] = new Float32Array(val) },
+    })
+    for (const n of ['getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) StatefulGL.prototype[n] = () => 0
     class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext() { return (this.gl ??= new StatefulGL()) } }
     const localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) }
     const ctx = vm.createContext({
@@ -911,6 +920,45 @@ for (const parallel of [true, false]) {
   assert.equal(bgl.getError(), 0, 'bad pipelines must drain GL errors')
   assert.equal(badEnv.ctx.atumAhead.pipesWarmed, 3)
   assert.equal(badEnv.ctx.atumAhead.pipesSkipped, 3)
+
+  // A recorded layout can lack the integer attribute of an active
+  // program. A float fallback at that location would be a WebGL error.
+  const typed = makeStatefulEnv({ record: false })
+  const vgl = typed.canvas.getContext('webgl2')
+  vgl.inputs = [{ name: 'weights', location: 0, size: 1, type: 0x8B51 },
+                { name: 'bones', location: 7, size: 1, type: 0x8DC8 }]
+  const typedPlan = JSON.parse(pipeList)
+  const layouts = typedPlan.pipelines.vaos
+  const base = layouts[0]
+  const n = layouts.length
+  layouts.push([...base, [7, 0, 4, 5123, 0, 8, 0]],  // float-converted
+               [...base, [7, 1, 4, 5122, 0, 8, 0]],  // signed instead of unsigned
+               [...base, [7, 1, 4, 5123, 0, 8, 0]])  // genuine uvec4
+  typedPlan.pipelines.byProgram[0].push([0, n, 0], [0, n + 1, 0], [0, n + 2, 0])
+  const untouched = vgl.snapshot()
+  typed.ctx.atumAhead.begin(typed.canvas, JSON.stringify(typedPlan))
+  await typed.ctx.atumAhead.ready
+  assert.equal(typed.draws.length, 1, 'only the unsigned integer layout can warm this program')
+  assert.equal(typed.ctx.atumAhead.pipesSkipped, 5)
+  assert.deepEqual(vgl.snapshot(), untouched, 'skipping mismatched vertex inputs changed GL state')
+
+  // The font and skeleton shaders have unbound integer inputs. Defaults
+  // belong to the context, including their numerical type, across VAOs.
+  const oldDefaults = { 7: new Float32Array([.25, .5, 1, 1]), 8: new Uint32Array([9, 5, 4, 2]),
+    9: new Float32Array([1, 0, 0, 1]), 10: new Int32Array([2, -1, 1, 9]) }
+  const generic = { ...oldDefaults }
+  const masked = makeStatefulEnv({ generic })
+  masked.canvas.getContext('webgl2').inputs = [...vgl.inputs, { name: 'axis', location: 8, size: 1, type: 0x8B55 },
+    { name: 'basis', location: 9, size: 1, type: 0x8B5A }]
+  masked.ctx.atumAhead.begin(masked.canvas, JSON.stringify(typedPlan))
+  await masked.ctx.atumAhead.ready
+  assert.equal(masked.draws.length, 4)
+  assert.equal(masked.ctx.atumAhead.pipesSkipped, 2)
+  assert.deepEqual(masked.draws[0].generic[7], new Uint32Array([0, 0, 0, 1]))
+  assert.deepEqual(masked.draws[0].generic[8], new Int32Array([0, 0, 0, 1]))
+  assert.deepEqual([...masked.draws[0].generic[10]], [0, 0, 0, 1])
+  assert.equal(masked.draws[0].generic[10].constructor.name, 'Float32Array')
+  assert.deepEqual(generic, oldDefaults, 'generic inputs must retain the game’s values and types')
 
   // 4. Boot budget cap: slow GPU fence stops waiting once bootBudgetMs is spent.
   const budEnv = makeStatefulEnv({ record: false, slowSync: true, slowDrawMs: 20 })
