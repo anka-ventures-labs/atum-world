@@ -2124,3 +2124,13 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - Not done: nobody has run this on a phone, in Safari or Firefox, or on a graphics card. A page takes a quarter of an hour here. The catch-light in an eye, hairline, brows and the
   shape of a jaw are as they were.
 - Into Atum World: both tools, the tests, two lessons. In the private library: Lead's pictures packed anew, and each person's `whites.json` as it is found.
+
+## People: all ten with the white of their own eyes, and hairs that end in a point · 29 December 2026
+
+- All ten went through the `face` step: nine have the white of their eyes within 0.03 of their pictures, beside the cheek, and all 45 rules of `proof.py` hold for them. Cass's picture
+  has whites a quarter lighter than her cheek; painted as light as paper hers come to 1.13 of 1.25, which stands in `tools/people/debts.json`.
+- `groom.py`: `tips` under "groom" says how a hair of a lock thins toward its end. 0.6, as it was, is a hair that stays thick and ends bluntly: a comb, seen close. 1.3 ends in a point
+  that the soft pass of the shader draws. Set for `lead` and `grant`, whose fringe and temples are finer for it. Nobody else was looked at, so nobody else has it.
+- Known and not mended, with where each comes from, in `tools/people/HANDOFF.md`, "Seen close": the skin under a chin, cheeks 6 mm too broad on Lead, the catch-light of an eye, and
+  hair, which is still slabs behind its finer ends.
+- Stays out: nothing. In the private library: every person's eyes painted anew, Lead's and Grant's hair grown again.

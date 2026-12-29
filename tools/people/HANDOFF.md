@@ -78,6 +78,18 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
 - **Eyes.** A drawn white is grey and, on fair skin, too light. Beside the cheek, from the front, drawn and in the picture: Lead 1.09 and 0.84, Nell 1.06 and 0.92, Bea 1.13 and 1.17.
   Red to blue it was 1.11 on all three where their pictures have 1.19 to 1.33. The shader's white is warmer now, 1.16, and no darker: a white made darker for Lead and Nell made Bea's,
   which was right, wrong. How light a white is belongs to each person: the `face` step of `make.py` now paints it from their picture (`whites.json`), as it sets the lids.
+  All ten went through it on 29 December: nine are within 0.03 of their pictures. Cass's picture has whites a quarter lighter than her cheek, and painted as light as paper hers
+  come to 1.13 where the picture has 1.25: that stands in `debts.json`, and may not get worse.
+- **Hair seen close is a comb.** A lock is 23 hairs of half a millimetre that end bluntly one by one, where a head has hundreds of a fifteenth. `tips` under "groom" (1.3 for `lead`
+  and `grant`, 0.6 and blunt for everybody else) thins each hair all the way to its end, and the soft pass of the shader draws the points: finer at the fringe, and still slabs
+  behind it. Looked at on those two alone. What hair needs is more and thinner hairs to a lock, which is a larger picture for the locks, and somebody's eye for a day.
+- **Under the chin** the head's picture has what no camera saw: a dark line along the jaw, a paler plate below it and crescents of stretched skin, each a few hundredths of the
+  tone, where `skin()` in `picture.py` takes skin that it sees at a slant, evens the neck with `one_light` and keeps what is narrower than 1.6 mm as "pores". Seen as a step of
+  4 % a centimetre under the chin. Not mended.
+- **Cheeks** are 6 mm broader than Lead's picture (153.6 against 147.6), which `features.py` says and no rule of `proof.py` holds. The fit follows 478 marks and three outlines.
+  Not mended.
+- **The catch-light** of a portrait is a lamp a hand wide. A shader is told a lamp's direction and not its size, the sun's glint on an eye is smaller than a pixel here, and the
+  sky's is a sheen that the lid's shade takes most of. Nothing was changed.
 - **To look at:** Bea from three quarters is 15.7 off her skin and far harder than her picture (light against shade 0.74 where the picture has 0.49). Nell from three quarters has
   1.3 times her picture's detail, which a face cannot have: hair across the cheek, or noise.
 - **The stage** let a studio's grey sky stand for every sheet after it in the same run, and a sky that changes needs some twenty frames before its light has followed. Both are mended in
