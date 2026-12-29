@@ -138,7 +138,10 @@ void fragment() {
 		float white = smoothstep(iris.w * 0.9, iris.w * 1.1, r);
 		float under = smoothstep(-0.1, 1.0, -off.y / iris.w);
 		float corner = smoothstep(0.95, 2.1, abs(off.x) / iris.w);
-		ALBEDO *= mix(vec3(1.0), vec3(0.62, 0.57, 0.55), white) * mix(1.0, 0.36, under) * mix(1.0, 0.55, corner * white);
+		// No lighter or darker than 0.62, 0.57, 0.55 made it, and warmer: in three people's pictures the white of an eye is 1.2 to 1.3
+		// times as red as blue, and drawn with those it came to 1.11; with these to 1.16 (tools/people/tiers.py). How light it is
+		// beside the cheek differs from one person to the next by more than a number here can follow: that belongs to each person.
+		ALBEDO *= mix(vec3(1.0), vec3(0.67, 0.56, 0.52), white) * mix(1.0, 0.36, under) * mix(1.0, 0.55, corner * white);
 		lid = 1.0 - 0.75 * under;
 	}
 

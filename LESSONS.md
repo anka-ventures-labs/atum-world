@@ -176,6 +176,7 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Two things oddly close together: ask the photograph again.** A lamp on a sign's mast stood two metres from a lamp post. The picture had one lamp there, on the post. A list that was read once has mistakes that show only when it is built.
 - **A photograph from above tells how worn, not how bright.** In one that was developed for the eye asphalt was nearly as light as concrete. Keep its differences, and give each kind of ground the light that it is known to throw back: about 0.12 for worn asphalt, 0.33 for old concrete.
 - **What is usual has to change slowly.** Each section cleaned its photograph by its own middle value, and a crossing was cut in two by a straight edge. Blend the middles of neighbouring sections.
+- **In a small picture the white of an eye is mostly lashes.** Between the lids and outside the iris a face 330 pixels wide has a dozen pixels, and lids, lashes and corners are most of them: their middle colour said that a drawn white was as dark as its picture when it was a third lighter. The lightest fifth is the white itself. Measured that way a drawn white stood at 1.09 of the cheek where the picture has 0.84, and was grey where the picture's is warm: `tools/people/tiers.py`.
 
 ## Motion and feel
 
@@ -334,6 +335,7 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
   driver was getting in, a stop too close to the end of the road. Write tests in terms of the kerb and the lane, and only the real ones are left.
 - **A place measured anew has old trips in it.** After a road was widened a saved player stood inside a fuel pump, and a saved car had its door against a parked one. The test of old trips had passed, for it saved them with the new
   game. Keep real files that the last release wrote, write into each save which layout it belongs to, and move everybody the way the things around them were moved.
+- **A branch that is behind main is behind its lessons.** The people's line was 283 changes behind. Its shader could not be made in the simple renderer, which main had put right. Merged, it drew, and came out pale under a lamp: some hours went into finding why in Godot's own source, building a sun that a shader lays on by itself and a shade baked into the corners of a mesh for it, and finding on the way that a corner's bytes arrive as one number there. All of it stands at the head of `tools/play/web/renderer.js` and in two lessons under "Looks", and a page has had both mended for weeks. Merge main first. Then read the lessons and the module's README again, before looking for the cause of anything that a renderer does.
 
 ## Sources
 

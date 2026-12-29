@@ -2088,3 +2088,22 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - Added tyre load and slip, separate axle losses, a detachable front cover and optional damage retention between lane traffic and free bodies. Drivers can brake for a wreck or hit it when there is too little room.
 - Added load-sensitive glass remnants, buckled cold cases, cumulative vehicle damage to shop piers, heat transfer through stock and a separate settled save. The shared fracture solver skips redundant cuts while preserving cell geometry.
 - Into Atum World go the opt-in vehicle and street behavior, faster cuts, tests and review tools. The junction, shop layout, damage thresholds and driver inputs stay in the example.
+
+## People: a face beside its picture in both renderers, and eyes that do not stare · 29 December 2026
+
+- Main is merged into the people's line, which was 283 changes behind. With it the people can be drawn in the simple renderer: their shader had asked it a question it cannot answer, and main's
+  `smaller.gdshaderinc` had the answer already. `SOURCES.md` keeps the people's rows and `tests/run.sh` both sides' tests.
+- `tools/people/tiers.py NAME` draws the head of `make.py`'s `draw` step in the full renderer and in a desktop's simple one, lays both beside the picture with the eyes at one place and one size, and
+  gives four numbers for each: skin as a difference in CIE Lab, the white of an eye beside the cheek, light against shade across the face, and how much of the picture's fine detail the skin has.
+  `stage.gd` takes `"shadows": false` for it. Its simple column is a desktop's, not a page's: its head says what that is worth.
+- `person.gdshaderinc`: the white of an eye is warmer and as light as before. It was 1.11 times as red as blue on Lead, Nell and Bea where their pictures have 1.19 to 1.33, and is 1.16.
+  A darker white as well was tried: it brought Lead from 1.09 of his cheek to 0.93 (picture 0.84) and Nell from 1.06 to 0.92 (0.92), and took Bea, whose skin is dark, from 1.13 to 0.97
+  (1.17). So that stays out, and how light a white is has to come from each person's picture.
+- Known from it, on Lead, front and three quarters: skin 3.7 and 5.8 off his picture's in the full renderer, 3.4 and 5.5 in a desktop's simple one once the sun casts no shadow there
+  (11.6 and 12.7 with it, which is the desktop and not a page). Light against shade 0.59 and 0.74, where the picture has 0.58 and 0.73. The skin has 0.28 to 0.48 of the detail of its picture, whose face is 330 pixels wide: larger pictures are asked for in `tools/people/HANDOFF.md`.
+- `tests/people_tools.py` measures a made-up face: the same face twice is nothing off, a white as light as paper is found past a lash laid across it, another skin and a skin of wax are seen as such,
+  and a head that leans is laid level first. With the white read by its middle colour, as it first was, the lash fails it.
+- Tried and taken out again: a sun that the shader lays on by itself in the simple renderer, with a shade baked into the corners of a mesh. It mended on a desktop what `tools/play/web/renderer.js`
+  mends in a page already. The lesson is in `LESSONS.md`.
+- Not done: the simple column in a real page; larger pictures; a face that moves; hairline and brows. Nobody has seen any of it on a graphics card or in a game.
+- Into Atum World: the tool, its test, the lesson. The eye's numbers are every person's, in every place.

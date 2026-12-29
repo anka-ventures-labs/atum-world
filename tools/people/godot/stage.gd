@@ -7,6 +7,9 @@ extends SceneTree
 ## light: "sun" (as is), "shade" (sky alone), "room" (one lamp, dim walls) or "studio" (white walls all
 ## round and a wide lamp before the face, as portraits are taken: for laying beside a photograph. So bright
 ## that skin comes out as light as its own picture).
+## shadows: false leaves the lamps' shadows out. The simple renderer on a desktop adds a lamp that casts one to the picture as a
+## screen shows colours, and everything it shines on comes out too light and too pale; a page mends that for the sun
+## (tools/play/web/renderer.js), and without the shadow a desktop adds as a page does. See tiers.py.
 ## With `film` it is a film, made with godot --fixed-fps 30: a list of
 ## [second, method of the actor, arguments ...] for `seconds`. "@Chair" stands for
 ## the prop of that name, `things` puts props down, `follow` keeps the camera with
@@ -118,6 +121,8 @@ func set_light(kind: String) -> void:
 
 func sheet(s: Dictionary, path: String) -> void:
 	set_light(s.get("light", "sun"))
+	sun.shadow_enabled = bool(s.get("shadows", true))
+	lamp.shadow_enabled = sun.shadow_enabled
 	var size := Vector2i(s.get("size", [480, 800])[0], s.get("size", [480, 800])[1])
 	stage.size = size
 	camera.fov = s.get("fov", 30.0)

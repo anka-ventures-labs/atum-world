@@ -235,6 +235,7 @@ What `NAME.json` says already is never changed, so a value set by hand stays; `l
 | `hairmask.py` | Where hair is in a picture, of any colour and curl. A small model says roughly where, colours say exactly |
 | `targets.py NAME ID` | A tape measure for any body of the shared mesh against a sheet |
 | `beside.py NAME drawn.png` | Colour of hair and skin in a drawn head beside its pictures, and the factor that is missing |
+| `tiers.py NAME` | A face as the full and the simple renderer draw it, beside its picture, eyes at one place and one size (`NAME/tiers.png`), and four numbers for each: skin as a difference in CIE Lab, the white of an eye beside the cheek, light against shade, and how much of the picture's fine detail the skin has. Its head says what the simple column is and is not |
 | `groom.same_view` | Where a close picture lies in another of the same view, by skin, ears, brows and eyes alone |
 
 What a style is, stands under `groom`: `long`, `wave` (how far locks swing in metres, over which length, and 0 for a flat wave to 1 for a corkscrew), `hangs` for long hair (its locks run from the root over the head to the cut, as many at the bottom as over the top, and are laid beside the face as the pictures from the front and from three quarters show; `hanging`, `layered`, `before`, `forward`, `thick`), `streaks` for how much of its own hue each place keeps, `triangles`, `rows` of points along a lock (at

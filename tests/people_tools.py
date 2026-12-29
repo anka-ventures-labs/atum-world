@@ -623,4 +623,36 @@ def only_our_own():
 
 
 one_command(); rules_of_hair(); patches(); own_bearing(); a_profile(); one_point_of_a_chin(); a_nape(); torn_cloth(); a_nodding_head(); finished_people(); one_ridge(); corners_of_a_mouth(); a_jaw(); arms_and_hands(); a_forehead(); features_of_a_face(); light_and_dark_hair(); one_light_on_a_neck(); a_gaze(); only_our_own(); print('PASS the kind of hair, the cut of trousers, the steps and the verdicts of a person made in one go')
+# --- a face beside its picture: tools/people/tiers.py, on a face made of an oval, two almonds and two discs ---
+import tiers
+if True:
+    import cv2
+    def made_face(white, skin=(180, 125, 100), grain=6.):
+        """A picture and its 478 marks. Eyes 120 pixels apart, level; whites of the colour `white`."""
+        r_ = np.random.default_rng(5); img = np.clip(np.array(skin, float)+r_.normal(0, grain, (460, 400, 1)), 0, 255).astype(np.uint8); m = np.zeros((478, 2))
+        for k, (cx, lids, iris) in enumerate(zip((140., 260.), tiers.LIDS, tiers.IRIS)):
+            ring = np.array([(cx+26*np.cos(a), 150-9*np.sin(a)) for a in np.linspace(0, 2*np.pi, len(lids), endpoint=False)]); m[list(lids)] = ring
+            cv2.fillPoly(img, [ring.round().astype(np.int32)], white); cv2.circle(img, (int(cx), 150), 9, (60, 40, 30), -1)
+            m[iris[0]] = (cx, 150); m[list(iris[1:])] = [(cx+9*np.cos(a), 150+9*np.sin(a)) for a in (0, 1.57, 3.14, 4.71)]
+        m[list(tiers.OVAL)] = [(200+120*np.sin(a), 215-175*np.cos(a)) for a in np.linspace(0, 2*np.pi, len(tiers.OVAL), endpoint=False)]; m[list(tiers.SKIN)] = [(200, 85), (130, 235), (270, 235)]
+        return img, m
+    read = lambda *a, **k: tiers.measured(*tiers.level(*made_face(*a, **k)))
+    assert np.abs(tiers.lab([255, 255, 255])-[100, 0, 0]).max() < .5 and np.abs(tiers.lab([[0, 0, 0]])).max() < 1e-6, tiers.lab([255, 255, 255])
+    pale, warm_ = read((235, 232, 230)), read((150, 120, 105)); same = tiers.beside(pale, pale)
+    assert same['skin'] < 1e-9 and abs(same['detail']-1) < 1e-9, same
+    # the white of an eye as light as paper is lighter than the cheek and no redder than blue; a shaded, warm one is neither
+    assert pale['whites'] > 1.2 and abs(pale['warmth']-1.02) < .03, pale
+    assert .55 < warm_['whites'] < .95 and warm_['warmth'] > 1.3, warm_
+    # a lash across the white, which is most of what a small picture shows there, does not make the white itself darker
+    lashed, m_ = made_face((235, 232, 230)); cv2.line(lashed, (114, 147), (166, 147), (40, 30, 25), 5); cv2.line(lashed, (234, 147), (286, 147), (40, 30, 25), 5); l_ = tiers.measured(*tiers.level(lashed, m_))
+    assert abs(l_['whites']-pale['whites']) < .08, (l_['whites'], pale['whites'])
+    # another skin is seen as such, by about what the eye makes of it, and skin as smooth as wax has less to show
+    other, wax = read((235, 232, 230), skin=(205, 150, 125)), read((235, 232, 230), grain=1.5)
+    assert 8 < tiers.beside(other, pale)['skin'] < 16, tiers.beside(other, pale)['skin']
+    assert tiers.beside(wax, pale)['detail'] < .4 and tiers.beside(wax, pale)['skin'] < 1., tiers.beside(wax, pale)
+    # a face that leans in its picture is laid level before it is measured
+    tilted, m_ = made_face((150, 120, 105)); T_ = cv2.getRotationMatrix2D((200, 200), 12, .8); t_ = tiers.measured(*tiers.level(cv2.warpAffine(tilted, T_, (400, 460), borderValue=(180, 125, 100)), m_@T_[:, :2].T+T_[:, 2]))
+    assert abs(t_['whites']-warm_['whites']) < .06 and np.abs(np.array(t_['skin'])-warm_['skin']).max() < 3, (t_, warm_)
+    print('PASS a face beside its picture: skin, the white of an eye past its lashes, wax, and a head that leans')
+
 print('PEOPLE TOOLS OK')
