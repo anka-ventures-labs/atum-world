@@ -42,6 +42,17 @@ func _initialize() -> void:
 		lane([[0,0],[-10,-10]], [6], "", "left"),
 		lane([[-10,-10],[-100,-10]], []),
 	])
+	# The same outgoing lane can follow a contested or a free turn. A new
+	# driver has no reservations covering the previous vehicle's tail.
+	var straight: Dictionary = driver.traffic.net.lanes[1]
+	for phase in [-1, 0]:
+		straight.phase = phase
+		driver.place(Vector3(0., 0., -21.),0.)
+		driver.drive.speed = 7.
+		check(driver.go(Vector3(0.,0.,-92.)), "through road disconnected")
+		check(driver.me.loose.is_empty() == (phase < 0), "rear still in the intersection, phase %d" % phase)
+		driver.release()
+	straight.phase = -1
 	var sign := Directions.new()
 	var goal := Vector3(60, 0, -10)
 	driver.place(Vector3(0, 0, 40), 0.0)

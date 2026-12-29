@@ -418,3 +418,7 @@ a fresh load as well as the number of pipelines prepared. A successful link
 and a complete frame buffer alone cannot tell whether an integer vertex input
 got a floating point value. The play tools describe how to keep the drawing
 context intact even when the game left a vertex array disabled.
+
+### Carry a moving vehicle onto another map
+
+Use the incoming directed lane and its distance along the centreline. Keep the speed in m/s. When the traffic is shared, use the street driver's `carry_over`. When the map has its own traffic, place the car on clear ground, restore its forward speed, then ask it to `go` to a point ahead. Keep the crossing away from junctions. The [street driver](addons/anka_world/streets/README.md#pick-up-a-route-while-moving) preserves the incoming pose on a matching lane. Test the first pose the traffic returns, the speed after a few frames, and the same crossing in reverse.

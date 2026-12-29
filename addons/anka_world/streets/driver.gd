@@ -354,6 +354,9 @@ func go(to: Vector3) -> bool:
 	if not _aim(ends):
 		release()
 		return false
+	# A moving car can be on its route already. Starting the way back
+	# from a parking spot here would brake it nearly to rest.
+	traffic.join_moving(me)
 	_calm()
 	_rescues = 0
 	return true
