@@ -1,5 +1,9 @@
 # Change log
 
+## Keeping parked cars clear of turns · 29 December 2026
+
+- `tools/streets/envelope.py` now returns all wall indices that reduce lane clearance through `Way.obstructions`. That lets a place choose a shorter parked car or move a post before building. The town check and the new query share the same limits, including known tight lanes. The source survey, choice of car and curb placement stay with the place.
+
 ## Joints of a bridge · 29 December 2026
 
 - `tools/kerbside/street.py`: a deck takes `joints`, how wide the gaps are that part its edge, its rail and the walls on it over every row of columns and at both ends, and `panels`, the lengths that those walls are laid in and the foot of concrete that they stand on. A wall without either is one grey plane from bank to bank. They are lines a centimetre off the face in a finish that the deck has already, so no draw is added. `tests/kerb_street.py` measures them on a straight and on a skewed bridge.
