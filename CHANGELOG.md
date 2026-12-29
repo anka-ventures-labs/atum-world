@@ -1,5 +1,9 @@
 # Change log
 
+## WebGL integer inputs · 29 December 2026
+
+- First-visit preparation now reads the linked program's active vertex inputs. For a missing integer array it temporarily supplies the correct signed or unsigned constant, restoring the game's original value and type after the draw. Incompatible enabled arrays are skipped.
+
 ## Local photographs · 29 December 2026
 
 - `interface/shutter.gd` reads one frame while the overlays are hidden. A stopped renderer gives the player the screen back within two frames.
