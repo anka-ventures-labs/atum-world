@@ -1,5 +1,11 @@
 # Change log
 
+## Shared street and impact integration · 29 December 2026
+
+Atum World now coordinates assisted parking with collision and rollover control. A shunt preserves the velocity of a car pulling off the road and releases the parking controller. Airborne cars refuse new parking requests. The compatibility renderer keeps cabin intrusion, driver movement and lighting on the same per-car materials.
+
+The [impact lab](tools/impact/README.md#reproducing-the-contact-grid-after-asset-updates) retains the calibrated motorway grid independently of changes to distant vehicle models. The ordinary street keeps the foundation's current vehicles, glass measurements and handling options. Structural vehicle physics remains opt-in.
+
 ## WebGL integer inputs · 29 December 2026
 
 - First-visit preparation now reads the linked program's active vertex inputs. For a disabled vertex array it temporarily supplies a matching float, signed or unsigned constant, restoring the game's original value and type after the draw. Incompatible enabled arrays are skipped.
@@ -380,6 +386,41 @@ People at the wheel and people who stand about were kept in memory for the whole
 ## Retry a rejected download · 28 December 2026
 
 Atum World now forgets a remote stretch whose staged files could not be read. Both a direct start and an incremental neighbour load leave the manifest entry available for another `bring(id)`. Local roads retain their existing handling of unreadable stretches. The headless browser test covers both failures and checks that each retry requests fresh files.
+## Living physics 12.0 · 29 December 2026
+
+Atum World gains optional yielding front, cabin and rear members, moving wheel hubs, compliant tyres, breakable drive unit supports and bent shields that drag against static surfaces. The frame and panels share impact work and deform the same visual and collision geometry. The saved damage affects the next drive. The underlying chassis remains a single Jolt rigid body.
+
+The [structural trials](tools/impact/README.md#structural-vehicle-physics-120) add five launches and retain the six weight trials, with matched 11.0 settings, a dedicated save and 60 Hz readings. Test fixtures stay in the review scene. Five new tests cover the shared models and playable controller. No new third-party assets. Material strengths are estimates and the target frame rate remains unverified.
+
+## Living physics 11.0 · 28 December 2026
+
+Atum World gains optional vehicle inertia from mass and dimensions, progressive spring and damper loading, staged roof deformation, persistent floor rail bending and fitted compartments for three stock cars. The crush solver reuses strength profiles and integrates only load-bearing columns. Earlier vehicle options and saves remain available.
+
+The [weight trials](tools/impact/README.md#vehicle-weight-110) add six paired tests with a dedicated save and 60 Hz telemetry. The released-part damage listener stays in the review scene pending wider use. Five new tests cover the handling model, vertical impacts, internal geometry, secondary impacts and playable controls. The engine bay is visual, the vehicle is a single rigid body and the coefficients are estimates. Collision spikes can still exceed a frame budget.
+
+## Living physics 10.0 · 27 December 2026
+
+Atum World gained opt-in [vehicle destruction](addons/anka_world/vehicles/README.md#vehicle-destruction-100). Repeated loads buckle the skin, stress individual mounts, shed rigid panels and break the affected glass. Radiator and oil pan damage can cut propulsion. The Model Y cabin follows front bulkhead intrusion.
+
+The [wreck trials](tools/impact/README.md#vehicle-destruction-100) add a five-car rollover into a pillar, two direct pillar strikes and matched 9.0 replays. Existing drives keep their settings. No new third-party assets.
+
+## Living physics 9.0 · 27 December 2026
+
+Atum World can now load more than one contact on an upright vehicle at once. Sliding impacts update their contact location. Adjacent corner damage creases the body. A damaged front wheel can lose steering, seize or detach. Front occupants can brace and receive support from a side curtain. These are optional features of the free chassis and seated restraint model.
+
+The [motorway trials](tools/impact/README.md#motorway-90) place a five-car pileup and a three-car double impact on the service road. Detached wheels and roadside hardware can damage panels and glazing. The local avoidance policy and fixture rules stay in this test until another road needs the same behaviour. Five new test scripts cover contact balance, failures, occupants, debris and the playable controller. The simultaneous calculation saves some deformation work. Whole-scene timing can still exceed a frame budget.
+
+## Living physics 8.0 · 27 December 2026
+
+The [Mercado junction](tools/impact/README.md#mercado-junction-80) compares a moving side impact at matched launch speeds. The free chassis can now distribute crush between cars over successive updates and retain bent suspension links after a second strike or a reload. Reusing unchanged collision hulls and skipping empty deformation columns reduces the cost of repeated damage.
+
+The junction adds driver and passenger frontal airbags, a second driver, following traffic, pedestrian reactions to flying debris, a separate save and paired camera views. Mirror the approach, swap the cars or switch back to 7.0 for comparison. Five new tests cover collision order and momentum, suspension, restraints, debris and keyboard trials. Large impacts can still stall a frame.
+
+## Living physics 7.0 · 26 December 2026
+
+Atum World gained progressive fixed-barrier loading, continuous frontal contact weights, a two-mass seated restraint, configurable walker supports, planar window cuts, tempered and laminated fracture, and persistent local fatigue in timber and masonry. A new optional gain callback lets the game muffle an impact behind a wall. Tests cover mirrored strikes, repeat impacts on a post, a glancing blow, a second vehicle, two body contexts, material response, saved damage and releases.
+
+Mercado checks foot clearance and sound through changing gaps. Optional collision bits for held and loose pieces keep windows solid until they break and fallen masonry solid underfoot after reload. Mercado retains its three linked shop bays, test fixture markings, keyboard trials and fitted driver controls because the spans and rig are specific to this street. A second shop layout or seated rig would justify a shared authoring tool. See [impact lab](tools/impact/README.md) for controls, evidence and limits.
 
 ## Native foundation · 21 December 2026
 
@@ -1721,3 +1762,44 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - `addons/anka_world/streets/parking.gd`: plain-data roadside stop representation and automatic kerb-side shoulder turnout search (`Parking.turnout()`), verified against `ground.body_clear()`, water, cross-slope, grade, `traffic.parked` bays, and traffic lanes. Declines (`no_shoulder`) rather than stopping in a lane with traffic behind.
 - `addons/anka_world/streets/driver.gd` & `ride.gd`: `pull_in()`, `rejoin()`, and `cancel_pull_in()` using $C^3$-smooth septic Frenet trajectories with bounded lateral acceleration (`<= 1.1 m/s²` base) and jerk (`<= 1.6 m/s³`), turn signals, TTC gap waiting, live `seen()` exposure so traffic behind passes without contact, and instant manual takeover.
 - `tests/anka_parking.gd`: headless verification across a right-hand straight road (with parked car and live passing/blocking traffic) and a left-hand winding 6%-sloped road with water hazards, manual takeover, and no-shoulder pass-by.
+## Vehicle impacts and destruction experiments
+
+- Street cars in hard mode exchange momentum and spin at first contact. The same collision can move loose traffic into a third car. A centred 14 m/s rear hit with a 5 cm gap now produces zero sideways displacement on the first 60 Hz tick, previously 40 cm.
+- Added an optional Jolt chassis, independent door release, vehicle blast impulse, bending supports, impact effects and synthesized sounds. An upright drop and a light fragment have regression tests. Automatic transitions between lane and free-body motion remain open.
+- The [impact lab](tools/impact/README.md) records matched collisions and three free-body experiments. Capture and target-device limitations are listed there.
+- Into Atum World go the reusable vehicle, street, breaking, weapons and audio changes, their tests and the capture tools.
+
+## Street damage, breakable windows and structural failure
+
+- A town with Solid and Wrecks hands severe impacts to Jolt, with automatic recovery on upright landing and rescue for a stranded car. The starter joins these systems and Ruins, saves dents and structural damage and enables spatial crash sounds when a bank is present.
+- The shell folds over a short interval, the suspension compresses and a side load can tear free a front door. A barrier hit spreads over its contact footprint. Repeated repair and despawn have their own tests.
+- Fracture can split wood on contact with moving props and divide unsupported masonry along weaker joints. The town releases upper slabs progressively. Direct hits on registered windows crack the glass before releasing physical shards. A held sheet continues blocking a ray across every crack. A six-window check bounds worker completions to one sheet per physics tick.
+- The [impact lab](tools/impact/README.md) records seven more shots in two reels. It includes synchronous capture and a worker timing check. Large simultaneous fractures can still hitch. Individual pane damage, loose doors and debris are outside the saved state.
+- Into Atum World go these engine changes, the starter wiring, generated-town checks and reproducible review scenes.
+
+## Mercado collision and destruction block
+
+- FreeChassis tracks impacts by target, sweeps mirrors against other vehicles and scenery, and accounts for steering and grip loss from wheel displacement. Detached panel names can be saved. Roadside lamps, signs, bins and fences have breakaway mounts with saved debris poses.
+- Added a [playable test street](tools/impact/README.md) with a two-storey market, six panes, stock, an impulse-triggered drum and a central bay that can lose support. The lab tests controlled approaches and settled saves, including a five-minute run. The two cameras record the same simulation. The starter and existing towns retain their layouts.
+- Into Atum World go the shared vehicle and roadside changes, fixtures, tests, recorder and example scene. The fictional street and its gameplay settings stay in the lab.
+
+## Crash Lab 4.0
+
+- Added [six playable collision trials](tools/impact/README.md) and a chaptered recorder. A second view inside the shop is accepted only when its recorded state matches the street run through the replay.
+- Cars can lose a latch before a hinge, drag a torn bumper, burst a tyre and drive on a displaced suspension. A higher contact limit on breakable streets preserves the next heavy collision through loose glass. The street handoff prepares the player's damage meshes while joining the ride.
+- The market can shed smaller masonry, lose fixtures on one side, expose steel and break the rear lining behind displaced cases. The revised Mercado layout uses a separate save name. Heat, directional shielding, a secondary drum, tyre marks and reduced debris settings are exercised in the lab.
+- Into Atum World go the shared vehicle response, street preparation, silent recording option, playable examples and tests. The fictional sites, trial drivers, blast settings and camera cues stay in the lab.
+
+## Crash Lab 5.0
+
+- Added a seventh trial with a second powered approach to the same post, a live version switch, driver camera and local save slot. The [comparison recorder](tools/impact/README.md#reproduce-the-comparison) checks the timing of alternate camera takes.
+- Nearby cars can use damage-shaped contacts, reduced wheel and drive response, a detachable wheel and load transferred through trapped objects. New tests probe the contact geometry and verify repair, mass and saved damage.
+- Added a restrained driver pose, earlier pedestrian reactions, separate pier fatigue, folding shades and breakable sign panels. The shop can retain cracked windows, damaged supports and a bounded scatter of fragments after reload.
+- Into Atum World go the opt-in vehicle behavior, playable examples, recorder and tests. The market layout, estimated loads, response timings and scripted driver inputs stay in the lab.
+
+## Mercado 6.0
+
+- Connected a glancing collision, shop entry, powered reverse and return in one [playable street](tools/impact/README.md#mercado-60). Two braking controls show how different inputs change the damage.
+- Added tyre load and slip, separate axle losses, a detachable front cover and optional damage retention between lane traffic and free bodies. Drivers can brake for a wreck or hit it when there is too little room.
+- Added load-sensitive glass remnants, buckled cold cases, cumulative vehicle damage to shop piers, heat transfer through stock and a separate settled save. The shared fracture solver skips redundant cuts while preserving cell geometry.
+- Into Atum World go the opt-in vehicle and street behavior, faster cuts, tests and review tools. The junction, shop layout, damage thresholds and driver inputs stay in the example.

@@ -65,6 +65,7 @@ func _initialize() -> void:
 	test_straight_right_hand_with_traffic_and_parked()
 	test_winding_left_hand_slope_water_and_takeover()
 	test_rescue_during_parking()
+	test_shunt_during_pull_off()
 	test_setting_off()
 	test_quickest()
 	if ok:
@@ -298,6 +299,33 @@ func test_winding_left_hand_slope_water_and_takeover() -> void:
 	var fail_res := driver2.pull_in(net.point(0, 200.0) + Vector3(-6.0, 0.0, 0.0), {"continue_to": onward})
 	check(not fail_res.get("ok", false) and str(fail_res.get("reason", "")) == "no_shoulder", "LH: no clear shoulder with traffic behind passes by (reason=%s)" % str(fail_res.get("reason", "")))
 	check(driver2.driving_itself() and driver2.parking_state() == "", "LH: driver stays moving on lane after passing by")
+
+
+func test_shunt_during_pull_off() -> void:
+	var net := _build_straight_network("right")
+	var ground := TestGround.new()
+	var traffic := Traffic.new()
+	traffic.setup(net, 17)
+	traffic.ground = ground
+	var driver := Driver.new()
+	driver.setup(ground, traffic)
+	driver.hard = true
+	driver.place(Vector3(1.83, 0.0, -40.0), 0.0)
+	var onward := net.point(0, 380.0)
+	check(driver.go(onward), "SHUNT: autopilot started")
+	var stop := driver.pull_in(Vector3(6.0, 0.0, -180.0), {"continue_to": onward})
+	check(stop.get("ok", false), "SHUNT: pull-in accepted")
+	for i in 2400:
+		driver.step(DT)
+		traffic.step(DT, driver.seen())
+		if driver.parking_state() != "pull_off" or absf(driver.velocity().x) < 0.1: continue
+		var before := driver.velocity()
+		var kick := Vector3(2., 0., -1.)
+		driver.shunt(kick, 0.3)
+		check(not driver.driving_itself() and driver.me.is_empty(), "SHUNT: parking still owns the car")
+		check(driver.velocity().is_equal_approx(before + kick), "SHUNT: lost the velocity of the pull-off")
+		return
+	check(false, "SHUNT: never reached the moving turn")
 
 
 func test_rescue_during_parking() -> void:
