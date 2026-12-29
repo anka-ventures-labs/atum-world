@@ -1,5 +1,10 @@
 # Change log
 
+## Narrow strips set into streets · 29 December 2026
+
+- A survey can now specify a strip across several street finishes. The builder cuts the running surface once and keeps its height. A crossing over a raised island still needs the existing flush correction to lower the bed. An optional list of finish names keeps the texture slots steady between partial rebuilds.
+- Two test towns check the exported triangles, including a line across a change of level, overlapping strips and a sloping street. They also compare walking levels, walls and lanes with the same towns built without strips. The added work is at build time. There is no new texture or shader.
+
 ## A steady view through row-house windows · 29 December 2026
 
 - Atum World now takes the curtain seed, lamp flag and type of glass once per triangle. The window maker already gives every corner the same value. Removing the tiny differences from interpolation keeps a blind in place as the camera moves.

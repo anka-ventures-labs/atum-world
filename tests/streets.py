@@ -80,7 +80,7 @@ def quarter(folder, lat, lon, turn, yard=0, close=False):
     return lambda x, z: (x * c - z * s, x * s + z * c)
 
 
-def surfaces(out):
+def surfaces(out, slots=None):
     """Every triangle by finish, from the files that a game reads."""
     found = {}
     for path in sorted(out.glob("*.glb.bin")):
@@ -94,7 +94,16 @@ def surfaces(out):
             return np.frombuffer(body, {5126: "<f4", 5125: "<u4"}[a["componentType"]], a["count"] * wide, head["bufferViews"][a["bufferView"]]["byteOffset"]).reshape(-1, wide)
         for p in head["meshes"][0]["primitives"]:
             at, normal, index = read(p["attributes"]["POSITION"]), read(p["attributes"]["NORMAL"]), read(p["indices"]).reshape(-1, 3)
-            found.setdefault(head["materials"][p["material"]]["name"], []).append((at[index], normal[index]))
+            name = head["materials"][p["material"]]["name"]
+            if slots is not None and name == "sheet":
+                uv = read(p["attributes"]["TEXCOORD_0"])[index, 0]
+                ids = np.rint(uv[:, 0]).astype(int)
+                assert (uv == ids[:, None]).all() and ids.min() >= 0 and ids.max() < len(slots)
+                for slot in np.unique(ids):
+                    faces = index[ids == slot]
+                    found.setdefault(slots[slot], []).append((at[faces], normal[faces]))
+            else:
+                found.setdefault(name, []).append((at[index], normal[index]))
     return {k: tuple(np.concatenate([r[i] for r in v]) for i in (0, 1)) for k, v in found.items()}
 
 
@@ -503,6 +512,55 @@ def along_a_route(folder, town, out, rules, at, lat, lon):
     assert area < 0.75 * sum(Polygon(t).area for t in ground_of(town)), area
 
 
+def a_strip(folder, out, rules, at, lat, lon):
+    """A steel strip in a road and a footway border, on a level block and on a rotated hill."""
+    here = Plane(lat, lon)
+    def point(x, z):
+        u, v = at(x, z)
+        return [lon + u / here.east, lat - v / here.north]
+
+    def face(meshes, x, z):
+        px, pz = at(x, z)
+        found = []
+        for name, (tri, _) in meshes.items():
+            ax, ay, az = tri.transpose(2, 0, 1)
+            pick = (ax.min(1) <= px) & (px <= ax.max(1)) & (az.min(1) <= pz) & (pz <= az.max(1))
+            for corners in tri[pick]:
+                p = corners[:, [0, 2]]
+                if Polygon(p).area < 1e-8 or not Polygon(p).covers(Point(px, pz)): continue
+                w = np.linalg.solve(np.column_stack([p, np.ones(3)]).T, [px, pz, 1])
+                found.append((name, float(w @ corners[:, 1])))
+        assert len(found) == 1, (x, z, found)
+        return found[0]
+
+    line = [point(22, -11), point(22, 11)]
+    marks = [dict(line=line, width=.11, over=["road"], finish="rail"),
+             dict(line=line, width=.45, over=["road"], finish="dirt"),
+             dict(line=[point(14, 6), point(30, 6)], width=.4, over=["pavement"], finish="line_white")]
+    builder.build(folder, out, rules)
+    before = surfaces(out)
+    fixed = {f: (out / f).read_bytes() for f in ("network.json", "levels.bin", "walls.bin")}
+    builder.build(folder, out, rules, {"inlays": marks})
+    after = surfaces(out)
+    for x, z, old, new in ((22.01, 1.32, "road", "rail"), (21.83, 1.32, "road", "dirt"),
+                           (21.68, 1.32, "road", "road"), (22.01, 5.31, "pavement", "pavement"),
+                           (19.51, 6.06, "pavement", "line_white")):
+        was, y = face(before, x, z)
+        now, h = face(after, x, z)
+        assert (was, now) == (old, new) and abs(h - y) < .002, (x, z, was, now, y, h)
+    for f, data in fixed.items(): assert (out / f).read_bytes() == data, f
+    order = ["pavement", "road", "rail"]
+    builder.build(folder, out, {**rules, "sheet": order}, {"inlays": marks})
+    names = json.loads((out / "town.json").read_text())["sheet"]
+    assert names[:len(order)] == order and "line_white" in names and len(names) == len(set(names))
+    assert order == ["pavement", "road", "rail"]
+    merged = surfaces(out, names)
+    for x, z in ((22.01, 1.32), (21.83, 1.32), (21.68, 1.32), (19.51, 6.06)):
+        assert face(merged, x, z) == face(after, x, z)
+    refuses(lambda: builder.build(folder, out, rules, {"inlays": [{**marks[0], "width": -1}]}), "inlay 0")
+    refuses(lambda: builder.build(folder, out, {**rules, "sheet": ["road", "road"]}), "distinct")
+
+
 def a_flush_yard(folder, out, rules, at, lat, lon):
     """A yard beside the street that lies as low as it does."""
     plane = Plane(lat, lon)
@@ -597,6 +655,8 @@ if __name__ == "__main__":
     a_flush_yard(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
     a_flush_yard(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
 
+    a_strip(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
+    a_strip(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
     walls_of_things()
     a_hole(work / "level", work / "town_strip", dict(side="right"), lambda x, z: (x, z), 12.0, 30.0)
     a_hole(work / "hill", work / "town_strip", dict(side="left"), at, -41.0, -70.0)
