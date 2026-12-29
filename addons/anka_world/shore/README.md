@@ -362,3 +362,7 @@ adds 87,008 bytes of QOA plus its index. Nothing is fetched from a service.
 Run `godot --headless --path . --script tests/anka_rookery.gd` for two
 invented shores, different water levels, flooded and steep ground,
 capsules, measurements, winding, call playback and window loss.
+
+## From the road to a bay
+
+Use `Access.setup(ground, survey, options)` with the live footing from a venue. Supply `approach.points` from the road to the aisle and `depart.points` back out, both arrays of [x, y, z] in site metres. They must share the aisle point. Heights come from the mounted surface. Lines end at the last surveyed sample before a gap. `bay.at` is the parked centre [x, y, z] and `bay.nose` is a nonzero forward direction [x, z]. The optional `title` labels both lanes. Set `side` to left or right, `speed` in m/s, and `width` in metres. Defaults are right, 7.5 and 3.4. Read `net`, `entry`, `parking` and `exit_pose` on success. Place the vehicle in the bay or drive the approach. The parking manoeuvre, directions and next map remain the caller’s choice. Run `tests/anka_access.gd` for a level pier and an uphill service road.

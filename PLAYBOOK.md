@@ -392,3 +392,7 @@ Prove the change in two contexts, including a synthetic fixture without game con
 - Upstream change and tests, or local reason and extraction trigger
 - Two-context evidence, performance, fallback and known regressions
 - Consumer pin, package verification, rollback revision and next decision
+
+### Bring a car into a local survey
+
+Survey an aisle, a bay and the two directions of the road beside it. Keep the connection point identical, use the live ground to fit wheels and stop at the survey edge. The [shore access loader](addons/anka_world/shore/README.md#from-the-road-to-a-bay) makes a small streets network for either driving side. Check that a turn can be completed at the vehicle’s real wheelbase and that someone can get out on foot. A line on the map alone cannot establish that.

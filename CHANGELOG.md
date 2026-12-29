@@ -1,5 +1,9 @@
 # Change log
 
+## Access to a surveyed site · 29 December 2026
+
+- The shore module can fit two driveable lanes and a parked pose to a surveyed surface, retaining the driving side and clipping each road to the connected loaded terrain. The approach, aisle and departure are world data. A failed replacement leaves the old network intact.
+
 ## Different lengths along one road · 29 December 2026
 
 - `tools/landscape/onward.py` accepts `lengths` by stretch id. Choose a shorter span to keep a village together and limit its transfer size without changing the default for a whole route. No new runtime data or dependency. Downstream cuts can move.
