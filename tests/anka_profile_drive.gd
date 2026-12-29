@@ -182,6 +182,33 @@ func check(folder: String, remote: bool) -> void:
 		else: expect(road.ocean == null and sea_bindings.is_empty(), "ocean over inland surface")
 	road.trim_to_current()
 	expect(road.stretches.size() == 1 and shifts.size() == 4, "leaked resident")
+	# A distant restart can evict a part while its traffic still needs the old
+	# lanes. With 75 m of continuation on each side the hairpin sections overlap,
+	# while the estuary sections touch at just one point.
+	var traffic := Traffic.new()
+	traffic.setup(road.here.net)
+	var prior: WeakRef = weakref(traffic.net)
+	var count := traffic.net.lanes.size()
+	var car := traffic.add({},0,21.)
+	var before := traffic.pose(car)
+	var origin := road.origin
+	road.bring("a")
+	expect(await wait_for("a", road, queue, folder), "missing restart section")
+	expect(road.start("a",Vector3.ZERO,0.) and not road.ready_stretch("c"), "restart kept distant stretch")
+	# The continuation is a lane in a's network. Its physical surface is in b.
+	road.bring("b")
+	expect(await wait_for("b", road, queue, folder), "missing restart surface")
+	expect(traffic.net.lanes.size() == count and traffic.net.along.size() == count, "eviction emptied active traffic lanes")
+	if not failed:
+		var by := Vector3(origin.x - road.origin.x, 0, origin.y - road.origin.y)
+		traffic.ground = road.here.town.footing
+		traffic.carry_over(road.here.net,by)
+		if remote:
+			expect(car.away, "unseen car followed a non-overlapping lane across the estuary")
+		else:
+			expect(not car.away and car.loose.is_empty(), "car lost its lane at restart")
+			expect(traffic.pose(car).origin.distance_to(before.origin + by) < .01, "car moved at restart")
+		expect(prior.get_ref() == null, "old network survived the last vehicle")
 	road.queue_free()
 	if queue != null: queue.free()
 	await process_frame

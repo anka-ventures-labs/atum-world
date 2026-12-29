@@ -75,6 +75,8 @@ func advance(budget_usec: int) -> bool:
 		if _cursor <= _last: return false
 		_links = PackedFloat32Array()
 		_loader = Network.Loader.begin_data(net, {"side": "right" if _side > 0 else "left", "lanes":_lanes})
+		# The loader adopts this Array by reference. Leave its contents to the network.
+		_lanes = []
 		_phase = 2
 		return false
 	if _phase == 2:
@@ -358,7 +360,11 @@ func follow(_dt: float, _eye: Vector3) -> void:
 
 func release_memory() -> void:
 	if _loader: _loader.cancel()
+	_loader = null
 	if scene: scene.cancel()
+	# A distant restart can retire this part before Traffic.carry_over reads
+	# the old lanes. Release our reference without clearing a shared network.
+	net = null
 	super()
 	scene = null
 	profile = null
