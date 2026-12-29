@@ -1,5 +1,9 @@
 # Change log
 
+## Size key tables from their labels · 29 December 2026
+
+- A fourth group of shortcuts could extend past a three-column legend. The requested widths are now minima. On a change of rows, measure each label with its actual keycap and font. Panels can shrink back to the requested widths when labels change.
+
 ## Browser startup errors · 29 December 2026
 
 - Atum World's web shell stops updating progress on failure. It keeps the reason visible when a required loader script is missing or a download fails before Godot starts, including a separate boot pack.
