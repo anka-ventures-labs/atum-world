@@ -72,13 +72,15 @@ class Ground:
         if min(h.shape) < 2 or self.cell <= 0 or not np.isfinite(h).all():
             raise ValueError("A venue needs finite elevational samples on a grid of at least 2 by 2")
         u, v = np.meshgrid(self.x + self.cell * np.arange(grid["cols"]), self.z + self.cell * np.arange(grid["rows"]))
+        areas = style.get("level_areas", [])
+        reserved = np.zeros(h.shape, bool) if areas else None
         self.deck = data.get("pier")
         self.ramp = style.get("ramp")
         self.platform = clean(self.deck["ring"]) if self.deck else sh.Polygon()
         if self.deck:
-            self._approach(u, v, h, style.get("pier", {}))
+            self._approach(u, v, h, style.get("pier", {}), reserved)
         if data.get("steps"):
-            self._landings(u, v, h, data["steps"])
+            self._landings(u, v, h, data["steps"], reserved)
         if self.water is not None:
             wet = h < self.water
             # Elevation grids sometimes fill the sea with the surveyed surface,
@@ -92,10 +94,17 @@ class Ground:
             distance = distance_transform_edt(wet) * self.cell
             bed = self.water - np.minimum(style.get("depth", 9.0), distance * style.get("fall", 0.18))
             h[wet] = np.minimum(h[wet], bed[wet])
+        if areas:
+            # Do not undo an approach, a stair landing or a water-filled survey.
+            if self.water is not None:
+                reserved |= wet | (h <= self.water)
+            graded = self._level(u[0], v[:, 0], h, areas, reserved)
         self.words = dict(x=self.x, z=self.z, cell=self.cell, rows=h.shape[0], columns=h.shape[1])
         self.packed, how = heights.pack(h, np.zeros((h.shape[0] - 1, h.shape[1] - 1), "u1"))
         self.words.update(how)
         true, _ = heights.unpack(self.words, self.packed)
+        if areas and self.water is not None and np.any(true[graded] <= self.water):
+            raise ValueError("The packed height of a level area reaches the water")
         self.slope = Slope(dict(self.words, y=true))
         # A colour field from the map and the chosen reflectances of the ground covers. No photographs here.
         colours = style.get("ground_colours", {})
@@ -114,8 +123,56 @@ class Ground:
         self.tone = gaussian_filter(tone.astype("f4"), (.65, .65, 0)).astype("u1").tobytes()
         self.clip = sh.box(*data["extent"])
 
-    def _approach(self, u, v, h, pier):
+    @staticmethod
+    def _supports(x, z, outline):
+        # A narrow pad can miss all grid nodes. Keep every vertex of
+        # every triangle touching it at the same height, including edges.
+        from ..streets.grade import touching
+        cells = touching(x, z, outline)
+        nodes = np.zeros((len(z), len(x)), bool)
+        for dz, dx in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            nodes[dz:dz+len(z)-1, dx:dx+len(x)-1] |= cells
+        return nodes
+
+    def _level(self, x, z, h, areas, reserved):
+        """Bring a footprint to a known height, including its interpolation nodes."""
+        graded = np.zeros(h.shape, bool)
+        frame = sh.box(x[0], z[0], x[-1], z[-1])
+        for area in areas:
+            target, blend, limit = (float(area[k]) for k in ("height", "blend", "limit"))
+            if not np.isfinite([target, blend, limit]).all() or blend <= 0. or limit <= 0.:
+                raise ValueError("A level area needs a height, positive blend and positive correction limit")
+            ring = np.asarray(area["ring"], float)
+            if ring.ndim != 2 or ring.shape[1] != 2 or len(ring) < 3 or not np.isfinite(ring).all():
+                raise ValueError("A level area needs a ring of finite XZ points")
+            outline = sh.Polygon(ring)
+            if not outline.is_valid or outline.area <= 0. or not frame.covers(outline):
+                raise ValueError("A level area must be a simple polygon on the survey")
+            # Only allocate distance fields in the immediate vicinity.
+            left, north, right_, south = outline.bounds
+            margin = blend + 2. * self.cell
+            cols = slice(x.searchsorted(left-margin), x.searchsorted(right_+margin, "right"))
+            rows = slice(z.searchsorted(north-margin), z.searchsorted(south+margin, "right"))
+            nodes = self._supports(x[cols], z[rows], outline)
+            distance = distance_transform_edt(~nodes) * self.cell
+            inside = distance < blend
+            ground = h[rows, cols]
+            used = graded[rows, cols]
+            if np.any(inside & (used | reserved[rows, cols])):
+                raise ValueError("A level area or blend overlaps another feature")
+            t = 1. - distance[inside] / blend
+            change = (target - ground[inside]) * (t*t*(3. - 2.*t))
+            peak = float(np.max(np.abs(change)))
+            if peak > limit and not math.isclose(peak, limit, rel_tol=1.e-12, abs_tol=1.e-12):
+                raise ValueError(f"Level area would change the survey by {peak:.3f} m (limit {limit} m)")
+            ground[inside] += change
+            used[inside] = True
+        return graded
+
+    def _approach(self, u, v, h, pier, reserved=None):
         """Feather an approach only over named access edges, never along a seaward railing."""
+        if reserved is not None:
+            reserved |= self._supports(u[0], v[:, 0], self.platform)
         ring = np.asarray(self.deck["ring"])
         for i in pier.get("landings", []):
             a, b = ring[i], ring[(i + 1) % len(ring)]
@@ -124,6 +181,7 @@ class Ground:
             distance = np.hypot(u-a[0]-s*t[0], v-a[1]-s*t[1])
             mix = np.clip((3.*self.cell - distance)/(1.6*self.cell), 0., 1.)
             y = self.deck_height(a)*(1.-s) + self.deck_height(b)*s
+            if reserved is not None: reserved |= mix > 0.
             h += (y-h)*mix
         # Tops of laser returns can otherwise poke through a level deck.
         on = sh.contains_xy(self.platform, u, v)
@@ -135,7 +193,7 @@ class Ground:
             top = self.ramp["y"] + fraction*(top-self.ramp["y"])
         h[on] = np.minimum(h[on], top-.045)
 
-    def _landings(self, u, v, h, steps):
+    def _landings(self, u, v, h, steps, reserved=None):
         a, b = np.array(steps["top"]), np.array(steps["bottom"])
         line = (b-a)[::2]
         length = np.linalg.norm(line)
@@ -149,6 +207,7 @@ class Ground:
         y = a[1] + np.clip(along/length,0.,1.)*(b[1]-a[1])
         # Keep the surveyed stair endpoints. Cut the ground under the treads.
         y -= np.clip(np.minimum(along, length-along)/self.cell,0.,1.)*.18
+        if reserved is not None: reserved |= mix > 0.
         h += (y-h)*mix
 
     def deck_height(self, point):

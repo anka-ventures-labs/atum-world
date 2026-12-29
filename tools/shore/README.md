@@ -22,6 +22,18 @@ Each feature group is a list. A polygon is one exterior `ring` without a repeate
 
 ## Style
 
+Where a level floor cuts across coarse elevation samples, trace its footprint in `level_areas`. Keep the original survey, attribution and a note on how you chose the finished level. A narrow threshold and the foundation of a shop both use the same rule.
+
+```json
+{"level_areas": [{"ring": [[6.8,-16.2],[12.8,-15.7],[12.6,-11.6],[6.4,-12]], "height": 2.26, "blend": 3.0, "limit": 0.4}]}
+```
+
+The XZ ring must be a simple polygon inside the grid. All dimensions are in metres. The absolute `height` uses the survey datum. All four corners of each cell touching the footprint are levelled, including cells on a boundary. From these samples a smooth interpolation returns to the survey over the positive `blend` distance. Choose a blend wider than a grid cell for a gradual change. `limit` bounds the largest permitted change to any sample, before the ordinary height encoding. If the limit is exceeded, check the elevations and the footprint.
+
+Keep the whole blend clear of other work. The writer rejects overlaps with another level area or blend, a stair, deck, pier approach or water. A height which rounds down to the waterline also fails. The original `terrain.cm` stays unchanged. The baked land, its paving, props, walkers and tyres read one height grid. New floor geometry and separate collision planes are unnecessary.
+
+The build uses the street grader’s cell selection and the existing SciPy distance transform. Only opted-in sites need two boolean masks, one byte per grid node each, plus temporary arrays for the deck if present and the local bounding box of each level area and its blend. There are no new files, surfaces or runtime passes.
+
 If a height grid fills open water with a flat measured surface, give `flat_water_m` in the style. This is the fill value of the survey, which can differ from the world's `water_m`. The writer follows matching cells from the edge of the grid, within half a centimetre, via shared edges. It keeps disconnected inland flats at their original height. Use this only for a known survey fill value.
 
 Wet cells drop at least `fall` metres per metre from shore to a depth of `depth` metres, defaulting to 0.18 and 9 m. If the source is deeper, that depth stays. This is an inferred bed for visible water, wave response and the walking boundary. It has no navigational value.
