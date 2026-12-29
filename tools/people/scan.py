@@ -23,5 +23,14 @@ def load(key,stem):
         np.savez(c,v=v.astype(np.float32),t=np.array(t,np.float32),f=np.array(f,np.int32)-1,g=np.array(g,np.int32)-1)
     d=np.load(c); return d['v'],d['f'],d['t'],d['g']
 def whom(people):
-    """Of the people in library.json those that ATUM_ONLY names (theo,mara), or all: a new person need not wait for everybody else to be dressed again."""
+    """Of the people in library.json those that ATUM_ONLY names (lead,nell), or all: a new person need not wait for everybody else to be dressed again."""
     only=[k for k in os.environ.get('ATUM_ONLY','').split(',') if k]; return {k:v for k,v in people.items() if not only or k in only}
+# The colour of a surface at its points, and which points share an edge: what hair.py asks of a labelled surface.
+def vcolor(key,v,f,t,g):
+    im=np.asarray(Image.open(ROOT+key+'/color8k.jpg')); h,w=im.shape[:2]
+    uv=np.zeros((len(v),2)); uv[f.ravel()]=t[g.ravel()]
+    x=(uv[:,0]*w).astype(int).clip(1,w-2); y=((1-uv[:,1])*h).astype(int).clip(1,h-2)
+    return np.mean([im[y+a,x+b] for a in(-1,0,1) for b in(-1,0,1)],0)/255
+def adj(f,n):
+    import scipy.sparse as sp
+    e=np.vstack([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]); a=sp.coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)).tocsr(); return ((a+a.T)>0).astype(np.float32)

@@ -564,7 +564,15 @@ def trunk(NAME, how):
     import scipy.sparse as sp, scipy.sparse.linalg as sl
     A = adjacency(F, len(X)); G = sp.diags(np.asarray(A.sum(1)).ravel())-A; hold = np.where(hold > 1, 1e3, 3e-3); go = sl.splu((sp.diags(hold)+G).tocsc()).solve(hold[:, None]*np.where(hold[:, None] > 1, go, mean)); T_ = layout(X, normals(X, F), go, F[rest], uv, uf[rest], S)[2]; T_ = fill(T_, m.astype(np.float32)); worn = cv2.GaussianBlur(((~skin_(K)) & (P[..., 1] > .5) & m).astype(np.float32), (0, 0), 1.5)[..., None]; out = K*np.exp(T_*(1-worn))
     out = cv2.resize(out.astype(np.float32), (4096, 4096), interpolation=cv2.INTER_CUBIC); m4 = cv2.resize(m.astype(np.uint8), (4096, 4096), interpolation=cv2.INTER_NEAREST) > 0; out = out*(1+pores(4096)[..., None]/255*.9); n, h1 = relief(out, m4, 9, 1.); save(out, O+'body_albedo.png', 4096); save((n*.5+.5)*255, O+'body_normal.png', 4096); save(np.dstack([.13*255+h1*200, np.full(h1.shape, 255.), h1*0]), O+'body_surface.png', 512)
-    import mix; mix.look(NAME)
+    contact_sheet(NAME)
+
+
+def contact_sheet(NAME):
+    """Head from three sides and the whole person from front and back, as textured: work/look_NAME.png."""
+    import gl
+    r = np.load(ROOT+NAME+'/rest.npz', allow_pickle=True); X, F = r['X'], r['F']; q = np.load('mhr/assets/lod1.npz'); uv, uf = q['texcoords'].astype(float), q['texcoord_faces']; Z = np.load(ROOT+NAME+'/head_raw.npz'); ab, ff = Z['ab'], Z['ff']; rest = np.ones(len(F), bool); rest[ff] = False; N = normals(X, F); O = ROOT+NAME+'/out/'; tx = lambda n: gl.tex(Image.open(O+n+'.png').convert('RGB'))
+    ms = [gl.mesh(X, F[ff], N, t=(uv-ab[:2])/(ab[2:]-ab[:2]), g=uf[ff], tx=tx('head_albedo'), lit=.3), gl.mesh(X, F[rest], N, t=uv, g=uf[rest], tx=tx('body_albedo'), lit=.3)]+[gl.mesh(r[f'eye_{s}/V'], r[f'eye_{s}/F'], t=r[f'eye_{s}/uv'], g=r[f'eye_{s}/F'], tx=tx('eye_albedo'), lit=.1) for s in 'lr']
+    c = X[r['part'] == 'head'].mean(0); gl.sheet([gl.draw(ms, y, c, .145, (900, 1100)) for y in (0, .7, 1.57)]+[gl.draw(ms, y, (0, .94, 0), .99, (620, 1100)) for y in (0, 3.14)], f'look_{NAME}.png')
 
 
 def field(path, rows, cols, i, j, edge=3):

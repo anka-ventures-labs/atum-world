@@ -63,17 +63,21 @@ tested on an invented person only: nobody has ridden one yet.
 
 # Photographed people
 
-Turns full-body scans of clothed people into parts a game can combine:
-bodies, garments, hair and clips on one shared skeleton and one rest pose.
+Turns a pack of pictures of somebody who does not exist into parts a game can combine:
+bodies, garments, hair and clips on one shared skeleton and one rest pose. See
+[A person out of pictures](#a-person-out-of-pictures).
+
+An earlier route began with full-body scans of real people. Those people, their settings and the
+tools that only labelled, wrapped and mixed scans were taken out on 29 December 2026. Tools the
+pictures use as well kept their names, so `scan.npz`, `KEY` and "capture" still turn up below: there
+they mean the surface `picture.py` builds from the pictures. [HANDOFF.md](HANDOFF.md) lists what of
+the old route is still here.
 
 ## Sources
 
 | What | Where | Licence |
 | --- | --- | --- |
 | Body, skeleton, UVs | [MHR v1.2.2](https://github.com/facebookresearch/MHR/releases/tag/v1.2.2), `mhr-assets-v1-lod1.zip` and `-common.zip` | Apache 2.0 |
-| Scans | [HSRD-100](https://huggingface.co/datasets/digitalrealitylab/HSRD-100) LOD0 zips, by Digital Reality Lab (www.digitalrealitylab.com), modified here | CC BY 4.0 |
-| Blazer | HSRD-100 `HSR0112-Body-062`, LOD0 zip, SHA-256 0cf1eafc337ff66da0891c6c6ff5202c4c92365f00587ae5dad530f08977b2e7 | CC BY 4.0 |
-| White shirt, chinos | HSRD-100 `HSR0023-Body-060`, LOD0 zip, SHA-256 99560767b0d28f67009f9ae6e3c465bd2478d4e6debe88a6eb9245ffd600a135 | CC BY 4.0 |
 | Clips | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) `Assets/Animations`, commit 0943055d, and one avatar's bind pose | MIT |
 | Jumps, stairs, lying, eating, housework, backwards and sideways | CMU Graphics Lab Motion Capture Database, as [BVH by B. Hahne](https://github.com/una-dinosauria/cmu-mocap). The data was obtained from mocap.cs.cmu.edu, created with funding from NSF EIA-0196217 | free for any use |
 | Sewing patterns | [GarmentCode](https://github.com/maria-korosteleva/GarmentCode) by Maria Korosteleva and others, commit 3b3c23cf. Only its pattern programs and default measurements of cut, none of its body models | MIT |
@@ -84,10 +88,8 @@ bodies, garments, hair and clips on one shared skeleton and one rest pose.
 
 SHA-256: `lod1.npz` c49cbd7c…eedebef4, `rig.npz` 58edb549…de276b7.
 
-**Never commit photographs, textures or models made from a scan.** This
-repository is public. Whether the people's releases cover an altered likeness
-in a game has to be confirmed in writing with Digital Reality Lab before
-anything ships.
+**Never commit pictures, textures or models of a person.** This repository is public.
+They live in the private data folder.
 
 ## Working folder
 
@@ -95,7 +97,7 @@ anything ships.
 temporary folder. Files from the MHR zips carry 1980 dates, and they vanished
 from `~/Library/Caches`, probably to an age-based cleaner. `touch` them.
 
-- `KEY/` one scan and everything derived from it.
+- `NAME/` one person and everything derived from their pictures.
 - `motion/fbx/` and `motion/cmu/` downloads of `fetch_motion.py`, checked against
   `motion.tsv`; `motion/raw/` clips read out of FBX by `godot/clips.gd`;
   `motion/avatar/rocketbox.glb` the avatar whose bind pose the clips use.
@@ -114,24 +116,11 @@ named as Godot's `SkeletonProfileHumanoid` where it has a name. Bodies share
 vertices and texture coordinates, so a garment can say which skin it hides by
 vertex number, for anybody.
 
-## People and captures
+## People and their clothes
 
-A capture (`HSR0028-058`) is one scan of a person in one outfit and pose. A person
-(`mara`, `owen`) is measured from all their captures; `NAME.json` lists them with
-the stated height and weight. `library.json` names people under `bodies` and
-captures under `from`.
-
-| Step | Does |
-| --- | --- |
-| `seg_bare.py KEY` | Labels captures with bare arms, and those that lend only a face |
-| `person.py NAME` | One identity, one set of bone lengths, a pose for each capture. Bare skin is matched, cloth only bounds the body, the volume agrees with the weight at 1.0 kg a litre, the head keeps its shape. 10 minutes |
-| `shape.py NAME` | Writes `NAME/rest.npz` in the shared rest pose with the old head on it, so hair, eyes and face textures still fit |
-| `supple.py NAME` | Fits skin weights (four bones) and rest points so that plain skinning comes close to the body model's own pose correction. Run it once more after `shape.py`. 20 seconds |
-| `bare.py NAME` | Skin of arms and legs from the capture that shows them |
-
-| | mara before | mara | owen before | owen |
-| --- | --- | --- | --- | --- |
-| Shoulders with hanging arms, mm off the corrected body, median | 6.7 | 3.0 | 8.5 | 2.8 |
+`NAME.json` holds what was read off somebody's pictures, and `library.json` names everybody under `bodies`.
+`supple.py NAME` fits skin weights (four bones) and rest points so that plain skinning comes close to the
+body model's own pose correction. 20 seconds.
 
 A person's own clothes keep their scanned size on the new body (`fit.settle`) and
 only go with the bones. The made tank top and T-shirt take their ease and folds from the
@@ -153,78 +142,27 @@ Without it his jeans stood 36 mm off her, and no shirt could hang over them.
 All trousers are pulled up between the legs (`fit.raised`) until they part 3 to 7 cm under
 where the legs do. Where thighs touch no camera saw the cloth, and it hung 6 to 15 cm low.
 
-`python fetch_scans.py [KEY ...]` downloads the captures in `scans.tsv`, checks their
-SHA-256 and makes the 8K colour the labelling reads.
+## Even people, and builds from a survey
 
-## New people out of several real ones
-
-`mix.py` makes somebody who was never captured. `NAME.json` holds the recipe under
-`mix`, and `new.sh NAME` runs everything from there to the packed library, some four
-minutes on four cores. `theo.json` (a lean, tall man in his twenties) and `zuri.json`
-(a woman of average build with dark skin) are the two made so far.
-
-| Key | Means |
-| --- | --- |
-| `survey` | Whose build: `sex`, `age`, `stature` in metres and `weight` in kg, each from and to. The body takes the mean measures of the people in the US Army's survey who are like that. Fetch it once with `fetch_measures.py` |
-| `like` | Whose body the search starts from, in shares. The model's zero is neither a man nor a woman, so give a woman's body for a woman |
-| `shape` | Whose face, in shares that add up to 1: `all`, and if wanted `brow`, `eyes`, `nose`, `mouth`, `jaw`, `ears` on their own |
-| `more` | Above 1 moves the face away from the plain mean of everybody used, which looks bland |
-| `tone`, `shade` | Whose skin colour, in shares, and a factor for red, green and blue |
-| `detail` | Whose brows, lips, pores and creases: the regions above and `crown` and `neck`. One person for each, or the features blur |
-| `scalp`, `eyes`, `body` | Whose hair roots, irises, and skin below the neck |
-
-It works because everybody shares one mesh and one texture layout: a point, or a
-texel, is the same place on each of them. `tape.py` measures a body the way the
-survey did. The width, height and length of the head, the distance of the eyes and
-the girth of the neck are brought to the survey's too, or a heavy man's cheeks
-would stay in a lean man's face. A capture lends its face after `seg_bare.py`,
-`body.py`, `marks.py`, `body.py`, `marks.py KEY fine`, and
-`run.sh KEY wrap skin face eyes rest`, with `body2.npz` copied to `body3.npz`.
-
-Nobody stands straight in a scanner, and a game wants even people. So the face of a mixed
-person is made alike on both sides in shape and broad tone (`even`, 1 unless given), and moles
-and brows stay as they are. Every captured garment is straightened the same way after it is
-fitted (`fit.evened`, `straight` 0 to 1 in a garment's settings): each point goes halfway to
-its counterpart on the mirrored garment, edges to edges, and the folds stay. Against their own mirror
-image the tops and trousers of `theo` lie within 4 to 12 mm (95 of 100 points), before it was 8 to 24. One hem
-hung 38 mm lower on one side, now 9 at most. A garment that would have to move more than 10 cm is
-left alone and says so.
-
-`drape` in `NAME.json` ({"top": 0.012}) holds the captured clothes of heavier people
-closer to somebody slim. `ATUM_ONLY=theo` limits `refit.py`, `sewn.py`, `wear.py` and
+`tape.py` measures a body the way the US Army's survey did (`fetch_measures.py` fetches it once), and
+`figure.py` and `proof.py` hold people to it. Every fitted garment is straightened after it is fitted
+(`fit.evened`, `straight` 0 to 1 in a garment's settings): each point goes halfway to its counterpart on
+the mirrored garment, edges to edges, and the folds stay. A garment that would have to move more than
+10 cm is left alone and says so. `ATUM_ONLY=lead` limits `refit.py`, `sewn.py`, `wear.py` and
 `library.py` to one body.
-
-| | survey | theo | survey | zuri |
-| --- | --- | --- | --- | --- |
-| Height, cm | 184.4 | 183.7 | 167.9 | 167.9 |
-| Weight, kg, body at 1 kg a litre | 73.4 | 73.6 | 64.5 | 64.6 |
-| Chest, cm | 95.7 | 93.9 | 90.8 | **83.9** |
-| Waist, cm | 80.8 | 79.6 | 81.1 | 83.0 |
-| Hips, cm | 94.6 | 93.9 | 98.9 | 98.8 |
-| Neck, cm, set afterwards | 37.0 | 37.0 | 32.4 | 32.4 |
-| Crotch, height in cm | 90.2 | 86.6 | 81.5 | 80.4 |
-| Wrist, cm | 17.4 | 16.5 | 15.6 | 15.5 |
-
-Limits. This is an offline step, a game cannot ask for a new face while it runs. The
-faces can only be as different as the people they come from, four so far. The body
-has 20 numbers for its shape, so not every measure is reached: see the table. Hair
-is still one of two styles, and motion one of two sets, so everybody in a set walks alike. A mixture may still resemble somebody it was made from,
-and it is made from their scans, so the terms of the scans hold for it as well.
 
 ## Order
 
-`run.sh KEY STEP ...` is the one way to run a step. Per person: `seg` or
-`seg_him` (labels), `body`, `marks`, `body` again, `python marks.py KEY fine`,
-copy `labels.npy` to `labels2.npy`, then `run.sh KEY` for the rest of the chain.
-`KEY.json` holds what was read off the pictures.
+`make.py NAME` runs every step for one person, see [A person out of pictures](#a-person-out-of-pictures).
+`NAME.json` holds what was read off the pictures.
 
 For everybody, in this order: `refit.py` fits what our own people wore in their
 captures to each body, `library.py fit` does the same for donors, `clips.py` puts the clips named in `clips.json` on the skeleton (45 seconds
 for all), `seeclips.py` draws and measures them without Godot, `sewn.py` makes the
 tank top and an older T-shirt, `wear.py` the glasses, cap, watch and bag, `library.py` writes the parts,
 and `godot/pack.gd` turns them into resources with distance levels.
-`godot/stage.gd` photographs people from the library (`stage/sheets/`), and
-`godot/touch.gd` prints how well they touch things in millimetres.
+`godot/stage.gd` photographs people from the library, from a sheet such as `make.py` writes to
+`NAME/drawn/`. Its head says what a sheet may hold.
 
 `strands.py` holds what hair and lids need of plain geometry: closing the crown
 no camera saw, closing a parting, trimming shreds by their real size, leaving out
@@ -236,7 +174,7 @@ triangles. They are made, not captured. It lists each size with its source, and
 says which were looked up and which are remembered. It leaves out the 32 faces that
 close the mouth of the body model and sews the hollow to the lips there. The
 upper set stays with the head; the lower set and the tongue go with the chin as
-one stiff piece in every expression. `teeth` in `mara.json` and `owen.json` gives
+one stiff piece in every expression. `teeth` in `NAME.json` gives
 the shade (L*, a*, b*) and how far the upper teeth show under a resting lip.
 Looked for first, on 23 December 2026: MakeHuman's teeth (Ubuntu's
 `makehuman-data` 1.1.1) are marked AGPLv3 in the files, and open scans on Zenodo
@@ -407,7 +345,7 @@ What is real in them and what is not:
 | Scale of the other cloths, the knit as the jacket's shell | **Stand-ins**, estimated |
 | Seams, stitches, buttons, zip, pockets, where jeans are worn pale, all colours | **Stand-ins**, drawn from memory at usual sizes |
 
-| On `theo`, cm | Cut here | Published for M or 32 |
+| On `theo`, a scanned body since removed, cm | Cut here | Published for M or 32 |
 | --- | --- | --- |
 | T-shirt round the chest, length | 99, 71 | 100 to 104, [70](https://asos.com/discover/size-charts/men/tshirts-polo-shirts) to [75](https://shop.mq.edu.au/products/jay-t-shirt) |
 | Shirt round the chest, length | 112, 75 | [109, 76](https://bonobos.com/products/stretch-oxford-shirt-white) to [117, 80](https://www.ralphlauren.co.uk/en/classic-fit-oxford-shirt-100049313.html) |
@@ -415,33 +353,12 @@ What is real in them and what is not:
 | Jeans round the hem | 43 | 39 to [44](https://www.shopbop.com/90s-relaxed-straight-leg-jeans/vp/v=1/1550937839.htm), 41 for [Levi's 514](https://www.levi.com/NL/en/p/005141286) |
 | Chinos round the hem | 37 | no published size found |
 
-`looks` in `library.json` are whole descriptions the library brings along. `man` is `theo` in
-the clean clothes: who comes when a game asks for a man and names nobody.
+`looks` in `library.json` are whole descriptions the library brings along, one for each person.
 
-## Clothes from people who are not in the library
+## Clothes cut out of a surface
 
-Some captures only lend clothes. Nobody's face or body is taken from them, so
-their chain is short, and `library.py fit` then moves the garments to every
-body. `KEY.json` needs `stem`, `donor` (the labelling rule in `donor.py`),
-`joints` read off a picture, and `garments`.
-
-```sh
-python donor.py KEY labels ; python body.py KEY
-python donor.py KEY carry  ; python rest.py KEY ; python cloth.py KEY
-python library.py fit garments textures
-```
-
-| Garment | Captured | Made |
-| --- | --- | --- |
-| `blazer`, slot `over` | Shape, folds, seams, pockets, black cloth | Its front and hem edges are drawn straight. Any colour but black is a dye |
-| `shirt`, and `shirt_in` in slot `under` | Shape, folds, collar, placket and buttons of a striped polo shirt with short sleeves | The colour: stripes, badge and shading taken out, then white. With its own stripes it is not offered, because they do not meet at the shoulders. `shirt_in` is the same shirt drawn in at the waist and cut off below it, for trousers with a waist |
-| `chinos` | From the ankles to the top of the thighs, less what lay in the shadow of the hem | Everything above that, which the polo hid: waistband, fly, button, loops and pockets are drawn by `tailor.py` at usual sizes, and the cloth between the thighs is smoothed |
-| `blouse` | 64 % of its cloth, each part in its own place: 51 % from its first capture, the rest from four more of the same woman | 36 %: the upper back under the hair, the insides of the sleeves, the sides. The stripes there are carried on from the real ones around them |
-
-There is no white button-up shirt anywhere in the 100 captures.
-
-`beside` in a garment's settings ends the cloth where the scan shows something
-else next to it (labels as in `seg.py`), which finds lapels, vents and short
+`beside` in a garment's settings ends the cloth where the surface shows something
+else next to it, which finds lapels, vents and short
 sleeves without a curve for each. `on` in `library.json` names what may be worn
 under an outer garment, and the garment is moved out to make room for it.
 
@@ -452,7 +369,7 @@ the same clothes, `more` in the settings names those captures, and `lend.py` tak
 them what the first one did not see:
 
 ```sh
-python donor.py KEY2 labels ; python again.py KEY2 ; python rest.py KEY2     # `again` in KEY2.json names the first
+python again.py KEY2 ; python rest.py KEY2     # `again` in KEY2.json names the first. KEY2 needs labels: the tool that made them from a scan is gone
 python cloth.py KEY top
 ```
 

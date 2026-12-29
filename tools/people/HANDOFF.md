@@ -44,8 +44,13 @@ Everything was judged on a software renderer (lavapipe), in stills.
 5. **A real GPU and a real game:** frame time for 1, 10 and 30 people, `materials()` bound to a place's light.
 6. **A review by a different model family**, the owner's rule.
 7. `lead` as the man by default, in place of what the addon's README still names.
-8. **Left over from the scans:** `HSR*.json`, `mara.json`, `owen.json`, `theo.json`, `zuri.json`, `seg*.py`, `wrap.py`, `mix.py`, `new.sh`, `run.sh`, `fetch_scans.py`,
-   `scans.tsv`, `godot/touch.gd`. Take them out in a change of its own, and see what still imports them. The parts of README.md on captures go with them.
+8. **Left over from the scans.** Taken out on 29 December 2026: the settings of the scanned people and their captures, `seg*.py`, `wrap.py`,
+   `mix.py`, `new.sh`, `run.sh`, `fetch_scans.py`, `scans.tsv`, `godot/touch.gd`, the tools that only they fed (`bare.py`, `donor.py`,
+   `relabel.py`, `skin.py`, `limbs.py`) and the stage sheets that drew them. **Still here, and reached by nothing that `make.py` runs:**
+   `body.py`, `cards.py`, `eyes.py`, `face.py`, `hands.py`, `person.py`, `rest.py`, `shape.py`, `marks.py` (only `neutral.py` reads it), `caps.py`,
+   `seecloth.py`. Each began as a step on a scan. Somebody who knows whether a picture still needs one should decide. Inside tools that are
+   used, `library.py fit` (clothes of donors), `lend.py` and `again.py` (a second capture of a garment) serve scans alone as well, and the
+   README still describes the settings of garments cut out of a scan.
 9. Smaller: noses and lips a little soft; a small gap in the back of Lead's collar; hands are empty in mimed clips; no swimming, cycling or hugging.
 
 ## Clips
@@ -79,15 +84,8 @@ $P $T/seeclips.py film OUT/NAME 8 12
 
 The same `film.json` without `--headless` gives an MP4. See the top of `stage.gd`.
 
-**Contacts, `touch.gd`, 23 December 2026, mm.** On the two older bodies; not measured again on the ten.
-
-| | mara | owen |
-| --- | --- | --- |
-| Palm on the wheel | -2.3 to -2.1 | -3.3 to 0.0 |
-| Thumb on the wheel | -0.1 to 0.4 | -1.2 to 0.0 |
-| Fingers on the wheel | -1.1 to 1.2 | -2.3 to 4.4 |
-| Cup: palm, thumb, fingers | -3.1, 0.5, -2.6 to 4.6 | -5.2, 4.6, -3.0 to 6.4 |
-| Walk, deepest sole | -11.4 | 3.3 above |
+**Contacts** (palm, thumb and fingers on the wheel and the cup, soles in a walk) were never measured on the ten. The script that
+printed them for the scanned bodies went with those bodies; `tests/anka_actor.gd` holds the same contacts on made-up bodies.
 
 ## Tests
 
@@ -139,18 +137,15 @@ looks: draw both people with `godot/stage.gd` and look.
 - MHR zips carry 1980 dates. Files vanished from a cache folder. `touch` them.
 - Freeing the scale in `body.py` collapses the fit to a dot with a tiny error.
 - The scan can be turned against its cameras, about 24 degrees in one capture.
-- Hair must be masked out before `wrap.py`.
 - Rocketbox avatar `f03.glb` is used as the bind pose for the male clips too.
 - `bake.py` opens an OpenGL context on import, and `rest`, `cloth`, `hair`,
   `cards`, `refit`, `clips`, `sewn` and `library` all import it or `gl.py`.
 - `library.py bodies` reads `library/raw/clip.f.Sit.part`. Run `clips.py` first.
 - `library.json` and the list in `refit.py` both name the captures.
-- `limbs.py`, `eyes.py` and others save progress pictures under the same names
+- `eyes.py` and others save progress pictures under the same names
   (`o1.png`, `o2.png`) in `work/`, so look before you run the next one.
 - After `sewn.py` run `library.py garments textures` and pack again, or the
   old cloth stays.
-- `seg.py` holds her capture's name and thresholds. `seg_him.py` holds his. A new
-  person needs new labels.
 
 ## Setting up
 
@@ -198,10 +193,10 @@ comes with the data folder; it was made once with `caps.py`.
 | Step | Needs |
 | --- | --- |
 | `fit.py`, `rig.py`, `trimath.py`, `tests/people_tools.py` | CPU only |
-| `body.py`, `hands.py`, `rest.py`, `wrap.py` | PyTorch on the CPU; an OpenGL context for their pictures |
-| `skin`, `face`, `limbs`, `eyes`, `cloth`, `hair`, `cards`, `refit`, `clips`, `sewn`, `library` | OpenGL 3.3 context (moderngl); some only because they import `bake.py` |
+| `body.py`, `hands.py`, `rest.py` | PyTorch on the CPU; an OpenGL context for their pictures |
+| `face`, `eyes`, `cloth`, `hair`, `cards`, `refit`, `clips`, `sewn`, `library` | OpenGL 3.3 context (moderngl); some only because they import `bake.py` |
 | `marks.py`, `hands.py` | mediapipe, models in `work/data` |
-| `clips.gd`, `pack.gd`, `touch.gd`, `tests/run.sh` | Godot `--headless`, no GPU |
+| `clips.gd`, `pack.gd`, `tests/run.sh` | Godot `--headless`, no GPU |
 | `stage.gd`, any picture | Godot with Vulkan (Forward+). `--headless` draws nothing |
 
 ## Linux without a GPU: things to try
@@ -221,8 +216,7 @@ Tried on 23 December 2026 on Ubuntu 24.04 with four cores and no GPU:
 
 ## Where the data came from
 
-`fetch.sh` in the data folder downloads the MHR model, `fetch_scans.py` every capture
-(`scans.tsv` has address and SHA-256), `fetch_motion.py` every clip (`motion.tsv`). Check with `shasum -a 256`.
+`fetch.sh` in the data folder downloads the MHR model, `fetch_motion.py` every clip (`motion.tsv`). Check with `shasum -a 256`.
 
 | File in `$H` | URL | Licence | SHA-256 |
 | --- | --- | --- | --- |

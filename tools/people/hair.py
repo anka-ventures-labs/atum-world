@@ -1,6 +1,6 @@
 """Hair from the captured hair: strand directions read from the photographs, ribbons grown along them, photographed strands on the ribbons."""
 import sys
-from bake import *; from seg import adj,vcolor; from cloth import poisson,largest; from scipy.spatial import cKDTree
+from bake import *; from scan import adj,vcolor; from cloth import poisson,largest; from scipy.spatial import cKDTree
 KEY=sys.argv[1]; mk=settings(KEY); R=ROOT+KEY+'/'; S=Source(KEY,mk); W0=np.load(R+'wrap.npz',allow_pickle=True); X,part=W0['X'],W0['part']
 rng=np.random.default_rng(7); hv=S.lab==1
 if mk['hair'].get('matte'):        # grey hair over skin: single hairs along the hairline were labelled skin, but they have next to no colour

@@ -271,6 +271,7 @@ if python3 -c 'import numpy, PIL, scipy' 2>/dev/null; then
 else
   echo 'SKIP weapon model: numpy, Pillow or scipy is not installed'
 fi
+python3 tests/people_imports.py
 people_python=${ATUM_HUMANS_PYTHON:-python3}
 if "$people_python" -c 'import numpy, scipy, igl' 2>/dev/null; then
   "$people_python" tests/people_tools.py
