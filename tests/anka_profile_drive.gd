@@ -148,6 +148,37 @@ func surf(road: ProbedRoad, wet: bool) -> void:
 	coast.free()
 
 
+func growth(road: ProfileRoad) -> Dictionary:
+	var found := {}
+	expect(road.has_method("plants_in"), "missing surveyed plants")
+	if not road.has_method("plants_in"): return {}
+	for r in [Rect2(-4096,-4096,4096,8192),Rect2(0,-4096,4096,8192)]:
+		var rows: PackedFloat32Array = road.call("plants_in",r)
+		expect(rows.size() % 8 == 0, "partial thicket record")
+		for i in range(0,rows.size(),8):
+			var at := Vector3(rows[i+1],rows[i+2],rows[i+3])
+			# Ground coordinates are exact in thirty-seconds of a metre. Rounding
+			# half centimetres separately on either side of zero changes the key.
+			var key := Vector2i(roundi(at.x * 32),roundi(at.z * 32)) + road.origin * 32
+			expect(r.has_point(Vector2(at.x,at.z)) and not found.has(key), "plant drawn twice or in the wrong tile")
+			var valid := false
+			for part: Part in road.stretches.values():
+				var p := at - part.position
+				var high := part.scene.terrain_height(p.x,p.z)
+				if not is_finite(high) or absf(high-p.y) > .01: continue
+				var code := part.scene.kind_at(p.x,p.z)
+				if code != ("T" if rows[i] == 0. else "G"): continue
+				if not part.scene.body_clear(Transform3D(Basis.IDENTITY,p),Vector2.ONE*.5): continue
+				valid = true
+				break
+			expect(valid, "vegetation off its ground or inside a building")
+			expect(rows[i+5] > 0. and rows[i+6] > 0. and rows[i+5] < (12. if rows[i] == 0 else 2.),
+				"vegetation size")
+			found[key] = [rows[i],rows[i+2],rows[i+4],rows[i+5],rows[i+6],rows[i+7]]
+	expect(not found.is_empty(), "empty verge")
+	return found
+
+
 func check(folder: String, remote: bool) -> void:
 	for bad in ["jump.json","bad_edges.json"]:
 		var probe := ProfileRoad.new()
@@ -158,6 +189,10 @@ func check(folder: String, remote: bool) -> void:
 	road.later = queue
 	road.incremental = remote
 	road.options = {"side":"left" if remote else "right","speed":17.0,"budget_usec":2000}
+	road.options.plants = {"T":10.0,"G":8.0}
+	road.options.growth = {"kinds":["spire","bush"],"cover":{
+			"T":{"kind":"spire","height":[5.,11.],"breadth":[2.,4.]},
+			"G":{"kind":"bush","height":[.6,1.7],"breadth":[.8,1.9]}}}
 	var sea_bindings := []
 	road.look = {"sea":{"wind":7.0,"way":[-1,0],"swell":1.1,"length":98.}}
 	road.look.bind = func(mat: ShaderMaterial) -> void:
@@ -232,6 +267,7 @@ func check(folder: String, remote: bool) -> void:
 		expect(road.clear(near, Vector2(.92, 2.1)), "car blocked by joint")
 		var after := road.pose_at(seam + 3.0 * step, step)
 		var floor_y := road.here.town.footing.floor_height_at(after.origin)
+		var plants := growth(road)
 		expect(absf(floor_y - after.origin.y) < .02, "step at walking boundary")
 		expect(road.whose(after.origin).id == next, "failed to find next section")
 		if here == "a" or step < 0:
@@ -242,6 +278,7 @@ func check(folder: String, remote: bool) -> void:
 			expect(road.cross(after.origin), "could not change local frame")
 		if failed: return
 		var carried := after.origin + Vector3(shifts[-1])
+		expect(plants == growth(road), "plants moved or changed during a shift")
 		expect(carried.distance_to(road.pose_at(seam + 3.0 * step, step).origin) < .005, "jump at joint")
 		expect(road.here.id == next and road.clear(Transform3D(after.basis, carried), Vector2(.92,2.1)), "bad arrival")
 		if remote:

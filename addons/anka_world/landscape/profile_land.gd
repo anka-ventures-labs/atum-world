@@ -9,12 +9,17 @@ const Contact := preload("../vehicles/contact.gd")
 const Bits := preload("../display/bits.gd")
 const RoadLook := preload("profile_road.gdshader")
 const HouseLook := preload("profile_house.gdshader")
+const Detail := preload("profile_detail.gd")
+const DetailLook := preload("profile_detail.gdshader")
+const Verge := preload("profile_verge.gd")
+const Apron := preload("profile_apron.gd")
 const SIZE := 48.0
 
 var profile: Survey
 var blocks := {}
 var walls := [] # x,z end points and vertical limits for Footing.add_walls
 var foliage := {} # cover code -> local candidate positions at ground height
+var growth: Verge
 var materials: Array[ShaderMaterial] = []
 var sea_level := 0.0
 var ready := false
@@ -24,11 +29,14 @@ var _road := Surface.new()
 var _concrete := Surface.new()
 var _wall := Surface.new()
 var _roof := Surface.new()
+var _detail: Detail
+var _apron: Apron
 var _occupied := {}
 var _places := {}
 var _options := {}
 var _cover := {}
 var _trees := {}
+var _gain := {}
 var _half := PackedFloat32Array()
 var _across := PackedVector3Array()
 var _station := 0.0
@@ -51,7 +59,11 @@ func begin(source: Survey, options := {}) -> bool:
 	_options = options.duplicate()
 	_options.erase("land")
 	_half = _terrain.half
+	var fronts: Dictionary = options.get("fronts",{})
+	if not source.buildings.is_empty() and not fronts.get("styles",[]).is_empty():
+		_detail = Detail.new(source,terrain.ground,_wall,_roof,fronts)
 	var plants: Dictionary = options.get("plants", {})
+	if options.has("growth"): growth = Verge.new(options.growth)
 	for letter: String in plants:
 		var metres := float(plants[letter])
 		if metres < 1.0 or letter.length() != 1: continue
@@ -64,8 +76,24 @@ func begin(source: Survey, options := {}) -> bool:
 	_odd_side = -1 if options.get("odd_lane", options.get("side","right")) == "left" else 1
 	for i in range(0, profile.s.size(), 24): _bits.add(_pavement.bind(i))
 	for i in range(0, profile.buildings.size(), 6 * 8): _bits.add(_houses.bind(i))
+	var marks: Dictionary = options.get("aprons",{}).get(source.id,{})
+	if not marks.is_empty():
+		_apron = Apron.new()
+		_bits.add(_apron.prepare.bind(terrain.ground,marks,_bits))
+	if growth:
+		var fixed: Array = options.growth.get("fixed",{}).get(source.id,[])
+		for i in range(0,fixed.size(),16): _bits.add(_fixed.bind(fixed.slice(i,i+16)))
 	if not _trees.is_empty():
 		for i in range(0, terrain.cover.size(), 64): _bits.add(_plant.bind(i))
+	# Keep the original observations until any species selection is done.
+	for code: String in options.get("reflectance",{}):
+		var rgb = options.reflectance[code]
+		if code.length() != 1 or not rgb is Array or rgb.size() != 3: continue
+		var gain := Vector3(rgb[0],rgb[1],rgb[2])
+		if not gain.is_finite() or gain[gain.min_axis_index()] < 0.: continue
+		_gain[code.unicode_at(0)] = Color(gain.x,gain.y,gain.z)
+	if not _gain.is_empty():
+		for i in range(0, terrain.cover.size(), 256): _bits.add(_shade.bind(i))
 	_bits.add(_complete)
 	return true
 
@@ -77,6 +105,13 @@ func advance(budget_usec := 4000) -> bool:
 
 func cancel() -> void:
 	_bits.drop()
+
+
+func _shade(start: int) -> void:
+	for i in range(start,mini(_terrain.cover.size(),start+256)):
+		var code := _terrain.cover[i]
+		if _gain.has(code):
+			_terrain.ground.colors[i] *= _gain[code]
 
 
 func build(source: Survey, options := {}) -> bool:
@@ -204,19 +239,24 @@ func _houses(start: int) -> void:
 		var foot := [center - back - across, center - back + across, center + back + across, center + back - across]
 		var low := INF
 		var high := -INF
+		var grades := PackedFloat32Array()
 		for p: Vector3 in foot:
 			var y := _terrain.ground.sample(p.x, p.z).x
+			if _detail: grades.append(y)
 			if is_finite(y):
 				low = minf(y, low)
 				high = maxf(y, high)
 		if not is_finite(high): continue
 		low -= .25
-		high += lots[i + 5]
+		var name := "%s_%d" % [profile.id, i / 6]
+		high = _detail.ridge(name,i,high) if _detail else high + lots[i + 5]
 		var box := {"at": center + Vector3.UP * ((high + low) * .5), "size": Vector3(lots[i + 3], high - low, lots[i + 2]),
 				"rotation": angle, "low": low - 2.0, "high": high}
-		var name := "%s_%d" % [profile.id, i / 6]
 		blocks[name] = box
 		_index(name, center, across.abs() + back.abs())
+		if _detail:
+			_detail.house(name,i,foot,grades,center,low,high)
+			continue
 		var bottom := Vector3.UP * low
 		var roof := Vector3.UP * high
 		var tint := (absi(hash(name)) % 251) / 250.0
@@ -248,6 +288,20 @@ func _near(a: Vector3, b: Vector3, radius: float) -> Dictionary:
 
 
 
+func _fixed(rows: Array) -> void:
+	for row: Array in rows:
+		if row.size()!=6: continue
+		var p := Vector3(row[1],0.,row[2])
+		p.y = _walkable(p.x,p.z)
+		if not is_finite(p.y) or is_finite(road_height(p.x,p.z)) or _paved(p.x,p.z): continue
+		if not body_clear(Transform3D(Basis.IDENTITY,p),Vector2.ONE*.5): continue
+		growth.fix(row[0],p,row[3],row[4],row[5])
+
+
+func _paved(x: float, z: float) -> bool:
+	return _apron != null and is_finite(_apron.paving.sample(x,z).x)
+
+
 func _plant(start: int) -> void:
 	for i in range(start, mini(start + 64, _terrain.cover.size())):
 		var code := _terrain.cover[i]
@@ -255,10 +309,12 @@ func _plant(start: int) -> void:
 		var p := _terrain.ground.points[i]
 		var spacing: float = _cover[code]
 		var cell := Vector3i(floori((p.x + profile.base_x) / spacing), code, floori((p.z + profile.base_z) / spacing))
-		if _occupied.has(cell) or is_finite(_road.sample(p.x, p.z).x): continue
+		if _occupied.has(cell) or is_finite(_road.sample(p.x, p.z).x) or _paved(p.x,p.z): continue
+		if growth and not growth.accepts(code,_terrain.ground.colors[i],p,cell,_road): continue
 		if not body_clear(Transform3D(Basis.IDENTITY, p), Vector2.ONE * .5): continue
 		_occupied[cell] = true
 		_trees[code].append(p)
+		if growth: growth.add(code,p,cell)
 
 
 func inside(x: float, z: float) -> bool:
@@ -284,6 +340,7 @@ func height_at(x: float, z: float) -> float:
 
 func kind_at(x: float, z: float) -> String:
 	if is_finite(_road.sample(x,z).x): return "road"
+	if _paved(x,z): return "lot"
 	var row := int(_terrain.ground.sample(x,z).y)
 	return String.chr(_terrain.cover[row]) if row >= 0 else ""
 
@@ -407,8 +464,12 @@ func _wall_finish(look: Dictionary) -> Material:
 	var finishes: Dictionary = look.get("finishes", {})
 	var scan: Material = finishes.get("wall")
 	var mat := ShaderMaterial.new()
-	mat.shader = HouseLook
-	mat.set_shader_parameter("albedo", _tint(scan, Color("c9c3b8")))
+	if _detail:
+		mat.shader = DetailLook
+		_detail.finish(mat,look.get("bridges",{}).get("concrete"))
+	else:
+		mat.shader = HouseLook
+		mat.set_shader_parameter("albedo", _tint(scan, Color("c9c3b8")))
 	mat.set_shader_parameter("puddles", 0.0)
 	if scan is ShaderMaterial:
 		mat.set_shader_parameter("cladding", scan.get_shader_parameter("texture_albedo"))
@@ -421,10 +482,11 @@ func _wall_finish(look: Dictionary) -> Material:
 
 
 func _show(node: Node3D, surface: Surface, mat: Material, label: String, bind: Callable) -> void:
-	if surface.triangles.is_empty(): return
+	var mesh := surface.mesh()
+	if not mesh: return
 	var body := MeshInstance3D.new()
 	body.name = label
-	body.mesh = surface.mesh()
+	body.mesh = mesh
 	body.material_override = mat
 	if mat is ShaderMaterial and mat not in materials:
 		materials.append(mat)
@@ -445,7 +507,11 @@ func draw(parent: Node3D, look := {}) -> Node3D:
 	_show(section, _terrain.ground, _ground_finish(look), "Ground", bind)
 	_show(section, _road, _road_finish(look), "Road", bind)
 	_show(section, _concrete, bridges.get("concrete", _plain("aaa49b")), "Structures", bind)
-	_show(section, _wall, _wall_finish(look), "Walls", bind)
-	_show(section, _roof, finishes.get("roof", _plain("777168")), "Roofs", bind)
+	if _apron:
+		_show(section, _apron.paving, finishes.get("road", _plain("676764")), "Aprons", bind)
+		_show(section, _apron.paint, finishes.get("line_edge", _plain("dbd9d1")), "Markings", bind)
+	var walls_look := _wall_finish(look)
+	_show(section, _wall, walls_look, "Walls", bind)
+	_show(section, _roof, walls_look if _detail else finishes.get("roof", _plain("777168")), "Roofs", bind)
 	parent.add_child(section)
 	return section

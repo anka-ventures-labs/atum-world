@@ -14,6 +14,141 @@ func expect(ok: bool, message: String) -> void:
 		push_error(message)
 
 
+func front(profile: Profile, bytes: PackedByteArray, plain: Land, host: Node3D, wet: bool) -> void:
+	var land := Land.new()
+	var style := {"wall":"#9ca46f" if wet else "#cba27c", "roof":"#975c4b", "trim":"#e6e6e4",
+			"pattern":"shop" if wet else "flats", "bay":3.2, "eave":.28, "rise":1.2 if wet else 0.,
+			"canopy":.78, "balcony":.85, "sash":wet}
+	var fronts := {"styles":[{"wall":"#332233"},style],"known":{profile.id + "_0":1}}
+	var gain := {"T":[.62,.74,.48], "O":[1.], "Q":[NAN,-.5,.0]}
+	expect(land.build(profile, {"land":bytes,"fronts":fronts,"plants":{"T":8.},"reflectance":gain}), "styled section")
+	var drawn := land.draw(host)
+	var trees := plain._terrain.cover.find("T".unicode_at(0))
+	var tone_at_tree: Color = land._terrain.ground.colors[trees]
+	var raw_at_tree: Color = plain._terrain.ground.colors[trees]
+	expect(trees >= 0 and tone_at_tree.is_equal_approx(raw_at_tree*Color(.62,.74,.48)),
+			"lost the per-cover linear terrain correction")
+	expect(plain.foliage == land.foliage, "colour calibration moved the trees")
+	for i in plain._terrain.cover.size():
+		if plain._terrain.cover[i] == plain._terrain.cover[trees]: continue
+		expect(plain._terrain.ground.colors[i] == land._terrain.ground.colors[i],
+				"the tree gain spilled onto unrelated ground")
+		break
+	expect(land.blocks == plain.blocks, "new facade moved the contact box")
+	var wall: MeshInstance3D = drawn.get_node("Walls")
+	var roof: MeshInstance3D = drawn.get_node("Roofs")
+	var recipe: ImageTexture = wall.material_override.get_shader_parameter("recipes")
+	expect((recipe.get_image().get_pixel(3,1).a > .5)==wet, "mullion layout lost")
+	var again := land.draw(host)
+	for piece in ["Walls","Roofs","Structures"]:
+		expect(drawn.get_node(piece).mesh == again.get_node(piece).mesh,
+				"repeated draw retained another copy of the decorative mesh")
+	var body: Array = wall.mesh.surface_get_arrays(0)
+	var paint: Color = body[Mesh.ARRAY_COLOR][0]
+	var tone := Color(style.wall).srgb_to_linear()
+	expect(Vector3(paint.r,paint.g,paint.b).distance_to(Vector3(tone.r,tone.g,tone.b)) < .009,
+		"the measured wall palette was ignored")
+	var door := 0
+	for k in range(0,16,4):
+		var layout: Vector2 = body[Mesh.ARRAY_TEX_UV2][k]
+		if layout.x <= 0: continue
+		door += 1
+		var corner: Vector3 = body[Mesh.ARRAY_VERTEX][k + 2]
+		var other: Vector3 = body[Mesh.ARRAY_VERTEX][k + 3]
+		var centre := corner.lerp(other,.5)
+		expect(absf(land.terrain_height(centre.x,centre.z) - (centre.y - layout.y)) < .08, "door above the slope")
+		var normal: Vector3 = body[Mesh.ARRAY_NORMAL][k]
+		expect(normal.dot((profile.points[15] - centre).normalized()) > .75, "entrance away from the road")
+	expect(door == 1, "one street front per house")
+	var box: Dictionary = land.blocks.values()[0]
+	var trim := roof.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = trim[Mesh.ARRAY_VERTEX]
+	expect(points.size() > 20, "missing projecting trim")
+	var projection := 0.
+	var peak := -INF
+	for p in points:
+		var local: Vector3 = Basis(Vector3.UP,-box.rotation) * (p - box.at)
+		var outside := maxf(absf(local.x)-.5*box.size.x,absf(local.z)-.5*box.size.z)
+		projection = maxf(outside,projection)
+		peak = maxf(peak,p.y)
+		if outside > .4:
+			expect(p.y >= land.terrain_height(p.x,p.z) + 2.18, "projection too low to pass")
+	expect(projection > .7 and projection < 1.0, "missing canopy or balcony")
+	expect(absf(peak - box.high) < .001, "changed measured roof height")
+	expect(absf(body[Mesh.ARRAY_VERTEX][2].y + style.rise - peak) < .02, "roof profile ignored")
+	var indices: PackedInt32Array = trim[Mesh.ARRAY_INDEX]
+	for k in range(0,indices.size(),3):
+		var a := points[indices[k]]
+		var normal := (points[indices[k+2]] - a).cross(points[indices[k+1]] - a)
+		expect(normal.length_squared() > 1.e-9 and normal.dot(trim[Mesh.ARRAY_NORMAL][indices[k]]) > 0.,
+			"folded roof or trim")
+	var measured := Land.new()
+	var id := profile.id + "_0"
+	var top: float = box.high - .6
+	fronts.tops = {id:top}
+	expect(measured.build(profile, {"land":bytes,"fronts":fronts}), "datum section")
+	var bound: Dictionary = measured.blocks[id]
+	expect(absf(bound.high-top)<.003, "ignored measured roof datum")
+	expect(absf(box.low-bound.low)<.003 and box.rotation==bound.rotation, "moved a measured foundation")
+	var made := measured.draw(host)
+	var cap: MeshInstance3D = made.get_node("Roofs")
+	expect(absf(cap.mesh.get_aabb().end.y - bound.high) < .003, "roof and contact height disagree")
+
+
+func apron(profile: Profile, bytes: PackedByteArray, host: Node3D) -> void:
+	var land := Land.new()
+	var road := profile.points[28]
+	var right := profile.forward(28).cross(Vector3.UP)
+	var near := road + right * 20.
+	var pin := road + right * 28.
+	var a := near.x
+	var b := near.z
+	var patch := {"paving":[[a-4,b-4,a-4,b+4,a+4,b+4,a+4,b-4]],
+			"paint":[[a-.06,b-2,a+.06,b-2,a+.06,b+2,a-.06,b+2]]}
+	var trees := {"kinds":["spire"],"cover":{"T":{"kind":"spire"}},
+			"fixed":{profile.id:[["spire",pin.x,pin.z,.15,6.,3.],["spire",a,b,.1,7.,3.],
+					["spire",road.x,road.z,.2,8.,4.]]}}
+	expect(land.build(profile,{"land":bytes,"plants":{"T":3.},"growth":trees,
+			"aprons":{profile.id:patch}}),"approach surface")
+	var drawing := land.draw(host)
+	var lot := drawing.get_node_or_null("Aprons") as MeshInstance3D
+	var stripe := drawing.get_node_or_null("Markings") as MeshInstance3D
+	expect(lot != null and stripe != null,"surveyed lot or paint missing")
+	if not lot or not stripe: return
+	expect(land.kind_at(a,b) == "lot" and land.kind_at(a-5,b) != "lot","paved boundary")
+	var height := land.terrain_height(a,b)
+	expect(absf(land.base(a,b)-height) < .001 and absf(land.floor_at(a,b)-height) < .001,
+			"paint changed footing")
+	for node: MeshInstance3D in [lot,stripe]:
+		var arrays := node.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var area := 0.
+		for i in range(0,indices.size(),3):
+			var v := vertices[indices[i]]
+			var w := vertices[indices[i+1]]
+			var u := vertices[indices[i+2]]
+			var normal := (u-v).cross(w-v)
+			expect(normal.y > 0., "folded parking triangle")
+			area += normal.y*.5
+			var middle := (v+w+u)/3.
+			var gap := middle.y-land.terrain_height(middle.x,middle.z)
+			expect(gap > .001 and gap < .042, "paving left the terrain")
+		expect(absf(area - (64. if node == lot else .48)) < .02, "paving overlap or holes")
+	var view := land.growth
+	var roots := PackedFloat32Array()
+	view._append(Rect2(a-11,b-11,22,22),Vector2.ZERO,{},roots)
+	var found := 0
+	for i in range(0,roots.size(),8):
+		var p := Vector3(roots[i+1],roots[i+2],roots[i+3])
+		expect(land.kind_at(p.x,p.z) != "lot", "planted through parking")
+		if roots[i+5] < 2.: continue
+		found += 1
+		expect(absf(land.terrain_height(p.x,p.z)-p.y)<.002 and absf(p.x-pin.x)<.001
+				and absf(p.z-pin.z)<.001 and roots[i+5]==6., "moved a measured tree")
+	expect(found == 1, "missing or repeated measured tree")
+
+
 func check(folder: String, wet: bool) -> void:
 	var index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("index.json")))
 	var previous := Land.new()
@@ -65,6 +200,8 @@ func check(folder: String, wet: bool) -> void:
 				else: expect(left == right, "unbalanced lane paint")
 			var facade: MeshInstance3D = shown.get_node("Walls")
 			expect(facade.material_override is ShaderMaterial and facade.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2].size() == 16, "missing facade layout")
+			front(profile,bytes,land,host,wet)
+			apron(profile,bytes,host)
 		expect(not land.inside(1e6, 1e6) and is_nan(land.floor_at(1e6, 1e6)), "outside ground")
 		expect(is_finite(land.height_at(1e6, 1e6)), "no fallback for plants")
 		for i in profile.s.size() - 1:
