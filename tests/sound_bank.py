@@ -98,6 +98,17 @@ with tempfile.TemporaryDirectory() as work:
         except SystemExit:
             pass
 
+# Pops of one sample and of a millisecond go, and nothing else changes.
+hurt = noise.copy()
+hurt[[50000, 120000]] += 1.0
+hurt[180000:180040] += rng.normal(0, 0.8, 40)
+assert len(bank.cracks(hurt, rate)[0]) and not len(bank.cracks(noise, rate)[0])
+whole = bank.mended(hurt, rate)
+assert not len(bank.cracks(whole, rate)[0]) and np.abs(whole).max() < 1.3 * np.abs(noise).max()
+assert (whole != noise).mean() < 0.02 and abs(level(whole) - level(noise)) < 0.1
+plain = np.sin(2 * np.pi * 300 * t) * 0.1
+assert (bank.mended(plain, rate) == plain).all()
+
 # A float recording, from inside an archive on a server, of which only a part is sent.
 class Server(http.server.BaseHTTPRequestHandler):
     sent = 0

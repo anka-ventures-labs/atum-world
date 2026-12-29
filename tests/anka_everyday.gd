@@ -57,6 +57,13 @@ func keys() -> void:
 	check(k.pressed(press(KEY_SLASH), "car") == "wipers" and k.pressed(press(KEY_SLASH, true), "car") == "guide" and k.pressed(press(KEY_SLASH), "foot") == "", "with and without Shift")
 	check(k.pressed(press(KEY_F, false, true), "foot") == "" and k.pressed(press(KEY_F, true), "foot") == "enter", "a held key does not repeat, and Shift for running disturbs nothing")
 	check(k.pressed(press(KEY_KP_7), "car") == "photo", "either key")
+	# [what a key is called, where it lies, what it writes, what it is]: an app and a browser, an American, a German and a French keyboard.
+	for row in [[KEY_4, KEY_4, 0, KEY_4], [KEY_DOLLAR, KEY_4, 36, KEY_4], [KEY_QUESTION, KEY_SLASH, 63, KEY_SLASH], [KEY_SLASH, KEY_SLASH, 63, KEY_SLASH], [KEY_LESS, KEY_COMMA, 60, KEY_COMMA],
+			[KEY_QUESTION, KEY_MINUS, 63, KEY_SLASH], [KEY_Y, KEY_Z, 121, KEY_Y], [KEY_M, KEY_SEMICOLON, 109, KEY_M], [KEY_AMPERSAND, KEY_1, 38, KEY_1], [KEY_ESCAPE, KEY_ESCAPE, 0, KEY_ESCAPE], [KEY_F5, KEY_F5, 0, KEY_F5], [KEY_KP_7, KEY_KP_7, 55, KEY_KP_7], [KEY_SPACE, KEY_SPACE, 32, KEY_SPACE], [0, KEY_W, 0, KEY_W]]:
+		var e := press(row[1])
+		e.keycode = row[0]
+		e.unicode = row[2]
+		check(Keys.code(e) == row[3], "%s at %s is taken for %s" % [OS.get_keycode_string(row[0]), OS.get_keycode_string(row[1]), OS.get_keycode_string(Keys.code(e))])
 	var quit := press(KEY_W)
 	quit.meta_pressed = true
 	check(k.pressed(quit, "foot") == "", "the system's own shortcuts are left alone")
@@ -119,6 +126,42 @@ func saves(folder: String) -> void:
 	check(keep.write("auto", {"hour": 9.0}) and FileAccess.get_file_as_bytes(at + ".auto.old").size() > 60, "a damaged one never takes the place of the good one before")
 	DirAccess.remove_absolute(at + ".auto")
 	check(keep.has("auto") and keep.read("auto").hour == 7.5, "gone between two renames")
+	# All of them, the newest first, for a game that tries one after the other.
+	var many := Keep.new(at + "-many", 1)
+	many.write("hand", {"n": 1})
+	many.write("auto", {"n": 2})
+	many.write("auto", {"n": 3})
+	OS.delay_msec(1100)
+	many.write("hand", {"n": 4})
+	check(many.all(["auto", "hand"]).map(func(save): return [save.slot, save.data.n]).slice(0, 2) == [["hand", 4], ["auto", 3]] and many.all(["auto", "hand"]).size() == 4, "the newest is not the first")
+	# Saves from before the game used this, and half of one.
+	var past := FileAccess.open(at + "-many.auto", FileAccess.WRITE)
+	past.store_var({"n": 5})
+	past.close()
+	check(many.read("auto").n == 2, "a strange file was read")
+	many.foreign = Keep.stored_var
+	# The one before of one slot is newer than the last of another.
+	var both := Keep.new(at + "-both", 1)
+	both.write("hand", {"n": 1})
+	for n in [2, 3]: both.write("auto", {"n": n})
+	check(both.all(["auto", "hand"]).map(func(save): return save.data) == [{"n": 3}, {"n": 2}, {"n": 1}], "within one second: %s" % [both.all(["auto", "hand"])])
+	var hurt := FileAccess.open(at + "-both.auto", FileAccess.WRITE)
+	hurt.store_string("half")
+	hurt.close()
+	check(both.all(["auto", "hand"]).map(func(save): return save.data.n) == [2, 1], "yesterday's by hand goes before today's")
+	# One the game cannot go on with is laid aside, once, and saving goes on.
+	var odd: Dictionary = both.all(["hand"])[0]
+	both.refuse("hand", Keep.SHUT)
+	check(not both.write("hand", {"n": 6}), "Point C setup: refused slot rejects writes before aside()")
+	for i in 2: check(both.aside(odd), "not laid aside")
+	for n in [7, 8, 9]: check(both.write("hand", {"n": n}), "Point C: saving must resume after aside() safeguards refused slot")
+	var kept := Array(DirAccess.get_files_at(at.get_base_dir())).filter(func(name): return name.begins_with(at.get_file() + "-both.hand.") and name.ends_with(".aside"))
+	check(kept.size() == 1 and Keep.new(at + "-both").all([kept[0].trim_prefix(at.get_file() + "-both.")])[0].data == {"n": 1}, "it is lost: %s" % [kept])
+	check(many.read("auto").n == 5 and many.write("auto", {"n": 6}) and many.all(["auto"]).map(func(save): return save.data.n) == [6, 5], "an old save is lost")
+	past = FileAccess.open(at + "-many.auto", FileAccess.WRITE)
+	past.store_buffer(FileAccess.get_file_as_bytes(at + "-many.auto.old").slice(0, 9))
+	past.close()
+	check(many.read("auto").n == 5, "half an old save is not known for what it is")
 	# Versions.
 	var old := Keep.new(at, 1)
 	old.write("trip", {"hour": 3.0})
@@ -191,6 +234,40 @@ func clock() -> void:
 	check(seen[0] > 17.0 and seen[0] < 18.0 and is_equal_approx(seen[7], seen[0]), "round the day by its best hours, %s" % [seen])
 	c.hour = 23.999
 	check(c.words() == "00:00", "midnight reads as midnight")
+
+	# Civil hours, including a half-hour zone and daylight saving.
+	var civil = Clock.new(0., 0., 13.)
+	check(civil.has_method("noon_at"), "No civil time for the sun")
+	if not civil.has_method("noon_at"): return
+	civil.noon = civil.noon_at(-90., -5.)
+	check(civil.sun().y > .99999 and civil.words() == "13:00", "the sun is highest at one on the summer clock")
+	var rising: PackedFloat32Array = civil.edges()
+	check(rising == PackedFloat32Array([7., 19.]), "both edges of the day move to the civil clock")
+	civil.hour = rising[1]
+	check(absf(civil.sun().y) < .001 and is_equal_approx(civil.pace(), .33), "slow time follows sunset")
+	civil.hour = 12.7
+	civil.next()
+	check(is_equal_approx(civil.hour, 13.0), "next goes to solar noon on the wall clock")
+	check(is_equal_approx(civil.noon_at(82.5, 5.5, 9.), 11.85), "east longitude, fractional hour and equation of time")
+	check(is_equal_approx(civil.noon_at(-172.5, 12.5), 12.), "the same time across the date line")
+	civil.noon = 17.9999998
+	check(civil.edges()[1] == 0., "a Float32 sunset at midnight must wrap to zero")
+	for pole in [-90., 90.]:
+		civil.latitude = pole
+		check(civil.edges().is_empty(), "a sun along the horizon never crosses it")
+	civil.latitude = 65.
+	civil.declination = 23.44
+	civil.noon = 14.
+	var wrapped: PackedFloat32Array = civil.edges()
+	check(wrapped.size() == 2 and wrapped[1] < wrapped[0], "a late sunset wraps into tomorrow")
+	for when in wrapped:
+		civil.hour = when
+		check(absf(civil.sun().y) < .001, "the high-latitude sun crosses the horizon at the stated time")
+	for latitude in [65., 88., -88.]:
+		civil.latitude = latitude
+		var hours: PackedFloat32Array = civil.moments()
+		check(hours.has(14.) and hours[0] >= 0. and hours[-1] < 24., "local hours including noon even with polar days or nights")
+		for i in range(1, hours.size()): check(hours[i] > hours[i-1], "civil moments in time order")
 
 
 func dial() -> void:

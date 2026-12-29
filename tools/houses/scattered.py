@@ -12,11 +12,14 @@ plan.json, its files named from where the plan lies:
   points    where to keep what was fetched, a .npz. It is asked for once
   style     the styles, as for dress.py. `named` goes by the ids of the map
   photo     {"file", "area": {"at": [x, z]}, "step", "lift", "gain"}: an aerial photograph as tools/measuring/aerial.py makes it, for the colours of the roofs. May be left out
+  only      a list of ids of the map, or a file with one: of a long town the houses of one part alone, so that a game can fetch and leave them part by part. Without it all of them
   most      how high a house may stand over its lowest ground, 11 metres: what is higher is a tree beside it
+  known     1.6 for a town whose map has measured heights: a house is no higher than so many times the map's height and 2 m, or a tree stands over it. In a city `most` is the tallest tower, which a tree over a shed is not
   given     {ID: {"at": [x, z], "yaw", "parts": [...]}}: what somebody measured by hand, as massing.py would write it, with heights over the floor. It goes before everything, and stands just there, also where the outline went out of a road.
             An ID that the map has not is one more thing: `use` says what, and `over` how high it begins, such as the lantern on a tower
   roofs     what roofs may be here, as in massing.py
   wings     true: a house that bends is cut where it does, and each wing measured in its own frame. The others are named ID and a letter, which no other house may have
+  between   a file with the `edges` and `hedges` that bounds.py found along the streets: garden walls are drawn with the houses, each piece from its own ground, if the style has "edges". Hedges are for planting/hedges.gd
   unseen    {"eave": 2.7, "rise": 1.3}: the house that is guessed where no survey saw a roof. A height that the map or the town knows goes before it
 
 What comes out is OUT, for addons/anka_world/fronts, with houses.json in it: besides what massing.py says, `base` is how high the floor of a house stands, `deep` how far the ground
@@ -65,11 +68,16 @@ LOWEST = 2.1      # no floor so high that the eaves come nearer to it
 
 
 class Ground:
-    """The heights of a town in open country, as the game has them."""
+    """The heights of a town as the game has them: of open country, or of a town whose blocks lie a kerb higher than its streets."""
 
     def __init__(self, town):
-        self.what = json.loads((town / "town.json").read_text())["land"]
-        self.y = unpack(self.what, (town / self.what["file"]).read_bytes())[0]
+        plan = json.loads((town / "town.json").read_text())
+        if plan.get("land"):
+            self.what = plan["land"]
+            self.y = unpack(self.what, (town / self.what["file"]).read_bytes())[0]
+        else:
+            self.what = plan.get("slope") or dict(cell=1.0, x=0.0, z=0.0, columns=2, rows=2, y=[0.0] * 4)
+            self.y = np.reshape(self.what["y"], (int(self.what["rows"]), int(self.what["columns"]))).astype(float) + plan["kerb"]
 
     def __call__(self, x, z):
         w = self.what
@@ -97,6 +105,14 @@ class Frame:
     def metres(self, lon, lat): return ((lon - self.lon) * self.east, (self.lat - lat) * self.north)
 
 
+def cells(shape, size=64.0):
+    """Boxes that cover a shape. In a town the yards of all houses hang together, and one box round them would ask for the points of the whole town."""
+    x0, z0, x1, z1 = shape.bounds
+    if (x1 - x0) * (z1 - z0) < 4 * max(shape.area, size * size): return [(x0, z0, x1, z1)]
+    grid = [shapely.box(x, z, x + size, z + size) for z in np.arange(z0, z1, size) for x in np.arange(x0, x1, size)]
+    return [g.intersection(shape).bounds for g in grid if g.intersects(shape) and g.intersection(shape).area > 0]
+
+
 def fetched(plan, here, plane, rings):
     """The points around these outlines, of each survey: [{x, z, y, kind, nth}]."""
     file = here / plan["points"]
@@ -108,7 +124,7 @@ def fetched(plan, here, plane, rings):
         names = plan["surveys"]
         from ..measuring import lidar
         out, near = {}, shapely.union_all([shapely.box(*Polygon(r).buffer(AROUND).bounds) for r in rings])
-        boxes = [shapely.box(*p.bounds).bounds for p in polygons(near)]
+        boxes = [b for p in polygons(near) for b in cells(p)]
         lon, lat = (lambda x: plane.lon + x / plane.east), (lambda z: plane.lat - z / plane.north)
         for k, survey in enumerate(plan["surveys"]):
             got = []
@@ -387,8 +403,11 @@ def opened(plan, here):
     town = here / plan["town"]
     ground = Ground(town)
     lanes = [LineString(np.reshape(row["points"], (-1, 3))[:, ::2]) for row in json.loads((town / "network.json").read_text())["lanes"]]
+    only = plan.get("only")
+    if isinstance(only, str): only = json.loads((here / only).read_text())
     rows = []
     for row in json.loads((town / "buildings.json").read_text()):
+        if only is not None and row["id"] not in only: continue
         for k, (shape, was) in enumerate(zip(polygons(now.area(row["id"])), polygons(then.area(row["id"])))):
             by = np.array(shape.centroid.coords[0]) - was.centroid.coords[0]
             rows.append((row, row["id"] if k == 0 else f"{row['id']}-{k}", np.array(was.exterior.coords[:-1]), by))
@@ -422,7 +441,9 @@ def make(plan, here):
     for name, one in given.items():
         if lost := {"at", "yaw", "parts"} - one.keys(): raise SystemExit(f"{name} is given without {', '.join(sorted(lost))}")
     for row, name, ring, by in rows:
-        one = given.get(name) and {**given[name], "off": 0.0} or next((o for o in (seen(ring, s, ground, by, plan.get("most", MOST), roofs) for s in surveys) if o), None)
+        most = plan.get("most", MOST)
+        if "known" in plan and row["known"] == "height": most = min(most, plan["known"] * row["height"] + 2.0)
+        one = given.get(name) and {**given[name], "off": 0.0} or next((o for o in (seen(ring, s, ground, by, most, roofs) for s in surveys) if o), None)
         known = one is not None or name in given
         if not known:
             # Heights of the town are those of a flat roof: half of ours lies under its eaves.
@@ -448,9 +469,19 @@ def make(plan, here):
     return {"houses": out}
 
 
+def bordered(said, ground):
+    """Walls between the houses with the ground that each piece stands on. Its top stays level, so where the ground falls it goes down as far."""
+    out = []
+    for one in said.get("edges", []):
+        feet = ground(*np.array([one["from"], one["to"]], float).T)
+        out.append({**one, "base": round(float(feet.min()), 2), "high": round(float(one["high"] + np.ptp(feet) / 2), 2)})
+    return {"edges": out, "hedges": said.get("hedges", [])}
+
+
 def main(file, out):
     here, plan = file.resolve().parent, json.loads(file.read_text())
     said = make(plan, here)
+    if "between" in plan: said.update(bordered(json.loads((here / plan["between"]).read_text()), Ground(here / plan["town"])))
     from .dress import dress
     out.mkdir(parents=True, exist_ok=True)
     text = json.dumps(said, ensure_ascii=False, allow_nan=False, separators=(",", ":"))

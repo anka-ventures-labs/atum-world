@@ -17,6 +17,49 @@ class Slope:
 var failed := false
 
 
+class SlowFloor extends Node:
+	var blocks := {}
+	var calls := 0
+	func floor_height_at(_p: Vector3) -> float:
+		calls += 1
+		# The third call is the first person after a gathering has sorted two rows.
+		if calls in [1, 3]: OS.delay_msec(12)
+		return 1.0
+
+
+func interrupted() -> void:
+	var floor_ := SlowFloor.new()
+	root.add_child(floor_)
+	var rows := [{"at": [2, 3], "yaw": 0.0, "who": "lookout/m16"}, {"at": [4, 3], "yaw": 0.0, "who": "lookout/m16"}]
+	var visitors := Gathering.Visitors.new()
+	root.add_child(visitors)
+	visitors.set_down(rows, SHELF, floor_, true)
+	check(visitors.people.size() == 1 and visitors._late.size() == 1, "the first arrival cannot step while the second waits")
+	visitors.set_down([], SHELF, floor_)
+	await process_frame
+	check(visitors.people.is_empty() and floor_.blocks.is_empty(), "a cancelled arrival came back")
+	floor_.calls = 0
+	visitors.set_down(rows, SHELF, floor_, true)
+	floor_.free()
+	await process_frame
+	check(visitors.people.size() == 1, "a visitor arrived after the ground went away")
+	visitors.free()
+	var gathering := Gathering.new()
+	root.add_child(gathering)
+	floor_ = SlowFloor.new()
+	root.add_child(floor_)
+	gathering.set_down({"people": rows}, SHELF, floor_, true)
+	for i in 5:
+		if gathering.get_child_count(): break
+		await process_frame
+	check(gathering.get_child_count() == 1 and gathering.parties.is_empty(), "did not interrupt a half-built party")
+	gathering.set_down({}, SHELF, floor_)
+	for i in 3: await process_frame
+	check(gathering.get_child_count() == 0, "a cancelled party was left behind")
+	gathering.free()
+	floor_.free()
+
+
 func check(ok: bool, what: String) -> void:
 	if ok: return
 	failed = true
@@ -27,6 +70,7 @@ func _initialize() -> void: run.call_deferred()
 
 
 func run() -> void:
+	await interrupted()
 	things()
 	# The seat of whoever sits fits the chair.
 	for name in DirAccess.get_directories_at(SHELF + "/chairs"):
@@ -38,10 +82,10 @@ func run() -> void:
 		check(absf(box.position.y) < 0.03 and box.end.y > 1.2 and box.end.y < 1.45 and box.position.z < -0.4, "%s sits oddly: %s" % [name, box])
 		check(one.custom_aabb.encloses(box), name + " leaves its room")
 		one.free()
-	stay("a beach", Slope.new(-0.08, 2.0), [
+	await stay("a beach", Slope.new(-0.08, 2.0), [
 		{"at": [2, 3], "yaw": 0.4, "who": "chairs/f03", "from": 0.1}, {"at": [3, 3], "yaw": 0.0, "who": "lookout/m16", "from": 0.6}, {"at": [3, 300], "yaw": 0.0, "who": "lookout/m16"}],
 		[{"what": "chair", "at": [2, 3], "yaw": 0.4, "from": 0.1}, {"what": "parasol", "at": [2, 2], "across": 2.4, "from": 0.1}, {"what": "towel", "at": [6, 4], "from": 0.6}, {"what": "board", "at": [6, 90]}])
-	stay("a square", Slope.new(0.0, 12.0), [
+	await stay("a square", Slope.new(0.0, 12.0), [
 		{"at": [-12, -8], "yaw": 2.0, "who": "lookout/f17", "from": 0.1}, {"at": [-10, -8], "yaw": -1.0, "who": "lookout/m06", "from": 0.6}],
 		[{"what": "parasol", "at": [-11, -10], "across": 3.2, "colours": ["ffffff"], "from": 0.1}, {"what": "box", "at": [-13, -9], "from": 0.6}])
 	if not failed: print("ANKA GATHERING OK")
@@ -165,6 +209,19 @@ func stay(name: String, footing: Slope, people: Array, brought: Array) -> void:
 	# A party stays one where a square ends.
 	some.set_down({"people": [{"at": [39.7, 0], "yaw": 0.0, "who": people[0].who, "party": 7}], "things": [{"what": "parasol", "at": [40.4, 0], "party": 7}, {"what": "box", "at": [41, 0], "party": 8}]}, SHELF, footing)
 	check(some.parties.size() == 2 and some.parties.any(func(party): return party.visitors.people.size() == 1 and party.things.get_child_count() == 1), name + ": a parasol without who sits under it")
+	# One party in a frame, and whoever is set down meanwhile takes the place of the rest.
+	some.set_down({}, SHELF, footing)
+	var several := {"people": range(4).map(func(i): return people[0].merged({"at": [people[0].at[0] + 45.0 * i, people[0].at[1]]}, true)).filter(func(row): return not is_nan(footing.floor_height_at(Vector3(row.at[0], 1e4, row.at[1])))), "things": []}
+	some.set_down(several, SHELF, footing, true)
+	check(some.parties.is_empty(), name + ": a gentle arrival comes at once")
+	for i in 2: await process_frame
+	check(some.parties.size() in [1, 2], "%s: %d parties after two frames" % [name, some.parties.size()])
+	some.set_down({"people": [people[0]], "things": []}, SHELF, footing)
+	for i in 6: await process_frame
+	check(some.parties.size() == 1, "%s: %d parties, with some of the plan before" % [name, some.parties.size()])
+	await some.set_down(several, SHELF, footing, true)
+	check(some.parties.size() == several.people.size() and several.people.size() > 1, "%s: %d parties of %d came" % [name, some.parties.size(), several.people.size()])
+	some.set_down({}, SHELF, footing)
 	some.free()
 	check(footing.blocks.size() == before, name + ": blocks of nobody")
 	eye.free()

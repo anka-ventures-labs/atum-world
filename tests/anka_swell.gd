@@ -42,6 +42,16 @@ func _initialize() -> void:
 	expect(sea.water.get_shader_parameter("bends") == null, "a sea bends by itself")
 	if got: sea.bend(got.late, got.frame)
 	expect(sea.water.get_shader_parameter("bends") == 1.0, "a sea does not bend")
+	# A bay's water: what is told changes, what is not stays, and nonsense is left alone.
+	sea.tint({"fades": [0.9, 0.5, 0.55], "deep": [1, 2]})
+	expect(sea.water.get_shader_parameter("fades") == Vector3(0.9, 0.5, 0.55) and sea.water.get_shader_parameter("deep") == null and sea.water.get_shader_parameter("sand") == null, "a sea takes the wrong tint")
+	expect(sea.water.get_shader_parameter("whitens") == null, "a sea that was told nothing of white water has it")
+	# Over pale sand the photograph is bright without foam, over dark rock it is not: each coast says where white begins.
+	for white in [[0.45, 0.7], [0.15, 0.3]]:
+		sea.tint({"white": white})
+		expect(sea.water.get_shader_parameter("whitens") == Vector2(white[0], white[1]), "white water from %s" % [white])
+	sea.tint({"white": [0.5]})
+	expect(sea.water.get_shader_parameter("whitens") == Vector2(0.15, 0.3), "half a word changed the white water")
 	sea.free()
 	print("ANKA SWELL OK" if bad.is_empty() else "FAIL: " + ", ".join(bad))
 	quit(0 if bad.is_empty() else 1)

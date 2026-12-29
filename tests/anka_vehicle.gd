@@ -6,6 +6,7 @@ const Before := preload("res://addons/anka_world/vehicles/bodywork.gd")
 const Cabin := preload("res://addons/anka_world/vehicles/cabin.gd")
 const Windscreen := preload("res://addons/anka_world/vehicles/windscreen.gd")
 const Surroundings := preload("res://addons/anka_world/vehicles/surroundings.gd")
+const Reversing := preload("res://addons/anka_world/vehicles/rear_camera.gd")
 var failed := false
 
 
@@ -58,8 +59,25 @@ func _initialize() -> void:
 	cabin.setup(body, sheet.cabin)
 	check(cabin.materials.size() == 1 and cabin.corners.size() == 8 and is_equal_approx(cabin.passing[1], 0.5), "Panes")
 	Cabin.seat(body, [[0.4, 0, 0], [-0.4, 0, 0], [0, 0, 1.2]])
-	var seats := inside.get_children().filter(func(n): return n.mesh and n.position != Vector3.ZERO)
-	check(seats.size() == 3, "Three seats from one")
+	var seats := inside.get_children().filter(func(n): return n.mesh and str(n.name).begins_with("seat"))
+	check(seats.size() == 3 and seats.all(func(n): return n.mesh == seats[0].mesh and n.position != Vector3.ZERO and n.get_instance_shader_parameter("place") == n.position), "Three seats from one")
+	# In the simple renderer the corners move and the nodes stay. Far copies must not be lost on the way.
+	var bench := MeshInstance3D.new()
+	var ball := ImporterMesh.new()
+	ball.add_surface(Mesh.PRIMITIVE_TRIANGLES, SphereMesh.new().get_mesh_arrays())
+	ball.generate_lods(25.0, 60.0, [])
+	bench.mesh = ball.get_mesh()
+	bench.name = "seat_cloth"
+	var row := Node3D.new()
+	row.add_child(bench)
+	var other := Bodywork.new()
+	other.parts["seat"] = [bench]
+	Cabin.seat(other, [[0.4, 0, 0], [-0.4, 0, 0], [0, 0, 1.2]], true)
+	var where := row.get_children().map(func(n): return n.mesh.get_aabb().get_center())
+	check(where.size() == 3 and where[0].is_equal_approx(Vector3(0.4, 0, 0)) and where[1].is_equal_approx(Vector3(-0.4, 0, 0)) and where[2].is_equal_approx(Vector3(0, 0, 1.2)) and row.get_children().all(func(n): return n.position == Vector3.ZERO), "Each in its place: %s" % [where])
+	var far := func(mesh: Mesh) -> int: return RenderingServer.mesh_get_surface(mesh.get_rid(), 0).get("lods", []).size()
+	check(far.call(row.get_child(2).mesh) == far.call(ball.get_mesh()), "Lighter copies for distance")
+	row.free()
 	cabin.daylight(Vector3.ONE, Vector3.ONE * 3.0, Vector3(0, 0.5, 0.866), true, Vector3.ONE * 0.2)
 	var road: Vector3 = cabin.materials[0].get_shader_parameter("groundlight")
 	check(is_equal_approx(road.x, 0.5), "Light off the road")
@@ -94,5 +112,33 @@ func _initialize() -> void:
 	Surroundings.adopt(inside, Surroundings.INSIDE)
 	check(probe.cull_mask & (Surroundings.LAYER | Surroundings.INSIDE) == 0, "A car does not mirror itself")
 	check(body.node("cabin", "cloth").layers == Surroundings.INSIDE, "Cabin layer")
+	await process_frame
+	_reversing({"center": [0, 0.94, 2.33], "tilt": -0.42, "fov": 76, "wheelbase": 2.89}, Rect2(275, 70, 489, 326), Transform3D(Basis(Vector3.UP, 0.7), Vector3(50, 0, -9)))
+	_reversing({"center": [0.2, 1.9, 3.1], "tilt": -0.8, "fov": 60, "wheelbase": 3.6, "way": 1.1, "behind": 1.2}, Rect2(0, 0, 300, 300), Transform3D(Basis(Vector3.UP, -2.0), Vector3(-7, 0, 400)))
 	if not failed: print("anka vehicle passed")
 	quit(1 if failed else 0)
+
+
+# A saloon and a high van. What the shader takes for two metres behind is two metres behind in the world.
+func _reversing(optics: Dictionary, place: Rect2, car: Transform3D) -> void:
+	var view := Reversing.new()
+	root.add_child(view)
+	view.setup(root.world_3d, optics, place)
+	check(not view.visible and view.feed.render_target_update_mode == SubViewport.UPDATE_DISABLED, "A camera that nobody asked draws")
+	check(view.refresh(car, 0.3, 0.5, 0.01), "The first picture comes at once")
+	check(not view.refresh(car, 0.3, 0.5, 0.01) and view.refresh(car, 0.3, 0.5, 0.06), "Eighteen pictures a second")
+	check(view.refresh(car, 0.3, 0.5, 0.0, true), "A cut draws again")
+	check(is_equal_approx(view.material.get_shader_parameter("curvature"), tan(0.3) / optics.wheelbase), "The lines turn with the wheels")
+	var o: Vector4 = view.material.get_shader_parameter("optics")
+	var way: Vector3 = view.material.get_shader_parameter("way")
+	for behind in [1.0, 2.0, 3.0]:
+		for side in [-0.9, 0.0, 0.9]:
+			var ground: Vector3 = car * Vector3(optics.center[0] + side, 0.0, optics.center[2] + behind)
+			check(not view.lens.is_position_behind(ground), "It looks behind the car")
+			var seen: Vector2 = view.lens.unproject_position(ground) / Vector2(view.feed.size)
+			seen.x = 1.0 - seen.x
+			# The sums of rear_camera.gdshader.
+			var ray := (seen * 2.0 - Vector2.ONE) * o.x * Vector2(way.z, -1.0)
+			var p := Vector2(ray.x, o.z + ray.y * o.y) * o.w / (o.y - ray.y * o.z)
+			check(p.distance_to(Vector2(side, behind)) < 0.02, "The lines lie at %s and not at %s" % [p, Vector2(side, behind)])
+	view.free()

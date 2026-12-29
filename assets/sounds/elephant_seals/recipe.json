@@ -1,0 +1,31 @@
+{
+  "name": "sounds",
+  "sources": {
+    "903943": {
+      "title": "Northern Elephant Seal, Piedras Blancas, San Luis Obispo County, 24 December 2019",
+      "by": "darylnolan",
+      "license": "CC0-1.0",
+      "page": "https://www.inaturalist.org/observations/199975820",
+      "original": "https://static.inaturalist.org/sounds/903943.m4a?1708503025",
+      "original_sha256": "ab01e73075943f88c7f7265bc0729cc7e7323eb851094d75c523ecbe2a14c757",
+      "sha256": "ab684f2ff3263e57015166715566ab779668cf660f6b89075e23a9488d8be399"
+    },
+    "1746874": {
+      "title": "Northern Elephant Seal, Piedras Blancas Light Station, 20 January 2026",
+      "by": "rich_fuller",
+      "license": "CC0-1.0",
+      "page": "https://www.inaturalist.org/observations/335555690",
+      "original": "https://static.inaturalist.org/sounds/1746874.m4a?1768967260",
+      "original_sha256": "815057eb500388256aecf5499218800a6b0c6bdb7777a652ba2139c8bb45d555",
+      "sha256": "c8e33ec40023fef8b51bca27939ac35c84c4e4e2501a88f96b3d978218671fad"
+    }
+  },
+  "clips": {
+    "call": [
+      {"from":"903943", "at":[0.01, 2.1], "rate":22050, "low":130, "clean":12, "fade":[0.13,0.2]},
+      {"from":"1746874", "at":[2.88,6.3], "rate":22050, "low":175, "clean":14, "fade":[0.2,0.35]},
+      {"from":"903943", "at":[2.22,5.3], "rate":22050, "low":130, "clean":12, "fade":[0.2,0.28]},
+      {"from":"1746874", "at":[7.1,8.25], "rate":22050, "low":175, "clean":14, "fade":[0.18,0.3]}
+    ]
+  }
+}

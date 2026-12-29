@@ -19,7 +19,7 @@ from shapely.geometry import LineString, Point
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from tools.landscape import colour, crags, far, growth, heights, shore, ways  # noqa: E402
+from tools.landscape import colour, crags, far, growth, heights, shore, thin, ways  # noqa: E402
 from tools.landscape.colour import linear, lit, shown, towards  # noqa: E402
 from tools.streets import bridge, build, gallery, straighten  # noqa: E402
 from tools.streets.grade import grade, seams  # noqa: E402,F401
@@ -644,6 +644,13 @@ def judge(coast):
             "under": {"kinds": ["ball", "storeys"], "share": 0.8 if coast.flip > 0 else 0.5, "high": [0.3, 0.8], "south": coast.flip < 0}}
     (at / "growing.json").write_text(json.dumps(plan))
     growth.main(at / "growing.json", at / "growth")
+    # The same survey kept only within 90 m of a line across it: anka_country.gd reads both and finds the same near the line.
+    sheet = json.loads((at / "growth.json").read_text())
+    more, thinned = thin.thin(sheet, zlib.decompress((at / "growth.bin").read_bytes()), [(float(x), 300.0) for x in range(-400, 401, 20)], 90.0)
+    assert more["version"] == 3 and 0 < more["blocks"]["kept"] < 0.6 * more["blocks"]["across"] * more["blocks"]["down"] and len(thinned) < 0.6 * sheet["bytes"], more["blocks"]
+    (at / "thin").mkdir(exist_ok=True)
+    (at / "thin" / "growth.bin").write_bytes(zlib.compress(thinned, 9))
+    (at / "thin" / "growth.json").write_text(json.dumps(more))
     trees, low = growth.growth(plan)[2:4]
     assert abs(len(trees) - len(kept)) <= 0.05 * len(kept), ("trees were lost or invented", len(trees), len(kept))
     for p in kept[:40]:
@@ -938,7 +945,34 @@ def small(folder):
     assert math.dist(a, ring[0]) < 0.05 and abs(plane.metres(*found["lines"]["way/2"][-2])[1] - 4) < 1.5, "what meets the roundabout does not come to it"
 
 
+def sparse_cells():
+    """A road oblique to a block boundary, a house-sized hole, a bridge, a tiny road right in a corner and an empty island."""
+    from unittest.mock import patch
+    from tools.streets.grade import touching
+    # Check a large, nearly empty survey without building its half-million cells.
+    x, z = np.arange(1025), np.arange(513)
+    broad = shapely.box
+    sizes = []
+    def boxes_made(*args):
+        sizes.append(np.broadcast_shapes(*(np.shape(v) for v in args)))
+        return broad(*args)
+    with patch.object(shapely, "box", boxes_made):
+        border = touching(x, z, Point(512, 256))
+    assert border.sum() == 4 and border[255:257, 511:513].all(), "a corner contact was missed"
+    assert 0 < sum(math.prod(s) for s in sizes) < 5000, "all cells of open country were made into polygons"
+    for x, z in ((np.arange(-152.5, 313, 2.0), np.arange(-43, 237, 2.0)), (np.arange(-3, 4), np.arange(-4, 6))):
+        gx, gz = np.meshgrid(x, z)
+        boxes = shapely.box(gx[:-1, :-1], gz[:-1, :-1], gx[1:, 1:], gz[1:, 1:])
+        edge = shapely.box(x[0], z[1], x[-2], z[-1]).difference(Point(0, 0).buffer(1.5))
+        for road in (LineString([(x[0], z[0]), (x[-1], z[-1])]).buffer(1.1),
+                     shapely.box(x[-1] - 0.01, z[-1] - 0.01, x[-1], z[-1]), shapely.Polygon()):
+            flat = shapely.intersects(road, boxes)
+            assert np.array_equal(touching(x, z, road), flat), "a road cell was missed"
+            assert np.array_equal(touching(x, z, road, edge), flat & shapely.covers(edge, boxes)), "a cell crossed the town limit"
+
+
 if __name__ == "__main__":
+    sparse_cells()
     folder = Path(sys.argv[1])
     small(folder / "small")
     walls(folder / "walls")

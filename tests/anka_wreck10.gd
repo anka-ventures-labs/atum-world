@@ -1,0 +1,81 @@
+extends "anka_junction8.gd"
+## Play the actual scenes through the controller. Compare the same starts.
+func play()->void:
+	if not ResourceLoader.exists("res://tools/impact/wreck.tscn"):
+		check(false,"Missing wreck tests")
+		quit(1)
+		return
+	var game=load("res://tools/impact/wreck.tscn").instantiate()
+	game.wreck_path="user://wreck-test-%d.save"%OS.get_process_id()
+	root.add_child(game)
+	await tick(4)
+	var run=game.run
+	check(run.mode=="wreck" and run.enabled and run.latest and run.cars.size()==5,"Wrong opening test")
+	check(absf(run.player.linear_velocity.length()*3.6-120.)<1.,"Wrong launch speed")
+	var launch:Vector3=run.player.position
+	await tick(205)
+	var struck=run.traffic
+	print("Column ",run.post_car," tilt ",run.post_tilt," at ",run.post_time," s. Parts ",struck.mounts.loose.keys())
+	check(run.impacted.size()==5 and run.post_car==1 and run.post_time>run.first and run.post_tilt>110.,"Missing rollover at column")
+	check(struck.car.glazing.bursts>0 and struck.car.glazing.broken_count>0,"Side glass survived rollover")
+	check(run.player.car.glazing.stars>0 and not run.player.mounts.loose.is_empty(),"Missing cracks or panels")
+	check(struck.mounts.loose.has("exhaust-l"),"Trailing pipe stayed attached")
+	var broken:int=struck.car.glazing.broken_count
+	tap(KEY_X)
+	tap(KEY_F5)
+	check(game.dash.text=="Street saved","Failed to save wreck")
+	tap(KEY_V)
+	await tick(4)
+	check(game.cam.view==game.Rig.NOSE and not game.run.enabled and game.run.latest,"Wrong baseline")
+	check(game.run.player.position.distance_to(launch)<.65 and not game.run.player.mechanics.cooling,"Unmatched launch")
+	await tick(140)
+	check(game.run.post_car==1 and game.run.post_tilt>110.,"Lost baseline column contact")
+	tap(KEY_F9)
+	await tick(3)
+	run=game.run
+	check(run.enabled and run.aftermath and not run.driving,"Did not restore wreck")
+	check(run.traffic.mounts.loose.has("exhaust-l") and not run.player.mounts.loose.is_empty(),"Lost released parts")
+	check(run.traffic.car.glazing.broken_count==broken and run.traffic.car.glazing.bursts==0,"Lost pane state or repeated glass burst")
+	tap(KEY_O)
+	tap(KEY_G)
+	check(game.cam.view==game.Rig.GLASS,"Lost windscreen view")
+	tap(KEY_Z)
+	await tick(130)
+	run=game.run
+	var stroke:float=run.reactions.column.z
+	check(run.post_car==0 and game.cam.view==game.Rig.CABIN,"Missing cabin trial")
+	check(stroke>.04 and run.intrusion.dash.x>stroke and run.reactions.deployed,"Fixed column or missing bag")
+	check(is_equal_approx(run.reactions._pose.get_bone_pose_position(7).z,stroke),"Wheel did not follow column")
+	check(run.player.mechanics.cooling.electric and run.player.mechanics.cooling.oil==0.,"Electric car got a sump")
+	tap(KEY_F5)
+	var saved:Dictionary=game.Store.read(game.wreck_path)
+	var mounted:Dictionary=saved.cars[0].drive.assemblies
+	check(not mounted.joints.is_empty(),"No hanging parts to restore")
+	for joint in mounted.joints.values(): check(joint.rate==0.,"Flying bonnet in stationary snapshot")
+	for door in mounted.doors.values(): check(door.swing==0.,"Swinging door in stationary snapshot")
+	tap(KEY_K)
+	tap(KEY_F9)
+	await tick(3)
+	check(game.run.trial==1 and is_equal_approx(game.run.reactions.column.z,stroke),"Column did not survive reload")
+	tap(KEY_K)
+	await tick(445)
+	run=game.run
+	var drive=run.player.mechanics
+	check(not run.intrusion and run.post_car==0 and drive.cooling.failed=="oil pressure","Expected a diesel failure")
+	check(drive.power==0. and drive.cooling.flow==0. and drive.cooling.oil==0.,"Failed engine still driving or leaking")
+	check(run.events.filter(func(e):return e.id=="shutdown").size()==1,"Shutdown event repeated or missing")
+	check(not run.events.any(func(e):return e.id=="short"),"Diesel emitted EV sparks")
+	tap(KEY_F5)
+	tap(KEY_P)
+	tap(KEY_F9)
+	await tick(2)
+	check(game.run.trial==2 and game.run.player.mechanics.power==0.,"Dead engine revived on restore")
+	tap(KEY_W)
+	check(not game.run.driving,"Cannot take manual control")
+	tap(KEY_Z)
+	tap(KEY_9)
+	check(game.run.mode=="pileup" and game.cam.view==game.Rig.ROAD,"Lost prior scene or camera")
+	if FileAccess.file_exists(game.wreck_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(game.wreck_path))
+	game.free()
+	if not failed: print("ANKA WRECK10 OK")
+	quit(int(failed))

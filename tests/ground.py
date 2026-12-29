@@ -51,6 +51,103 @@ refuses("same datum", lambda: ground.join([first, hill - 40], 2.0))
 refuses("no data in the models", lambda: ground.join([first, np.where(gx < 300, hill, np.nan)], 2.0))
 refuses("meets none", lambda: ground.join([first, np.where(gx > 250, hill, np.nan)], 2.0))
 assert (ground.join([hill], 2.0)[0] == hill).all()
+
+# A place that is level: flat in its ring, the old ground beyond, and no step between.
+frame = {"at": [10.0, 50.0], "is": [0, 0], "metres": [71000, 111000]}
+ring = [[10 + e / 71000, 50 - s / 111000] for e, s in ((100, 80), (180, 80), (180, 140), (100, 140))]
+lx, lz = np.arange(0, 400, 2.0), np.arange(0, 300, 2.0)
+slope = np.fromfunction(lambda j, i: 5 + 0.08 * i * 2, (len(lz), len(lx)))
+yard = ground.flat(slope, lx, lz, frame, [{"ring": ring, "ease": 40}])
+inside = (gx > 100) & (gx < 180) & (gz > 80) & (gz < 140)
+assert np.ptp(yard[inside]) < 1e-9 and abs(yard[inside].mean() - slope[inside].mean()) < 0.1
+assert (yard[(gx > 222)] == slope[(gx > 222)]).all() and abs(np.diff(yard, axis=1)).max() < 0.6
+# A street along a bank: level across, as steep as its line, evened along it, and the ground beyond as it was. Two that cross agree.
+bank = 0.05 * gz + np.where(gx > 208, np.minimum(gx - 208, 20) * 0.5, 0) + 0.3 * np.sin(gz / 5)
+down, over = ([[10 + e / 71000, 50 - s / 111000] for e, s in ends] for ends in (((200, 20), (200, 280)), ((40, 150), (360, 150))))
+laid = ground.bedded(bank, lx, lz, frame, [{"line": down, "half": 14, "ease": 16, "even": 25}])
+on = (abs(gx - 200) <= 14) & (gz > 40) & (gz < 260)
+assert np.ptp(laid[on].reshape(-1, len(np.unique(gx[on]))), axis=1).max() < 1e-6 and abs(np.diff(laid[:, 100][45:105]) / 2 - 0.05).max() < 0.01
+assert (laid[abs(gx - 200) > 30.1] == bank[abs(gx - 200) > 30.1]).all()
+plain_ = 0.05 * gz + 0.02 * gx
+assert np.allclose(ground.bedded(plain_, lx, lz, frame, [{"line": down}, {"line": over}])[75, 100], plain_[75, 100])
+# A street on a shelf in a cliff and one below it, 26 m apart: whoever drives on either finds it level up to its kerb, which a bed for each alone does not give, and an average of both does not either. Then the cliff falls the other way, on a coarser grid.
+for turn, wide in ((1, 8.0), (-1, 10.0)):
+    cx, cz = np.arange(0, 400, wide), np.arange(0, 304, wide)
+    px, pz = np.meshgrid(cx, cz)
+    cliff = 40 - 30 / (1 + np.exp(-(px - 190) * turn / 6)) - 0.05 * pz
+    shelf, below = ([[10 + e / 71000, 50 - s / 111000] for e, s in ((190 + turn * by, 20), (190 + turn * by, 280))] for by in (0, 13 + wide * 1.5))
+    beds = [{"line": shelf, "half": 5 + 1.42 * wide, "edge": 5, "ease": 6, "even": 12}, {"line": below, "half": 7 + 1.42 * wide, "edge": 7, "ease": 10, "even": 12}]
+    from scipy.interpolate import RegularGridInterpolator
+    tilt = lambda laid, by, half: max(np.ptp(RegularGridInterpolator((cz, cx), laid)([[s, 190 + turn * by + o] for o in (-half, 0, half)])) for s in range(60, 240, 7))
+    both, plain = ground.bedded(cliff, cx, cz, frame, beds), ground.bedded(cliff, cx, cz, frame, [{k: v for k, v in one.items() if k != "edge"} for one in beds])
+    assert tilt(both, 0, 5) < 0.05 and tilt(both, 13 + wide * 1.5, 5) < 0.3, (tilt(both, 0, 5), tilt(both, 13 + wide * 1.5, 5))
+    assert tilt(plain, 0, 5) > 1.5 and tilt(cliff, 0, 5) > 3, "a bed for each would have done"
+# A bank that another tool draws: this ground ends level at its rim, above as below, and does not lean over it. Once across the grid on 8 m, once a hollow in a hillside on 5 m.
+for size, high, rim in ((8.0, lambda x, z: np.where(x < 90, 30.0, np.where(x > 130, 4.0, 30 - (x - 90) * .65)), [[88, -1], [132, -1], [132, 401], [88, 401]]),
+                         (5.0, lambda x, z: 50 + z * .1 - np.where(np.hypot(x - 200, z - 200) < 40, 18, 0), [[158, 158], [242, 158], [242, 242], [158, 242]])):
+    bx = np.arange(0, 400 + size, size)
+    leans = high(*np.meshgrid(bx, bx)).astype(float)
+    ends = ground.beside(leans, bx, bx, [rim])
+    lies = (np.meshgrid(bx, bx)[0] > rim[0][0]) & (np.meshgrid(bx, bx)[0] < rim[1][0]) & (np.meshgrid(bx, bx)[1] > rim[0][1]) & (np.meshgrid(bx, bx)[1] < rim[2][1])
+    assert (ends[~lies] == leans[~lies]).all(), "it changed the ground beside the bank"
+    assert abs(np.diff(ends, axis=0)).max() < 9 and np.isin(ends[lies], leans[~lies]).all(), "inside it is another ground"
+    down_, over_ = np.nonzero(lies)
+    edge_ = over_ == over_.min()
+    assert abs(ends[down_[edge_], over_[edge_]] - leans[down_[edge_], over_[edge_] - 1]).max() < 1e-9 or size == 5.0, "it leans over the edge"
+    if size == 5.0: assert ends[lies].min() > 60, "the hollow is still in it"
+    # A road close below the bank has a wide bed, but that does not reach through the bank and pull the ground above down.
+    beyond = np.meshgrid(bx, bx)[0] >= rim[1][0]
+    x_ = rim[0][0] - 9.0
+    road = [{"line": [[10 + x_ / 71000, 50 - s / 111000] for s in (20, 380)], "half": rim[1][0] - x_ + 12, "ease": 20, "even": 12}]
+    ground_ = ends + np.where(np.meshgrid(bx, bx)[0] < rim[0][0], -9.0, 0.0)
+    row = np.meshgrid(bx, bx)[1]
+    at_ = beyond & (row > rim[0][1]) & (row < rim[2][1]) & (row > 30) & (row < 370) & (np.meshgrid(bx, bx)[0] < rim[1][0] + 20)
+    assert abs(ground.bedded(ground_, bx, bx, frame, road) - ground_)[at_].max() > 2, "this road is too far off to say anything"
+    bedded_ = ground.bedded(ground_, bx, bx, frame, road, [rim])
+    assert (bedded_ == ground_)[at_].all(), "a bed reaches through a bank"
+    # And what lies under the bank as far as the bed is wide belongs to the road, or its kerb climbs to the ground above.
+    under_ = lies & (row > 40) & (row < 360)
+    own_ = np.broadcast_to(np.array([np.interp(x_, bx, r) for r in ground_])[:, None], ground_.shape)
+    assert abs(ground_ - own_)[under_].max() > 8, "this ground is level already"
+    assert abs(bedded_ - own_)[under_].max() < 1.5, "the road climbs its bank"
+# Two surveys that are nine metres apart over a cliff: refused, unless one says that they may be.
+stepped = np.where(gx < 200, hill, np.nan), hill + np.where(abs(gz - 150) < 10, 9.0, 0.0)
+refuses("same datum", lambda: ground.join(stepped, 2.0))
+assert np.isfinite(ground.join(stepped, 2.0, apart=9.5)[0]).all()
+# Or as a better survey of that place has it: exactly that in the ring, turned to the other slope.
+import tempfile
+with tempfile.TemporaryDirectory() as folder:
+    fine = np.fromfunction(lambda j, i: 9 + 0.03 * j, (81, 101))      # every metre from (90, 70) to (190, 150)
+    np.savez(folder + "/its.npz", height=fine, at=[90.0, 70.0], step=1.0)
+    better = ground.flat(slope, lx, lz, frame, [{"ring": ring, "heights": folder + "/its.npz", "ease": 40}])
+    assert np.allclose(better[inside], (9 + 0.03 * (gz - 70))[inside]) and (better[gx > 222] == slope[gx > 222]).all()
+    np.savez(folder + "/small.npz", height=fine[:60], at=[90.0, 70.0], step=1.0)
+    refuses("does not cover", lambda: ground.flat(slope, lx, lz, frame, [{"ring": ring, "heights": folder + "/small.npz"}]))
+    fine[:, -1] = np.nan
+    np.savez(folder + "/edge.npz", height=fine, at=[90.0, 70.0], step=1.0)
+    edge = ground.flat(slope, lx, lz, frame, [{"ring": ring, "heights": folder + "/edge.npz", "ease": 40}])
+    assert np.isfinite(edge).all() and (edge[gx > 222] == slope[gx > 222]).all(), "missing data outside the ring spoiled the town"
+sharp = ground.flat(slope, lx, lz, frame, [{"ring": ring, "height": 2, "ease": 0}])
+assert (sharp[inside] == 2).all() and (sharp[gx > 180] == slope[gx > 180]).all(), "no easing leaves holes"
+refuses("between the points", lambda: ground.flat(slope, lx, lz, frame, [{"ring": [[11, 50], [11.001, 50], [11, 50.001]]}]))
+
+# Holes under roofs: a small one takes the slope around it, two that touch at a corner of a box do not mix, one at the edge goes on as its rim does, a wide one stays open.
+roofs = np.array(hill, float)
+for part in (np.s_[40:46, 50:61], np.s_[60:62, 20:24], np.s_[0:3, 80:84], np.s_[100:150, 30:34]): roofs[part] = np.nan
+plain = np.fromfunction(lambda j, i: 30 + 0.05 * j - 0.02 * i, hill.shape)
+filled = ground.under(np.where(np.isnan(roofs), np.nan, plain), 2.0, 40)
+assert np.allclose(filled[40:46, 50:61], plain[40:46, 50:61], atol=1e-6) and np.allclose(filled[60:62, 20:24], plain[60:62, 20:24], atol=1e-6)
+assert abs(filled[0:3, 80:84] - plain[0:3, 80:84]).max() < 0.2 and np.isnan(filled[100:150, 30:34]).all() and np.isnan(filled).sum() == 200
+# A 120 m roof sampled every metre would need 1.66 GB just for a dense matrix. Catch that allocation before it happens.
+from unittest.mock import patch
+zeros = np.zeros
+def bounded(shape, *args, **kwargs):
+    assert np.prod(shape) < 10_000_000, "a dense matrix for a whole roof"
+    return zeros(shape, *args, **kwargs)
+with patch.object(np, "zeros", bounded):
+    wide = plain.copy()
+    wide[10:130, 10:130] = np.nan
+    assert np.allclose(ground.under(wide, 1, 120), plain)
 print("GROUND OK, one ground out of two models")
 
 try:

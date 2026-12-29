@@ -6,12 +6,17 @@ extends Node3D
 ##   distant.put("res://assets/cars/van", at, Color("#804020"), distant.LIT.on | distant.LIT.slow)
 ##   distant.finish()
 ##
-## A car a hundred metres off is a few pixels high: `put` it as PLAIN, and it is drawn with about a tenth of its triangles. As SHADE only its shadow is there, for a whole
-## car that throws none of its own: hundreds of thousands of triangles are a lot for a shadow.
+## A car a hundred metres off is a few pixels high: `put` it as PLAIN, and it is drawn from `plain.glb.bin`, with a fifth of its triangles. As SHADE only its shadow is there, for a whole
+## car that throws none of its own: hundreds of thousands of triangles are a lot for a shadow. As CAST the same with those few triangles, for cars that stand in rows: a sun with four
+## steps draws every one of them four times. `throws` takes the FINE ones' own away.
 
 const Look := preload("distant.gdshader")
 const Plate := preload("distant_plate.gdshader")
-enum {FINE, PLAIN, SHADE}
+enum {FINE, PLAIN, SHADE, CAST}
+## Where a corner's finish and colour are written: eight bytes in two pairs of texture coordinates, two bytes a number (a + b / 256).
+## They were a custom channel and the corner's colour, neither of which the Compatibility renderer hands to a shader of many instances:
+## every car was black there.
+const LOOKS := "uv"
 const LIT := {"on": 1, "slow": 2, "left": 4, "right": 8, "beam": 16}
 const KINDS := {"paint": 1, "glass": 2}
 # Finishes of kind "lamp", by the start of their names.
@@ -57,36 +62,73 @@ func add(folder: String) -> bool:
 	return true
 
 
-# Made when the first one is wanted, the plain one in some hundredths of a second.
-func _other(folder: String, how: int) -> Dictionary:
-	var key := folder + (" plain" if how == PLAIN else " shade")
+## The same model drawn another way. Made when the first one is wanted, the plain one in some hundredths of a second: ask behind a curtain, and nobody waits.
+func other(folder: String, how: int) -> Dictionary:
+	var key: String = folder + ["", " plain", " shade", " cast"][how]
 	if not models.has(key):
 		var near: MultiMeshInstance3D = models[folder].node
 		var node := near.duplicate()
 		node.multimesh = MultiMesh.new()
 		node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		node.multimesh.use_custom_data = true
-		node.multimesh.mesh = simplified(near.multimesh.mesh) if how == PLAIN else near.multimesh.mesh
+		# The same mesh throws the shadow, if it is drawn that way as well.
+		var twin := folder + (" cast" if how == PLAIN else " plain")
+		if how == SHADE: node.multimesh.mesh = near.multimesh.mesh
+		elif models.has(twin): node.multimesh.mesh = models[twin].node.multimesh.mesh
+		elif FileAccess.file_exists(folder.path_join("plain.glb.bin")): node.multimesh.mesh = whole(folder.path_join("plain.glb.bin"), JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("sheet.json"))))
+		else: node.multimesh.mesh = simplified(near.multimesh.mesh)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if how == PLAIN else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		add_child(node)
 		models[key] = {"node": node, "rows": []}
 	return models[key]
 
 
-## The same mesh with about `share` of its triangles, on the same corners.
+## Whether those of that folder that are drawn FINE throw a shadow of their own.
+func throws(folder: String, on: bool) -> void:
+	models[folder].node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+# Two numbers of 0 to 255 in one.
+static func _two(a: float, b: float) -> float:
+	return float(clampi(roundi(a), 0, 255)) + clampi(roundi(b), 0, 255) / 256.0
+
+
+## For a folder without a plain copy: the same mesh with fewer triangles, down to about `share` of them, but no further than it keeps its size.
 static func simplified(mesh: ArrayMesh, share := 0.1) -> ArrayMesh:
 	var arrays := mesh.surface_get_arrays(0)
 	var maker := ImporterMesh.new()
 	maker.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, "", mesh.surface_get_format(0))
 	maker.generate_lods(60.0, 25.0, [])
-	var want: float = arrays[Mesh.ARRAY_INDEX].size() * share
-	var best: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var all: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var best := all
 	for i in maker.get_surface_lod_count(0):
 		var some := maker.get_surface_lod_indices(0, i)
-		if some.size() < best.size() and some.size() > want * 0.7: best = some
+		var box := AABB(at[some[0]], Vector3.ZERO)
+		for k in some: box = box.expand(at[k])
+		# After the first the next may be the car without its wheels or its boot. A third of a metre is a mirror.
+		if i == 0 or (some.size() > all.size() * share * 0.7 and box.size.distance_to(mesh.get_aabb().size) < 0.3): best = some
+	# Only the corners it still uses: the others are memory for nothing.
+	var to := PackedInt32Array()
+	to.resize(arrays[Mesh.ARRAY_VERTEX].size())
+	to.fill(-1)
+	var kept := PackedInt32Array()
+	for i in best.size():
+		var from := best[i]
+		if to[from] < 0:
+			to[from] = kept.size()
+			kept.append(from)
+		best[i] = to[from]
+	for what in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+		var every = arrays[what]
+		var some = every.duplicate()
+		some.resize(kept.size())
+		for i in kept.size(): some[i] = every[kept[i]]
+		arrays[what] = some
+	arrays[Mesh.ARRAY_TANGENT] = null
 	arrays[Mesh.ARRAY_INDEX] = best
 	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return out
 
 
@@ -108,8 +150,26 @@ func plates(pictures: Array) -> void:
 	_plates.material_override.set_shader_parameter("cells", Vector2(ACROSS, down))
 
 
-## Every part and finish of a file in one surface, for distant.gdshader.
+## Its light copy and its plain one, for whoever wants them in memory before the first car comes, or while no car is there. All cars of a folder share them, wherever they stand.
+static func kept(folder: String) -> Array:
+	var sheet: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("sheet.json")))
+	return ["far.glb.bin", "plain.glb.bin"].map(func(name): return folder.path_join(name)).filter(FileAccess.file_exists).map(func(path): return whole(path, sheet))
+
+
+# path -> weakref of its mesh
+static var _read := {}
+
+
+## Every part and finish of a file in one surface, for distant.gdshader. The same mesh for everybody, as long as somebody has it.
 static func whole(path: String, sheet: Dictionary) -> ArrayMesh:
+	var there: ArrayMesh = _read[path].get_ref() if _read.has(path) else null
+	if there == null:
+		there = _whole(path, sheet)
+		_read[path] = weakref(there)
+	return there
+
+
+static func _whole(path: String, sheet: Dictionary) -> ArrayMesh:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	var error := doc.append_from_buffer(FileAccess.get_file_as_bytes(path), "", state)
@@ -117,8 +177,8 @@ static func whole(path: String, sheet: Dictionary) -> ArrayMesh:
 	var root := doc.generate_scene(state)
 	var at := PackedVector3Array()
 	var out := PackedVector3Array()
-	var shade := PackedColorArray()
-	var looks := PackedByteArray()
+	var looks := PackedVector2Array()
+	var kinds := PackedVector2Array()
 	var index := PackedInt32Array()
 	for part: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var finish := String(part.name).get_slice("_", 1)
@@ -136,25 +196,24 @@ static func whole(path: String, sheet: Dictionary) -> ArrayMesh:
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var seen = arrays[Mesh.ARRAY_COLOR]
 		var own := Color(row.get("pigment", "#202020")) if row.get("pigment", "#202020") is String else Color(0.1, 0.1, 0.1)
-		var look := PackedByteArray([roundi(row.get("rough", 0.5) * 255), roundi(row.get("metal", 0.0) * 255), kind, roundi(row.get("flake", 0.0) * 255)])
+		var look := Vector2(_two(row.get("rough", 0.5) * 255.0, row.get("metal", 0.0) * 255.0), _two(kind, row.get("flake", 0.0) * 255.0))
 		var from := at.size()
 		at.append_array(points)
 		out.append_array(arrays[Mesh.ARRAY_NORMAL])
 		for i in points.size():
-			own.a = seen[i].r if seen else 1.0
-			shade.append(own)
-			looks.append_array(look)
+			looks.append(look)
+			kinds.append(Vector2(_two(own.r * 255.0, own.g * 255.0), _two(own.b * 255.0, (seen[i].r if seen else 1.0) * 255.0)))
 		for i in arrays[Mesh.ARRAY_INDEX]: index.append(from + i)
 	root.free()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = at
 	arrays[Mesh.ARRAY_NORMAL] = out
-	arrays[Mesh.ARRAY_COLOR] = shade
-	arrays[Mesh.ARRAY_CUSTOM0] = looks
+	arrays[Mesh.ARRAY_TEX_UV] = looks
+	arrays[Mesh.ARRAY_TEX_UV2] = kinds
 	arrays[Mesh.ARRAY_INDEX] = index
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
 
@@ -164,9 +223,9 @@ func begin() -> void:
 	_signs.clear()
 
 
-## `lamps` adds up what is lit, of LIT. `how` is FINE, PLAIN or SHADE.
+## `lamps` adds up what is lit, of LIT. `how` is FINE, PLAIN, SHADE or CAST.
 func put(folder: String, at: Transform3D, paint: Color, lamps := 0, how := FINE) -> void:
-	(_other(folder, how) if how else models[folder]).rows.append([at, paint, lamps])
+	(other(folder, how) if how else models[folder]).rows.append([at, paint, lamps])
 
 
 ## A plate with its middle at `at`, its face towards +Z.

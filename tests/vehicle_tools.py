@@ -351,4 +351,33 @@ with tempfile.TemporaryDirectory() as folder:
     assert off < 0.02 and sum(len(r[4]) for r in left.values()) <= 3000, f"{off:.3f} m off, {[len(r[4]) for r in left.values()]} triangles"
 print("PASS a light copy")
 
+# Two doors, a metre each, slightly round, and between them a gap whose bottom is dark. Thinned corners end up in the gap: neither its direction nor its shade may spread over the doors.
+across = np.unique(np.r_[np.linspace(0, 0.994, 40), 0.996, 0.998, 1.0, 1.002, 1.004, np.linspace(1.006, 2, 40)])
+up = np.linspace(0, 1, 40)
+x, y = [q.ravel() for q in np.meshgrid(across, up, indexing="ij")]
+deep = np.clip(1 - np.abs(x - 1.0) / 0.006, 0, 1)
+v_ = np.c_[x, y, 0.1 * (1 - (x - 1) ** 2) - 0.02 * deep]
+k = (np.arange(len(across) - 1)[:, None] * 40 + np.arange(39)).ravel()
+f_ = np.r_[np.c_[k, k + 40, k + 1], np.c_[k + 1, k + 40, k + 41]]
+n_ = np.zeros_like(v_)
+wide = np.cross(v_[f_[:, 1]] - v_[f_[:, 0]], v_[f_[:, 2]] - v_[f_[:, 0]])
+for corner in f_.T: np.add.at(n_, corner, wide)
+n_ /= np.linalg.norm(n_, axis=1, keepdims=True)
+v_, n_ = v_.astype(np.float32), n_.astype(np.float32)
+door = [("body", "paint", v_, n_, f_.astype(np.uint32), (1 - 0.9 * deep).astype(np.float32))]
+ways = light_copy.directions(door)
+turned = []
+for one in (None, ways):
+    ((_, _, v2, n2, f2, _, _, _),) = light_copy.slim(door, 0.004, {"paint"}, ways=one)
+    face = np.cross(v2[f2[:, 1]] - v2[f2[:, 0]], v2[f2[:, 2]] - v2[f2[:, 0]])
+    size = np.linalg.norm(face, axis=1)
+    flat = (size > 0.002) & (face[:, 2] / size > 0.9)
+    turned.append(np.einsum("ijk,ik->ij", n2[f2[flat]], face[flat] / size[flat, None]).min())
+assert len(f2) < len(f_) / 10 and turned[0] < 0.93 and turned[1] > 0.97, f"a door is dented: {turned}"
+# A large triangle with one corner at the bottom of the gap, where the car is nearly black.
+some = np.array([[[1.0, 0.5, 0.08], [0.5, 0.2, 0.075], [0.5, 0.8, 0.075]]])
+way, light = light_copy.facing(some, np.array([[0.0, 0.0, 1.0]]), *ways["body", "paint"])
+assert light.min() > 0.9 and way[..., 2].min() > 0.98, f"the gap's shade spreads over the door: {light} {way}"
+print("PASS a door without dents")
+
 print("VEHICLE TOOLS OK")

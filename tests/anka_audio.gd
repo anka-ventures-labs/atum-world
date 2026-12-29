@@ -7,6 +7,7 @@ const Bed := preload("res://addons/anka_world/audio/bed.gd")
 const Voices := preload("res://addons/anka_world/audio/voices.gd")
 const Outdoors := preload("res://addons/anka_world/audio/outdoors.gd")
 const Passes := preload("res://addons/anka_world/audio/passes.gd")
+const PlaceSound := preload("res://addons/anka_world/audio/place_sound.gd")
 const Footfall := preload("res://addons/anka_world/audio/footfall.gd")
 
 var failed := 0
@@ -30,14 +31,19 @@ func fixture(folder: String) -> RefCounted:
 		wav.mix_rate = 22050
 		var pcm := PackedByteArray()
 		pcm.resize(size * 2)
-		for i in size: pcm.encode_s16(i * 2, int(8000 * sin(TAU * 220.0 * i / 22050.0)))
+		# A loop runs up to its beginning by a frame of QOA and a little past its end, as sound_bank.py lays it.
+		var lead := 5120 if row[2] else 0
+		size += lead
+		var tail := 64 if row[2] else 0
+		pcm.resize((size + tail) * 2)
+		for i in size + tail: pcm.encode_s16(i * 2, int(8000 * sin(TAU * 220.0 * (i - lead) / 22050.0)))
 		wav.data = pcm
 		var path := folder.path_join("clip.wav")
 		wav.save_to_wav(path)
 		var clip := AudioStreamWAV.load_from_file(path, {"compress/mode": 2})
 		if not index.clips.has(row[0]): index.clips[row[0]] = []
 		index.clips[row[0]].append({"at": at, "bytes": clip.data.size(), "frames": size, "rate": 22050,
-			"stereo": false, "loop": row[2], "peak": 2.0 if row[0] == "pass" else 0.0, "from": "x"})
+			"stereo": false, "loop": row[2], "lead": lead, "peak": 2.0 if row[0] == "pass" else 0.0, "from": "x"})
 		data.store_buffer(clip.data)
 		at += clip.data.size()
 	data.close()
@@ -54,7 +60,16 @@ func run() -> void:
 	var bank := fixture(folder)
 	check(bank != null, "bank opens")
 	var loop: AudioStreamWAV = bank.stream("bed")
-	check(loop.format == AudioStreamWAV.FORMAT_QOA and loop.loop_end == 22050 and absf(loop.get_length() - 1.0) < 0.01, "loop length survives packing")
+	check(loop.format == AudioStreamWAV.FORMAT_QOA and loop.loop_begin == 5120 and loop.loop_end - loop.loop_begin == 22050, "loop length survives packing")
+	# Round and round without a step: a 220 Hz tone at this level never moves by more than 0.016 from one sample to the next.
+	var play := loop.instantiate_playback()
+	play.start(0.0)
+	var most := 0.0
+	var last := Vector2.ZERO
+	for v in play.mix_audio(22050.0 / AudioServer.get_mix_rate(), int(AudioServer.get_mix_rate() * 3.0)).slice(1000):
+		if last != Vector2.ZERO: most = maxf(most, absf(v.x - last.x))
+		last = v
+	check(most < 0.02 and most > 0.001, "a loop's seam steps by %.3f" % most)
 	check(bank.stream("bed") == loop, "streams are shared")
 	var before = null
 	for i in 20:
@@ -161,9 +176,90 @@ func run() -> void:
 		if walk.landed(side, true, Vector3(0, 0, i * 0.025), 1.0 / 60.0): steps += 1
 	check(steps == 7, "two steps a second, the first unheard")
 	check(not walk.landed(-1.0, true, Vector3(500, 0, 0), 0.016), "no step on arriving elsewhere")
+	# A tea house and a workshop, each from its list. What a bank lacks, and an anchor that is not there, are not heard.
+	voices.silence(false)
+	for name in ["tea house", "workshop"]:
+		var far_off := Vector3(0, 0, 0) if name == "tea house" else Vector3(4000, 30, -900)
+		var anchors := {"stove": far_off + Vector3(2, 1, 0), "bench": far_off + Vector3(5, 1, 0)}
+		var here := PlaceSound.new()
+		root.add_child(here)
+		here.setup(bank, voices, [
+			{"clip": "bed", "at": "stove", "level": 50, "reach": 8.0, "inside": true},
+			{"clip": "bed", "at": [1.0, 2.0, 3.0], "level": 60, "reach": 12.0},
+			{"clip": "knock", "at": ["stove", "bench"], "level": 60, "reach": 10.0, "every": [1, 2]},
+			{"clip": "samovar", "at": "stove", "level": 60, "every": [1, 2]}],
+			func(at): return far_off + Vector3(at[0], at[1], at[2]) if at is Array else anchors.get(at, Vector3.INF))
+		check(here._beds.size() == 2 and here._single.size() == 1, name + ": what there is")
+		for player in voices._placed: player.stop()
+		var knocks := 0
+		for i in 600:
+			here.sync(1 / 60.0, far_off + Vector3(2, 1, 1), 24.0)
+			for player in voices._placed:
+				if player.playing:
+					check(player.global_position in anchors.values(), name + ": it knocks where something stands")
+					player.stop()
+					knocks += 1
+		check(knocks >= 5 and knocks <= 10, name + ": now and then, %d in 10 s" % knocks)
+		check(absf(linear_to_db(here._beds[0].bed.level) - Bank.gain(50.0)) < 0.2, name + ": the stove, a metre away in the same room")
+		check(here._beds[1].bed.level < here._beds[0].bed.level, name + ": walls take what is outside")
+		for i in 120: here.sync(1 / 60.0, far_off + Vector3(40, 1, 0))
+		check(not here._beds[0].bed.player.playing and not here._beds[1].bed.player.playing, name + ": out of reach is silence")
+		here.queue_free()
 	voices.queue_free()
 	still.queue_free()
 	flat.queue_free()
+
+	# Deferred per-clip bank via Later (zero MEMFS sounds.bin): silent beds never fetch, active beds & voices stream on demand.
+	var clips_dir := folder.path_join("clips")
+	DirAccess.make_dir_recursive_absolute(clips_dir)
+	var raw_bin := FileAccess.get_file_as_bytes(folder.path_join("test.bin"))
+	var idx_json: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("test.json")))
+	for cname in idx_json.clips:
+		for ci in idx_json.clips[cname].size():
+			var row: Dictionary = idx_json.clips[cname][ci]
+			var cf := FileAccess.open(clips_dir.path_join("%s_%d.bin" % [cname, ci]), FileAccess.WRITE)
+			cf.store_buffer(raw_bin.slice(int(row.at), int(row.at + row.bytes)))
+			cf.close()
+	var mock_later := Node.new()
+	mock_later.set_script(preload("res://addons/anka_world/onward/later.gd"))
+	mock_later.from = clips_dir
+	root.add_child(mock_later)
+	var deferred := Bank.open_later(folder.path_join("test.json"), clips_dir, mock_later)
+	check(deferred != null and deferred.is_deferred(), "deferred bank opens without sounds.bin")
+	var lazy_player := AudioStreamPlayer.new()
+	root.add_child(lazy_player)
+	var lazy_bed := Bed.new(deferred, "bed", lazy_player)
+	check(lazy_player.stream == null and not deferred.has_loaded("bed"), "silent deferred bed does not load clip in _init")
+	lazy_bed.set_level(-80.0, 0.1)
+	check(not deferred.has_loaded("bed") and not lazy_player.playing, "audible=0 keeps deferred bed unloaded")
+	lazy_bed.set_level(60.0, 5.0)
+	check(deferred.has_loaded("bed") and lazy_player.playing, "audible deferred bed loads clip on demand and plays")
+	var dv := Voices.new()
+	root.add_child(dv)
+	dv.setup(deferred, 2)
+	check(dv.play("knock", 60.0) != null and deferred.has_loaded("knock"), "deferred voices plays fetched clip")
+	# Simulate an in-flight clip (not yet delivered): play() returns null cleanly without crashing.
+	var hold_src := GDScript.new()
+	hold_src.source_code = "extends RefCounted\nvar asked := []\nfunc ask(p: String, cb: Callable, _a := 0.0) -> void:\n\tasked.append([p, cb])\n"
+	hold_src.reload()
+	var holder = hold_src.new()
+	var held_bank := Bank.open_later(folder.path_join("test.json"), "res://remote_clips", holder)
+	var held_voices := Voices.new()
+	root.add_child(held_voices)
+	held_voices.setup(held_bank, 2)
+	check(held_voices.play("knock", 60.0) == null and holder.asked.size() == 1, "in-flight remote clip returns null and queues ask()")
+	var krow: Dictionary = idx_json.clips["knock"][0]
+	check(holder.asked[0][1].call(raw_bin.slice(int(krow.at), int(krow.at + krow.bytes))) == true, "delivering clip bytes succeeds")
+	holder.asked.clear()
+	check(held_bank.has_loaded("knock") and held_voices.play("knock", 60.0) != null, "clip plays immediately after delivery")
+	lazy_bed.stop()
+	dv.silence(true)
+	held_voices.silence(true)
+	held_voices.queue_free()
+	dv.queue_free()
+	lazy_player.queue_free()
+	mock_later.queue_free()
+
 	await process_frame
 	await process_frame
 	if failed == 0: print("ANKA AUDIO OK")

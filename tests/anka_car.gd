@@ -178,6 +178,19 @@ func lamps(car: Car, name: String) -> void:
 		if car.lights.ticking: on += 1
 		check(power.call("turn-fl") == power.call("drl"), name + "the other side does not blink")
 	check(on > 400 and on < 450, name + "the indicator is lit for part of each beat, %d" % on)
+	# Default profile keeps daytime indicator glow lights; glow_day=false gates OmniLight3Ds to night > 0.05 while lamps still blink.
+	if car.lights.glows.has("fr"):
+		car.show_at(0.0, eye, {"turn": 0, "daylight": 1.0})
+		car.show_at(0.1, eye, {"turn": 1, "daylight": 1.0})
+		check(car.lights.glows["fr"].visible and power.call("turn-fr") > 2.5, name + "default profile keeps indicator glow by day")
+		var gated := Car.Lights.new()
+		root.add_child(gated)
+		gated.setup(car.sheet.get("lights", {}), 1, true, false)
+		gated.sync(car.body, 0.1, true, false, 1, 1.0, 0.0)
+		check(not gated.glows["fr"].visible and gated.lit["turn-fr"][0] > 2.5, name + "glow_day=false suppresses indicator OmniLight3D by day while lamp blinks")
+		gated.sync(car.body, 0.01, true, false, 1, 0.9, 0.0)
+		check(gated.glows["fr"].visible, name + "glow_day=false enables indicator OmniLight3D when night > 0.05")
+		gated.free()
 	car.show_at(1 / 60.0, eye, {"awake": false})
 	check(power.call("drl") == 0.0 and power.call("tail") == 0.0, name + "parked it is dark")
 	# The cut-off rises to the side of the kerb.
@@ -487,7 +500,15 @@ func people() -> void:
 		root.add_child(drawn)
 		drawn.drivers = cast
 		drawn.dress([{"folder": "res://assets/cars/volvo_s90"}], rows)
-		seen.append(range(12).map(func(id): return drawn.cars[id].driver.mesh.get_rid()))
+		seen.append(range(12).map(func(id): return drawn.cars[id].driver.who))
+		if i == 0:
+			var first: Mesh = drawn.cars[0].driver.mesh
+			var kept: int = first.get_instance_id()
+			first = null
+			for car in drawn.cars.values(): car.free()
+			drawn.cars.clear()
+			drawn.dress([{"folder": "res://assets/cars/volvo_s90"}], rows)
+			check(drawn.cars[0].driver.mesh.get_instance_id() == kept, "who drove once is not read again while the fleet lives")
 		drawn.free()
 	check(seen[0] == seen[1], "the same people")
 	var different := {}
@@ -496,7 +517,7 @@ func people() -> void:
 	root.add_child(chosen)
 	chosen.drivers = cast
 	chosen.dress([{"folder": "res://assets/cars/volvo_s90", "driver": cast[1]}, {"folder": "res://assets/cars/volvo_s90", "driver": ""}], [rows[0], {"id": 1, "model": 1}])
-	check(chosen.cars[0].driver.mesh == Car.Seated._seen[cast[1]][0] and not chosen.cars[1].driver, "a place chooses who drives which car, or nobody")
+	check(chosen.cars[0].driver.who == cast[1] and not chosen.cars[1].driver, "a place chooses who drives which car, or nobody")
 	chosen.free()
 	check(different.size() > 3, "%d different ones in twelve cars" % different.size())
 
