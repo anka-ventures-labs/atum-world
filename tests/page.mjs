@@ -624,15 +624,36 @@ for (const parallel of [true, false]) {
     0x8DFB, 0x8DFC, 0x8DFD, 0x8E22, 0x8E23, 0x8E24, 0x8E25,
     0x8F36, 0x8F37, 0x9111, 0x9122, 0x9123, 0x9124, 0x9125, 0x9240, 0x9241, 0x9243,
   ])
-  const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, slowDrawMs = 0, storage = new Map() } = {}) => {
+  const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, slowDrawMs = 0, storage = new Map(), clock = false } = {}) => {
     const draws = [], errors = []
     let nextId = 1, syncPolls = 0, rafCb = null, timersScheduled = 0
     let fencesCreated = 0, fencesDeleted = 0, flushesAfterFence = 0, fenceNeedsFlush = false, extraMs = 0
     const doc = new EventTarget()
     doc.hidden = false
-    const trackedSetTimeout = (fn, ms) => { timersScheduled++; return setTimeout(fn, ms) }
+    // Drive animation ticks and timer callbacks on the same clock in the frame pacing tests.
+    // A busy CI host can pause Node between two otherwise identical graphics calls.
+    const queue = []
+    let time = 1
+    const trackedSetTimeout = (fn, ms) => {
+      timersScheduled++
+      if (!clock) return setTimeout(fn, ms)
+      queue.push({ fn, at: time + ms })
+      return timersScheduled
+    }
+    const advance = (ms) => {
+      const until = time + ms
+      for (let count = 0; queue.length; count++) {
+        assert.ok(count < 1000, 'timer loop made no progress')
+        queue.sort((a, b) => a.at - b.at)
+        if (queue[0].at > until) break
+        const { fn, at } = queue.shift()
+        time = at
+        fn()
+      }
+      time = until
+    }
     let stallSync = slowSync
-    const perf = { now: () => performance.now() + extraMs }
+    const perf = { now: () => (clock ? time : performance.now()) + extraMs }
     class StatefulGL {
       COMPILE_STATUS = 1; LINK_STATUS = 2
       constructor() {
@@ -798,7 +819,7 @@ for (const parallel of [true, false]) {
     ctx.atumAheadRecord = record
     vm.runInContext(readFileSync(join(web, 'ahead.js'), 'utf8'), ctx)
     return {
-      ctx, canvas: new HTMLCanvasElement(), draws, errors, doc, tickRaf: (t) => rafCb?.(t),
+      ctx, canvas: new HTMLCanvasElement(), draws, errors, doc, advance, tickRaf: (t) => rafCb?.(t),
       setStallSync: (v) => { stallSync = v },
       getSyncPolls: () => syncPolls, getTimers: () => timersScheduled,
       getFenceStats: () => ({ created: fencesCreated, deleted: fencesDeleted, flushesAfterFence }),
@@ -992,39 +1013,41 @@ for (const parallel of [true, false]) {
   assert.equal(playLegacy.ctx.atumAhead.pipesWarmed, 2)
 
   // 9. F4: steady 30 fps machine prepares work, bounded postponements guarantee progress under spikes, hidden tab schedules no timers.
-  const fps30 = makeStatefulEnv({ record: false })
+  const fps30 = makeStatefulEnv({ record: false, clock: true })
   fps30.ctx.atumAhead.begin(fps30.canvas, pipeList)
+  fps30.advance(100)
   await fps30.ctx.atumAhead.ready
   fps30.ctx.atumAhead.seen()
   fps30.ctx.curtain = 'open'
   for (let i = 0; i < 8; i++) fps30.tickRaf(100 + i * 33.4) // steady 30 fps
   const linkedBefore30 = fps30.canvas.gl.linked
   fps30.ctx.atumAhead.soon('town', false)
-  await new Promise((r) => setTimeout(r, 320))
+  fps30.advance(320)
   assert.ok(fps30.canvas.gl.linked > linkedBefore30 && fps30.ctx.atumAhead.readyFor('town'), 'steady 30 fps machine must prepare background work instead of starving at 22 ms')
   // Sustained spike well above steady frame time: postpones initially, then forces 1 single item after bounded postponements.
   const linkedBeforeSpike = fps30.canvas.gl.linked
   fps30.tickRaf(500); fps30.tickRaf(620) // 120 ms spike!
   fps30.ctx.atumAhead.soon('big_sur', false)
-  await new Promise((r) => setTimeout(r, 120))
+  fps30.advance(120)
   assert.equal(fps30.canvas.gl.linked, linkedBeforeSpike, 'spike above steady frame time should postpone initially')
-  await new Promise((r) => setTimeout(r, 600))
+  fps30.advance(600)
   assert.ok(fps30.canvas.gl.linked > linkedBeforeSpike, 'bounded postponements must eventually make progress on 1 item')
   // Hidden tab: stops scheduling timers while hidden, resumes on visibilitychange.
-  const hidEnv = makeStatefulEnv({ record: false })
+  const hidEnv = makeStatefulEnv({ record: false, clock: true })
   hidEnv.ctx.atumAhead.begin(hidEnv.canvas, pipeList)
+  hidEnv.advance(100)
   await hidEnv.ctx.atumAhead.ready
   hidEnv.ctx.atumAhead.seen()
   hidEnv.ctx.curtain = 'open'
-  await new Promise((r) => setTimeout(r, 120)) // let initial drive settle
+  hidEnv.advance(120) // let initial drive settle
   hidEnv.doc.hidden = true
   const timersHiddenBefore = hidEnv.getTimers()
   hidEnv.ctx.atumAhead.soon('town', false)
-  await new Promise((r) => setTimeout(r, 220))
+  hidEnv.advance(220)
   assert.equal(hidEnv.getTimers(), timersHiddenBefore, 'must not schedule timers while tab is hidden')
   hidEnv.doc.hidden = false
   hidEnv.doc.dispatchEvent(new Event('visibilitychange'))
-  await new Promise((r) => setTimeout(r, 320))
+  hidEnv.advance(320)
   assert.equal(hidEnv.ctx.atumAhead.readyFor('town'), true, 'must resume background work when tab becomes visible')
 
   // 10. F5: flush after fenceSync; an unsignaled fence times out during urgent work, gives up warming, releases waiters, and stops timers.
