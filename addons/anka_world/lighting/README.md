@@ -48,6 +48,8 @@ Make a deck from any HDR sky photograph with `tools/cloud_deck.py`, which flatte
 
 `set_overcast()` takes an equirectangular image of a full deck. Without one an overcast sky is the plain grey of the CIE standard overcast sky. Without fair-weather decks a clear sky is cloudless.
 
+If two streamed tiles share one material, both may call `bind`. The second call refreshes the static uniforms and keeps one weak reference. Each sky update sends one set of uniforms per live material. A separate material with the same shader still gets its own updates. Binding and refresh cost grow with the number of distinct live materials. Dead references are ignored on refresh and reclaimed on the next bind.
+
 The clouds move on one global shader value, `anka_cloud_clock`. Declare it in `project.godot`, or shaders that load before the rig will not compile:
 
 ```ini
