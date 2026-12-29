@@ -146,6 +146,15 @@ Checked by `tests/anka_country.gd`, `tests/anka_planting.gd` and `tests/anka_swe
 ## Homes on piers · 29 December 2026
 
 - `tools/houses/homes.py`: a kind of house `mobile`, for parks of mobile homes: the floor stands 0.62 m over the ground, small windows run along the sides, and `skirt` hides the piers with boards all the way round, from below the ground up to the floor. `eaves` is a look of its own now: a flat roof that ends in a board and has no parapet. No new shader. `tests/homes.py` draws one with a flat roof on level ground and one with a low gable on a slope.
+## Northern elephant seals · 29 December 2026
+
+The [shore module](addons/anka_world/shore/README.md#resting-elephant-seals) gains
+a measured elephant seal, breathing and flipper motion, and a colony that fits
+the survey. One terrain-following mesh shades the sand under the colony.
+Two invented beaches exercise placement, contact and the speaker.
+The optional [four calls](assets/sounds/elephant_seals/CREDITS.md) come from two
+CC0 field recordings. The place supplies the sand patches and visitor barriers.
+
 ## Stops on surveyed ground · 29 December 2026
 
 - `tools/shore` builds a Land grid, colour field and batched foreground from measured outlines, lines and elevations. It reuses the terrain, street and kerbside tools. The map, profiles, stand-ins and their rights stay with the place.
