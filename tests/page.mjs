@@ -178,6 +178,54 @@ try {
       server.on('request', (r, a) => a.writeHead(404).end())
       await assert.rejects((await window.fetch(at + 'lost')).arrayBuffer())
       assert.equal((await window.fetch(at + 'other')).status, 404)
+      // F7: optional programs.json listed in atumPieces must NOT enter steady.js's 40-try retry loop on 404 or hang forever.
+      const shellSrc = readFileSync(join(web, 'shell.html'), 'utf8')
+      const paintLine = shellSrc.match(/const paint = [^\n]+/)?.[0]
+      assert.ok(paintLine, 'shell.html must define const paint = ...')
+      window.atumPieces['programs.json'] = [['programs.json', 100]]
+      window.atumSteady.broken = 0
+      window.atumSteady.waits = false
+      window.atumSteady.tries = 5
+      window.atumSteady.pause = 50
+      let progReqs = 0
+      server.removeAllListeners('request')
+      server.on('request', (r, a) => { progReqs++; a.writeHead(404).end() })
+      const runShellPaint = async (deadlineMs) => {
+        if (deadlineMs !== undefined && window.atumSteady) window.atumSteady.optionalPatience = deadlineMs
+        let begun = null
+        const box = vm.createContext({
+          window, fetch: (u, o) => window.fetch(u === 'programs.json' ? at + u : u, o),
+          atumSteady: window.atumSteady,
+          atumAhead: { begin: (_c, txt) => { begun = txt } },
+          document: { getElementById: () => ({}) },
+          console: { warn: () => {} },
+        })
+        const paintExpr = paintLine.replace('programs.json', at + 'programs.json').replace('const paint = ', '')
+        await vm.runInContext(paintExpr, box)
+        return begun
+      }
+      const t404 = performance.now()
+      const res404 = await runShellPaint(120)
+      assert.equal(res404, null, '404 programs.json must skip atumAhead.begin')
+      assert.equal(progReqs, 1, 'optional programs.json must be tried at most once on 404, outside steady.js retries')
+      assert.equal(window.atumSteady.broken, 0, 'optional programs.json 404 must not increment atumSteady.broken')
+      assert.equal(window.atumSteady.waits, false, 'optional programs.json 404 must not set atumSteady.waits')
+      assert.ok(performance.now() - t404 < 250, '404 programs.json must return promptly')
+      // Stalled programs.json must abort after its short optional deadline without blocking start.
+      progReqs = 0
+      server.removeAllListeners('request')
+      server.on('request', () => { progReqs++ })
+      const tHang = performance.now()
+      const resHang = await runShellPaint(60)
+      assert.equal(resHang, null, 'timed-out programs.json must skip atumAhead.begin')
+      assert.equal(progReqs, 1, 'timed-out programs.json must not retry')
+      assert.ok(performance.now() - tHang < 300, 'stalled programs.json must time out at its short deadline')
+      // When present (200), optional fetch still delivers the text to atumAhead.begin.
+      progReqs = 0
+      server.removeAllListeners('request')
+      server.on('request', (r, a) => { progReqs++; a.writeHead(200).end('{"ok":1}') })
+      assert.equal(await runShellPaint(200), '{"ok":1}', '200 programs.json must pass text to atumAhead.begin')
+      assert.equal(progReqs, 1)
       server.closeAllConnections()
       server.close()
     }
@@ -551,6 +599,531 @@ for (const parallel of [true, false]) {
   assert.ok(Math.abs(stepOf(344, 345) - (344 + 344 * 0.04)) < 1e-6, '344 MiB grows by ~4% (+13.76 MiB)')
   assert.equal(stepOf(344, 374), 374, '344 MiB needing +30 MiB grows to 374 MiB without +68 MiB overshoot')
   assert.equal(stepOf(500, 501), 516, '500 MiB caps step at max 16 MiB -> 516 MiB')
+}
+
+// Proposal 1 (ahead.js pipeline recording, 0-pixel pre-warm with full GL state restoration, quiet skip, budget cap, throttling, reload prefer, progress).
+{
+  // Authoritative WebGL 1.0 + WebGL 2.0 IDL valid getParameter(pname) enums (excludes bind targets like 0x8CA8 READ_FRAMEBUFFER).
+  const VALID_WEBGL2_PNAMES = new Set([
+    0x0B21, 0x0B44, 0x0B45, 0x0B46, 0x0B70, 0x0B71, 0x0B72, 0x0B73, 0x0B74,
+    0x0B90, 0x0B91, 0x0B92, 0x0B93, 0x0B94, 0x0B95, 0x0B96, 0x0B97, 0x0B98,
+    0x0BA2, 0x0BD0, 0x0BE2, 0x0C02, 0x0C10, 0x0C11, 0x0C22, 0x0C23,
+    0x0CF2, 0x0CF3, 0x0CF4, 0x0CF5, 0x0D02, 0x0D03, 0x0D04, 0x0D05,
+    0x0D33, 0x0D3A, 0x0D50, 0x0D52, 0x0D53, 0x0D54, 0x0D55, 0x0D56, 0x0D57,
+    0x1F00, 0x1F01, 0x1F02, 0x2A00, 0x8005, 0x8009, 0x8037, 0x8038,
+    0x8069, 0x806A, 0x806D, 0x806E, 0x8073, 0x809E, 0x80A0, 0x80A8, 0x80A9, 0x80AA, 0x80AB,
+    0x80C8, 0x80C9, 0x80CA, 0x80CB, 0x80E8, 0x80E9, 0x8192, 0x846D, 0x846E,
+    0x84E0, 0x84E8, 0x84FD, 0x8514, 0x851C, 0x85B5, 0x86A3,
+    0x8800, 0x8801, 0x8802, 0x8803, 0x8824, 0x8825, 0x8826, 0x8827, 0x8828, 0x8829, 0x882A, 0x882B, 0x882C,
+    0x882D, 0x882E, 0x882F, 0x8830, 0x8831, 0x8832, 0x8833, 0x8834, 0x883D,
+    0x8869, 0x8872, 0x8894, 0x8895, 0x88ED, 0x88EF, 0x88FF, 0x8919,
+    0x8A28, 0x8A2B, 0x8A2D, 0x8A2E, 0x8A2F, 0x8A30, 0x8A31, 0x8A32, 0x8A33, 0x8A34,
+    0x8B49, 0x8B4A, 0x8B4B, 0x8B4C, 0x8B4D, 0x8B8B, 0x8B8C, 0x8B8D,
+    0x8C1D, 0x8C80, 0x8C89, 0x8C8A, 0x8C8B, 0x8C8F,
+    0x8CA3, 0x8CA4, 0x8CA5, 0x8CA6, 0x8CA7, 0x8CAA, 0x8CDF, 0x8D57, 0x8D69, 0x8D6B,
+    0x8DFB, 0x8DFC, 0x8DFD, 0x8E22, 0x8E23, 0x8E24, 0x8E25,
+    0x8F36, 0x8F37, 0x9111, 0x9122, 0x9123, 0x9124, 0x9125, 0x9240, 0x9241, 0x9243,
+  ])
+  const makeStatefulEnv = ({ record = false, dpr = 1, badFormats = new Set(), slowSync = false, slowDrawMs = 0, storage = new Map(), clock = false } = {}) => {
+    const draws = [], errors = []
+    let nextId = 1, syncPolls = 0, rafCb = null, timersScheduled = 0
+    let fencesCreated = 0, fencesDeleted = 0, flushesAfterFence = 0, fenceNeedsFlush = false, extraMs = 0
+    const doc = new EventTarget()
+    doc.hidden = false
+    // Drive animation ticks and timer callbacks on the same clock in the frame pacing tests.
+    // A busy CI host can pause Node between two otherwise identical graphics calls.
+    const queue = []
+    let time = 1
+    const trackedSetTimeout = (fn, ms) => {
+      timersScheduled++
+      if (!clock) return setTimeout(fn, ms)
+      queue.push({ fn, at: time + ms })
+      return timersScheduled
+    }
+    const advance = (ms) => {
+      const until = time + ms
+      for (let count = 0; queue.length; count++) {
+        assert.ok(count < 1000, 'timer loop made no progress')
+        queue.sort((a, b) => a.at - b.at)
+        if (queue[0].at > until) break
+        const { fn, at } = queue.shift()
+        time = at
+        fn()
+      }
+      time = until
+    }
+    let stallSync = slowSync
+    const perf = { now: () => (clock ? time : performance.now()) + extraMs }
+    class StatefulGL {
+      COMPILE_STATUS = 1; LINK_STATUS = 2
+      constructor() {
+        this.st = {
+          prog: null, vao: null, drawFbo: null, readFbo: null, arrBuf: null, ubo: null,
+          ubo0: null, ubo0Start: 0, ubo0Size: 0, actTex: 33984, tex2d: new Map(), texArr: new Map(), texCube: new Map(), rb: null,
+          vp: [0, 0, 1280, 720], scOn: false, sc: [0, 0, 1280, 720],
+          bOn: false, bSrcRgb: 1, bDstRgb: 0, bSrcA: 1, bDstA: 0, bEqRgb: 32774, bEqA: 32774,
+          dOn: false, dFunc: 513, dMask: true, cOn: false, cMode: 1029, sOn: false,
+          cm: [true, true, true, true], disc: false, tfActive: false, tfPaused: false,
+        }
+        this.glErr = 0
+        this.badPnames = []
+        this.paramQueries = 0
+        this.errorChecks = 0
+        this.linked = 0
+        this.inFlightMax = 0
+        this._inFlight = 0
+      }
+      snapshot() {
+        const s = this.st
+        return {
+          ...s,
+          tex2d: Object.fromEntries([...s.tex2d.entries()].filter(([, v]) => v != null).map(([k, v]) => [k, v.id])),
+          prog: s.prog?.id ?? null, vao: s.vao?.id ?? null,
+          drawFbo: s.drawFbo?.id ?? null, readFbo: s.readFbo?.id ?? null,
+          arrBuf: s.arrBuf?.id ?? null, ubo: s.ubo?.id ?? null, ubo0: s.ubo0?.id ?? null, rb: s.rb?.id ?? null,
+          vp: [...s.vp], sc: [...s.sc], cm: [...s.cm],
+        }
+      }
+      getExtension(n) { return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 'done' } : {} }
+      isContextLost() { return false }
+      getError() { this.errorChecks++; const e = this.glErr; this.glErr = 0; return e }
+      createShader(k) { return { id: nextId++, k } }
+      shaderSource(s, t) { s.text = t }
+      compileShader(s) { s.ok = !s.text.includes('BAD') }
+      getShaderParameter(s) { return s.ok }
+      getShaderInfoLog() { return '' }
+      deleteShader() {}
+      createProgram() { return { id: nextId++, with: [], samplers: { u_tex: 0, u_cube: 0 } } }
+      attachShader(p, s) { p.with.push(s) }
+      detachShader(p, s) { p.with = p.with.filter((x) => x !== s) }
+      transformFeedbackVaryings(p, n, m) { p.out = n; p.how = m }
+      linkProgram(p) { p.linked = true; p.polls = 0; this.linked++; this._inFlight++; if (this._inFlight > this.inFlightMax) this.inFlightMax = this._inFlight }
+      getProgramParameter(p, w) {
+        if (w === 'done') { if (++p.polls > 1) { this._inFlight = Math.max(0, this._inFlight - 1); return true } return false }
+        if (w === 0x8B86) return 2 // 2 active uniforms (sampler2D + samplerCube)
+        return p.linked
+      }
+      getActiveUniform(_p, i) { return i === 0 ? { name: 'u_tex', type: 0x8B5E, size: 1 } : { name: 'u_cube', type: 0x8B60, size: 1 } }
+      getUniformLocation(p, name) { return { p, name } }
+      uniform1i(loc, val) { loc.p.samplers[loc.name] = val }
+      getProgramInfoLog() { return '' }
+      deleteProgram(p) { p.gone = true }
+      useProgram(p) { this.st.prog = p }
+      createBuffer() { return { id: nextId++, bytes: 0 } }
+      deleteBuffer() {}
+      bindBuffer(t, b) { if (t === 34962) this.st.arrBuf = b; else if (t === 0x8A11) this.st.ubo = b }
+      bindBufferBase(t, idx, b) { if (t === 0x8A11 && idx === 0) { this.st.ubo = b; this.st.ubo0 = b; this.st.ubo0Start = 0; this.st.ubo0Size = 0 } }
+      bindBufferRange(t, idx, b, st, sz) { if (t === 0x8A11 && idx === 0) { this.st.ubo = b; this.st.ubo0 = b; this.st.ubo0Start = st; this.st.ubo0Size = sz } }
+      bufferData(t, d) { const b = t === 34962 ? this.st.arrBuf : this.st.ubo; if (b) b.bytes = d?.byteLength ?? 0 }
+      createVertexArray() { return { id: nextId++, en: new Set(), at: new Map(), div: new Map() } }
+      deleteVertexArray() {}
+      bindVertexArray(v) { this.st.vao = v }
+      enableVertexAttribArray(i) { this.st.vao?.en.add(i) }
+      disableVertexAttribArray(i) { this.st.vao?.en.delete(i) }
+      vertexAttribPointer(i, sz, ty, norm, str, off) { this.st.vao?.at.set(i, [0, sz, ty, norm, str, off]) }
+      vertexAttribIPointer(i, sz, ty, str, off) { this.st.vao?.at.set(i, [1, sz, ty, 0, str, off]) }
+      vertexAttribDivisor(i, d) { this.st.vao?.div.set(i, d) }
+      createFramebuffer() { return { id: nextId++, att: new Map(), bufs: null, bad: false } }
+      deleteFramebuffer() {}
+      bindFramebuffer(t, f) { if (t === 36160) { this.st.drawFbo = f; this.st.readFbo = f } else if (t === 36009) this.st.drawFbo = f; else if (t === 36008) this.st.readFbo = f }
+      createTexture() { return { id: nextId++, fmt: 0 } }
+      deleteTexture() {}
+      activeTexture(u) { this.st.actTex = u }
+      bindTexture(t, tex) { if (t === 3553) this.st.tex2d.set(this.st.actTex, tex) }
+      texImage2D(_t, _l, fmt) { const tex = this.st.tex2d.get(this.st.actTex); if (tex) tex.fmt = fmt }
+      texStorage2D(_t, _l, fmt) {
+        if (badFormats.has(fmt)) { this.glErr = 0x0500; if (this.st.drawFbo) this.st.drawFbo.bad = true; return }
+        const tex = this.st.tex2d.get(this.st.actTex); if (tex) tex.fmt = fmt
+      }
+      createRenderbuffer() { return { id: nextId++, fmt: 0, samp: 1 } }
+      deleteRenderbuffer() {}
+      bindRenderbuffer(_t, r) { this.st.rb = r }
+      renderbufferStorage(_t, fmt) {
+        if (badFormats.has(fmt)) { this.glErr = 0x0500; if (this.st.drawFbo) this.st.drawFbo.bad = true; return }
+        if (this.st.rb) { this.st.rb.fmt = fmt; this.st.rb.samp = 1 }
+      }
+      renderbufferStorageMultisample(_t, samp, fmt) {
+        if (badFormats.has(fmt) || samp > 8) throw new Error('unsupported msaa')
+        if (this.st.rb) { this.st.rb.fmt = fmt; this.st.rb.samp = samp }
+      }
+      framebufferTexture2D(_t, att, _tt, tex) { if (this.st.drawFbo) { this.st.drawFbo.att.set(att, tex); if (tex && badFormats.has(tex.fmt)) this.st.drawFbo.bad = true } }
+      framebufferRenderbuffer(_t, att, _rt, rb) { if (this.st.drawFbo) { this.st.drawFbo.att.set(att, rb); if (rb && badFormats.has(rb.fmt)) this.st.drawFbo.bad = true } }
+      drawBuffers(b) { if (this.st.drawFbo) this.st.drawFbo.bufs = Array.from(b) }
+      checkFramebufferStatus() { return this.st.drawFbo?.bad ? 36054 : 36053 }
+      viewport(x, y, w, h) { this.st.vp = [x, y, w, h] }
+      scissor(x, y, w, h) { this.st.sc = [x, y, w, h] }
+      enable(c) { if (c === 0x0C11) this.st.scOn = true; else if (c === 0x0BE2) this.st.bOn = true; else if (c === 0x0B71) this.st.dOn = true; else if (c === 0x0B44) this.st.cOn = true; else if (c === 0x0B90) this.st.sOn = true; else if (c === 0x8C89) this.st.disc = true }
+      disable(c) { if (c === 0x0C11) this.st.scOn = false; else if (c === 0x0BE2) this.st.bOn = false; else if (c === 0x0B71) this.st.dOn = false; else if (c === 0x0B44) this.st.cOn = false; else if (c === 0x0B90) this.st.sOn = false; else if (c === 0x8C89) this.st.disc = false }
+      isEnabled(c) { return c === 0x0C11 ? this.st.scOn : c === 0x0BE2 ? this.st.bOn : c === 0x0B71 ? this.st.dOn : c === 0x0B44 ? this.st.cOn : c === 0x0B90 ? this.st.sOn : c === 0x8C89 ? this.st.disc : false }
+      blendFunc(a, b) { this.st.bSrcRgb = this.st.bSrcA = a; this.st.bDstRgb = this.st.bDstA = b }
+      blendFuncSeparate(a, b, c, d) { this.st.bSrcRgb = a; this.st.bDstRgb = b; this.st.bSrcA = c; this.st.bDstA = d }
+      blendEquation(a) { this.st.bEqRgb = this.st.bEqA = a }
+      blendEquationSeparate(a, b) { this.st.bEqRgb = a; this.st.bEqA = b }
+      depthFunc(f) { this.st.dFunc = f }
+      depthMask(m) { this.st.dMask = !!m }
+      cullFace(m) { this.st.cMode = m }
+      colorMask(r, g, b, a) { this.st.cm = [!!r, !!g, !!b, !!a] }
+      getParameter(p) {
+        this.paramQueries++
+        if (!VALID_WEBGL2_PNAMES.has(p)) {
+          this.glErr = 0x0500
+          this.badPnames.push(p)
+          return null
+        }
+        const s = this.st
+        switch (p) {
+          case 0x8B8D: return s.prog; case 0x85B5: return s.vao; case 0x8CA6: return s.drawFbo; case 0x8CAA: return s.readFbo
+          case 0x8894: return s.arrBuf; case 0x8A28: return s.ubo; case 0x84E0: return s.actTex
+          case 0x8069: return s.tex2d.get(s.actTex) ?? null
+          case 0x8C1D: return s.texArr.get(s.actTex) ?? null
+          case 0x8514: return s.texCube.get(s.actTex) ?? null
+          case 0x8CA7: return s.rb; case 0x0BA2: return Int32Array.from(s.vp); case 0x0C10: return Int32Array.from(s.sc)
+          case 0x80C9: return s.bSrcRgb; case 0x80C8: return s.bDstRgb; case 0x80CB: return s.bSrcA; case 0x80CA: return s.bDstA
+          case 0x8009: return s.bEqRgb; case 0x883D: return s.bEqA; case 0x0B74: return s.dFunc; case 0x0B72: return s.dMask
+          case 0x0B45: return s.cMode; case 0x0C23: return [...s.cm]
+          case 0x8E24: return s.tfActive; case 0x8E23: return s.tfPaused
+          default: return null
+        }
+      }
+      getIndexedParameter(p, idx) {
+        if (idx !== 0) return null
+        return p === 0x8A28 ? this.st.ubo0 : p === 0x8A29 ? this.st.ubo0Start : p === 0x8A2A ? this.st.ubo0Size : null
+      }
+      drawArrays(mode, first, count) {
+        if (this.st.tfActive && !this.st.tfPaused) { this.glErr = 0x0502; throw new Error('drawArrays while transform feedback active') }
+        if (slowDrawMs > 0) extraMs += slowDrawMs
+        draws.push({
+          mode, first, count, prog: this.st.prog?.id, scissor: [...this.st.sc], scOn: this.st.scOn, vp: [...this.st.vp],
+          fbo: this.st.drawFbo?.id ?? null, samplers: { ...(this.st.prog?.samplers ?? {}) }, uboBytes: this.st.ubo0?.bytes ?? 0,
+        })
+      }
+      drawElements(mode, count) { this.drawArrays(mode, 0, count) }
+      drawArraysInstanced(mode, first, count) { this.drawArrays(mode, first, count) }
+      drawElementsInstanced(mode, count) { this.drawArrays(mode, 0, count) }
+      drawRangeElements(mode, _s, _e, count) { this.drawArrays(mode, 0, count) }
+      flush() { if (fenceNeedsFlush) { flushesAfterFence++; fenceNeedsFlush = false } }
+      fenceSync() { fencesCreated++; fenceNeedsFlush = true; return { id: nextId++, polls: 0 } }
+      getSyncParameter(s) { syncPolls++; return stallSync ? 0x9118 : (++s.polls >= 1 ? 0x9119 : 0x9118) }
+      deleteSync() { fencesDeleted++ }
+      get canvas() { return { width: 1280, height: 720 } }
+    }
+    for (const n of ['getActiveAttrib', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'getUniform', 'getUniformBlockIndex', 'getUniformIndices', 'uniformBlockBinding', 'validateProgram']) StatefulGL.prototype[n] = () => 0
+    class HTMLCanvasElement extends EventTarget { id = 'canvas'; getContext() { return (this.gl ??= new StatefulGL()) } }
+    const localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) }
+    const ctx = vm.createContext({
+      WebGL2RenderingContext: StatefulGL, HTMLCanvasElement, performance: perf, setTimeout: trackedSetTimeout, console, devicePixelRatio: dpr,
+      Uint8Array, Uint16Array, Uint32Array, Int32Array, localStorage, document: doc,
+      requestAnimationFrame: (fn) => { rafCb = fn; return 1 },
+    })
+    ctx.window = ctx
+    ctx.atumAheadRecord = record
+    vm.runInContext(readFileSync(join(web, 'ahead.js'), 'utf8'), ctx)
+    return {
+      ctx, canvas: new HTMLCanvasElement(), draws, errors, doc, advance, tickRaf: (t) => rafCb?.(t),
+      setStallSync: (v) => { stallSync = v },
+      getSyncPolls: () => syncPolls, getTimers: () => timersScheduled,
+      getFenceStats: () => ({ created: fencesCreated, deleted: fencesDeleted, flushesAfterFence }),
+    }
+  }
+
+  // 1. Record pipelines across early, drive, town, and big_sur.
+  const rec = makeStatefulEnv({ record: true })
+  const rgl = rec.canvas.getContext('webgl2')
+  const vao1 = rgl.createVertexArray()
+  rgl.bindVertexArray(vao1)
+  rgl.enableVertexAttribArray(0)
+  rgl.vertexAttribPointer(0, 3, 5126, false, 12, 0)
+  rgl.vertexAttribDivisor(0, 0)
+  const fbo1 = rgl.createFramebuffer()
+  const tex1 = rgl.createTexture()
+  rgl.bindTexture(3553, tex1)
+  rgl.texStorage2D(3553, 1, 0x8058, 1280, 720)
+  rgl.bindFramebuffer(36009, fbo1)
+  rgl.framebufferTexture2D(36009, 36064, 3553, tex1, 0)
+  rgl.enable(0x0B71); rgl.depthFunc(515); rgl.depthMask(true); rgl.enable(0x0B44); rgl.cullFace(1029)
+  const pEarly = make(rgl, vertex(1), fragment(1))
+  rgl.drawArrays(4, 0, 36)
+  // Second pipeline on same program (default FBO + blend enabled).
+  rgl.bindFramebuffer(36009, null)
+  rgl.enable(0x0BE2); rgl.blendFuncSeparate(770, 771, 1, 771)
+  rgl.drawArrays(4, 0, 6)
+  rec.ctx.atumAhead.seen()
+  make(rgl, vertex(2), fragment(2))
+  rgl.drawArrays(4, 0, 12) // drive
+  rec.ctx.atumAhead.at('town')
+  make(rgl, vertex(3), fragment(3))
+  rgl.drawArrays(4, 0, 12) // town
+  rec.ctx.atumAhead.at('big_sur')
+  make(rgl, vertex(4), fragment(4))
+  rgl.drawArrays(4, 0, 12) // big_sur
+  const pipeList = rec.ctx.atumAhead.list()
+  const parsedPipe = JSON.parse(pipeList)
+  assert.ok(parsedPipe.pipelines && parsedPipe.pipelines.fbos.length === 2, 'recorded FBO descriptors')
+  assert.deepEqual(parsedPipe.pipelines.byProgram.map((p) => p.length), [2, 1, 1, 1], 'recorded per-program pipeline counts')
+
+  // 2. Full GL state preservation + 0-pixel scissor draw + unique sampler units + UBO binding.
+  const play = makeStatefulEnv({ record: false })
+  const pgl = play.canvas.getContext('webgl2')
+  // Put every GL register into a non-default state BEFORE ahead.js warms pipelines!
+  const sentinelProg = pgl.createProgram(); pgl.useProgram(sentinelProg)
+  const sentinelVao = pgl.createVertexArray(); pgl.bindVertexArray(sentinelVao)
+  const sentinelDrawFbo = pgl.createFramebuffer(), sentinelReadFbo = pgl.createFramebuffer()
+  pgl.bindFramebuffer(36009, sentinelDrawFbo); pgl.bindFramebuffer(36008, sentinelReadFbo)
+  const sentinelArr = pgl.createBuffer(); pgl.bindBuffer(34962, sentinelArr)
+  const sentinelUbo = pgl.createBuffer(); pgl.bindBufferRange(0x8A11, 0, sentinelUbo, 256, 512)
+  const sentinelTex = pgl.createTexture(); pgl.activeTexture(33986); pgl.bindTexture(3553, sentinelTex)
+  const sentinelRb = pgl.createRenderbuffer(); pgl.bindRenderbuffer(36161, sentinelRb)
+  pgl.viewport(17, 29, 640, 360)
+  pgl.enable(0x0C11); pgl.scissor(11, 22, 333, 444)
+  pgl.enable(0x0BE2); pgl.blendFuncSeparate(770, 771, 1, 772); pgl.blendEquationSeparate(32774, 32778)
+  pgl.enable(0x0B71); pgl.depthFunc(516); pgl.depthMask(false)
+  pgl.enable(0x0B44); pgl.cullFace(1028)
+  pgl.enable(0x0B90); pgl.colorMask(true, false, true, false); pgl.enable(0x8C89)
+  const beforeSnap = pgl.snapshot()
+
+  play.ctx.atumAhead.begin(play.canvas, pipeList)
+  await play.ctx.atumAhead.ready
+  assert.deepEqual(pgl.badPnames, [], 'ahead.js queried invalid WebGL2 getParameter enum(s)')
+  assert.deepEqual(pgl.snapshot(), beforeSnap, 'pipeline pre-warm altered WebGL state!')
+  assert.equal(play.draws.length, 3, 'warmed 2 early + 1 drive pipelines behind boot curtain')
+  assert.ok(play.draws.every((d) => d.count === 3 && d.scOn === true && d.scissor.join(',') === '0,0,0,0' && d.vp.join(',') === '0,0,1,1'), 'all warm draws must be 0-pixel scissor degenerate triangles')
+  assert.ok(play.draws.every((d) => d.samplers.u_tex !== d.samplers.u_cube && d.uboBytes >= 65536), 'warm draws assign distinct sampler units and bind a scratch UBO')
+  assert.equal(play.ctx.atumAhead.pipesWarmed, 3)
+  assert.equal(play.ctx.atumAhead.pipesSkipped, 0)
+  // progress(names) counts both link + pipeline warms for standby occasions.
+  assert.deepEqual({ ...play.ctx.atumAhead.progress('big_sur') }, { done: 0, total: 2 })
+  await play.ctx.atumAhead.soon('big_sur', true)
+  assert.deepEqual({ ...play.ctx.atumAhead.progress('big_sur') }, { done: 2, total: 2 })
+  assert.deepEqual(pgl.snapshot(), beforeSnap, 'scene curtain pre-warm also leaves WebGL state untouched')
+
+  // 3. Quiet skip for unsupported FBO format, throwing MSAA sample count, and invalid VAO attribute.
+  const badPlan = JSON.parse(pipeList)
+  badPlan.pipelines.fbos.push({ att: [[36064, 'T', 0x9999, 1]] }) // unsupported texture format
+  badPlan.pipelines.fbos.push({ att: [[36064, 'R', 0x8058, 16]] }) // throwing MSAA samples
+  badPlan.pipelines.vaos.push([[0, 0, 99, 5126, 0, 12, 0]]) // invalid attrib size 99
+  badPlan.pipelines.byProgram[0].push([2, 0, 0], [3, 0, 0], [0, 1, 0])
+  const badEnv = makeStatefulEnv({ record: false, badFormats: new Set([0x9999]) })
+  const bgl = badEnv.canvas.getContext('webgl2')
+  const badBefore = bgl.snapshot()
+  badEnv.ctx.atumAhead.begin(badEnv.canvas, JSON.stringify(badPlan))
+  await badEnv.ctx.atumAhead.ready
+  assert.deepEqual(bgl.snapshot(), badBefore, 'quietly skipped bad pipelines still restore GL state')
+  assert.equal(bgl.getError(), 0, 'bad pipelines must drain GL errors')
+  assert.equal(badEnv.ctx.atumAhead.pipesWarmed, 3)
+  assert.equal(badEnv.ctx.atumAhead.pipesSkipped, 3)
+
+  // 4. Boot budget cap: slow GPU fence stops waiting once bootBudgetMs is spent.
+  const budEnv = makeStatefulEnv({ record: false, slowSync: true, slowDrawMs: 20 })
+  budEnv.ctx.atumAhead.bootBudgetMs = 30
+  const tBud = performance.now()
+  budEnv.ctx.atumAhead.begin(budEnv.canvas, pipeList)
+  await budEnv.ctx.atumAhead.ready
+  assert.ok(budEnv.getFenceStats().created > 0, 'boot budget test must actually create a fence')
+  assert.ok(performance.now() - tBud < 500, 'boot warm-up must exit promptly when bootBudgetMs is spent')
+
+  // 5. Open-play throttling: skips ticks when last rAF > 22 ms and caps in-flight links to <= 2.
+  const thrEnv = makeStatefulEnv({ record: false })
+  thrEnv.ctx.atumAhead.begin(thrEnv.canvas, pipeList)
+  await thrEnv.ctx.atumAhead.ready
+  thrEnv.ctx.atumAhead.seen()
+  thrEnv.ctx.curtain = 'open'
+  thrEnv.tickRaf(100); thrEnv.tickRaf(140) // 40 ms slow frame!
+  const beforeSlowLinks = thrEnv.canvas.gl.linked
+  thrEnv.ctx.atumAhead.soon('town', false)
+  await new Promise((r) => setTimeout(r, 120))
+  assert.equal(thrEnv.canvas.gl.linked, beforeSlowLinks, 'must pause background links while frame time > 22 ms')
+  thrEnv.tickRaf(156) // 16 ms healthy frame!
+  await new Promise((r) => setTimeout(r, 220))
+  assert.ok(thrEnv.canvas.gl.linked > beforeSlowLinks, 'resumes background links once frames are healthy')
+
+  // 6. Reload in the middle of the trip (prefer('big_sur')): prepares big_sur FIRST and skips Santa Monica drive at boot!
+  const sharedStorage = new Map()
+  const preEnv = makeStatefulEnv({ record: false, storage: sharedStorage })
+  preEnv.ctx.atumAhead.prefer('big_sur')
+  assert.equal(sharedStorage.get('atumAheadPlace'), 'big_sur')
+  const reloadEnv = makeStatefulEnv({ record: false, storage: sharedStorage })
+  reloadEnv.ctx.atumAhead.begin(reloadEnv.canvas, pipeList)
+  await reloadEnv.ctx.atumAhead.ready
+  assert.equal(reloadEnv.ctx.atumAhead.readyFor('big_sur'), true, 'reloaded place big_sur must be ready at boot')
+  assert.equal(reloadEnv.ctx.atumAhead.readyFor('drive'), false, 'Santa Monica drive stays deferred when reloading at big_sur')
+  assert.equal(reloadEnv.canvas.gl.linked, 2, 'only early + big_sur linked on mid-trip reload')
+
+  // 7. F8: sampler uniforms reset to 0 before program goes to Godot, and warming skips while transform feedback is active & unpaused.
+  const f8Env = makeStatefulEnv({ record: false })
+  const f8gl = f8Env.canvas.getContext('webgl2')
+  f8Env.ctx.atumAhead.begin(f8Env.canvas, pipeList)
+  await f8Env.ctx.atumAhead.ready
+  assert.ok(f8Env.draws.every((d) => d.samplers.u_tex !== d.samplers.u_cube), 'warm draw used unique sampler units')
+  const handed = make(f8gl, vertex(1), fragment(1))
+  assert.ok(handed.ahead, 'expected warmed program from ahead')
+  assert.deepEqual(handed.ahead.samplers, { u_tex: 0, u_cube: 0 }, 'sampler uniforms must be reset to 0 before handing program to Godot')
+  // Transform feedback active & unpaused: warming must wait (no draw, no GL error), then proceed once paused.
+  const drawsBeforeTf = f8Env.draws.length
+  f8gl.st.tfActive = true
+  f8gl.st.tfPaused = false
+  const tfDone = f8Env.ctx.atumAhead.soon('big_sur', true)
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(f8Env.draws.length, drawsBeforeTf, 'must not issue warm draws while transform feedback is active and unpaused')
+  assert.equal(f8gl.getError(), 0, 'transform feedback guard must leave zero GL errors')
+  f8gl.st.tfPaused = true
+  await tfDone
+  assert.equal(f8Env.draws.length, drawsBeforeTf + 1, 'warm draw must resume once transform feedback is paused')
+
+  // 8. F9: density bitmask on each pipeline tuple; filter before queueing; older 3-element tuples still work.
+  const recD1 = makeStatefulEnv({ record: true, dpr: 1 }), glD1 = recD1.canvas.getContext('webgl2')
+  const vD1 = glD1.createVertexArray(); glD1.bindVertexArray(vD1); glD1.enableVertexAttribArray(0); glD1.vertexAttribPointer(0, 3, 5126, false, 12, 0)
+  const fD1 = glD1.createFramebuffer(), tD1 = glD1.createTexture()
+  glD1.bindTexture(3553, tD1); glD1.texStorage2D(3553, 1, 0x8058, 1280, 720)
+  glD1.bindFramebuffer(36009, fD1); glD1.framebufferTexture2D(36009, 36064, 3553, tD1, 0)
+  make(glD1, vertex(1), fragment(1))
+  glD1.drawArrays(4, 0, 6)
+  const listD1 = recD1.ctx.atumAhead.list()
+  const recD2 = makeStatefulEnv({ record: true, dpr: 2 }), glD2 = recD2.canvas.getContext('webgl2')
+  recD2.ctx.atumAhead.begin(recD2.canvas, listD1)
+  await recD2.ctx.atumAhead.ready
+  const vD2 = glD2.createVertexArray(); glD2.bindVertexArray(vD2); glD2.enableVertexAttribArray(0); glD2.vertexAttribPointer(0, 3, 5126, false, 12, 0)
+  const fD2 = glD2.createFramebuffer(), tD2 = glD2.createTexture()
+  glD2.bindTexture(3553, tD2); glD2.texStorage2D(3553, 1, 0x881A, 2560, 1440)
+  glD2.bindFramebuffer(36009, fD2); glD2.framebufferTexture2D(36009, 36064, 3553, tD2, 0)
+  make(glD2, vertex(1), fragment(1))
+  glD2.drawArrays(4, 0, 6)
+  // Also draw the shared default FBO at dpr=2 (not dpr=1) and record a shared pipeline at both densities via a second draw into RGBA8.
+  const listD12 = recD2.ctx.atumAhead.list()
+  const parsedD12 = JSON.parse(listD12)
+  assert.equal(parsedD12.pipelines.byProgram[0].length, 2, 'program shared across 1x and 2x has 2 density-specific pipelines')
+  assert.deepEqual(parsedD12.pipelines.byProgram[0].map((t) => t[3]), [1, 2], 'each pipeline tuple stores its density bitmask')
+  const playD1 = makeStatefulEnv({ record: false, dpr: 1 })
+  playD1.ctx.atumAhead.begin(playD1.canvas, listD12)
+  await playD1.ctx.atumAhead.ready
+  assert.equal(playD1.ctx.atumAhead.pipesAll, 1, 'dpr=1 must filter out dpr=2-only pipeline before queueing')
+  assert.equal(playD1.ctx.atumAhead.pipesWarmed, 1)
+  assert.equal(playD1.draws.length, 1)
+  const playD2 = makeStatefulEnv({ record: false, dpr: 2 })
+  playD2.ctx.atumAhead.begin(playD2.canvas, listD12)
+  await playD2.ctx.atumAhead.ready
+  assert.equal(playD2.ctx.atumAhead.pipesAll, 1, 'dpr=2 must filter out dpr=1-only pipeline before queueing')
+  assert.equal(playD2.ctx.atumAhead.pipesWarmed, 1)
+  // Older 3-element pipeline tuples without density bitmask still work.
+  const legacyPlan = JSON.parse(listD12)
+  legacyPlan.pipelines.byProgram = legacyPlan.pipelines.byProgram.map((arr) => arr.map(([fi, vi, si]) => [fi, vi, si]))
+  const playLegacy = makeStatefulEnv({ record: false, dpr: 1 })
+  playLegacy.ctx.atumAhead.begin(playLegacy.canvas, JSON.stringify(legacyPlan))
+  await playLegacy.ctx.atumAhead.ready
+  assert.equal(playLegacy.ctx.atumAhead.pipesAll, 2, 'legacy 3-element pipeline list must still work')
+  assert.equal(playLegacy.ctx.atumAhead.pipesWarmed, 2)
+
+  // 9. F4: steady 30 fps machine prepares work, bounded postponements guarantee progress under spikes, hidden tab schedules no timers.
+  const fps30 = makeStatefulEnv({ record: false, clock: true })
+  fps30.ctx.atumAhead.begin(fps30.canvas, pipeList)
+  fps30.advance(100)
+  await fps30.ctx.atumAhead.ready
+  fps30.ctx.atumAhead.seen()
+  fps30.ctx.curtain = 'open'
+  for (let i = 0; i < 8; i++) fps30.tickRaf(100 + i * 33.4) // steady 30 fps
+  const linkedBefore30 = fps30.canvas.gl.linked
+  fps30.ctx.atumAhead.soon('town', false)
+  fps30.advance(320)
+  assert.ok(fps30.canvas.gl.linked > linkedBefore30 && fps30.ctx.atumAhead.readyFor('town'), 'steady 30 fps machine must prepare background work instead of starving at 22 ms')
+  // Sustained spike well above steady frame time: postpones initially, then forces 1 single item after bounded postponements.
+  const linkedBeforeSpike = fps30.canvas.gl.linked
+  fps30.tickRaf(500); fps30.tickRaf(620) // 120 ms spike!
+  fps30.ctx.atumAhead.soon('big_sur', false)
+  fps30.advance(120)
+  assert.equal(fps30.canvas.gl.linked, linkedBeforeSpike, 'spike above steady frame time should postpone initially')
+  fps30.advance(600)
+  assert.ok(fps30.canvas.gl.linked > linkedBeforeSpike, 'bounded postponements must eventually make progress on 1 item')
+  // Hidden tab: stops scheduling timers while hidden, resumes on visibilitychange.
+  const hidEnv = makeStatefulEnv({ record: false, clock: true })
+  hidEnv.ctx.atumAhead.begin(hidEnv.canvas, pipeList)
+  hidEnv.advance(100)
+  await hidEnv.ctx.atumAhead.ready
+  hidEnv.ctx.atumAhead.seen()
+  hidEnv.ctx.curtain = 'open'
+  hidEnv.advance(120) // let initial drive settle
+  hidEnv.doc.hidden = true
+  const timersHiddenBefore = hidEnv.getTimers()
+  hidEnv.ctx.atumAhead.soon('town', false)
+  hidEnv.advance(220)
+  assert.equal(hidEnv.getTimers(), timersHiddenBefore, 'must not schedule timers while tab is hidden')
+  hidEnv.doc.hidden = false
+  hidEnv.doc.dispatchEvent(new Event('visibilitychange'))
+  hidEnv.advance(320)
+  assert.equal(hidEnv.ctx.atumAhead.readyFor('town'), true, 'must resume background work when tab becomes visible')
+
+  // 10. F5: flush after fenceSync; an unsignaled fence times out during urgent work, gives up warming, releases waiters, and stops timers.
+  const f5Plan = JSON.parse(pipeList)
+  // Give big_sur (program 3) two pipelines so the first draw creates a fence that blocks the second pipeline.
+  f5Plan.pipelines.byProgram[3].push([0, 0, 0, 1])
+  const stuckEnv = makeStatefulEnv({ record: false, slowSync: false, slowDrawMs: 20 })
+  stuckEnv.ctx.atumAhead.syncTimeoutMs = 40
+  stuckEnv.ctx.atumAhead.begin(stuckEnv.canvas, JSON.stringify(f5Plan))
+  await stuckEnv.ctx.atumAhead.ready
+  // Now stall fences specifically when urgent scene work runs.
+  stuckEnv.setStallSync(true)
+  const beforeUrgFences = stuckEnv.getFenceStats().created
+  const urgentWait = stuckEnv.ctx.atumAhead.soon('big_sur', true)
+  const resolved = await Promise.race([urgentWait.then(() => true), new Promise((r) => setTimeout(() => r(false), 500))])
+  const afterStats = stuckEnv.getFenceStats()
+  assert.ok(afterStats.created > beforeUrgFences, 'F5 test must really create a fence during urgent work')
+  assert.ok(afterStats.flushesAfterFence >= afterStats.created, 'gl.flush() must be called after fenceSync()')
+  assert.equal(resolved, true, 'urgent waiter must resolve after unsignaled fence times out')
+  assert.equal(stuckEnv.ctx.atumAhead.pending('big_sur'), 0, 'pending must reach 0 after warming gives up')
+  assert.equal(afterStats.deleted, afterStats.created, 'timed-out fence must be deleted')
+  await new Promise((r) => setTimeout(r, 80))
+  const timersAfterDone = stuckEnv.getTimers()
+  await new Promise((r) => setTimeout(r, 120))
+  assert.equal(stuckEnv.getTimers(), timersAfterDone, 'timers must stop completely after unsignaled fence gives up')
+
+  // 11. F2 & F3 (engine): drive stays in standby on fresh start (can be dropped via over('drive') and rebuilt via soon('drive', true));
+  // reloading at big_sur then returning to SM via soon('drive', true) builds drive; multi-occasion prefer('big_sur town') boots both.
+  const f2Fresh = makeStatefulEnv({ record: false })
+  f2Fresh.ctx.atumAhead.begin(f2Fresh.canvas, pipeList)
+  await f2Fresh.ctx.atumAhead.ready
+  assert.equal(f2Fresh.ctx.atumAhead.readyFor('drive'), true, 'fresh start compiles drive')
+  const delBeforeDrive = f2Fresh.canvas.gl.linked
+  f2Fresh.ctx.atumAhead.over('drive')
+  assert.ok(f2Fresh.ctx.atumAhead.pending('drive') > 0, 'after over(drive), exclusive drive rows must remain rebuildable in standby')
+  await f2Fresh.ctx.atumAhead.soon('drive', true)
+  assert.equal(f2Fresh.ctx.atumAhead.readyFor('drive'), true, 'returning to drive must rebuild exclusive drive rows')
+  assert.ok(f2Fresh.canvas.gl.linked > delBeforeDrive, 'rebuilding drive must re-link its dropped exclusive program')
+  // Reload at big_sur (prefer('big_sur')), then return to Santa Monica (soon('drive', true)).
+  const bixbyStore = new Map()
+  const f2Save = makeStatefulEnv({ record: false, storage: bixbyStore })
+  f2Save.ctx.atumAhead.prefer('big_sur')
+  const f2Rel = makeStatefulEnv({ record: false, storage: bixbyStore })
+  f2Rel.ctx.atumAhead.begin(f2Rel.canvas, pipeList)
+  await f2Rel.ctx.atumAhead.ready
+  assert.equal(f2Rel.ctx.atumAhead.readyFor('big_sur'), true)
+  assert.ok(f2Rel.ctx.atumAhead.pending('drive') > 0, 'drive is deferred after reload at big_sur')
+  await f2Rel.ctx.atumAhead.soon('drive', true)
+  assert.equal(f2Rel.ctx.atumAhead.readyFor('drive'), true, 'returning from Bixby to SM prepares deferred drive')
+  // Multi-occasion prefer (e.g. evening reload: 'big_sur town' or 'drive evening').
+  const eveStore = new Map()
+  const f3Save = makeStatefulEnv({ record: false, storage: eveStore })
+  f3Save.ctx.atumAhead.prefer('big_sur town')
+  const f3Rel = makeStatefulEnv({ record: false, storage: eveStore })
+  f3Rel.ctx.atumAhead.begin(f3Rel.canvas, pipeList)
+  await f3Rel.ctx.atumAhead.ready
+  assert.equal(f3Rel.ctx.atumAhead.readyFor('big_sur town'), true, 'multi-occasion prefer prepares all named occasions at boot')
+  assert.ok(f3Rel.ctx.atumAhead.pending('drive') > 0, 'unpreferred drive stays deferred during multi-occasion reload')
+
+  // 12. F6: batching GL state save/restore and error drains avoids per-pipeline getParameter/getError IPC overhead.
+  const f6Plan = JSON.parse(pipeList)
+  // Give early program 0 ten distinct valid pipelines (different blend/depth modes on cached FBOs) warmed in one boot batch.
+  for (let k = 1; k < 10; k++) {
+    const si = f6Plan.pipelines.states.push([1, [770, 771, 1, 771], [32774, 32774], k & 1, 513 + (k % 4), k & 1, 0, 1029, 0, 15, 4]) - 1
+    f6Plan.pipelines.byProgram[0].push([0, 0, si, 1])
+  }
+  const f6Env = makeStatefulEnv({ record: false })
+  const f6gl = f6Env.canvas.getContext('webgl2')
+  const f6Before = f6gl.snapshot()
+  f6Env.ctx.atumAhead.begin(f6Env.canvas, JSON.stringify(f6Plan))
+  await f6Env.ctx.atumAhead.ready
+  assert.deepEqual(f6gl.snapshot(), f6Before, 'batched warm must still restore every GL state register')
+  assert.deepEqual(f6gl.badPnames, [], 'batched warm must query only valid WebGL2 pnames')
+  assert.equal(f6Env.ctx.atumAhead.pipesWarmed, 12)
+  assert.ok(f6gl.paramQueries < 120, `too many getParameter calls for 12 batched pipelines: ${f6gl.paramQueries}`)
+  assert.ok(f6gl.errorChecks < 15, `too many synchronous getError calls for 12 batched pipelines: ${f6gl.errorChecks}`)
 }
 console.log('PASS page')
 process.exit()

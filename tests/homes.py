@@ -273,9 +273,34 @@ def court(name, yaw, wide, long, high):
     print(f"PASS court, {name}: one outline round flats and the shed in their court")
 
 
+def caravan(name, yaw, wide, long, pitch, soil):
+    """A home on piers: its floor over the ground, a skirt all the way round and down to it, windows along both sides, steps to its door."""
+    rows = [(box(-wide / 2, -long / 2, 0, long / 2), [pitch, 0.0, 3.3 + pitch * wide / 2]), (box(0, -long / 2, wide / 2, long / 2), [-pitch, 0.0, 3.3 + pitch * wide / 2])] if pitch else [(box(-wide / 2, -long / 2, wide / 2, long / 2), [0.0, 0.0, 3.3])]
+    one = {"at": [-35.0, 60.0], "yaw": yaw, "stacks": [], "roofs": [{"shape": q, "plane": p, "tone": [0.5, 0.5, 0.5]} for q, p in rows]}
+    told = {}
+    for with_ in (True, False):
+        drawn = homes.Drawn()
+        look = dict(homes.LOOK, kind="mobile", seed=7, skin="boards", eaves=True, overhang=0.12, front=0, skirt=("boards", (0.11, 0.23, 0.31)) if with_ else None)
+        told[with_] = homes.draw(drawn, one, soil, look), drawn
+    t, drawn = told[True]
+    more = [k for k in drawn.base.parts if k not in told[False][1].base.parts]
+    assert len(more) == 1, f"{name}: the skirt is {more}"
+    p = np.concatenate([r[0] for r in drawn.base.parts[more[0]]]).reshape(-1, 3)
+    c, s = np.cos(yaw), np.sin(yaw)
+    own = (p[:, [0, 2]] - one["at"]) @ np.array([[c, -s], [s, c]])
+    for k, half in ((0, wide / 2 - (0.12 if pitch else 0)), (1, long / 2 - (0.12 if pitch else 0))):
+        for side in (-1, 1): assert (np.abs(own[:, k] * side - half) < 0.06).any(), f"{name}: no skirt at {'xz'[k]} {side}"
+    ground = soil(p[:, 0], p[:, 2])
+    assert abs(p[:, 1].max() - (t["floor"] - 0.1)) < 0.01 and (p[:, 1] - ground).min() < -0.2, f"{name}: the skirt ends in the air, {(p[:, 1] - ground).min():.2f}"
+    assert len(t["doors"]) == 1 and not t["gates"] and "glass" in str(list(drawn.base.parts) + list(drawn.fine.parts)), f"{name}: {t['doors']}"
+    print(f"PASS caravan, {name}: a skirt round four sides up to {t['floor']:.2f}, one door, no parapet")
+
+
 case("flat", FLAT, lambda x, z: 0.0 * np.asarray(x, float), 17, 0.0, "shingle")
 case("steep", STEEP, lambda x, z: 0.2 * np.asarray(x, float) + 0.05 * np.asarray(z, float), 9, 212.0, "tile")
 garden("avenue_town")
 garden("lane_town")
 court("avenue", 0.3, 18.0, 26.0, 7.0)
 court("lane", -1.1, 14.0, 15.0, 3.2)
+caravan("park", 0.8, 4.6, 11.0, 0.0, lambda x, z: 0.0 * np.asarray(x, float))
+caravan("slope", -0.4, 6.8, 15.0, 0.09, lambda x, z: 0.03 * np.asarray(x, float) + 0.02 * np.asarray(z, float))

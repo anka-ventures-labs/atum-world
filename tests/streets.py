@@ -295,6 +295,17 @@ def stood(folder, bare, rules, at):
 
 def walls_of_things():
     """The same walls as footing.gd makes: a post is a cross, a car has four sides however it stands, a hedge is as wide as it is."""
+    # Two obstacles on a lane, one hidden by the worse one in blocked(). The
+    # other lane is already narrow. Reordering the lanes must keep its allowance.
+    lanes = [{"points": [[x, -12], [x, 12]]} for x in (0, 14)]
+    walls = np.array([[.5, 0, .5, 1], [.8, 3, .8, 4], [14.6, 0, 14.6, 1], [15, 2, 15, 3]])
+    known = envelope.tight(lanes, walls[2:])
+    way = envelope.Way(lanes[::-1])
+    assert way.obstructions([], known).size == 0
+    assert way.obstructions(walls, known).tolist() == [0, 1]
+    assert way.obstructions(walls).tolist() == [0, 1, 2]
+    walls[2, [0, 2]] -= .03
+    assert way.obstructions(walls, known).tolist() == [0, 1, 2]
     assert envelope.posts([[1, 2, 0.4]]).round(3).tolist() == [[0.8, 2, 1.2, 2], [1, 1.8, 1, 2.2]]
     for turn in (0.0, 0.7, -2.0):
         ring = Polygon(envelope.boxes([[5, -3, 1.9, 4.7, turn]])[:, :2])

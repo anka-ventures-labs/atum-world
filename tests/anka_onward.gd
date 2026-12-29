@@ -139,12 +139,42 @@ func soon(folder: String) -> void:
 	var gate := in_world(known.gate)
 	var at := gate + (Vector3(0, 0, -300) if known.side == 3 else Vector3(-300, 0, 0))
 	expect(road.start("one", at, 100.0) and road.stretches.size() == 1 and road.here.complete(at) and road.hills.complete(), "It waits for the next stretch, or is not whole itself")
+	# A stretch that is shown while its ground still arrives (in a browser, around the eye first): the hills give way only where that ground is drawn, and all of it when it is whole.
+	road._eye = at
+	road._give_way()
+	var whole: Vector4 = road.hills.material.get_shader_parameter("gives_way")[0]
+	road.here.land._left.append(Vector2i(0, 0))
+	road._give_way()
+	var part: Vector4 = road.hills.material.get_shader_parameter("gives_way")[0]
+	expect(road._giving and road.hills.material.get_shader_parameter("gives") == 1 and (part.z - part.x) * (part.w - part.y) < (whole.z - whole.x) * (whole.w - whole.y)
+		and part.x >= whole.x - 0.01 and part.z <= whole.z + 0.01 and part.y >= whole.y - 0.01 and part.w <= whole.w + 0.01, "Hills give way where no ground is yet: %s of %s" % [part, whole])
+	road.here.land._left.clear()
+	road._give_way()
+	expect(not road._giving and road.hills.material.get_shader_parameter("gives_way")[0] == whole, "Hills do not give way to ground that is whole")
 	var until := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < until and not (road.stretches.has("two") and road.stretches.two.visible):
 		road.follow(1 / 60.0, at)
 		if road.stretches.has("two"): expect(not road.stretches.two.visible or road.stretches.two.complete(at), "The next stretch is seen before it is whole")
 		OS.delay_msec(2)
 	expect(road.stretches.has("two") and road.stretches.two.visible, "The next stretch does not come")
+	# How fast somebody goes, for asking ahead of them: evened out, and a new zero or being set down elsewhere is no speed.
+	for k in 120: road.follow(1 / 60.0, at + Vector3(49.0, 0, 0) * (k / 60.0))
+	expect(absf(road._going.x - 49.0) < 6.0 and absf(road._going.z) < 0.1, "110 miles an hour are 49 m/s: %s" % road._going)
+	var before_jump := road._going
+	road.follow(1 / 60.0, at + Vector3(5000.0, 0, 0))
+	expect(road._going == before_jump, "A jump is taken for a speed")
+	# Whose ground is wanted where only so many stretches may be held. The one behind lies 300 m beside the road (its own ground is a rectangle, and the road turned),
+	# the one in front begins 1200 m on: by metres alone it would be asked for 300 m before its line.
+	var front := Rect2(1200, -3000, 5000, 6000)
+	var behind := Rect2(-5000, -5000, 5400, 4700)
+	var far := func(box: Rect2, p: Vector2) -> float: return p.distance_to(p.clamp(box.position, box.end))
+	var wanted := func(going: Vector2) -> bool:
+		var later := going * road.ahead
+		return Road.sooner(far.call(front, Vector2.ZERO), far.call(front, later), far.call(behind, Vector2.ZERO), far.call(behind, later))
+	expect(wanted.call(Vector2(49, 0)) and wanted.call(Vector2(24.6, 0)), "A car at 110 or 55 miles an hour is not given the stretch in front 30 s before its line")
+	expect(not wanted.call(Vector2(1.4, 0)) and not wanted.call(Vector2.ZERO), "Somebody on foot loses the stretch behind 1200 m before the next")
+	expect(not wanted.call(Vector2(-49, 0)) and not wanted.call(Vector2(0, -49)), "Whoever drives back, or towards the stretch behind, loses it")
+	expect(Road.sooner(200.0, 200.0, 300.0, 300.0), "What is nearer now is not wanted")
 	road.free()
 	road = Road.new()
 	road.look = {"scans": Scans.new(), "ground": {"plants": "a", "soil": "b", "rock": "c", "cliff": "d"}}

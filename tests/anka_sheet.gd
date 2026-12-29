@@ -16,7 +16,31 @@ func check(good: bool, what: String) -> void:
 func _initialize() -> void: run.call_deferred(OS.get_cmdline_user_args()[0])
 
 
+# Whether a linear colour's chromaticity (CIE 1931, D65) lies inside four corners given in order, and how much of all light it is.
+func inside(colour: Color, corners: Array) -> bool:
+	var x := 0.4124564 * colour.r + 0.3575761 * colour.g + 0.1804375 * colour.b
+	var y := 0.2126729 * colour.r + 0.7151522 * colour.g + 0.0721750 * colour.b
+	var z := 0.0193339 * colour.r + 0.1191920 * colour.g + 0.9503041 * colour.b
+	var p := Vector2(x, y) / (x + y + z)
+	var turn := 0.0
+	for k in corners.size():
+		var a: Vector2 = corners[k]
+		var b: Vector2 = corners[(k + 1) % corners.size()]
+		var side := (b - a).cross(p - a)
+		if side != 0.0 and turn != 0.0 and signf(side) != signf(turn): return false
+		if side != 0.0: turn = side
+	return true
+
+
 func run(work: String) -> void:
+	# Paint by numbers: the yellow line and the white one lie inside the boxes that the United States set for pavement markings by day
+	# (23 CFR 655, appendix to subpart F, table 5), and are brighter than its 25 and 35 % of all light.
+	var yellow: Color = Sheet.TINTS.line_yellow[1]
+	var white: Color = Sheet.TINTS.line_white[1]
+	check(inside(yellow, [Vector2(0.560, 0.440), Vector2(0.490, 0.510), Vector2(0.420, 0.440), Vector2(0.460, 0.400)]) and yellow.get_luminance() > 0.25 and yellow.g / yellow.r > 0.62,
+		"the yellow line is the federal yellow, and not orange: %s" % yellow)
+	check(inside(white, [Vector2(0.355, 0.355), Vector2(0.305, 0.305), Vector2(0.285, 0.325), Vector2(0.335, 0.375)]) and white.get_luminance() > 0.35, "the white line is the federal white: %s" % white)
+	check(not inside(Color(0.60, 0.12, 0.02), [Vector2(0.560, 0.440), Vector2(0.490, 0.510), Vector2(0.420, 0.440), Vector2(0.460, 0.400)]), "orange is taken for yellow")
 	# The avenue has a photograph and is dressed before anything of it is there, the lane has none and is dressed afterwards.
 	for row in [["avenue_town", true], ["lane_town", false]]:
 		var town := Town.new()
