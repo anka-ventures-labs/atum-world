@@ -11,9 +11,10 @@ var loose := {} # wheel id -> world-space RigidBody3D
 var damage := {} # estimated wear of that wheel's suspension and axle, 0..1
 const Cooling := preload("cooling.gd")
 var cooling: Cooling
+var transmission := 1. # remaining torque fraction after mount failure
 var _power := 1.
 var power: float:
-	get: return _power * (cooling.factor if cooling else 1.)
+	get: return transmission * _power * (cooling.factor if cooling else 1.)
 	set(value): _power = value
 var _drive := 0.
 # 6.0, independent drive units. Values are cumulative strain, before
@@ -116,7 +117,7 @@ func _refresh(shell) -> void:
 
 
 func connected(key: String) -> float:
-	return _available[key] * (cooling.factor if cooling else 1.)
+	return transmission * _available[key] * (cooling.factor if cooling else 1.)
 
 
 
@@ -209,6 +210,7 @@ func step(shell) -> void:
 			w.deflect = broken[key] - rack * (1. - .75 * absf(camber) / .25)
 		var centre: Vector3 = w.center + by + Vector3.UP * (.055 * damage[key] + (.057 if w.failed else 0.))
 		if _links: centre.y += drop[key]
+		if shell.wheel_load: centre.y += w.get("mount_rise",0.)
 		if w.stop.position != centre: w.stop.position = centre
 	if _split: _refresh(shell)
 
@@ -263,6 +265,10 @@ func _release(shell, key: String, carried: Vector3, restoring := false) -> Rigid
 	# separates the wheel from the arch, with a small recoil on the car.
 	var velocity: Vector3 = shell.linear_velocity + shell.angular_velocity.cross(shell.global_basis * (at - shell.center_of_mass))
 	var kick := (carried - velocity).limit_length(4.) * .55 + side * 3.15 + Vector3.UP * 1.65
+	if shell.wheel_load and not restoring:
+		# The hub already carries the current travel in its visible transform.
+		# Use its relative vertical motion in place of the stock upward kick.
+		kick += shell.global_basis.y * clampf(w.hub_speed,-4.,4.) - Vector3.UP * 1.65
 	wheel.linear_velocity = velocity + kick
 	wheel.angular_velocity = spin.limit_length(62.) + shell.global_basis.z * signf(at.x) * 2.4
 	wheel.angular_damp = .24
@@ -336,6 +342,7 @@ func restore(shell, data: Dictionary) -> void:
 
 func reset(shell) -> void:
 	if cooling: cooling.reset()
+	transmission = 1.
 	broken.clear()
 	locked.clear()
 	drag = 0.

@@ -4,6 +4,7 @@ extends RefCounted
 ## Build lazily on crush, never per tick or while Jolt reports contacts.
 const Wreck := preload("wreck.gd")
 const ACROSS := [-1.,-.61,-.36,-.15,.15,.36,.61,1.]
+const BULKHEADS := [-1.,-.4,.4,1.]
 const ALONG := [-1.,-.55,-.20,0.,.20,.55,1.]
 const ROOF := [-1.,0.,1.]
 const WHOLE := [-1.,1.]
@@ -39,17 +40,20 @@ func update() -> void:
 	var side_damage:=maxf(d[2],d[3])>.01
 	var roof_damage:=d[4]>.01
 	var floor_damage:=_wreck.rails!=Vector4.ZERO
+	var frame:=_wreck.sections!=null and (_wreck.sections.work>0. or floor_damage)
 	if not active and not (end_damage or side_damage or roof_damage or floor_damage): return
 	_used=0
 	active=end_damage or side_damage or roof_damage or floor_damage
 	_stock[0].disabled=active
-	_stock[1].disabled=side_damage or roof_damage
+	_stock[1].disabled=side_damage or roof_damage or (frame and active)
 	if active:
 		# Split only across damaged faces. At most 42 lower hulls when
-		# the ends and a side have both been pressed. Common case is 7.
+		# ends and a side are pressed. A nose hit takes 7, or 21
+		# when the lower layer also follows the two bulkheads.
 		var xs:=ACROSS if end_damage else (ROOF if floor_damage else WHOLE)
-		_layer(_stock[0], xs, ALONG if side_damage or floor_damage else WHOLE, false)
-		if _stock[1].disabled: _layer(_stock[1],ROOF if roof_damage else WHOLE,ALONG,true)
+		var zs:=ALONG if side_damage else (BULKHEADS if frame else (ALONG if floor_damage else WHOLE))
+		_layer(_stock[0], xs, zs, false)
+		if _stock[1].disabled: _layer(_stock[1],ROOF if roof_damage else WHOLE,ALONG if side_damage or roof_damage else WHOLE,true)
 	for i in range(_used,cells.size()): cells[i].disabled=true
 	revisions+=1
 
@@ -62,10 +66,13 @@ func _layer(stock: CollisionShape3D, xs: Array, zs: Array, cab: bool) -> void:
 			var moved:=point(p)
 			var bottom:=moved-Vector3.UP*half.y
 			var top:=moved+Vector3.UP*half.y
+			var rise:=_wreck.sections.offset(p).y if _wreck.sections else 0.
+			bottom.y+=rise
+			top.y+=rise
 			if cab:
 				var roof:=_wreck.at(p+Vector3.UP*half.y)
-				top.y+=clampf(roof.y,-half.y*1.52,0.)
-			elif _wreck.rails!=Vector4.ZERO:
+				top.y+=clampf(roof.y-rise,-half.y*1.52,0.)
+			elif not _wreck.sections and _wreck.rails!=Vector4.ZERO:
 				bottom.y+=clampf(_wreck.at(p-Vector3.UP*half.y).y,0.,half.y*.7)
 			grid.append(bottom)
 			grid.append(top)
@@ -110,8 +117,9 @@ func includes(p:Vector3, allowance:float) -> bool:
 	var box:=_stock[0]
 	var h:Vector3=box.shape.size*.5
 	var mid:=box.position
-	if absf(p.y-mid.y)>h.y+allowance: return false
-	if _wreck.rails!=Vector4.ZERO:
+	var rise:=_wreck.sections.offset(p).y if _wreck.sections else 0.
+	if absf(p.y-mid.y-rise)>h.y+allowance: return false
+	if not _wreck.sections and _wreck.rails!=Vector4.ZERO:
 		var floor_y:=mid.y-h.y
 		var bend:=_wreck.at(Vector3(p.x,floor_y,p.z)).y
 		if p.y < floor_y+clampf(bend,0.,h.y*.7)-allowance: return false

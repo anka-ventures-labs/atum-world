@@ -1,5 +1,11 @@
 # Change log
 
+## Living physics 12.0 · 29 December 2026
+
+Atum World gains optional yielding front, cabin and rear members, moving wheel hubs, compliant tyres, breakable drive unit supports and bent shields that drag against static surfaces. The frame and panels share impact work and deform the same visual and collision geometry. The saved damage affects the next drive. The underlying chassis remains a single Jolt rigid body.
+
+The [structural trials](tools/impact/README.md#structural-vehicle-physics-120) add five launches and retain the six weight trials, with matched 11.0 settings, a dedicated save and 60 Hz readings. Test fixtures stay in the review scene. Five new tests cover the shared models and playable controller. No new third-party assets. Material strengths are estimates and the target frame rate remains unverified.
+
 ## Living physics 11.0 · 28 December 2026
 
 Atum World gains optional vehicle inertia from mass and dimensions, progressive spring and damper loading, staged roof deformation, persistent floor rail bending and fitted compartments for three stock cars. The crush solver reuses strength profiles and integrates only load-bearing columns. Earlier vehicle options and saves remain available.

@@ -3,6 +3,7 @@ extends Node
 ## share LivingRun. The crash lab can still run as its own scene.
 const Live:=preload("living_run.gd")
 const Cross:=preload("junction.gd")
+const FrameTest:=preload("frame_run.gd")
 const WeightTest:=preload("weight_run.gd")
 const WreckTest:=preload("wreck_run.gd")
 const Pile:=preload("pileup.gd")
@@ -15,6 +16,7 @@ const Motor:=preload("res://addons/anka_world/audio/car_sound.gd")
 const Voices:=preload("res://addons/anka_world/audio/voices.gd")
 const SAMPLES:="res://assets/sounds/everyday/sounds"
 const DT:=1./60.
+@export var open_frame:=false
 @export var open_weight:=false
 @export var open_wreck:=false
 @export var open_pileup:=false
@@ -29,6 +31,7 @@ var lab:Node
 var reduced:=false
 var slow:=false
 var save_path:=Live.SAVE
+var frame_path:="user://frame-12.save"
 var weight_path:="user://weight-11.save"
 var wreck_path:="user://wreck-10.save"
 var pile_path:="user://pileup-9.save"
@@ -41,7 +44,8 @@ func _ready() -> void:
 func build() -> void:
 	_rate=Engine.time_scale
 	shelf=Bank.open(SAMPLES+".json",SAMPLES+".bin")
-	if open_weight: crossing(9)
+	if open_frame: crossing(15+FrameTest.HEAD_ON)
+	elif open_weight: crossing(9)
 	elif open_wreck: crossing(6)
 	elif open_pileup: crossing(4)
 	elif open_junction: crossing()
@@ -75,7 +79,13 @@ func start(auto:=true,restored:={},test_speed:=0.,barrier_mode:=0,cross:=0,revis
 	cam.fresh=true
 	cam.make_current()
 	var incident:Dictionary=restored.get("incident",{})
-	if cross>=9 or incident.get("weight_run",false):
+	if cross>=15 or incident.get("frame_run",false):
+		var frame:=FrameTest.new()
+		frame.trial=incident.get("trial",cross-15)
+		frame.structural=incident.get("structural",revised)
+		run=frame
+		cam.view=Rig.ROAD
+	elif cross>=9 or incident.get("weight_run",false):
 		var trial:=WeightTest.new()
 		trial.trial=incident.get("trial",cross-9)
 		trial.modern=incident.get("modern",revised)
@@ -147,11 +157,12 @@ func _step() -> void:
 	cam.track(run,dt)
 	voices.listener=cam.global_position
 	var loop=run.player.mechanics.cooling
-	motor.sync(dt,cam.global_position,{"inside":cam.view in [Rig.BELT,Rig.DASH,Rig.CABIN],"awake":not loop or not loop.failed,
-		"horn":Input.is_physical_key_pressed(KEY_J),"load":absf(run.player.drive_force)/13200.*(loop.factor if loop else 1.)})
+	motor.sync(dt,cam.global_position,{"inside":cam.view in [Rig.BELT,Rig.DASH,Rig.CABIN],"awake":(not loop or not loop.failed) and run.player.mechanics.transmission>0.,
+		"horn":Input.is_physical_key_pressed(KEY_J),"load":absf(run.player.drive_force)*run.player.mechanics.transmission/13200.*(loop.factor if loop else 1.)})
 	dash.queue_redraw()
 
 func snapshot_path()->String:
+	if run is FrameTest: return frame_path
 	if run is WeightTest: return weight_path
 	if run is WreckTest: return wreck_path
 	if run is Pile: return pile_path
@@ -194,11 +205,15 @@ func _input(event:InputEvent) -> void:
 			crossing(4,run.latest if run is Pile else true)
 		KEY_M:
 			crossing(5,run.latest if run is Pile else true)
+		KEY_E,KEY_F6,KEY_F7,KEY_F8,KEY_F10:
+			var which:=[KEY_E,KEY_F6,KEY_F7,KEY_F8,KEY_F10].find(key)
+			crossing(15+FrameTest.HEAD_ON+which,run.structural if run is FrameTest else true)
 		KEY_Q:
 			crossing(9)
 		KEY_P,KEY_O,KEY_K,KEY_U,KEY_Y,KEY_F:
 			var index:=[KEY_P,KEY_O,KEY_K,KEY_U,KEY_Y,KEY_F].find(key)
-			if run is WeightTest or index>=WeightTest.DROP:
+			if run is FrameTest: crossing(15+index,run.structural)
+			elif run is WeightTest or index>=WeightTest.DROP:
 				crossing(9+index,run.modern if run is WeightTest else true)
 			else: crossing(6+index,run.enabled if run is WreckTest else true)
 		KEY_X,KEY_Z,KEY_G:
@@ -208,7 +223,8 @@ func _input(event:InputEvent) -> void:
 				cam.fresh=true
 				dash.notice(dash.VIEWS[cam.view])
 		KEY_V:
-			if run is WeightTest: crossing(9+run.trial,not run.modern)
+			if run is FrameTest: crossing(15+run.trial,not run.structural)
+			elif run is WeightTest: crossing(9+run.trial,not run.modern)
 			elif run is WreckTest: crossing(6+run.trial,not run.enabled)
 			elif run is Pile: crossing(5 if run.squeeze else 4,not run.latest)
 			elif run is Cross: crossing(2 if run.mirror else (3 if run.swap else 1),not run.revised)

@@ -1,7 +1,8 @@
 extends SceneTree
-## -- [weight [drop|roof|floor]] [wreck] [pier|coolant] [nose|inside|windshield] [pileup] [squeeze] [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
+## -- [frame [head|offset|rear|kerb|ramp]] [weight [drop|roof|floor]] [wreck] [pier|coolant] [nose|inside|windshield] [pileup] [squeeze] [old] [mirror] [swap] [low] [high|cabin|dash|shop] [record DIR] [from TICK] [to TICK]
 ## Capture one frame per draw. For all collision samples use --fixed-fps 60.
 const Scene:=preload("junction.gd")
+const FrameTrial:=preload("frame_run.gd")
 const MassTrial:=preload("weight_run.gd")
 const Destruction:=preload("wreck_run.gd")
 const Rig:=preload("living_camera.gd")
@@ -29,10 +30,19 @@ func start()->void:
 	if "dash" in args: camera.view=Rig.DASH
 	if "shop" in args: camera.view=Rig.SHOP
 	root.add_child(camera)
-	if "weight" in args or "wreck" in args:
-		if "weight" in args:
-			street=MassTrial.new()
-			street.modern="old" not in args
+	if "frame" in args or "weight" in args or "wreck" in args:
+		if "weight" in args or "frame" in args:
+			if "frame" in args:
+				street=FrameTrial.new()
+				street.structural="old" not in args
+				if "head" in args: street.trial=FrameTrial.HEAD_ON
+				if "offset" in args: street.trial=FrameTrial.OFFSET
+				if "rear" in args: street.trial=FrameTrial.REAR_END
+				if "kerb" in args: street.trial=FrameTrial.KERB
+				if "ramp" in args: street.trial=FrameTrial.RAMP
+			else:
+				street=MassTrial.new()
+				street.modern="old" not in args
 			if "drop" in args: street.trial=MassTrial.DROP
 			if "roof" in args: street.trial=MassTrial.ROOF
 			if "floor" in args: street.trial=MassTrial.FLOOR
@@ -122,8 +132,25 @@ func advance()->void:
 		row.twist=rad_to_deg(car.shell_load.twist) if car.shell_load else 0.
 		row.secondary=street.loose_hits.secondary
 		row.work=street.loose_hits.work
+	if street is FrameTrial:
+		row.structure=street.cars.map(structure)
+		row.kerb=street.kerb_time
 	trace.append(row)
 	if folder=="" and tick==last: finish()
+
+func structure(car)->Dictionary:
+	var frame=car.car.wreck.sections
+	var engine=car.power_mounts
+	var wheel:Dictionary=car.wheels["wheel-fl"]
+	return {"front":frame.front*1000. if frame else 0.,"cabin":frame.cabin*1000. if frame else 0.,
+		"rear":frame.rear*1000. if frame else 0., "twist":rad_to_deg(frame.twist) if frame else 0.,
+		"work":frame.work if frame else 0., "mounts":engine.failed if engine else 0,
+		"shift":engine.offset.length()*1000. if engine else 0., "transmission":car.mechanics.transmission,
+		"stops":car.wheel_load.stops if car.wheel_load else 0, "deflection":wheel.get("deflection",0.)*1000.,
+		"travel":wheel.travel*1000., "load":wheel.load, "hub":wheel.get("hub_speed",0.),
+		"plates":car.skid_plate.loaded if car.skid_plate else 0,
+		"drag":car.skid_plate.drag if car.skid_plate else 0., "scrape_work":car.skid_plate.work if car.skid_plate else 0.,
+		"vertical":car.linear_velocity.y,"pitch":rad_to_deg(car.global_rotation.x)}
 
 func reading(car)->Array:
 	var p:Vector3=car.position
@@ -153,6 +180,7 @@ func finish()->void:
 	if street is MassTrial:
 		data.version=11 if street.modern else 10
 		data.trial=street.trial
+	if street is FrameTrial: data.version=12 if street.structural else 11
 	if folder or "log" in args:
 		if not folder:
 			folder=args[args.find("log")+1]
@@ -163,5 +191,8 @@ func finish()->void:
 	print("JUNCTION ",JSON.stringify(trace.back())," timing ",stats)
 	var ok:=last<66 or street.first>0.
 	if street is MassTrial and street.trial>=MassTrial.DROP: ok=last<66 or street.first_touch>0.
+	if street is FrameTrial and street.trial>=FrameTrial.HEAD_ON:
+		ok=last<66 or (street.kerb_time>0. if street.trial==FrameTrial.KERB else street.first>0.)
+	if street is FrameTrial and street.trial==FrameTrial.RAMP: ok=last<80 or street.max_tilt>.4
 	if ok: print("ANKA JUNCTION OK")
 	quit(int(not ok))

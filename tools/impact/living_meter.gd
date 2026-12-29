@@ -38,6 +38,7 @@ func _draw() -> void:
 	var factor:=clampf(minf(size.x/1100.,size.y/620.),.48,1.36)
 	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*factor)
 	var extent:=size/factor
+	var frame:bool=run.mode=="frame"
 	var weighted:bool=run.mode=="weight"
 	var wreck:bool=run.mode=="wreck"
 	var highway:bool=run.mode=="pileup"
@@ -52,8 +53,8 @@ func _draw() -> void:
 	var signal_color:=MINT if power>.92 else GOLD if power>.3 else RED
 	panel(24,22,260,44)
 	panel(24,22,5,44,MINT)
-	label(44,50,"ATUM    /    WEIGHT" if weighted else "ATUM    /    WRECK" if wreck else "ATUM    /    PILEUP" if highway else ("ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO"),18)
-	label(231,50,("11.0" if run.modern else "10.0") if weighted else "10.0" if wreck and run.enabled else "9.0" if wreck or (highway and run.latest) else ("8.0" if highway or (crossing and run.revised) else "7.0"),16,MINT)
+	label(44,50,"ATUM    /    FRAME" if frame else "ATUM    /    WEIGHT" if weighted else "ATUM    /    WRECK" if wreck else "ATUM    /    PILEUP" if highway else ("ATUM    /    JUNCTION" if crossing else "ATUM    /    MERCADO"),18)
+	label(231,50,("12.0" if run.structural else "11.0") if frame else ("11.0" if run.modern else "10.0") if weighted else "10.0" if wreck and run.enabled else "9.0" if wreck or (highway and run.latest) else ("8.0" if highway or (crossing and run.revised) else "7.0"),16,MINT)
 	if run.clock<until:
 		panel(24,73,260,35)
 		label(43,97,text,15,GOLD)
@@ -75,6 +76,30 @@ func _draw() -> void:
 	panel(24,y-32,200,28)
 	var mode:="BRAKE" if automatic and run.brake_trial else ("DEMO" if automatic else "MANUAL")
 	label(39,y-12,mode+"    /    "+VIEWS[cam.view].to_upper(),13)
+	if frame and not guide:
+		var top:=116. if run.clock<until else 74.
+		var target=run.focus_car()
+		var beam=target.car.wreck.sections
+		var engine=target.power_mounts
+		var wheel:Dictionary=target.wheels["wheel-fl"]
+		var model:="DEFENDER"
+		if run.trial==run.REAR_END: model="S90"
+		elif run.trial in [run.CABIN,run.HEAD_ON,run.OFFSET]: model="MODEL Y"
+		panel(24,top,273,121)
+		label(42,top+22,run.NAMES[run.trial]+"    /    "+model,14,GOLD)
+		if run.trial in [run.KERB,run.DROP]:
+			label(42,top+44,"Front left hub   %+.0f mm"%(wheel.travel*1000.),14)
+			label(42,top+66,"Tyre load   %d N"%roundi(wheel.load),14)
+			label(42,top+88,"Body rise   %+.2f m/s"%target.linear_velocity.y,14,MUTED)
+		elif beam:
+			label(42,top+44,"Front   %d     Cell   %d     Rear   %d"%[roundi(beam.front*1000.),roundi(beam.cabin*1000.),roundi(beam.rear*1000.)],14)
+			label(42,top+66,"Stroke in mm      Twist   %+.1f°"%rad_to_deg(beam.twist),14,MUTED)
+			label(42,top+88,"Mounts broken   %d / 4"%engine.failed,14,RED if engine.failed else MINT)
+		else:
+			label(42,top+44,"Peak crush   %d mm"%roundi(Array(target.car.wreck.depth).max()*1000.),14)
+			label(42,top+66,"11.0   /   Fixed power unit",14,MUTED)
+			label(42,top+88,"Panes lost   %d"%target.car.glazing.broken_count,14)
+		label(42,top+110,"Tilt   %d°      Parts off   %d"%[roundi(rad_to_deg(acos(clampf(target.global_basis.y.y,-1.,1.)))),target.mounts.loose.size()],14,GOLD)
 	if weighted and not guide:
 		var top:=116. if run.clock<until else 74.
 		var target=run.focus_car()
@@ -136,6 +161,7 @@ func _draw() -> void:
 		label(42,140,"NOSE    %3d mm     /    %s"%[roundi(car.car.wreck.depth[0]*1000.),run.Barrier.NAMES[run.barrier_mode]],14,GOLD)
 	if not guide:
 		var help:="WASD   Drive     3–5   Crash tests     H   Controls" if automatic else "Space   Brake     0   Demo     H   Controls"
+		if frame: help="E   Head-on    F6–F8   Trials    F10   Roll    V   Compare    H   Help"
 		if weighted: help="P / O / K   Crashes     U / Y / F   Drops     V   Compare     H   Help"
 		if wreck: help="P / O / K   Trials     V   Compare     X / Z / G   Inspect     H   Help"
 		if highway: help="9 / M   Trials     V   Compare     C   Views     B / N   Cabin     H   Help"
@@ -149,8 +175,9 @@ func _draw() -> void:
 		["R  /  0","From rest or replay demo"],["1  /  2","Brake from 100 or 120 km/h"],
 		["3 / 4 / 5","Wall, left or right corner"],
 		["6 / 7 / 8","Crossing, mirror, swap cars"],["9 / M","Motorway or double impact"],
-		["P / O / K","Roll, electric or diesel pillar"],["X / Z / G","Bodywork, cabin or glass"],
-		["Q","Return to 11.0 rollover"],["U / Y / F","Wheel, roof or floor landing"],
+		["P / O / K","Pileup, EV or diesel pillar"],["X / Z / G","Bodywork, cabin or glass"],
+		["Q","Return to 11.0 motorway"],["U / Y / F","Wheel, roof or floor landing"],
+		["E / F6","Head-on or offset collision"],["F7 / F8 / F10","Rear, kerb or trip ramp"],
 		["V","Compare physics versions"],
 		["C","Chase, street, overhead, shop"],
 		["B / N / I","Driver, both seats or damage"],["T  /  L","Slow motion or reduce effects"],
@@ -161,5 +188,5 @@ func _draw() -> void:
 	label(x+22,111,"STREET CONTROLS",18,MINT)
 	label(x+309,111,"H  Close",15,MUTED)
 	for i in lines.size():
-		label(x+22,141+i*24,lines[i][0],15,GOLD)
-		label(x+143,141+i*24,lines[i][1],15)
+		label(x+22,138+i*22,lines[i][0],15,GOLD)
+		label(x+143,138+i*22,lines[i][1],15)

@@ -21,6 +21,8 @@ const CLIP := Color("d6d9d7bb")
 const PIPE := Color("948574ac")
 var _tool: SurfaceTool
 var electric := false
+var power_pivot := Vector3.ZERO # engine block or front drive housing
+var _moving := false
 
 
 func setup(car: Car) -> void:
@@ -31,8 +33,9 @@ func setup(car: Car) -> void:
 	var count := int(paint.mesh.surface_get_array_index_len(0) / 3)
 	if not FIT.has(count): return
 	electric = car.sheet.has("port")
+	var fit: Vector4 = FIT[count]
+	power_pivot = Vector3(0.,fit.w+.107,-car.axle*.5) if electric else Vector3(0.,fit.y-.12,(fit.x+fit.z)*.5)
 	if not paint.mesh.has_meta(CACHE):
-		var fit: Vector4 = FIT[count]
 		_tool = SurfaceTool.new()
 		_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_compartment(fit.x, fit.y, fit.z)
@@ -51,6 +54,16 @@ func setup(car: Car) -> void:
 	material_override = mat
 	cast_shadow = paint.cast_shadow
 	extra_cull_margin = .4
+
+
+# Mark a rigid subassembly inside the same shared mesh. Each car owns
+# its shader transform. The ordinary 11.0 bay leaves mounted false.
+func power_pose(offset: Vector3, rotation: Vector3) -> void:
+	if not material_override: return
+	var turn := Basis.from_euler(rotation)
+	var pose := Transform3D(turn, power_pivot + offset - turn * power_pivot)
+	material_override.set_shader_parameter("unit_pose", Projection(pose))
+	material_override.set_shader_parameter("mounted", true)
 
 
 func _compartment(front: float, y: float, rear: float) -> void:
@@ -108,6 +121,7 @@ func _frunk(y: float, z: float) -> void:
 
 
 func _engine(y: float, z: float) -> void:
+	_moving = true
 	_box(0,y-.16,z,.51,.41,.54,IRON)
 	_box(0,y+.036,z+.044,.55,.108,.385,RUBBER)
 	_box(0,y-.061,z-.305,.476,.129,.066,COVER)
@@ -129,6 +143,7 @@ func _engine(y: float, z: float) -> void:
 		var b := a+Vector3(0,.143,.043)
 		_tube(a,b,.041,ALLOY)
 		_tube(b,b+Vector3(0,.041,.106),.041,ALLOY)
+	_moving = false
 	_box(.399,y-.073,z+.114,.18,.273,.28,BLACK)
 	_box(.399,y+.062,z+.114,.196,.027,.285,COVER)
 	_box(.438,y+.08,z+.018,.064,.035,.063,Color("b2242109"))
@@ -155,7 +170,9 @@ func _floor(axle: float, y: float) -> void:
 			_box(.436*end,y+.032,z,.198,.059,.331,COVER)
 			for sign_ in [-1,1]: _bolt(.411*end,y+.001,z+.121*sign_)
 		_box(0,y+.044,z-.182*side,.928,.058,.086,IRON)
+		_moving = electric and side < 0
 		_box(0,y+.107,z,.94,.147,.59,COVER)
+		_moving = false
 		_box(.5*side,y+.053,0,.103,.093,2.*axle,IRON)
 		for i in 9: _bolt(.50*side,y+.002,-1.20+i*.30)
 		_tube(Vector3(-.65,y+.132,z),Vector3(.65,y+.132,z),.052,IRON)
@@ -208,6 +225,7 @@ func _tube(a: Vector3, b: Vector3, radius: float, c: Color, sides := 10) -> void
 
 
 func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, color: Color) -> void:
+	_tool.set_uv(Vector2.RIGHT if _moving else Vector2.ZERO)
 	_tool.set_color(color)
 	_tool.set_normal(normal)
 	for point in [a,b,c,a,c,d]: _tool.add_vertex(point)

@@ -1,5 +1,70 @@
 # Atum impact review
 
+## Structural vehicle physics 12.0
+
+Run `godot --path . tools/impact/frame.tscn` in Godot 4.7.2 with Jolt. Start with **E**, then try **F6**. Keep the same view and press **V** to replay the trial with the 11.0 vehicle model. Each run starts from the same poses and speeds. A fresh simulation can resolve simultaneous contacts in a different order. **T** slows play and **L** reduces effects.
+
+| Key | Trial |
+| --- | --- |
+| E | Head-on, orange Model Y at 57.6 km/h against blue S90 at 50.4 km/h |
+| F6 | Same pair and speeds with centrelines 1.08 m apart |
+| F7 | Defender at 75.6 km/h catches S90 at 14.4 km/h, offset 0.49 m |
+| F8 | Defender at 39.6 km/h over a 120 mm kerb under the left wheels |
+| F10 | Defender at 75.6 km/h, left wheels on a 25° ramp |
+| P | Five-car motorway collision with the Model Y at 120 km/h |
+| O / K | Model Y or Defender into a concrete pillar at 100 km/h |
+| U / Y / F | Suspension landing, roof landing or offset floor strike |
+| X / Z / G | Close, cabin or glass view. Try X with F8, Z with F6 |
+| C / H / F2 | Cycle camera, help or clean view |
+| F5 / F9 | Save settled damage or restore from `user://frame-12.save` |
+| Q | Leave these trials for the original 11.0 motorway |
+
+The upper display follows the blue Defender in P and the player elsewhere. Front, cell and rear are maximum permanent member displacements in millimetres. Twist is the difference between the rail angles at the two ends. The lower display always follows the player's car. DRIVE estimates remaining propulsion. Steering, braking and manual driving use the earlier controls. Reload starts with stopped cars and retains frame shape, bent shields, torn engine supports and wheel damage. Older saves remain separate.
+
+The two oncoming launches start 21 m apart. The rear trial starts with 15 m between origins. The drivers hold their lines in these three trials. The kerb measures 0.65 × 0.12 × 1.4 m. The ramp is 0.74 m wide and 3.6 m long with a 0.2 m thick contact box. These are estimated test fixtures. Wheel and body contacts produce the rotation. There is no launch spin or scripted overturn. P keeps the earlier traffic, braking and avoidance.
+
+### Matched recordings
+
+| Measurement in one pair of takes | 11.0 | 12.0 |
+| --- | ---: | ---: |
+| E · Model Y drive remaining | 45.5% | 22.8% |
+| E · steering wheel intrusion | 40.4 mm | 23.6 mm |
+| F6 · steering wheel intrusion | 9.1 mm | 21.2 mm |
+| F7 · peak speed of the struck S90 | 49.54 km/h | 49.53 km/h |
+| F8 · peak spring compression across loaded corners | 56 mm | 92 mm |
+| F10 · peak Defender tilt from upright | 142.7° | 177.0° |
+| P · peak Defender tilt from upright | 121.3° | 42.0° |
+| P · peak Defender centre height | 2.00 m | 1.39 m |
+| P · vehicles involved | 4 | 5 |
+
+In E the Model Y front members displaced up to 105 mm, with no permanent cell stroke. Two of four motor supports failed. In F6 the front and cell readings reached 139 and 8.5 mm. The shift of the motor peaked at 83 mm. In F7 the S90 rear took 35 mm of frame movement while its front stayed straight. The striking Defender took 76 mm at the front. The rear trial shows how similar the overall motion can remain with different local damage. Never add the maximum sheet and member values to estimate a dent. They can occur at different positions.
+
+The motorway SUV in 12.0 stayed upright, lost one wheel and broke all four mounts. The ramp trial rolled it across its roof. These two outcomes are sensitive to initial contact. The ramp is a separate experiment. See the [model assumptions](../../addons/anka_world/vehicles/README.md#structural-vehicle-physics-120) and [probe results](../../addons/anka_world/vehicles/sections.md#reproduce) before using the numbers. The car still rides on one rigid chassis. Arch and tread clipping can occur over sharp edges. The support response is one-way and the unit stays inside its bay. These measurements have no matched-camera crash-film validation.
+
+### Recording and regression tests
+
+Use a fresh output folder per take. The proof script defaults to the motorway. Add `head`, `offset`, `rear`, `kerb`, `ramp`, `pier`, `coolant`, `drop`, `roof` or `floor`. Add `old` to run 11.0 in the same scene. The camera can also take `nose`, `inside`, `windshield` or `high`. Use `low` for reduced effects.
+
+```sh
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- frame log /tmp/atum-p12 to 212
+godot --headless --fixed-fps 60 --path . --script tools/impact/junction_proof.gd -- frame old log /tmp/atum-p11 to 212
+godot --path . --rendering-method gl_compatibility --resolution 768x432 --fixed-fps 30 --disable-vsync --audio-driver Dummy --script tools/impact/junction_proof.gd -- frame offset record /tmp/atum-offset12 from 2 to 148
+godot --headless --fixed-fps 60 --path . --script tests/anka_frame12.gd
+```
+
+The recordings sample 60 Hz physics, save every second frame and hold the captured frames for slow replays. The driving films use the recorded event stream and `block_audio.py` for sound. The separate inspection rig hides the bonnet and bumper and applies prescribed inputs to isolate the supports. The five new scripts in `tests/run.sh things` cover sections, mounts, wheels, shield drag and the playable controls with version switching and save restoration.
+
+### Timing the five-car trial
+
+Godot 4.7.2 on shared Linux, six headless runs of 210 physics ticks in the order 11, 12, 12, 11, 11, 12. These are ranges in milliseconds between consecutive physics callbacks, including simulation, effects and trace sampling. The measurements below were taken after the test suite, video rendering and encoding finished. These elapsed times can include scheduling noise.
+
+| Vehicle settings | Median | p95 | Maximum |
+| --- | ---: | ---: | ---: |
+| 11.0 | 9.26–11.59 | 16.58–22.90 | 24.50–35.49 |
+| 12.0 | 8.52–16.49 | 17.53–43.02 | 39.89–113.33 |
+
+The two models produce different secondary impacts in P. These figures compare the cost of the whole incident, including the extra car hit in 12.0. An earlier pass during asset processing had p95 intervals of 24.65–44.48 ms in 11.0 and 22.35–66.28 ms in 12.0. A second pass alongside the regression tests, with the encoders off, gave 16.70–21.58 ms and 19.43–31.73 ms respectively. Its largest stalls were 442 and 308 ms. Both settings can exceed the 16.7 ms budget before rendering. A target-device 60 fps claim would require a separate real-time capture.
+
 ## Vehicle weight 11.0
 
 Open `weight.tscn` in Godot 4.7.2 with Jolt, or run `godot --path . tools/impact/weight.tscn` at the repository root. Watch the blue Defender land after the pier strike. Use **V** to compare the same starting conditions and angle with the 10.0 settings. **T** slows the simulation. Real-time video and slowed replays of recorded frames keep the original physics ticks.

@@ -87,6 +87,10 @@ func advance(run,dt:float,camera:Camera3D) -> void:
 				if speed>1. or step_number%20==0:
 					mark(source+_radial()*.036,Vector3(.01,0,size),size*1.29,true)
 		if not near or speed<1.05: continue
+		if car.skid_plate and car.skid_plate.drag>35. and step_number%3==0:
+			var edge:Vector3=car.skid_plate.point
+			arc(edge,v*.20,7)
+			report(run,"scrape",edge,clampf(speed*.06,.12,.87))
 		if car.dragging and step_number%3==0:
 			arc(car.scrape_at,v*.26,6)
 			report(run,"scrape",car.scrape_at,clampf(speed*.09,.16,.95))

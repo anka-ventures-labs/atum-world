@@ -20,6 +20,15 @@ var shell_load: ShellLoad
 const RideLoad := preload("ride_load.gd")
 var ride_load: RideLoad
 var weighted := false
+var structural := false
+const SkidPlate := preload("skid_plate.gd")
+var skid_plate: SkidPlate
+const Bay := preload("bay.gd")
+const PowerMounts := preload("power_mounts.gd")
+var bay: Bay
+var power_mounts: PowerMounts
+const WheelLoad := preload("wheel_load.gd")
+var wheel_load: WheelLoad
 var car: Car
 var adaptive := false # set before take() for persistent mechanical damage
 var dynamics6 := false # per-axle drive and loaded tyre response, set with adaptive before take()
@@ -98,6 +107,8 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 		var stop := CollisionShape3D.new()
 		stop.shape = SphereShape3D.new()
 		stop.shape.radius = part.radius - TRAVEL
+		if structural and weighted and adaptive and dynamics6:
+			stop.shape.radius = maxf(.04, stop.shape.radius - WheelLoad.RIM)
 		stop.position = wheels[key].at
 		# The spherical stop is much wider than the tyre. Keep its outer
 		# edge inside the measured body width on narrow passes.
@@ -109,6 +120,9 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 	if weighted:
 		ride_load = RideLoad.new()
 		ride_load.setup(self,wheels,car.axle,size[2])
+		if structural and adaptive and dynamics6:
+			wheel_load = WheelLoad.new()
+			wheel_load.setup(wheels, DROOP, TRAVEL)
 		# Jolt handles metal sliding and rebounds. Tyre grip is separate.
 		physics_material_override.friction = .34
 		physics_material_override.bounce = .018
@@ -122,6 +136,11 @@ func take(view: Car, velocity: Vector3, kilograms: float, centre_height := .56) 
 	global_transform = car.global_transform
 	linear_velocity = velocity
 	_before = velocity
+	if structural and car.wreck and car.wreck.sections:
+		skid_plate = SkidPlate.new()
+		skid_plate.bind(self,car.wreck,car.axle,size[1]*.82,road_mask|yield_mask)
+	if structural and adaptive and bay:
+		power_mounts = PowerMounts.new(self,bay)
 	set_meta("surface","metal")
 	set_meta("car",get_instance_id())
 	Blow.feel(self,self)
@@ -156,6 +175,7 @@ static func prepare_panels(view: Car) -> void:
 func mechanical_state() -> Dictionary:
 	var data := mechanics.state() if mechanics else {}
 	if mounts: data.assemblies = mounts.state(self)
+	if power_mounts: data.power_mounts = power_mounts.state()
 	return data
 
 
@@ -163,12 +183,19 @@ func restore_mechanical(data: Dictionary) -> void:
 	if mounts: mounts.refund(self)
 	if mechanics: mechanics.restore(self, data)
 	if mounts: mounts.restore(self, data.get("assemblies", {}))
+	if power_mounts:
+		power_mounts.restore(data.get("power_mounts", {}))
+		mechanics.transmission = power_mounts.power
 	if ride_load: ride_load.refresh(self)
 
 
 ## Call just before handing the car to another controller if the body
 ## will be freed later. A queued exit must not change the new tyre state.
 func retire_mechanics() -> void:
+	wheel_load = null
+	if power_mounts:
+		power_mounts.retire()
+		power_mounts = null
 	if is_instance_valid(car) and car.glazing and car.glazing.carrier == self: car.glazing.carrier = null
 	if mounts:
 		mounts.dispose(self)
@@ -203,6 +230,8 @@ func _service() -> void:
 	_reset_panels()
 	if mechanics: mechanics.reset(self)
 	if ride_load: ride_load.refresh(self)
+	if power_mounts: power_mounts.reset()
+	if skid_plate: skid_plate.sample(car.wreck)
 	for key in wheels: wheels[key].failed = false
 
 
@@ -285,7 +314,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var t := state.transform
 	var up := t.basis.y
 	var query := _suspension_ray
-	query.collision_mask = road_mask
+	query.collision_mask = road_mask | (yield_mask if wheel_load else 0)
 	var space := state.get_space_state()
 	grounded = 0
 	if tyres: tyres.begin(wheels)
@@ -293,6 +322,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var wheel: Dictionary = wheels[key]
 		if mechanics and mechanics.loose.has(key):
 			wheel.travel = 0.
+			if wheel_load: wheel_load.detach(wheel)
 			continue
 		var wear: float = mechanics.damage[key] if mechanics else 0.
 		var mount: Vector3 = wheel.at
@@ -301,27 +331,48 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		mount += shift
 		var flat: bool = car.wreck != null and car.wreck.flat.has(key)
 		wheel.failed = shift.length() >= Car.Wreck.FAILURE or wear > .68
-		var rest := mount.y - (.075 if flat else 0.) - (.057 if wheel.failed else 0.)
-		if mechanics: rest -= .055 * wear
-		if pair_crush and mechanics: rest -= mechanics.drop[key]
-		query.from = t * mount
-		query.to = query.from - up * (rest+DROOP)
-		var hit := space.intersect_ray(query)
-		wheel.travel = -DROOP
-		if not hit or up.dot(hit.normal)<.4: continue
-		var x := clampf(rest-query.from.distance_to(hit.position),-DROOP,TRAVEL)
-		wheel.travel = x + (.057 if wheel.failed else 0.) + .055 * wear
-		if pair_crush and mechanics: wheel.travel += mechanics.drop[key]
-		var arm: Vector3 = hit.position - t.origin
+		var hit: Dictionary
+		var x := 0.
+		var drop := 0.
+		if wheel_load:
+			drop = (.057 if wheel.failed else 0.) + .055 * wear
+			if pair_crush: drop += mechanics.drop[key]
+			var sections := car.wreck.sections if car.wreck else null
+			wheel.mount_rise = clampf(sections.offset(wheel.at).y, -.08, .08) if sections else 0.
+			drop += wheel.mount_rise
+			var forward := -t.basis.z
+			if mount.z < 0.: forward = forward.rotated(up, steering)
+			var radius: float = maxf(.06, wheel.at.y - (Car.Wreck.SAG if flat else 0.))
+			hit = wheel_load.contact(wheel, space, query, t * (mount + Vector3.UP * drop), up, forward, radius)
+			x = hit.get("stroke", -DROOP)
+		else:
+			var rest := mount.y - (.075 if flat else 0.) - (.057 if wheel.failed else 0.)
+			if mechanics: rest -= .055 * wear
+			if pair_crush and mechanics: rest -= mechanics.drop[key]
+			query.from = t * mount
+			query.to = query.from - up * (rest+DROOP)
+			hit = space.intersect_ray(query)
+			wheel.travel = -DROOP
+			if not hit or up.dot(hit.normal)<.4: continue
+			x = clampf(rest-query.from.distance_to(hit.position),-DROOP,TRAVEL)
+			wheel.travel = x + (.057 if wheel.failed else 0.) + .055 * wear
+			if pair_crush and mechanics: wheel.travel += mechanics.drop[key]
+		var arm: Vector3 = hit.position - t.origin if hit else t.basis * mount
 		var v := state.linear_velocity + state.angular_velocity.cross(arm-t.basis*center_of_mass)
-		var n:Vector3 = hit.normal
-		var damper := 4.2 if wheel.failed else 12.5
-		if mechanics: damper *= 1. - .60 * wear
-		var load := mass * .25 * clampf(9.81 + 100.*x - damper*v.dot(n),0.,48.)
+		var n:Vector3 = hit.normal if hit else up
+		var load := 0.
 		if tyres:
-			if ride_load: load = RideLoad.support(wheel, wheels, mass*.25, x, v.dot(n), wear)
+			if wheel_load:
+				wheel_load.advance(wheel,wheels,mass*.25,state.step,x,v.dot(n),wear,flat,not hit.is_empty())
+				wheel.travel = wheel.compression + drop + (Car.Wreck.SAG if flat else -WheelLoad.BULGE)
+				load = wheel.load
+			elif ride_load: load = RideLoad.support(wheel, wheels, mass*.25, x, v.dot(n), wear)
 			else: load = tyres.normal_load(wheel, wheels, mass*.25, x, v.dot(n), wear)
 			wheel.normal = t.basis.transposed() * n
+		else:
+			var damper := 4.2 if wheel.failed else 12.5
+			if mechanics: damper *= 1. - .60 * wear
+			load = mass * .25 * clampf(9.81 + 100.*x - damper*v.dot(n),0.,48.)
 		if load<=0.: continue
 		grounded += 1
 		var angle := Car.Wreck.alignment(shift, mount.x)
@@ -345,6 +396,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			var request := 0. if wheel.failed else drive_force*.25*mechanics.connected(key)
 			var force := tyres.contact(wheel,Vector2(along,v.dot(side)),request,brake,resistance,grip,mass*.25,state.step)
 			if multi_crush and mechanics.locked.has(key): force = mechanics.skid(wheel,Vector2(along,v.dot(side)),grip,mass*.25,state.step)
+			if wheel_load:
+				wheel.squash = wheel.deflection
+				load = wheel.transmitted
 			state.apply_force(n*load + fwd*force.x + side*force.y, arm)
 			continue
 		var braking := clampf(along*mass*.25/state.step,-load,load)
@@ -356,6 +410,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			drive *= mechanics.power * (1. - wear)
 		var tyre := side*(-v.dot(side)*mass*3.5) + fwd*(drive - braking*drag)
 		state.apply_force(n * load + tyre.limit_length(grip),arm)
+	if skid_plate: skid_plate.solve(state,car.wreck)
 	if multi_crush and pair_crush and tyres and mechanics:
 		mechanics.scrape(self,state)
 	elif dragging:
@@ -499,7 +554,11 @@ func _physics_process(dt:float) -> void:
 	if pair: pair.step(self,dt)
 	if pulse and car.wreck: pulse.step(self,dt)
 	if skin: skin.update()
+	if skid_plate: skid_plate.place(self)
 	if mechanics: mechanics.step(self)
+	if power_mounts:
+		power_mounts.step(self,dt)
+		mechanics.transmission = power_mounts.power
 	_before = linear_velocity
 	_spin = angular_velocity
 	car.global_transform = global_transform
@@ -543,7 +602,7 @@ func _physics_process(dt:float) -> void:
 		for part in [key, key.replace("wheel","hub")]:
 			for mesh in car.body.parts.get(part,[]):
 				mesh.position.y += wheels[key].travel
-				if tyres and not (car.wreck and car.wreck.flat.has(key)): mesh.position.y -= wheels[key].squash
+				if tyres and not wheel_load and not (car.wreck and car.wreck.flat.has(key)): mesh.position.y -= wheels[key].squash
 				if mechanics and wheels[key].has("deflect"):
 					var hub: Vector3 = mesh.transform * wheels[key].at
 					var angle := Basis(Vector3.UP, wheels[key].deflect)

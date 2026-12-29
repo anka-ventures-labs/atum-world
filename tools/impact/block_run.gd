@@ -16,6 +16,7 @@ const Intrusion:=preload("res://addons/anka_world/vehicles/intrusion.gd")
 var intrusion:Intrusion
 var destruction:=false
 var weighted:=false
+var structural:=false
 var front_seats := false
 var living := false
 var street: Street
@@ -101,13 +102,16 @@ func vehicle(tint:String,p:Vector3,yaw:float,speed:float,model:=MODEL,kg:=1980.)
 	dents.sheet_metal=destruction
 	if destruction and cars.is_empty() and car.sheet.has("cabin"):
 		intrusion=Intrusion.new(car,dents)
+	if structural: dents.enable_sections()
 	car.wear(dents)
+	var shell:=Chassis.new()
+	shell.structural=structural
 	if weighted:
 		var bay:=preload("res://addons/anka_world/vehicles/bay.gd").new()
 		bay.setup(car)
+		shell.bay=bay
 	car.position=p
 	car.rotation.y=yaw
-	var shell:=Chassis.new()
 	shell.weighted=weighted
 	shell.assemblies=destruction
 	shell.adaptive=generation5

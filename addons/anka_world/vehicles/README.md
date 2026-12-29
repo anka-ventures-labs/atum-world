@@ -1,5 +1,23 @@
 # vehicles
 
+## Structural vehicle physics 12.0
+
+The [frame tests](../../../tools/impact/README.md#structural-vehicle-physics-120) combine these options. Existing cars keep their previous behaviour until the controller opts in. See `vehicle()` in `tools/impact/block_run.gd` for the setup.
+
+1. Open the car and create a wreck from the same sheet. Enable `sheet_metal`, call `wreck.enable_sections()` before wear or restore, then call `car.wear(wreck)`. Fit the bay with `bay.setup(car)`.
+2. Supply `shell.bay` and enable `structural`, `weighted`, `adaptive` and `dynamics6` before `shell.take()`. The street also sets `pair_crush`, `multi_crush` and `assemblies`. Set the road and yielding collider masks. Supply the final launch velocity to avoid applying an unintended acceleration to the mounts.
+3. Save the wreck, missing panels and mechanical state together. Restore the wreck before taking the car, then restore its panels and mechanical state. Call `wreck.heal()` for repairs. Call `retire_mechanics()` before handing the car back to another controller.
+
+[Frame sections](sections.md) share the available crush work between panels and front, centre and rear members. The grid also drives collision hulls and the support locations for the [drive unit](power_mounts.md). The support model limits wheel torque through a common multiplier. The EV retains half the drive contribution after losing its front unit, distributed across connected wheels. [Wheel loading](wheel_load.md) adds relative vertical hub motion, tyre compliance, travel stops and kerb sampling. The links include assumptions, calibration errors, costs and tests.
+
+### Underbody contact
+
+The four strips in `skid_plate.gd` estimate shield damage near the wheels. Each uses a 630 × 250 mm piece at a nominal 185 mm height. An estimated 26–113 mm of local shortening, shear and vertical bend lets a tip hang up to 360 mm. The visible strip and its probe share the same anchor and tip. Damage dirties the sample. The next physics step can cast a ray for each bent strip, up to four per car. Straight hardware needs no support queries. Only static surfaces facing the underside count. Inverted vehicles leave this contact to the body hulls.
+
+A sliding tip resists motion along the surface at its contact point. The estimate uses 8.1 kN/m stiffness, 950 N maximum normal load and 0.48 friction. Each strip is limited to one quarter of the impulse needed to stop the slip. `drag` sums force magnitudes in N. `work` integrates estimated dissipated energy in J since spawn, restore or repair. Sag follows the saved frame. The strip cannot detach or carry the car's weight. An offset test saw two bent strips on the Model Y, 456 N peak drag and 272 J lost in 2.47 seconds. No scanned dimensions or measured fastener strengths are available.
+
+These options keep one Jolt rigid chassis and the existing vehicle sheets. The built-in ray vehicle would replace the loaded tyre and release paths. A full network of jointed bodies would also need new per-car geometry, strength data and impact calibration. The present approximations use Godot queries, the existing grid and the [published measurements](../../../SOURCES.md#crashes). No external physics plugin is required.
+
 ## Weight and landings 11.0
 
 [Six review trials](../../../tools/impact/README.md#vehicle-weight-110) use these options together. The existing car folders, installed games and earlier scenes keep their settings.

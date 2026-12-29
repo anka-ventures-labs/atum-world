@@ -13,6 +13,7 @@ extends RefCounted
 ## (Campbell 1974, CRASH3), so 56 km/h into a wall takes 41 cm off the nose of a Model Y as in its test. Behind what is pressed the car is squeezed over three times that depth, but not beyond the
 ## windscreen as long as there is room before it. See README.md for the tests.
 
+const Sections := preload("sections.gd")
 const Bodywork := preload("../dressing/bodywork.gd")
 
 signal changed
@@ -73,6 +74,7 @@ var depth := PackedFloat32Array([0, 0, 0, 0, 0])
 ## Residual upward bends at the four ends of the lower rails, in the order
 ## front left, front right, rear left, rear right. Independent of roof crush.
 var rails := Vector4.ZERO
+var sections: Sections
 ## Numbers of the panes and lamps in `form` that are gone.
 var gone := {}
 ## Cracks in what holds together: Vector4(place, how far they run).
@@ -94,7 +96,13 @@ func _init(of := "") -> void:
 func setup(of: String) -> void:
 	folder = of
 	form = shape_of(of)
+	if sections: sections = Sections.new(form)
 	heal()
+
+
+## Enable before wearing the wreck, the first press or restore.
+func enable_sections() -> void:
+	if not sections: sections = Sections.new(form)
 
 
 ## Whole again.
@@ -110,6 +118,7 @@ func heal() -> void:
 		_k.append(none)
 	depth.fill(0.0)
 	rails = Vector4.ZERO
+	if sections: sections.clear()
 	gone.clear()
 	cracks.clear()
 	flat.clear()
@@ -125,6 +134,7 @@ func state() -> Dictionary:
 	if whole(): return {}
 	var out := {"pressed": _k.duplicate(true), "depth": depth.duplicate(), "gone": gone.keys(), "cracks": cracks.duplicate(), "flat": flat.keys()}
 	if rails != Vector4.ZERO: out.rails = rails
+	if sections and sections.work>0.: out.sections = sections.state()
 	return out
 
 
@@ -137,6 +147,7 @@ func restore(from: Dictionary) -> void:
 		_k = pressed.duplicate(true)
 		depth = PackedFloat32Array(from.get("depth", depth))
 		rails = from.get("rails", Vector4.ZERO)
+		if sections: sections.restore(from.get("sections",{}), rails)
 	for i in from.get("gone", []): if i < form.panes.size(): gone[i] = true
 	cracks.assign(from.get("cracks", []))
 	for key in from.get("flat", []): flat[key] = true
@@ -284,6 +295,18 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 	# A compliant impact has already set aside its recoverable energy.
 	var left: float = energy if patch.get("plastic",false) else energy - .5 * yield_force * yield_force / hardening * step[u] * loaded * elastic
 	if left <= 0.0: return 0.0
+	# Share the available plastic work. A skin-only dent returns above.
+	# Vertical strokes are already paid for by the independent shell law.
+	var advance := 0.
+	if sections and face != TOP:
+		var before := sections.offset(at)
+		var paid := sections.absorb(at,way,wide,left)
+		left -= paid
+		if face<=REAR:
+			# The old end curve included both panels and rail collapse.
+			# Retain the calibration once the beam takes a separate stroke.
+			hardening *= 1.50 if face==FRONT else 1.37
+		if paid > 0.: advance = sections.offset(at).distance_to(before)
 	var most: float = form.size[a] * (0.42 if a == 2 else 0.6 if a == 0 else 0.5)
 	# What came in from the other side is in the way.
 	if a == 1: most = minf(most, patch.get("ceiling", most))
@@ -306,10 +329,10 @@ func _press(at: Vector3, way: Vector3, energy: float, patch: Dictionary, came: D
 			if work >= left: break
 		if work < left: least = mid
 		else: most = mid
-	return _pushed(face, rows, least, lead, came, batch)
+	return _pushed(face, rows, least, lead, came, batch, advance)
 
 
-func _pushed(face: int, rows: Array, deep: float, lead: float, came: Dictionary, batch: bool) -> float:
+func _pushed(face: int, rows: Array, deep: float, lead: float, came: Dictionary, batch: bool, advance := 0.) -> float:
 	var further := 0.0
 	for row in rows:
 		var c: float = (deep + row[3] - lead - row[1]) * row[5]
@@ -317,6 +340,7 @@ func _pushed(face: int, rows: Array, deep: float, lead: float, came: Dictionary,
 		further = maxf(further, c - row[4])
 		_k[face][row[0]] = maxf(_k[face][row[0]], _deep(c, row[1], face))
 		depth[face] = maxf(depth[face], c)
+	further += advance
 	if further <= 0.0: return 0.0
 	_start = mini(_start, face)
 	if batch:
@@ -498,7 +522,9 @@ func _bend() -> void:
 		# The roof is always last and needs no separate copy.
 		if sheet_metal and face < TOP: _prefix[face] = _field.duplicate()
 	_start = TOP if sheet_metal else 0
-	if rails != Vector4.ZERO:
+	if sections and (rails != Vector4.ZERO or sections.work>0.):
+		sections.apply_field(_field,n)
+	elif rails != Vector4.ZERO:
 		_bend_floor(n, step)
 	elif not any: _field.clear()
 
@@ -526,6 +552,7 @@ func _bend_floor(n: Vector3i, pitch: Vector3) -> void:
 func bend_rails(stroke: Vector4) -> void:
 	if stroke == rails: return
 	rails = stroke
+	if sections: sections.floor_load(stroke)
 	_pending_bend = true
 
 

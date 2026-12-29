@@ -17,12 +17,15 @@ var post_tilt:=0.
 var launch_speed:=100.
 var pier_offset:=.44
 
+func _has_column()->bool:
+	return trial in [CHAIN, CABIN]
+
 func _ready()->void:
 	store_z= -22.
 	store_x=11.8
 	latest=true
 	destruction=enabled
-	reactions.deform_cabin=enabled and trial in [CHAIN, CABIN]
+	reactions.deform_cabin=enabled and _has_column()
 	super._ready()
 	mode="wreck"
 	_pier()
