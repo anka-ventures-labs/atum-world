@@ -8,6 +8,9 @@ if [ -z "${ANKA_PART:-}" ]; then
     case " $parts " in *" $p "*) ;; *) echo "No part called $p. There are: $parts"; exit 1;; esac
   done
   [ $# = 0 ] || parts=$*
+  # The impact trials use no fixtures from the rest of things. Give them
+  # their own process group and work folder, including for a named run.
+  case " $parts " in *" things "*) parts="impact $parts" ;; esac
   logs=$(mktemp -d)
   ids=
   # Each part leads a group of processes, so that whatever it has started ends with it.
@@ -203,6 +206,8 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_cable.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA CABLE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+fi
+if part impact; then
 for case_id in impact_response impact_audio bending released eruption landing panes fragments repair street_flight panel_damage furniture store heat severe_damage debris_budget vehicle_store mechanical skin structure5 response5 after5 street6 shop6 dynamics6 cut6 living6 impact7 occupants7 materials7 bays7 controls7 pairs8 suspension8 restraints8 junction8 debris8 pairs9 mechanics9 occupants9 fragments9 pileup9 metal10 glass10 parts10 cooling10 wreck10 ride11 shell11 bay11 debris11 weight11 sections12 engine12 wheel12 skid12 frame12; do
   "${GODOT:-godot}" --headless --fixed-fps 60 --path . --quit-after 1900 --script "tests/anka_$case_id.gd" >"$log" 2>&1 || { cat "$log"; exit 1; }
   cat "$log"
@@ -232,6 +237,8 @@ for shot in window timber freight house stop convoy flight; do
   grep '^ANKA .* OK' "$log"
   if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 done
+fi
+if part things; then
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_contact.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^anka contact passed' "$log"
