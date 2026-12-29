@@ -63,3 +63,39 @@ that drive takes 11.7 ms a frame at 1280 by 720, 23 ms or less in 99 of 100 fram
 - A stretch that cannot be read ends the road before it, with an error in the log. It is not asked for again until the game starts anew.
 - When a traffic light changes depends on the number of its junction within its stretch. One that is seen from both sides of a line may change its phase there.
 - Pictures of the ground (`ground.webp`, `floor.webp`, and hills' `far.webp`) can be pre-packed as GPU-compressed ATEX (`pictures_pack.gd --pad4`, S3TC or `--bptc --out-ext .atex` with `.webp` fallback); `Ground.picture()` loads them without CPU WebP decode or RGBA8 expansion, cutting VRAM 4× and Chrome WebGL transfer memory. Staged core files are truncated and unlinked as soon as `Stretch.Reader` / `Stretch.read()` consumes them, and `growth.bin` is skipped when `look` has no `"plants"`.
+
+## Surveyed road
+
+`profile_road.gd` extends this same road for a sequence of [surveyed profiles](../../../tools/landscape/README.md#connecting-adjacent-lanes). Use one driver, one walker and one place-specific appearance while the origin moves. Store a saved position as a section ID plus a local pose and the catalogue stamp, or register it by station and direction.
+
+```gdscript
+const ProfileRoad := preload("res://addons/anka_world/onward/profile_road.gd")
+
+func open_survey(parent: Node, folder: String, appearance: Dictionary, queue, station_m: float):
+    var road := ProfileRoad.new()
+    road.look = appearance
+    road.options = {"side":"right", "speed":18.0, "budget_usec":4000}
+    road.later = queue
+    parent.add_child(road)
+    if not road.open(folder.path_join("index.json"), folder):
+        road.queue_free()
+        return null
+    var id := road.locate(station_m)
+    road.bring(id)
+    while not road.ready_stretch(id) and not road.failed_stretch(id):
+        await parent.get_tree().process_frame
+    if road.failed_stretch(id) or not road.start(id,road.pose_at(station_m).origin):
+        road.queue_free()
+        return null
+    return road
+```
+
+Use `null` for a local queue. For a browser, the existing `Later` fetches two files per section. Keep the index and its one links file local. The index path and the directory of remote sections may differ. `bring` makes one bounded request, which a later choice or `cancel_bring` can supersede. Both byte counts and hashes must agree. The current section survives a rejected or timed-out load. Use `trim_to_current` when leaving. A synchronous local `start` can finish behind a curtain.
+
+- `road.row(id)` gives the catalogue entry. `locate(m)` uses the section beginning at the given station when two share it. `station(p)` returns the distance in metres for a point in the current frame. At a grade separation pass the body's actual height.
+- `pose_at(m, step, lateral_m)` gives a transform in the current frame. A positive step follows increasing station. A negative step faces the other way. Omit the offset to use the place's driving side. An explicit lateral offset always uses the survey's positive right axis. The section must already be loaded. `onward(step)` reaches into the measured overlap so the driver keeps moving through a change of frame.
+- Call `occupy` with the player's and car's positions before `cross(body)`, and `follow(dt,eye)` afterwards. Carry the player, traffic, driver and other local positions in the `moved` handler as on the ordinary road. Install `here.town.footing` for the walker and `here.net` for traffic. At most two published stretches remain. An occupied neighbour cannot be evicted. Hold movement where `whose(point)` is absent until the next section is ready.
+- `here.scene` supplies the [land, plants and deck](../landscape/README.md#building-the-surroundings). Pass through its `paint`, `green`, `plants` and `water` settings in `options`. The existing `came` and `left` signals let the caller install and remove plants or other local detail. Set `options.credit` to the map notice. `look.sea` uses the current terrain's depth mask with the shared moving sea. The caller may warm the sea ahead of the first arrival.
+- For a place using the shared roadside renderer, set `options.roadside` to that script and `options.verge` to its appearance. Measured rails use one visual and collision definition. A plain beam and posts work when no renderer is supplied. Estimated fallback dimensions are 0.79 m high, 0.31 m deep and 1.905 m between posts. Set `options.rail_spacing` in metres to change the spacing with either renderer. A measurement inside the outer lane is moved just beyond the driving surface. The road builder adds no rails from scenery alone.
+- The network supplies a through lane in each direction, with the same straight connectors and terminal traffic exits as town roads. Additional observed lanes are drawn and can be driven manually. Junction turns, a divided median and lane changes need local street design. Set the speed in metres per second. Pedestrian contacts use the drawn triangles and the shared footing, including both sides of a loaded join.
+- A spatial index uses 48 m blocks. Preparation is incremental, with a default target of 4,000 microseconds per frame. A batch completes before returning. Allow separately for decompression, mesh upload, scans and first shader use. One pending load and two published scenes are the upper bounds. `tests/anka_profile_drive.gd` exercises the same ground, traffic and autonomous driver in a winding climb and an estuary crossing, in opposite directions and on different driving sides.

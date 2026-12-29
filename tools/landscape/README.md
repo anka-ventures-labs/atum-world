@@ -123,3 +123,19 @@ Near the road, sample density follows the survey. It falls away to one row per 1
 The extra file holds local differences in 1/32 m, RGB565 colours, cover bytes, normals, triangle indices, the tapered widths and, where needed, a half-float depth image. The 8 MiB uncompressed limit still applies. At most 65,535 vertices fit in a section. Build more, shorter sections for denser observations. A normal bend sees the same observations on both sides of a join. A marked bridge can cross another part of the same roadway. A road folding back across several **non-adjacent** sections or a tunnel through a mountain needs a separate local survey for all visible layers. A single triangle surface cannot represent them all. The generated bridge sides, tunnel shell and building boxes are envelopes. Use the bridge, gallery, fronts and house makers for individual structures.
 
 Tests are `tests/profile_land.py` and `tests/anka_profile_land.gd`. They check the direction and area of every face in both example surveys, matched end rows, damage rejection, a deck and the bed under it, the ground at both edges of a turn and where a body can stand.
+
+### Connecting adjacent lanes
+
+After `profile_land`, run the last optional step for a drivable road.
+
+```sh
+python3 -m tools.landscape.profile_links OUT --reach 300
+```
+
+Add `--rails FILE` for a JSON list of measured guardrails. Each entry has an `id` and a `line` of at least two `[station_m, right_offset_m]` pairs. Stations increase along the centreline. The offset in metres is negative on the left, positive on the right. Split at changes of side or gaps in the observation. The tool interpolates the two ends of a rail at a section boundary. Supplying an empty list clears previous rails. The converter preserves existing rails when the option is omitted. A place owns the measurements, their supporting evidence and licence notices.
+
+The catalogue gains a `stamp` for invalidating stale registrations and a `links` filename with its byte count and SHA-256. Each section's `at` gives its integer origin in metres east and south. `shift` is the previous origin minus this one, or zero for the first section. Add this translation to a carried position moving forward, subtract it when moving back. The section's `before` and `after` are start and count in records of the links file. The shared end station already belongs to both profiles. Each overlap supplies only the measured rows *beyond* the seam, in ascending order, within the requested length in metres. The closest row is always included if an adjacent section exists. At a true terminus the count is zero.
+
+The file starts with AWJ1, the SHA-256 of all subsequent bytes, an unsigned little-endian 32-bit uncompressed length, then the deflated table. Every record is seven little-endian float32 numbers. They give local x, y, z, compass bearing in degrees, paved half-width excluding shoulder, lane count and signed distance from this seam. An 8 MiB limit bounds the raw table. Its size scales with the number of joins and overlap length, independently of the area of surveyed land. Bundle the catalogue and links with the application. The [road loader](../../addons/anka_world/onward/README.md#surveyed-road) can request the independent profile and terrain files as needed.
+
+`tests/profile_drive.py` compares overlap rows to their source in four local frames, checks the sloping and water crossings, a guardrail clipped through the seam, damaged input and stable repeated output.

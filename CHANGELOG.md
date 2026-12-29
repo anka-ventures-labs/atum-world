@@ -1,5 +1,10 @@
 # Change log
 
+## Connected survey sections · 29 December 2026
+
+- `tools/landscape/profile_links.py` writes the short measured lane continuations and splits a surveyed guardrail at a change of origin.
+- `onward/profile_road.gd` uses the shared road, street network, footing, traffic, driver, water and browser loader interfaces. It keeps at most two active sections and one pending request. Land, route data, vehicle selection and gameplay remain with the place.
+
 ## Measured land beside a road · 29 December 2026
 
 - `tools/landscape/profile_land.py` joins measured ground in map space even where the road bends back on itself. The terrain is stored beside the original survey. Offsets that would coincide on conversion to 32 bits are refused.
