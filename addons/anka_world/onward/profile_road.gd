@@ -330,9 +330,28 @@ func onward(step := 1) -> Vector3:
 
 
 func height_at(x: float, z: float) -> float:
-	var part := whose(Vector3(x,0,z))
-	if not part: part = here
-	return part.town.footing.base(x - part.position.x, z - part.position.z) if part else NAN
+	# Sound rays cross water and cliffs. Use the indexed ground directly. Projecting
+	# each sample to the nearest lane would scan the whole road away from a street.
+	var active: Part = here
+	if not active: return NAN
+	var y := active.scene.terrain_height(x - active.position.x, z - active.position.z)
+	if is_finite(y): return y
+	for part: Part in stretches.values():
+		if part == active: continue
+		y = part.scene.terrain_height(x - part.position.x, z - part.position.z)
+		if is_finite(y): return y
+	return active.scene.sea_level
+
+
+## Sections share a station but never a span. Each local breaker contributes once.
+func shore() -> Dictionary:
+	var active: Part = here
+	var level: float = active.scene.sea_level if active else look.get("sea", {}).get("level", 0.0)
+	var pieces := []
+	for part: Part in stretches.values():
+		for row: Array in part.shore.get("shore", []):
+			pieces.append([row[0] + part.position.x, row[1] + part.position.z, row[2], row[3]])
+	return {"level":level, "shore":pieces, "incremental":true}
 
 
 func clear(pose: Transform3D, half: Vector2) -> bool:

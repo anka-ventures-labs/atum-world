@@ -269,9 +269,14 @@ func knows(x: float, z: float) -> bool:
 	return inside(x,z)
 
 
-## The bare ground, not the deck. Plants can also ask past the edge of this section.
+## The bare ground, including the seabed. NAN outside this section so a neighbour can answer.
+func terrain_height(x: float, z: float) -> float:
+	return _terrain.ground.sample(x,z).x
+
+
+## Plants can also ask past the edge of this section.
 func height_at(x: float, z: float) -> float:
-	var y := _terrain.ground.sample(x,z).x
+	var y := terrain_height(x,z)
 	if is_finite(y): return y
 	var street := _road.sample(x,z).x
 	return street if is_finite(street) else sea_level

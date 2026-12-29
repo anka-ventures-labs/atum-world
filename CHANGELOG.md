@@ -67,6 +67,7 @@
 - Terrain clearance respects the outgoing span of a bridge flag, leaving the bed clear up to the far bank. Painted lanes preserve odd totals, with the unassigned lane on the selected side.
 - `tools/landscape/profile_links.py` writes the short measured lane continuations and splits a surveyed guardrail at a change of origin.
 - At a join, a cut guardrail keeps its beam and collision wall. The player’s height selects the nearest deck when loaded roads cross. A restart leaves old traffic lanes alive through the last vehicle’s handoff.
+- Surveyed shores supply lengths and directional exposure for the sound of surf. Sound rays sample triangulated ground directly. The first listen shares the frame budget, and leaving the last coast stops its breakers.
 - Surveyed shores keep all four samples of the sea’s depth filter wet. The first seaside section prepares its moving water in the existing build queue and later sections reuse the lit material.
 - `onward/profile_road.gd` uses the shared road, street network, footing, traffic, driver, water and browser loader interfaces. It keeps at most two active sections and one pending request. Land, route data, vehicle selection and gameplay remain with the place.
 

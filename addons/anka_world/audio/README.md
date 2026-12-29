@@ -68,5 +68,7 @@ and weighted them with A, and it goes through the four sums within half a decibe
 rule with the 20 dB at most of ISO 9613-2, for 500 Hz and 4 kHz. At Bixby Creek, with 659 pieces of shore, that is within 0.4 dB of looking at every metre of ground; 0.2 ms a frame, a round of the shore in 2.5 s, and 26 ms once
 after a jump.
 
+Each row in `shore.shore` is `[x, z, metres, exposure]` in the current frame. Length is positive. Exposure runs from 0 for a sheltered breaking line to 1 for a fully exposed one. For a long coast on triangulated ground, set `shore.incremental` to true. The first `sync` and the first after a jump then start a round on the usual ground budget. A ray finishes before the budget is checked. The level becomes audible when that first round finishes. An explicit `listen(ear)` still completes the whole round at once. Passing an empty shoreline to `carry_over` stops the previous beds and breakers.
+
 Limits: no echo from walls, no occlusion by buildings, and one listener. Breakers fall as often as the waves do, but not when a drawn one does.
 `passes.gd` handles cars that go by, not one keeping pace with the listener.

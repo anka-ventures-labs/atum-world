@@ -7,9 +7,18 @@ const Road := preload("../addons/anka_world/onward/road.gd")
 const Later := preload("../addons/anka_world/onward/later.gd")
 const Roadside := preload("../addons/anka_world/streets/roadside.gd")
 const Part := preload("../addons/anka_world/onward/profile_stretch.gd")
+const Coast := preload("../addons/anka_world/audio/coast_sound.gd")
 
 var checks := 0
 var failed := false
+
+
+class ProbedRoad extends ProfileRoad:
+	var owner_queries := 0
+
+	func whose(at: Vector3) -> Stretch:
+		owner_queries += 1
+		return super(at)
 
 
 class Queue extends Later:
@@ -75,12 +84,43 @@ func drive(road: ProfileRoad, step: int, shifts: Array, start: Transform3D) -> v
 	expect(false,"driver never crossed")
 
 
+func surf(road: ProbedRoad, wet: bool) -> void:
+	var sheet := road.shore()
+	expect(absf(sheet.level - .9) < .001, "surf has the wrong level")
+	if not wet:
+		expect(sheet.shore.is_empty(), "surf on a dry climb")
+		return
+	var metres := 0.0
+	for piece: Array in sheet.shore:
+		expect(piece[2] > 0.0 and piece[3] >= 0.0 and piece[3] <= 1.0, "shore expects length and exposure")
+		metres += piece[2]
+	expect(absf(metres - 150.0) < .05, "surveyed shoreline length changed")
+	expect(sheet.shore.size() >= 3 and sheet.shore.size() <= 9, "shore sampled at road density")
+	var coast := Coast.new()
+	coast.along(sheet, road)
+	coast.swell(1.4, 87.)
+	coast.budget = 1
+	var ear := road.pose_at(75.).origin + Vector3.UP * 1.45
+	var probes := road.owner_queries
+	for jump in 2:
+		coast.sync(.016, ear)
+		expect(coast._i == 1, "first listen ignored the ground budget")
+		for i in sheet.shore.size() - 1: coast.sync(.016, ear)
+		expect(coast._i == 0 and is_finite(coast.roar) and coast.roar > -100., "no complete surf round")
+		ear.x += 65.
+	expect(road.owner_queries == probes, "sound rays searched for the nearest lane")
+	coast.carry_over({"level":.9, "shore":[], "incremental":true}, road)
+	coast.sync(.016, ear)
+	expect(coast.roar == Coast.NONE and coast.hiss == Coast.NONE, "evicted surf still playing inland")
+	coast.free()
+
+
 func check(folder: String, remote: bool) -> void:
 	for bad in ["jump.json","bad_edges.json"]:
 		var probe := ProfileRoad.new()
 		expect(not probe.open(folder.path_join(bad),folder), "accepted bad catalogue " + bad)
 		probe.free()
-	var road := ProfileRoad.new()
+	var road := ProbedRoad.new()
 	var queue := Queue.new() if remote else null
 	road.later = queue
 	road.incremental = remote
@@ -108,6 +148,7 @@ func check(folder: String, remote: bool) -> void:
 	expect(await wait_for("a", road, queue, folder), "failed to start")
 	if failed: return
 	expect(road.start("a", Vector3.ZERO, 30.0), "first section")
+	surf(road, remote)
 	var shifts := []
 	road.moved.connect(func(by: Vector3): shifts.append(by))
 	for pair in [["a", "b", 1], ["b", "c", 1], ["c", "d", 1], ["d", "c", -1]]:
