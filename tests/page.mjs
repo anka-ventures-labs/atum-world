@@ -13,6 +13,60 @@ import { handler, takes } from '../tools/play/web/serve.mjs'
 import { OLD_HEAP_STEP, patchHeap } from '../tools/play/web/heap.mjs'
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '../tools/play/web')
+{
+  // Run the exported shell with a clock we can advance even after a failed download.
+  const html = readFileSync(join(web, 'shell.html'), 'utf8')
+  const shell = html.match(/<script>([\s\S]*?)<\/script>/)[1]
+    .replace('$GODOT_CONFIG', '{}').replace('$GODOT_THREADS_ENABLED', 'false')
+  const launch = async (fault = '') => {
+    const bar = {}, say = {}, wait = { remove() { this.gone = true } }
+    const timers = new Set()
+    const tick = () => timers.forEach((fn) => fn())
+    let starts = 0
+    class Engine {
+      static getMissingFeatures() { return fault === 'webgl' ? ['WebGL 2'] : [] }
+      preloadFile() { return Promise.reject(new Error('boot.pck unavailable')) }
+      async startGame({ onProgress }) {
+        onProgress(2, 5)
+        tick()
+        assert.match(say.textContent, /40 %/)
+        if (fault === 'pack') throw new Error('Missing game data')
+        if (fault === 'boot') return new Promise(() => {}) // main pack still travelling
+        return this.start()
+      }
+      start() { starts++ }
+    }
+    const page = {
+      document: { getElementById: (id) => ({ wait, bar, say })[id] },
+      console: { error() {} }, Engine, atumAhead: { all: 0, done: 0 },
+      atumSteady: { once: async () => null },
+      atumPieces: fault === 'boot' ? { 'boot.pck': [['boot.pck.00', 10]] } : {},
+      setInterval: (fn) => { timers.add(fn); return fn }, clearInterval: (fn) => timers.delete(fn),
+      requestAnimationFrame: (fn) => fn(), setTimeout: (fn) => fn(),
+    }
+    page.window = page
+    delete page[fault]
+    vm.runInNewContext(shell, page)
+    await new Promise(setImmediate)
+    tick()
+    return { say, bar, wait, starts, active: timers.size }
+  }
+  for (const [fault, reason] of [
+    ['pack', /Missing game data/], ['webgl', /WebGL 2/], ['Engine', /engine/i],
+    ['atumSteady', /reload/i], ['atumAhead', /reload/i], ['boot', /boot.pck/],
+  ]) {
+    const { say, bar, wait, starts, active } = await launch(fault)
+    assert.match(say.textContent, reason, fault)
+    assert.equal(active, 0, fault)
+    assert.equal(bar.hidden, true, fault)
+    assert.ok(!wait.gone && !starts, fault)
+  }
+  const good = await launch()
+  assert.ok(good.wait.gone && !good.bar.hidden)
+  assert.equal(good.starts, 1)
+  assert.equal(good.active, 0)
+}
+
 const work = mkdtempSync(join(tmpdir(), 'page-'))
 try {
   mkdirSync(join(work, 'page/parts/far away'), { recursive: true })
