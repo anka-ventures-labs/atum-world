@@ -1,5 +1,9 @@
 # Change log
 
+## Browser startup errors · 29 December 2026
+
+- Atum World's web shell stops updating progress on failure. It keeps the reason visible when a required loader script is missing or a download fails before Godot starts, including a separate boot pack.
+
 ## Local clocks and solar light · 29 December 2026
 
 - A place can supply the wall clock hour of noon from its longitude and time zone. The sun, horizon crossings, slow time near sunset and the next light to visit follow the same offset. Existing clocks still start on solar time.
