@@ -23,6 +23,7 @@ func check(good: bool, what: String) -> void:
 
 
 func _initialize() -> void:
+	test_packed_meals()
 	test_coastal_ev()
 	test_leaving_charger()
 	test_invented_winter_trip()
@@ -259,3 +260,43 @@ func test_100km_low_battery_assisted() -> void:
 	check(is_equal_approx(after.power, 60.0) and is_equal_approx(after.need_value("water"), 55.0), "raise_to lifts what lies below")
 	check(is_equal_approx(after.need_value("food"), 80.0) and after.cash == purse, "and leaves the rest and the purse alone")
 	check(after.collect_low_notices().size() == 0 or after.need_value("energy") < 20.0, "nothing lifted is called low")
+
+
+func test_packed_meals() -> void:
+	var t = Trip.new()
+	if not t.has_method("pack_order"):
+		check(false, "No way to receive a meal for later")
+		return
+	t.needs.food = 10.0
+	t.needs.water = 20.0
+	var old: Dictionary = t.snapshot()
+	var packed: Array = [{"item": "meal", "name": "Country roll"}, {"item": "coffee", "name": "Short black"}]
+	check(t.pack_order(packed, "market") == 2, "Two menu selections packed")
+	check(t.needs.food == 10 and t.needs.water == 20 and t.caffeine == 0, "A purchase is not a bite")
+	check(t.serving("sip").name == "Short black" and t.serving("eat").remaining == 3, "The menu name and portions travel")
+	var detached: Dictionary = t.serving("sip")
+	detached.remaining = 0
+	check(t.take_portion("sip").remaining == 2 and t.needs.water == 26, "A sip at the counter")
+	check(t.take_portion("eat").remaining == 2 and t.needs.food == 34, "First bite")
+	var saved: Dictionary = t.snapshot()
+	t.take_portion("eat")
+	t.take_portion("eat")
+	check(t.take_portion("eat").is_empty() and t.needs.food == 82, "A finished meal gives no more")
+	t.restore(JSON.parse_string(JSON.stringify(saved)))
+	check(t.serving("eat").remaining == 2 and t.serving("sip").source == "market", "A sealed snapshot after a bite and a sip")
+	t.pack_order(["water"], "well")
+	check(t.serving("sip").kind == "water", "A fresh drink goes in front")
+	for i in 4: t.take_portion("sip")
+	check(t.serving("sip").remaining == 2 and t.serving("sip").kind == "coffee", "The first drink was not lost")
+	old.erase("provisions")
+	t.restore(old)
+	check(t.serving("sip").is_empty() and t.serving("eat").is_empty(), "No second meal on importing a paid receipt")
+	var snow = Trip.new({"needs": [{"id": "heat", "start": 30.0}], "items": {
+		"broth": {"name": "Leek", "action": "ladle", "portions": 2, "per_portion": {"heat": 8.0}}}})
+	check(snow.pack_order(["unknown", "broth"], "winter") == 1, "An unrelated set of provisions")
+	snow.take_portion("ladle")
+	check(snow.needs.heat == 38.0 and snow.serving("ladle").remaining == 1, "One spoon for warmth")
+	snow.restore({"provisions": ["bad", {}, {"kind": "other"}, {"kind": "broth", "remaining": -1}, {"kind": "broth", "remaining": 90}]})
+	check(snow.serving("ladle").remaining == 2, "Restore bounds portions to the current recipe")
+	snow.reset()
+	check(snow.serving("ladle").is_empty(), "Starting over clears the pack")

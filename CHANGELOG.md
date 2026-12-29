@@ -1,5 +1,17 @@
 # Change log
 
+## Serving a drink or a meal · 29 December 2026
+
+- `gestures/serving.gd` fits a right-hand reach to the live shoulder and mouth of either shared traveller. On foot the cup stays upright in the hand. Seated, it starts at the table or in a vehicle's holder. The two grasp sizes add 2,232 bytes per player to the earlier arm clips. The prop stays down until the fingers close.
+- `props/carry.gd` supplies a lidded cup and a diminishing sandwich in those grips. One mesh surface per item. Tests check the lid against the drinking point and the roll against the bite.
+- `journey/trip.gd` keeps takeaway portions across travel and reload. An order can still be applied at once. Packing it instead leaves its effects until each contact, including the final one.
+
+## A window down and an arm on its sill (`feat/hands`) · 29 December 2026
+
+- New module `gestures`: `window.gd` opens the glass beside whoever drives and lays their near arm on the sill or holds it out into the wind, while the other hand stays on the wheel. `limbs.gd` lays an arm's turns over any pose. Moved from Wanderlust's
+  native Malibu (`people.gd` `_window_pose`, `game.gd` `move_window`), where the man's elbow went through door and glass on the way. The way is new (`DriveRaise`), so are the arm in the wind and the soft start.
+- `tools/people/gestures.py` and `assets/people/players/*/gestures.bin`: 11 kB for each figure beside the 2 MB that are there.
+- `tests/anka_gestures.gd` measures the skin of forearm and hand against the drawn door in rest and in motion.
 ## Opening a saved game while plants arrive · 29 December 2026
 
 - A first draw may now call `Thicket.fill` during `begin_bits`. The pending species stay in their queue until they can safely begin gathering. A missing species cannot cause a wait on an invalid task.
