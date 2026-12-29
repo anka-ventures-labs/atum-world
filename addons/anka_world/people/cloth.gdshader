@@ -28,7 +28,7 @@ float anka_noise(vec2 p) {
 float anka_relief(vec2 at, float edge) {
 	float crease = anka_noise(at * vec2(19.0, 7.0)) * 0.0022 + anka_noise(at * vec2(47.0, 21.0) + 9.0) * 0.0007;
 	float fold = smoothstep(hem + 0.0012, hem - 0.0012, edge) * 0.0009;
-	float line = smoothstep(0.0012, 0.0, abs(edge - hem + 0.002)) * 0.0005;
+	float line = (1.0 - smoothstep(0.0, 0.0012, abs(edge - hem + 0.002))) * 0.0005;
 	return crease * smoothstep(0.0, 0.03, edge) + fold - line;
 }
 
@@ -48,7 +48,7 @@ void fragment() {
 	float footprint = max(length(dFdx(UV)), length(dFdy(UV))) * thread;
 	float twill = sin((UV.x + UV.y) * thread * TAU * 0.5) * (1.0 - smoothstep(0.25, 0.7, footprint));
 	float wear = anka_noise(UV * 31.0) * 0.5 + anka_noise(UV * 90.0) * 0.5;
-	float seam = smoothstep(0.0016, 0.0, abs(edge - hem + 0.002)) * step(0.35, fract((UV.x + UV.y) * 260.0));
+	float seam = (1.0 - smoothstep(0.0, 0.0016, abs(edge - hem + 0.002))) * step(0.35, fract((UV.x + UV.y) * 260.0));
 	ALBEDO = color.rgb * (0.9 + 0.16 * wear + 0.1 * twill) * (1.0 + 0.35 * seam);
 	ALBEDO *= 0.86 + 0.14 * smoothstep(0.0, 0.004, edge);
 	ROUGHNESS = 0.86;

@@ -70,8 +70,7 @@ def clashes(path):
 
 
 # Shaders that still run smoothstep backwards. Every card seen so far draws what they mean; whoever works on one takes it off this list.
-BACKWARDS = {'props/finish.gdshader', 'fronts/front.gdshaderinc', 'fronts/spill.gdshader', 'weapons/impact.gdshader', 'weapons/impact_mark.gdshader', 'weapons/flash.gdshader', 'roadside/pool.gdshader',
-             'people/cloth.gdshader', 'planting/stem.gdshader', 'shore/wrack_plate.gdshader', 'landscape/ground.gdshader'}
+BACKWARDS = {'props/finish.gdshader', 'fronts/front.gdshaderinc', 'fronts/spill.gdshader', 'weapons/impact.gdshader', 'weapons/impact_mark.gdshader', 'weapons/flash.gdshader', 'roadside/pool.gdshader', 'planting/stem.gdshader', 'shore/wrack_plate.gdshader', 'landscape/ground.gdshader'}
 
 
 def calls(text, name):
