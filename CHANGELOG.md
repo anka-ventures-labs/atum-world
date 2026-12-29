@@ -1,5 +1,23 @@
 # Change log
 
+## Opening a saved game while plants arrive · 29 December 2026
+
+- A first draw may now call `Thicket.fill` during `begin_bits`. The pending species stay in their queue until they can safely begin gathering. A missing species cannot cause a wait on an invalid task.
+- The browser now gives optional pipeline draws a 180 ms budget after early links are complete. The remaining work continues in the background. Long individual graphics calls can still overrun a slice. This limit does not include downloading or linking the required shaders.
+
+## Pre-warmed WebGL/Metal render pipelines in `ahead.js` (`feat/programs-and-screens`) · 29 December 2026
+
+- `tools/play/web/ahead.js`, `tools/play/web/shell.html`: records per-program `(FBO formats/samples, VAO layout, render state, mode)` pipeline tuples alongside `programs.json` v2 and pre-warms them via 0-pixel scissor degenerate draws behind curtains with full GL state preservation, quiet skipping of unsupported formats/attributes, `fenceSync`-paced batching, a `4 s` boot budget cap (`bootBudgetMs`), open-play throttling (`LATER = 2`, skipping ticks when `rAF > 22 ms`), `progress(names)`, and `prefer(name)` for mid-trip reloads. Covered by `tests/page.mjs`.
+- `addons/anka_world/display/ahead.gd`, `addons/anka_world/interface/curtain.gd`: added `ahead.progress()`, `ahead.prefer()`, `ahead.curtain_elapsed_ms()`, and `curtain.show_progress()` for >2 s scene transitions.
+- `addons/anka_world/vehicles/lights.gd`, `car.gd`: added optional `glow_day` (default `true`) to gate turn-signal `OmniLight3D`s to `night > 0.05` while keeping indicator lamps blinking identically. Covered by `tests/anka_car.gd`.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F1): stopped touching `READ_FRAMEBUFFER` during pipeline pre-warm and enforced the WebGL2 IDL `getParameter` pname allowlist in the fake GL test harness.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F8): skipped pipeline pre-warm while transform feedback is active and unpaused, and restored non-zero sampler uniforms back to `0` before handing programs to Godot.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F9): tagged each recorded pipeline tuple with its screen-density bitmask and filtered pipelines by active density before queueing while staying compatible with older 3-element lists.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F4): adapted open-play throttling threshold to the machine's steady rAF frame time, added bounded postponements (`MAX_PLAY_POSTPONE = 4`) so slow machines always make forward progress, and stopped scheduling timers while the tab is hidden (`visibilitychange` resumes).
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F5): called `gl.flush()` after `fenceSync()`, added a per-fence timeout (`syncTimeoutMs = 2000`) that gives up optional warming, deletes the fence, releases waiters, and stops polling timers cleanly.
+- `tools/play/web/steady.js`, `tools/play/web/shell.html`, `tests/page.mjs` (F7): added single-try `atumSteady.once()` with its own short deadline (`optionalPatience = 8000`) for optional `programs.json` so a 404 or hung fetch never enters the 40-try retry loop.
+- `tools/play/web/ahead.js`, `addons/anka_world/display/ahead.gd`, `tests/page.mjs`, `tests/anka_browser.gd` (F2/F3): kept `drive` rows in standby on fresh starts so they can be dropped and rebuilt on return, allowed urgent `ask()` and `drop()` on `base_name` in `Ahead`, and supported multi-occasion `prefer()` for evening/mid-trip reloads.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F6): hoisted GL state save/restore, scratch buffer/VAO setup, texture-unit unbinding, and `getError()` checks once per warm batch instead of per pipeline to eliminate warm-boot IPC overhead.
 ## Arrival, reversal and cancellation · 29 December 2026
 
 A road now chooses and replaces a neighbour against the same predicted position. Jumping clears the old speed. The road releases outstanding growth, ground and edge requests on cancellation, failed reads, departure and teardown. `Roadside.along` sets the eye before splitting a sheet, handles one rail, reports outstanding work and releases the last reference to its pump. A short or rejected survey stays on the retry queue until it arrives or its stretch leaves. A thicket no longer schedules a second copy of an active square. Clearing it resets both the job and its translation.

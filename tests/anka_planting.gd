@@ -208,8 +208,14 @@ func thicket_bits_exit(folder: String) -> void:
 	var bits := Bits.new()
 	thicket.begin_bits(bits)
 	expect(thicket._preparing and not bits.empty(), "begin_bits did not queue work")
-	# Step once so _begin_head runs, then leave the tree immediately (as shell._leave does before freeing ground).
+	# A saved game can call fill during the initial loading curtain.
+	# No sorting worker exists until the species have actually arrived.
+	thicket._gathered = Vector3.ONE
+	thicket.fill(Vector3.ZERO)
+	expect(thicket._gathered == Vector3.ONE and thicket._sort == -1, "fill tried to gather before the first species")
 	bits.more(0.0)
+	thicket.fill(Vector3(10, 0, 10))
+	expect(thicket._gathered == Vector3.ONE and thicket._sort == -1, "fill tried to gather while species were still loading")
 	var before_kinds := thicket._kinds.size()
 	root.remove_child(thicket)
 	expect(not thicket._preparing and thicket._exited, "_exit_tree did not clear _preparing")

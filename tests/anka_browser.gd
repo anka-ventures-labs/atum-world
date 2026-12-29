@@ -397,6 +397,32 @@ func ahead_coordinator() -> void:
 	alpine_stub.counts["blizzard"] = 999
 	expect(not alpine.wait_curtain("blizzard", false) and not alpine.hold("blizzard", {"snow": 1.0}, false).held, "Disabled coordinator should never wait or hold")
 
+	# F2: urgent ask() and drop() work for base_name ("drive") so reload-at-Bixby -> return-to-SM and leave/return both work.
+	var ret_stub := AheadStub.new()
+	ret_stub.counts = {"drive": 25}
+	var ret := Ahead.new()
+	ret.enabled = true
+	ret.bridge = ret_stub
+	# Reload at Bixby: drive was deferred at boot; urgent ask("drive", true) must NOT be suppressed by base_name.
+	ret.ask("drive", true)
+	expect(ret_stub.calls.has(["soon", "drive", true]), "Urgent ask for base_name 'drive' was suppressed")
+	expect(ret.wait_curtain("drive", true), "Curtain did not wait for deferred 'drive'")
+	ret_stub.counts["drive"] = 0
+	expect(not ret.wait_curtain("drive", true), "Curtain stayed shut after 'drive' finished")
+	# Leaving SM releases base_name 'drive' once (no spam on repeat), and returning asks for it again (even non-urgent).
+	var fresh_stub := AheadStub.new()
+	fresh_stub.counts = {"drive": 0}
+	var fresh := Ahead.new()
+	fresh.enabled = true
+	fresh.bridge = fresh_stub
+	fresh.drop("drive")
+	fresh.drop("drive")
+	expect(fresh_stub.calls.filter(func(c): return c[0] == "over") == [["over", "drive"]], "drop('drive') did not release base_name exactly once: %s" % [fresh_stub.calls])
+	fresh_stub.counts["drive"] = 12
+	expect(not fresh.ready("drive"), "drop('drive') did not invalidate ready cache")
+	fresh.ask("drive", false)
+	expect(fresh_stub.calls.has(["soon", "drive", false]), "Re-asking 'drive' after drop() was suppressed")
+
 
 func later_clear() -> void:
 	var dir := OS.get_temp_dir().path_join("atum-clear-test-%d" % Time.get_ticks_usec())
