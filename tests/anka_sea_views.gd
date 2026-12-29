@@ -56,6 +56,7 @@ func run() -> void:
 	if wet.call(Vector2(0, 1000)): bad.append("water on the beach")
 	if not (wet.call(Vector2.ZERO) and wet.call(Vector2(900, 0))): bad.append("no water in the sea")
 	bad.append_array(await breakers(stage, camera, sea, sea.water.shader))
+	bad.append_array(await shoals(stage, camera, sea.water.shader))
 	print("ANKA SEA VIEWS OK" if bad.is_empty() else "FAIL: " + ", ".join(bad))
 	quit(0 if bad.is_empty() else 1)
 
@@ -118,4 +119,57 @@ func breakers(stage: SubViewport, camera: Camera3D, sea: Sea, look: Shader) -> A
 		if OS.get_cmdline_user_args().has("--keep"): stage.get_texture().get_image().save_png("user://sea_%s.png" % bends)
 		one.queue_free()
 	if not (ratio[1] > 1.4 and ratio[1] > 1.6 * ratio[0]): bad.append("breakers run along the beach")
+	return bad
+
+
+# A bright shoal in one aerial survey indicates a break here. The camera
+# should see both white caps and gaps through to shallow water at that mark.
+func shoals(stage: SubViewport, camera: Camera3D, look: Shader) -> Array:
+	var bad := []
+	var sea := Sea.new()
+	stage.add_child(sea)
+	var bed := Image.create(16, 16, false, Image.FORMAT_RF)
+	var photo := Image.create(16, 16, true, Image.FORMAT_RGB8)
+	var box := Rect2(-128, -128, 256, 256)
+	bed.fill(Color(-0.12, 0, 0))
+	photo.fill(Color.WHITE)
+	var seabed := ImageTexture.create_from_image(bed)
+	sea.setup(0.0, seabed, box, ImageTexture.create_from_image(photo), box)
+	sea.water.shader = look
+	sea.blow(3.0, Vector2(0.3, 1))
+	camera.size = 96.0
+	camera.position = Vector3(0, 90, 0)
+	var step := 0
+	for depth in [0.12, 1.35, 24.0]:
+		bed.fill(Color(-depth, 0, 0))
+		seabed.update(bed)
+		var earlier: Image
+		for dt in [0.0, 2.6]:
+			sea.show_at(dt, Vector3.ZERO)
+			for i in 3: await RenderingServer.frame_post_draw
+			var seen := stage.get_texture().get_image()
+			if OS.get_cmdline_user_args().has("--keep"): seen.save_png("user://shoals_%d.png" % step)
+			var red := PackedFloat32Array()
+			for y in range(32, SIDE - 32, 2):
+				for x in range(32, SIDE - 32, 2):
+					red.append(seen.get_pixel(x, y).r)
+			if earlier and depth < 2.0:
+				var change := 0.0
+				for y in range(32, SIDE - 32, 8):
+					for x in range(32, SIDE - 32, 8):
+						change += absf(seen.get_pixel(x, y).r - earlier.get_pixel(x, y).r)
+				var count := (SIDE - 64) / 8
+				if change / (count * count) < 0.025: bad.append("frozen surf at %.2f m" % depth)
+			earlier = seen
+			red.sort()
+			var n := red.size()
+			var body := red[n / 2]
+			var crest := red[9 * n / 10]
+			print("%.2f m, +%.1f s. Red p10, p50, p90 %.3f %.3f %.3f" % [depth, dt, red[n / 10], body, crest])
+			if depth < 2.0:
+				if body > crest * 0.94: bad.append("continuous white sheet at %.2f m" % depth)
+				if crest < 0.48: bad.append("lost the white crest at %.2f m" % depth)
+			elif body > 0.35: bad.append("deep sea breaks over a submerged bright spot")
+			step += 1
+	sea.queue_free()
 	return bad
