@@ -188,13 +188,42 @@ func _plain_rails(top: float) -> void:
 func publish(look: Dictionary) -> void:
 	scene.draw(self,look)
 	materials = scene.materials
-	var shore_pieces := []
+	var way: Array = look.get("sea",{}).get("way",[0.,0.])
+	shore = {"level":scene.sea_level, "shore":_breakers(Vector2(way[0],way[1]).normalized())}
+
+
+## Signed offsets locate crossings of the shoreline. CoastSound needs short lengths
+## of that line. Estimate exposure from how directly the swell approaches the shore.
+func _breakers(swell: Vector2) -> Array:
+	var pieces := []
+	var last := Vector2.INF
+	var total := 0.0
+	var centre := Vector2.ZERO
+	var energy := 0.0
 	for i in profile.shore.size():
-		if not is_finite(profile.shore[i]): continue
-		var normal := profile.forward(i).cross(Vector3.UP) * signf(profile.shore[i])
-		var p := profile.points[i] + normal * absf(profile.shore[i])
-		shore_pieces.append([p.x,p.z,normal.x,normal.z])
-	shore = {"level":scene.sea_level,"shore":shore_pieces}
+		var point := Vector2.INF
+		var exposure := 1.0
+		if is_finite(profile.shore[i]):
+			var right := profile.forward(i).cross(Vector3.UP)
+			var p := profile.points[i] + right * profile.shore[i]
+			point = Vector2(p.x,p.z)
+			if swell != Vector2.ZERO:
+				exposure = clampf(-signf(profile.shore[i]) * swell.dot(Vector2(right.x,right.z)),0.,1.)
+		var length := point.distance_to(last) if point.is_finite() and last.is_finite() else 0.0
+		# A change of side, a headland or a missing observation can skip a bay.
+		if length > 0.0 and (profile.shore[i] * profile.shore[i-1] < 0.0 or length > maxf(24.,3. * (profile.s[i]-profile.s[i-1]))):
+			length = 0.0
+		if length > 0.0:
+			centre += (last + point) * (.5 * length)
+			total += length
+			energy += exposure * length
+		if total > 0.0 and (total >= 24.0 or length == 0.0 or i == profile.shore.size()-1):
+			pieces.append([centre.x/total, centre.y/total, total, energy/total])
+			centre = Vector2.ZERO
+			total = 0.0
+			energy = 0.0
+		last = point
+	return pieces
 
 
 ## One connected through lane in either direction. Others are painted and available to
