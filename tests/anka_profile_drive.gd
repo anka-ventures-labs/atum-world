@@ -85,6 +85,10 @@ func check(folder: String, remote: bool) -> void:
 	road.later = queue
 	road.incremental = remote
 	road.options = {"side":"left" if remote else "right","speed":17.0,"budget_usec":2000}
+	var sea_bindings := []
+	road.look = {"sea":{"wind":7.0,"way":[-1,0],"swell":1.1,"length":98.}}
+	road.look.bind = func(mat: ShaderMaterial) -> void:
+		if mat.shader.resource_path.ends_with("/sea.gdshader"): sea_bindings.append(mat)
 	if remote: road.options.roadside = Roadside
 	root.add_child(road)
 	var where := folder.path_join("index.json")
@@ -165,6 +169,17 @@ func check(folder: String, remote: bool) -> void:
 		var carried := after.origin + Vector3(shifts[-1])
 		expect(carried.distance_to(road.pose_at(seam + 3.0 * step, step).origin) < .005, "jump at joint")
 		expect(road.here.id == next and road.clear(Transform3D(after.basis, carried), Vector2(.92,2.1)), "bad arrival")
+		if remote:
+			expect(road.ocean != null and road.ocean.visible, "sea lost in change of frame")
+			var sea := road.ocean.water
+			expect(sea.get_shader_parameter("anka_air_share") == 1., "missing horizon haze")
+			expect(is_equal_approx(sea.get_shader_parameter("swell"),1.1) and is_equal_approx(road.ocean.level,.9), "changed waves")
+			expect(sea.get_shader_parameter("anka_origin") == Vector2(road.origin), "wave phase left behind")
+			var frame: Rect2 = road.here.scene.frame()
+			var bed_frame := Vector4(frame.position.x,frame.position.y,1./frame.size.x,1./frame.size.y)
+			expect(bed_frame.is_equal_approx(sea.get_shader_parameter("bed_frame")), "bed left behind")
+			expect(sea_bindings == [sea], "light bound more than once")
+		else: expect(road.ocean == null and sea_bindings.is_empty(), "ocean over inland surface")
 	road.trim_to_current()
 	expect(road.stretches.size() == 1 and shifts.size() == 4, "leaked resident")
 	road.queue_free()

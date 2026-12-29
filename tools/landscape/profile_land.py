@@ -70,7 +70,7 @@ def _samples(section, half, owner, final):
     right = np.column_stack((np.cos(right), np.sin(right)))
     count = len(positions) if final else len(positions) - 1
     ids = np.arange(count)
-    lines = np.column_stack((positions, p["points"][:, 1], half, bridges, np.full(len(positions), owner), right))
+    lines = np.column_stack((positions, p["points"][:, 1], half, bridges, np.full(len(positions), owner), right, p["shore"]))
     # Working entirely in projected metres avoids turning a fan inside out at every bend.
     chunks = []
     for j, offset in enumerate(p["offsets"]):
@@ -202,22 +202,37 @@ def _surface(lines, samples):
     return samples, faces, normals, owner
 
 
-def _bed(lines, points, cover, ocean, level):
+def _bed(lines, points, cover, ocean, level, shore=None):
     # Waves are drawn only where a survey sees open water. At a submerged deck the bed still governs.
     if not np.any(cover == ocean):
         return np.empty((0, 0), dtype="<f2"), (0., 0., 1., 1.)
     origin = np.floor((lines[:, :2].min(0) - 1700) / BED) * BED
     width, height = np.ceil((lines[:, :2].max(0) + 1700 - origin) / BED).astype(int)
     _check(width * height < 2_000_000, "bed too large, split this section")
-    # In the open sea only the broad depth matters. Near the beach actual geometry hides water.
-    depth = np.where(cover == ocean, np.minimum(level - .1, points[:, 1]), level + 3.)
-    depth = np.maximum(level - 40., np.rint(depth * 4.) / 4.)
+    # Never clamp a distant neighbour's sea onto the edge of a dry section.
     at = np.floor((points[:, [0, 2]] - origin) / BED).astype(int)
-    at = np.clip(at, 0, [width - 1, height - 1])
+    inside = ((at >= 0) & (at < [width,height])).all(axis=1)
+    sea = cover[inside] == ocean
+    if not sea.any():
+        return np.empty((0, 0), dtype="<f2"), (0., 0., 1., 1.)
+    at = at[inside]
+    # In the open sea only the broad depth matters. Near a beach the terrain hides water.
+    depth = np.where(sea, np.minimum(level - .1, points[inside, 1]), level + 3.)
+    depth = np.maximum(level - 40., np.rint(depth * 4.) / 4.)
     bed = np.full((height, width), np.inf, dtype="<f2")
     np.minimum.at(bed, (at[:, 1],at[:, 0]), depth)
     indices = distance_transform_edt(np.isinf(bed), return_distances=False, return_indices=True)
-    return bed[tuple(indices)], (*origin, float(width * BED), float(height * BED))
+    bed = bed[tuple(indices)]
+    if shore is not None and len(shore):
+        # The first visible water can be between sparse elevation samples.
+        # Keep all four taps of the bilinear filter wet at the mapped shore.
+        # Do this after filling the open sea, retaining deeper surveyed cells.
+        anchors = np.floor((shore - origin) / BED - .5).astype(int)
+        for direction in ((0,0),(1,0),(0,1),(1,1)):
+            taps = anchors + direction
+            taps = taps[((taps >= 0) & (taps < [width,height])).all(axis=1)]
+            np.minimum.at(bed, (taps[:,1],taps[:,0]), level - .15)
+    return bed, (*origin, float(width * BED), float(height * BED))
 
 
 def _packet(digest, base, lines, surface, section, widths, ocean, level):
@@ -233,7 +248,9 @@ def _packet(digest, base, lines, surface, section, widths, ocean, level):
     faces[:, 1:] -= faces[:, :1]
     pts = samples[:, [0, 2, 1]] - [base[0], 0., base[1]]
     near = lines[lines[:, 5] == section, :2] - base
-    bed, frame = _bed(near, pts, samples[:, 4], ocean, level)
+    observed = lines[np.isfinite(lines[:,8])]
+    shore = observed[:,:2] - base + observed[:,6:8] * observed[:,8,None]
+    bed, frame = _bed(near, pts, samples[:, 4], ocean, level, shore)
     points = np.rint(pts[used] * STEP).astype("<i4")
     colours = samples[used, 3].astype("<u4")
     codes = samples[used, 4].astype("u1")

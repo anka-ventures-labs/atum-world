@@ -12,7 +12,7 @@ from tools.landscape import profile, profile_land, profile_links
 
 def inspect(folder, wet):
     survey(folder, wet, pieces=4)
-    profile_land.prepare(folder)
+    profile_land.prepare(folder, sea_level=.9)
     seam = json.loads((folder / "index.json").read_text())["segments"][0]["to_m"]
     lateral = -5.25 if wet else 9.0
     barrier = {"id":"far", "line":[[seam-22,lateral],[seam+22,lateral]]}

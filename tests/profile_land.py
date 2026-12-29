@@ -124,6 +124,25 @@ def bridge_boundaries():
     assert np.max(bank[:,2]) < 12, "high face on the approach to a bridge"
 
 
+def shoreline():
+    # A neighbouring tile can contain an ocean far outside this inland frame.
+    lines = np.array([[8.,0.],[24.,0.]])
+    points = np.array([[8.,10.,8.], [8.,-6.,4000.]])
+    cover = np.array([ord("G"),ord("O")])
+    sheet, _ = profile_land._bed(lines,points,cover,ord("O"),.9)
+    assert not sheet.size, "distant water clamped onto a dry section"
+    # The observed beach may lie much closer to the road than the nearest
+    # underwater sample. Keep a shallow cell at that datum on either side.
+    for side in (-1,1):
+        points[1,2] = 232.*side
+        cut = np.array([[8.,56.*side]])
+        sheet, frame = profile_land._bed(lines,points,cover,ord("O"),.9,cut)
+        x,z = np.floor((cut[0]-frame[:2])/profile_land.BED).astype(int)
+        assert 0. <= .9 - sheet[z,x] < .5
+        x,z = np.floor((points[1,[0,2]]-frame[:2])/profile_land.BED).astype(int)
+        assert sheet[z,x] == -6., "lost surveyed shoal"
+
+
 def shared_grid():
     # Repeated squares two hundred kilometres from the origin. A Delaunay tie can
     # legitimately resolve either way. Both windows must choose the same diagonal.
@@ -142,6 +161,7 @@ def shared_grid():
 
 
 def test(path):
+    shoreline()
     crossing()
     bridge_boundaries()
     shared_grid()

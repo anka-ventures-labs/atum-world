@@ -19,6 +19,7 @@ var _started := 0
 var _pending: Part
 var _picked := ""
 var _retries := {}
+var _water_build := Bits.new()
 
 
 static func _digest(data: PackedByteArray) -> String:
@@ -135,6 +136,7 @@ func failed_stretch(id: String) -> bool:
 
 func _drop_pending() -> void:
 	_token += 1
+	_water_build.drop()
 	if is_instance_valid(later) and _want:
 		for key in ["file","land"]:
 			if not _bytes.has(key): later.cancel(folder.path_join(_want[key]))
@@ -216,8 +218,11 @@ func _pump(budget: int) -> void:
 		_bytes.clear()
 		return
 	if not _pending.good:
-		if _pending.advance(budget) and not _pending.good: _failed()
+		if _pending.advance(budget):
+			if not _pending.good: _failed()
+			elif look.has("sea") and _pending.scene.has_sea(): Ocean.ahead(_water_build)
 		return
+	if _water_build.more(budget * .001): return
 	var part := _pending
 	_pending = null
 	_want = {}
@@ -347,7 +352,8 @@ func _water() -> void:
 		return
 	var frame := part.scene.frame()
 	frame.position += Vector2(part.position.x,part.position.z)
-	if ocean == null:
+	var first := ocean == null
+	if first:
 		ocean = Ocean.new()
 		add_child(ocean)
 	if _picked != part.id:
@@ -356,7 +362,11 @@ func _water() -> void:
 		if settings.has_all(["wind","way","swell","length"]):
 			ocean.blow(settings.wind,Vector2(settings.way[0],settings.way[1]),settings.swell,settings.length)
 		ocean.tint(settings)
-		if look.has("bind"): look.bind.call(ocean.water)
+		# The sea keeps a single material as the active depth texture changes.
+		# Bind it once so the sky does not accumulate another listener at every join.
+		if first and look.has("bind"):
+			look.bind.call(ocean.water)
+			ocean.water.set_shader_parameter("anka_air_share",1.0)
 		_picked = part.id
 	ocean.water.set_shader_parameter("anka_origin",Vector2(origin))
 	ocean.water.set_shader_parameter("bed_frame",Vector4(frame.position.x,frame.position.y,1.0/frame.size.x,1.0/frame.size.y))
