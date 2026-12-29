@@ -66,6 +66,8 @@ class Ground:
         self.water = data.get("water_m")
         self.cell = float(grid["step"])
         self.x, self.z = grid["at"]
+        if not np.isfinite([self.cell, self.x, self.z]).all() or grid["cols"] * grid["rows"] > 4194304:
+            raise ValueError("Venue grids need finite coordinates and at most 4194304 samples")
         h = np.asarray(grid["cm"], float).reshape(grid["rows"], grid["cols"]) * .01
         if min(h.shape) < 2 or self.cell <= 0 or not np.isfinite(h).all():
             raise ValueError("A venue needs finite elevational samples on a grid of at least 2 by 2")

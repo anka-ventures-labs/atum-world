@@ -24,7 +24,7 @@ def trees(site):
     for p in site.data.get("anchors",{}).values(): keep_clear.append(sh.Point(p[0],p[-1]).buffer(1.8))
     mask = sh.union_all(keep_clear,grid_size=.05)
     sh.prepare(mask)
-    found = {}
+    found, trunks = {}, {}
     rng = random.Random(style.get("seed", 67))
     rows = [(*f["at"],4.2) for f in features.get("trees",[])] + list(site.data.get("crown_xzr", []))
     for x,z,r in rows:
@@ -33,7 +33,7 @@ def trees(site):
         if site.ground.water is not None and y < site.ground.water+.5: continue
         scale = max(.50,min(r/5.,1.39))
         found.setdefault(style["tree"],[]).extend(rounded([x,y-.18,z,rng.uniform(-math.pi,math.pi),scale]))
-        site.posts.append(rounded([x,z,.36*scale,y+6.,y-.3]))
+        trunks.setdefault(style["tree"], []).append(rounded([x,z,.36*scale,y+6.,y-.3]))
     # A coarser layer of scrub or wood, using mapped polygons. Species, density and trunk positions are supplied choices.
     kinds = style.get("growth", {})
     limit = style.get("plant_limit",300)
@@ -56,9 +56,10 @@ def trees(site):
                 if site.ground.water is not None and y<site.ground.water+.5: continue
                 scale=rng.uniform(.68,1.13)*spec.get("scale",1.)
                 found.setdefault(spec["kind"],[]).extend(rounded([x,y-.14,z,rng.uniform(-math.pi,math.pi),scale]))
-                if spec.get("trunk",False): site.posts.append(rounded([x,z,.31*scale,y+5,y-.32]))
+                if spec.get("trunk",False): trunks.setdefault(spec["kind"], []).append(rounded([x,z,.31*scale,y+5,y-.32]))
                 used+=1
     if found: site.plan["trees"] = found
+    if trunks: site.plan["trunks"] = trunks
 
 
 def fence(site, row):

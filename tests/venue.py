@@ -29,6 +29,8 @@ def sample(path, waterfront):
         options["street_lamps"] = [dict(at=[15.,1.],face=[0,-1])]
         options["buildings"] = dict(details={"a":dict(gable=1.25)})
     else:
+        options["tree"] = "missing"
+        features["trees"] = [dict(at=[-15, -14])]
         options["buildings"] = dict(details={"a":dict(door=dict(at=[-9.,-6.],width=1.7))})
         data["steps"] = dict(top=[6, 3.3, 2], bottom=[6, 2.1, 5], width_m=2., count=8)
     plan = bake(data, options, path)
@@ -40,6 +42,9 @@ def sample(path, waterfront):
     assert bool(y[19, 10] < 0.5) == waterfront
     assert plan["triangles"] > 100 and plan["seats"]["one"]["table"]
     assert plan["walls"] and plan["buildings"] == 1
+    if not waterfront:
+        assert "missing" in plan["trunks"] and len(plan["trunks"]["missing"]) == 1
+        assert plan["trunks"]["missing"][0] not in plan["posts"]
     assert len(raw) < 400000
     return len(raw)
 

@@ -28,6 +28,21 @@ func _run() -> void:
 		var broken := blob.duplicate()
 		broken[-1] ^= 1
 		check(not venue.open_from_bytes(manifest, broken, {"id": key}), "The venue accepted corrupt geometry")
+		var bad: Dictionary = JSON.parse_string(manifest)
+		bad.tone[0] = 0
+		var invalid := Venue.new()
+		root.add_child(invalid)
+		check(not invalid.open_from_bytes(JSON.stringify(bad), blob, {"id": key}), "The tone range overlaps the land")
+		bad = JSON.parse_string(manifest)
+		for field in ["first", "x", "z", "cell", "columns", "rows", "unit"]:
+			var missing := bad.duplicate(true)
+			missing.land.erase(field)
+			check(not invalid.open_from_bytes(JSON.stringify(missing), blob, {"id": key}), "Missing height header field " + field)
+		for pair in [["cell",0], ["rows",1], ["columns",3.5], ["rows",1e8], ["unit",-1]]:
+			var wrong := bad.duplicate(true)
+			wrong.land[pair[0]] = pair[1]
+			check(not invalid.open_from_bytes(JSON.stringify(wrong), blob, {"id": key}), "Invalid height header " + str(pair))
+		invalid.free()
 		var loaded := venue.open(folder, {"id": key}, {"water": false}) if key == "pier" else venue.open_from_bytes(manifest, blob, {"id": key})
 		if not loaded:
 			check(false, "Could not open " + key)
@@ -55,6 +70,7 @@ func _run() -> void:
 			check(not ground.opens(Vector3(3, 2, 14), Vector3(5, 2, 14), .2, .2), "A body went through a rail")
 			check(ground.opens(Vector3(2, 2, -3), Vector3(2, 2, 10), .2, .2), "The head of the pier is closed")
 		else:
+			check(ground.room(Vector3(-15, 2, -14), .21), "An invisible trunk blocks the path")
 			var door: Transform3D = venue.doors.a
 			check(ground.opens(door*Vector3(0,0,-1),door*Vector3(0,0,1),.21,.20), "The door still has a wall")
 			check(absf(ground.floor_at(6, 3.5) - 2.7) < .01, "The stair differs from the visual run")

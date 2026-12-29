@@ -10,13 +10,13 @@ Use the street tools' Python dependencies, plus SciPy. The two files written to 
 
 ## Survey
 
-Local metres, Y up, with plan points [x, z] and spatial points [x, y, z]. Give a stable string `id`, `extent` [west, north, east, south], `water_m` as a height or null, `terrain` and `features`. Terrain has the upper left sample `at`, positive `step`, `rows`, `cols` and a flat array `cm` of heights in centimetres, X first and then Z. A land grid needs at least two points each way. The terrain and extent must cover the foreground. `tests/venue.py` gives small complete examples.
+Local metres, Y up, with plan points [x, z] and spatial points [x, y, z]. Give a stable string `id`, `extent` [west, north, east, south], `water_m` as a height or null, `terrain` and `features`. Terrain has the upper left sample `at`, positive `step`, `rows`, `cols` and a flat array `cm` of heights in centimetres, X first and then Z. A land grid needs at least two points each way and at most 4,194,304 samples. The terrain and extent must cover the foreground. `tests/venue.py` gives small complete examples.
 
 Each feature group is a list. A polygon is one exterior `ring` without a repeated last point. A line is an ordered array of `points`. Use metres throughout.
 
 - `buildings` take an ID, ring, kind and `height_m`. The wall of each side and the floor behind it block bodies. A door clears an opening in a wall. The place supplies any floor or furniture inside.
 - `roads` and `trails` take points, kind and `width_m`, optionally surface, lanes and one-way flow. `lots` and `ground` take a ring and kind. `ground_colours` keys in the style select the land tint by cover.
-- `trees` take a plan point `at`. Optional survey `crown_xzr` records a plan point and radius for each measured crown. The writer excludes crowns on streets, paths, lots, buildings and reserved paths. The plant collection and regional choice of species belong to the place.
+- `trees` take a plan point `at`. Optional survey `crown_xzr` records a plan point and radius for each measured crown. The writer excludes crowns on streets, paths, lots, buildings and reserved paths. The plant collection and regional choice of species belong to the place. Trunks are keyed by species so the runtime can leave out the contacts of plants it cannot draw.
 - A `pier` takes a clockwise ring in the mathematical X,Z plane, with level `y`. In the style, `pier.open_edges` lists zero-based sides without a railing. `pier.landings` names those at which to blend the ground into the deck. Optional `ramp` has plan points `from` and `to` and a starting `y`. The deck reaches its declared height at the far end.
 - Optional `steps` take `top` and `bottom` spatial points, a riser `count` and `width_m`. A continuous walking slope follows the treads. The grid is locally fitted to the landings.
 

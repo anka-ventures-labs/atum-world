@@ -5,6 +5,7 @@
 - `tools/shore` builds a Land grid, colour field and batched foreground from measured outlines, lines and elevations. It reuses the terrain, street and kerbside tools. The map, profiles, stand-ins and their rights stay with the place.
 - `addons/anka_world/shore/venue.gd` opens that foreground from a folder or bytes. Land, Sea, Grove, Bench, street and beach props and the player's ground now share the same deck heights, steps, clear openings and seat transforms. Hands can pick up the centres of a plate and a cup resting on the table.
 - `tests/venue.py` and `tests/anka_venue.gd` try wheels and feet in a garden and at a pier. The [shore guide](addons/anka_world/shore/README.md) records the measurements from nine further stops and what remains approximate.
+- Review caught a missing terrain header entry that could stall a load and invisible trunks when no plant collection was installed. The reader now checks the dimensions and contiguous ranges first. The writer groups trunks by species and the reader registers a trunk only with its model. Both cases have regression tests.
 - Given back to Atum World are the generic writer, runtime and footings, with two invented surveys. The place retains its cast, interiors, itineraries, datasets and geographic styling.
 
 ## Shops and offices on their outlines · 28 December 2026

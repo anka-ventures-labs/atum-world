@@ -42,18 +42,39 @@ func open(folder: String, survey: Dictionary, materials: Dictionary = {}) -> boo
 	return open_from_bytes(FileAccess.get_file_as_string(file), FileAccess.get_file_as_bytes(data), survey, materials)
 
 
+# Binary hashes do not cover the JSON header. Reject missing or unbounded height
+# dimensions before asking Heights to allocate or step its decoder.
+static func _header(plan: Dictionary, bytes: int) -> bool:
+	if plan.get("bytes") != bytes or not plan.get("land") is Dictionary: return false
+	if not plan.has("water") or not plan.get("sha256") is String: return false
+	if plan.water != null and (not plan.water is float or not is_finite(plan.water)): return false
+	for key in ["posts", "walls"]:
+		if not plan.get(key) is Array: return false
+	for key in ["seats", "doors", "trees", "trunks"]:
+		if not plan.get(key, {}) is Dictionary: return false
+	if not plan.has("seats"): return false
+	var spec: Dictionary = plan.land
+	for key in ["cell", "x", "z", "columns", "rows", "unit", "first"]:
+		if not spec.get(key) is float or not is_finite(spec[key]): return false
+	if spec.unit <= 0 or spec.cell <= 0: return false
+	for count: float in [spec.columns, spec.rows]:
+		if count < 2 or count != floorf(count): return false
+	if spec.columns * spec.rows > 4194304: return false
+	var next := 0
+	for span in [spec.get("range"), plan.get("tone"), plan.get("model")]:
+		if not span is Array or span.size() != 2 or not span[0] is float or not span[1] is float: return false
+		if span[0] != next or span[1] != floorf(span[1]) or span[1] <= 0 or span[1] > bytes - next: return false
+		next += int(span[1])
+	return next == bytes
+
+
 ## A web loader can pass an already fetched pack with no extra copy in the virtual filesystem.
 func open_from_bytes(manifest: String, blob: PackedByteArray, survey: Dictionary, materials: Dictionary = {}) -> bool:
 	if ground != null or blob.is_empty(): return false
 	var result = JSON.parse_string(manifest)
 	if not result is Dictionary or result.get("version") != 1 or not survey.has("id") or result.get("id") != survey.id: return false
 	var plan: Dictionary = result
-	if blob.size() != int(plan.get("bytes", -1)) or not plan.get("land") is Dictionary: return false
-	for k in ["walls", "posts", "seats", "water", "sha256"]:
-		if not plan.has(k): return false
-	for span in [plan.get("model"), plan.get("tone"), plan.land.get("range")]:
-		if not span is Array or span.size() != 2 or not span[0] is float or not span[1] is float: return false
-		if span[0] < 0 or span[1] <= 0 or span[0] + span[1] > blob.size(): return false
+	if not _header(plan, blob.size()): return false
 	var hash_ := HashingContext.new()
 	hash_.start(HashingContext.HASH_SHA256)
 	hash_.update(blob)
@@ -74,7 +95,7 @@ func open_from_bytes(manifest: String, blob: PackedByteArray, survey: Dictionary
 	_surface(materials, _part(blob, plan.tone), plan.water != null)
 	_finishes(materials)
 	_furniture(plan)
-	if plan.has("trees"): _trees(plan.trees, materials)
+	if plan.has("trees"): _trees(plan.trees, plan.get("trunks", {}), materials)
 	for key in plan.get("doors", {}):
 		var door: Dictionary = plan.doors[key]
 		doors[key] = Transform3D(Basis.looking_at(_direction(door.face)), _at(door.at))
@@ -260,7 +281,7 @@ func _lights(rows: Array, mesh: Mesh, along: float) -> void:
 	add_child(lamps)
 
 
-func _trees(rows: Dictionary, look: Dictionary) -> void:
+func _trees(rows: Dictionary, trunks: Dictionary, look: Dictionary) -> void:
 	var plants = look.get("plants", {})
 	var folder: String = plants.get("folder", "") if plants is Dictionary else str(plants)
 	if folder.is_empty() or not FileAccess.file_exists(folder.path_join("planting.json")): return
@@ -270,7 +291,9 @@ func _trees(rows: Dictionary, look: Dictionary) -> void:
 		grove.free()
 		return
 	for name_: String in rows:
-		if grove.book.plants.has(name_): grove.plant(name_, PackedFloat32Array(rows[name_]))
+		if not grove.book.plants.has(name_): continue
+		grove.plant(name_, PackedFloat32Array(rows[name_]))
+		if trunks.has(name_): ground.add_posts(trunks[name_])
 	grove.finish()
 	for mat in grove.materials(): _bind(mat, look)
 	grove.light(Vector3(.5,.55,.6))
