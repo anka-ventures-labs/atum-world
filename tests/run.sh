@@ -54,6 +54,12 @@ if part light && python3 -c 'import numpy, PIL, embreex' 2>/dev/null; then
   python3 tests/roomlight.py "$work/light" >"$work/light.log" 2>&1 & light=$!
 fi
 if part picture; then
+for test in prints shutter; do
+  "${GODOT:-godot}" --headless --path . --quit-after 60 --script "tests/anka_$test.gd" -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  cat "$log"
+  grep -qi "^ANKA $test OK" "$log"
+  if grep -q 'ERROR:' "$log"; then exit 1; fi
+done
 if ! "${GODOT:-godot}" --headless --path . --quit-after 30 --script res://tests/smoke.gd -- "$work" >"$log" 2>&1; then
   cat "$log"; exit 1
 fi
@@ -158,6 +164,9 @@ grep '^ANKA BROWSER OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_trip.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA TRIP OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --script res://tests/anka_line.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA LINE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_parking.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PARKING OK' "$log"
@@ -357,6 +366,9 @@ else
 fi
 fi
 if part streets; then
+"${GODOT:-godot}" --headless --path . --quit-after 60 --script tests/anka_directions.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA DIRECTIONS OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d tools/streets/node_modules ]; then
   python3 tests/streets.py "$work"
   "${GODOT:-godot}" --headless --path . --script tests/anka_driver.gd -- "$work" 2 town_right >"$work/right.log" 2>&1 & drive=$!
