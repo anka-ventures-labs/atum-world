@@ -1,5 +1,10 @@
 # Change log
 
+## Directions on a town's lanes · 29 December 2026
+
+- `streets/directions.gd` reports distance to a driver's stop and the next turn. `Driver.route_to()` uses the same search as driving, with no extra vehicle or second routing graph.
+- `tests/anka_directions.gd` follows a four-way crossing and a shallow fork after a bend. The streets suite runs it before the map tools.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
