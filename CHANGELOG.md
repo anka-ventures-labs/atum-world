@@ -1,5 +1,10 @@
 # Change log
 
+## A steady view through row-house windows · 29 December 2026
+
+- Atum World now takes the curtain seed, lamp flag and type of glass once per triangle. The window maker already gives every corner the same value. Removing the tiny differences from interpolation keeps a blind in place as the camera moves.
+- The rendering check probes two windows from opposite angles. On the local Compatibility renderer, 328 of 576 samples on a lit sash and 197 of 576 on a shop disagreed with their own centre before the change. All now agree in the browser shader conversion and in Forward+. There is no new geometry or texture. Time on a target GPU is unmeasured.
+
 ## Surf on bright shoals · 29 December 2026
 
 - Atum World now shows water between moving flecks of foam where a coastal survey caught a white breaker. The existing ripple and wave samples drive those gaps.
