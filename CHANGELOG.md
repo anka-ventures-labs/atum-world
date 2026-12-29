@@ -1,5 +1,10 @@
 # Change log
 
+## Local photographs · 29 December 2026
+
+- `interface/shutter.gd` reads one frame while the overlays are hidden. A stopped renderer gives the player the screen back within two frames.
+- `interface/prints.gd` stores a bounded album beside a save using `Keep`. Stamps survive when newer photos take the place of older ones. The picture suite covers both modules.
+
 ## Directions on a town's lanes · 29 December 2026
 
 - `streets/directions.gd` reports distance to a driver's stop and the next turn. `Driver.route_to()` uses the same search as driving, with no extra vehicle or second routing graph.
