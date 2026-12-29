@@ -28,7 +28,9 @@ vec3 lane_surface(vec3 asphalt, vec2 mark, vec2 space, float grain_light) {
 	float cycle_m = lane_dashes.z;
 	float phase = mod(mark.x + cycle_m * 0.5, cycle_m) - cycle_m * 0.5;
 	float seen = line_weight(phase, lane_dashes.y, fwidth(mark.x));
-	float broken = lanes > 1.0 ? width * seen : 0.0;
+	// The count can change before the surveyed width has finished tapering.
+	// Delay the stripe until a car can clear it on both sides.
+	float broken = lanes > 1.0 ? width * seen * smoothstep(2.4, 2.6, gap) : 0.0;
 	// Leave some of the measured aggregate visible through the paint.
 	float chalk = clamp(0.81 + 0.12 * grain_light, 0.72, 1.0);
 	vec3 painted = mix(asphalt, centre_tint * chalk, double_line);

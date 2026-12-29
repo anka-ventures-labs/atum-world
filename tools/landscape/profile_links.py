@@ -68,7 +68,10 @@ def _rails(entries, rails):
             if hi <= lo: continue
             part = np.r_[lo,stations[(stations>lo)&(stations<hi)],hi]
             measured = np.column_stack((part,np.interp(part, stations, offsets))).tolist()
-            row.setdefault("rails",[]).append(dict(id=str(item.get("id","")),line=measured))
+            piece = dict(id=str(item.get("id","")),line=measured)
+            if stations[0] < lo: piece["continues_before"] = True
+            if stations[-1] > hi: piece["continues_after"] = True
+            row.setdefault("rails",[]).append(piece)
 
 
 def prepare(folder, reach=300.0, rails=None):

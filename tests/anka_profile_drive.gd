@@ -5,6 +5,8 @@ const Traffic := preload("../addons/anka_world/streets/traffic.gd")
 const Driver := preload("../addons/anka_world/streets/driver.gd")
 const Road := preload("../addons/anka_world/onward/road.gd")
 const Later := preload("../addons/anka_world/onward/later.gd")
+const Roadside := preload("../addons/anka_world/streets/roadside.gd")
+const Part := preload("../addons/anka_world/onward/profile_stretch.gd")
 
 var checks := 0
 var failed := false
@@ -83,6 +85,7 @@ func check(folder: String, remote: bool) -> void:
 	road.later = queue
 	road.incremental = remote
 	road.options = {"side":"left" if remote else "right","speed":17.0,"budget_usec":2000}
+	if remote: road.options.roadside = Roadside
 	root.add_child(road)
 	var where := folder.path_join("index.json")
 	expect(road.open(where, "res://missing" if remote else folder), "could not open local index")
@@ -135,6 +138,18 @@ func check(folder: String, remote: bool) -> void:
 			k = rest.size() - 9 if remote else 6
 			post = Vector3(rest[k],rest[k+1],rest[k+2]) + beyond.position
 			expect(road.here.town.footing.hit(post,post,.25) >= 0, "joint hides the next guardrail")
+			var end := 0 if remote else rail.size()-3
+			var begin := rest.size()-3 if remote else 0
+			var edge := Vector3(rail[end],rail[end+1],rail[end+2])
+			var other: Vector3 = Vector3(rest[begin],rest[begin+1],rest[begin+2]) + beyond.position
+			expect(edge.distance_to(other) < .003, "guardrail endpoints do not meet")
+			expect(road.here.town.footing.hit(edge,edge,.05) >= 0, "open guardrail at joint")
+			var inward := 3 if remote else -3
+			var previous := Vector3(rail[end+inward],rail[end+inward+1],rail[end+inward+2])
+			var following := Vector3(rest[begin-inward],rest[begin-inward+1],rest[begin-inward+2])
+			for p: Vector3 in [previous,following + beyond.position]:
+				var middle := p.lerp(edge,.5)
+				expect(road.here.town.footing.hit(middle,middle,.05) >= 0, "guardrail tapered mid-run")
 		var near := road.pose_at(seam - .35 * step, step)
 		expect(road.clear(near, Vector2(.92, 2.1)), "car blocked by joint")
 		var after := road.pose_at(seam + 3.0 * step, step)
@@ -165,5 +180,8 @@ func run() -> void:
 	var base := OS.get_cmdline_user_args()[0]
 	await check(base.path_join("hairpin"), false)
 	if not failed: await check(base.path_join("estuary"), true)
+	var seat := Part._lane(5.4,3)
+	expect(seat - 1.01 > .19 and seat + 1.01 < 2.7-.075, "three lane guide crosses a dash")
+	expect(is_equal_approx(Part._lane(3.6,2),1.8), "two lane guide moved")
 	if not failed: print("ANKA PROFILE DRIVE OK ", checks)
 	quit(1 if failed else 0)

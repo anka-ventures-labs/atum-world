@@ -76,6 +76,8 @@ func _valid(row_data: Variant, previous: Dictionary) -> bool:
 		if (pair[0] + pair[1]) * Part.STRIDE > _links.size(): return false
 	for guard in row_data.get("rails",[]):
 		if not guard is Dictionary or not guard.get("line") is Array or guard.line.size() < 2: return false
+		for key in ["continues_before","continues_after"]:
+			if not guard.get(key,false) is bool: return false
 		var station_m := -INF
 		var last := 0.
 		for p in guard.line:
@@ -86,6 +88,8 @@ func _valid(row_data: Variant, previous: Dictionary) -> bool:
 			if p[1] == 0 or p[1]*last < 0: return false
 			station_m = p[0]
 			last = p[1]
+		if guard.get("continues_before",false) and guard.line[0][0] != row_data.from_m: return false
+		if guard.get("continues_after",false) and guard.line[-1][0] != row_data.to_m: return false
 	return true
 
 

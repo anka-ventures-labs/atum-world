@@ -103,7 +103,9 @@ func _barriers() -> void:
 		var line: Array = barrier.line
 		var start: float = line[0][0]
 		var end: float = line[-1][0]
-		if end - start < gap: continue
+		var before: bool = barrier.get("continues_before",false)
+		var after: bool = barrier.get("continues_after",false)
+		if end - start < gap and not (before or after): continue
 		var n := maxi(3,roundi((end-start)/gap))
 		var points := PackedVector3Array()
 		var j := 0
@@ -117,13 +119,24 @@ func _barriers() -> void:
 			var off := signf(lateral) * maxf(absf(lateral),scene.half_at(s,false)+.25)
 			var p := scene.deck(s,off)
 			var road_y := scene.deck(s).y
-			p.y = clampf(scene.height_at(p.x,p.z),road_y-.35,road_y+.25)
+			# Two adjacent ground packets need not own the same shoulder triangle.
+			# Use the common road datum for a post that belongs to both sections.
+			if (i == 0 and before) or (i == n and after): p.y = road_y
+			else: p.y = clampf(scene.height_at(p.x,p.z),road_y-.35,road_y+.25)
 			points.append(p)
 		# The common roadside sheet runs with the roadway on its left.
-		if line[0][1] < 0: points.reverse()
+		var reversed: bool = line[0][1] < 0
+		if reversed: points.reverse()
 		var flat := []
 		for p in points: flat.append_array([p.x,p.y,p.z])
-		rail_sheet.rails.append({"points":flat})
+		var piece := {"points":flat}
+		if before:
+			var tangent := profile.forward(0)
+			piece["exit_dir" if reversed else "entry_dir"] = [-tangent.x,-tangent.z] if reversed else [tangent.x,tangent.z]
+		if after:
+			var tangent := profile.forward(profile.s.size()-1)
+			piece["entry_dir" if reversed else "exit_dir"] = [-tangent.x,-tangent.z] if reversed else [tangent.x,tangent.z]
+		rail_sheet.rails.append(piece)
 	if rail_sheet.rails.is_empty(): return
 	if _roadside:
 		_side_view = _roadside.new()
@@ -147,12 +160,14 @@ func _plain_rails(top: float) -> void:
 			var b := Vector3(flat[3*i+3],flat[3*i+4],flat[3*i+5])
 			var up := Vector3.UP * top
 			var side := (b-a).cross(Vector3.UP)
-			var left := a + (up if i else Vector3.ZERO)
-			var right := b + (up if i+2 < n else Vector3.ZERO)
+			var first := i == 0 and not rail.has("entry_dir")
+			var last := i+2 >= n and not rail.has("exit_dir")
+			var left := a + (Vector3.ZERO if first else up)
+			var right := b + (Vector3.ZERO if last else up)
 			steel.panel(left,right,right-Vector3.UP*.31,left-Vector3.UP*.31,side)
-			if i and i+2 < n:
+			if not first and not last:
 				scene.walls.append([a.x,a.z,b.x,b.z,maxf(a.y,b.y)+top,minf(a.y,b.y)-.1])
-			if i:
+			if not first:
 				var foot := Vector3.UP * (scene.height_at(a.x,a.z)-a.y-.1)
 				var reach := (b-a).normalized()*.07
 				steel.panel(a-reach+foot,a+reach+foot,a+reach+up,a-reach+up,side)
@@ -249,7 +264,11 @@ func _lane_data(path: PackedVector3Array, road_id: int, turns: Array) -> Diction
 static func _lane(half: float, count: int) -> float:
 	# Where a new lane begins the travelled width tapers ahead of its lane-count
 	# observation. Keep a through lane from jumping sideways at this change.
-	return minf(1.85, maxf(minf(1.55, half * .5), half / maxi(2, count)))
+	var centre := minf(1.85, maxf(minf(1.55, half * .5), half / maxi(2, count)))
+	# An odd count gives one side an extra lane. Clear that side's first
+	# dash with a 2.02 m car while keeping both directions off the median.
+	var gap := half / maxi(1, (count + 1) / 2)
+	return minf(centre, maxf(1.30, gap - 1.15))
 
 
 func onward(step: int) -> Vector3:

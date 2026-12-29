@@ -20,6 +20,12 @@ def inspect(folder, wet):
     a,b,c,d = index["segments"]
     assert a["rails"][0]["line"][-1] == [seam,lateral]
     assert b["rails"][0]["line"][0] == [seam,lateral]
+    assert a["rails"][0].get("continues_after") and not a["rails"][0].get("continues_before")
+    assert b["rails"][0].get("continues_before") and not b["rails"][0].get("continues_after")
+    tiny = [dict(from_m=0.,to_m=.5),dict(from_m=.5,to_m=2.),dict(from_m=2.,to_m=5.)]
+    profile_links._rails(tiny,[dict(line=[[0.,-2],[5.,-3]])])
+    assert all(tiny[1]["rails"][0][k] for k in ["continues_after","continues_before"])
+    assert tiny[1]["rails"][0]["line"] == [[.5,-2.1],[2.,-2.4]]
     assert not c.get("rails") and not d.get("rails")
     try: profile_links.prepare(folder, reach=75, rails=[{"id":"broken","line":[[25,-8],[5,-8]]}])
     except ValueError: pass
