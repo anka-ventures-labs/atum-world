@@ -3,6 +3,7 @@ extends "road.gd"
 ## with the application. Keep at most two scenes and one bounded request in flight.
 const Part := preload("profile_stretch.gd")
 const Profile := preload("../landscape/profile.gd")
+const Verge := preload("../landscape/profile_verge.gd")
 const Ocean := preload("../water/sea.gd")
 const MAX_PACKET := 8 * 1024 * 1024 + 65536
 const MAX_WAIT_MS := 90000
@@ -20,6 +21,11 @@ var _pending: Part
 var _picked := ""
 var _retries := {}
 var _water_build := Bits.new()
+var _growth_build := Bits.new()
+var _foliage: Thicket
+var _roots := Verge.View.new()
+var _planted_at := Vector2i.ZERO
+var _seen := Vector2.INF
 
 
 static func _digest(data: PackedByteArray) -> String:
@@ -111,7 +117,39 @@ func open(path: String, from: String) -> bool:
 	folder = from
 	stamp = index.stamp
 	max_stretches = 2
+	_prepare_growth()
 	return true
+
+
+# One collection of meshes, shared by all resident sections. Queue species
+# separately from a packet so a cancelled neighbour cannot strand setup.
+func _prepare_growth() -> void:
+	var growth: Dictionary = options.get("growth",{})
+	var path: String = look.get("plants",{}).get("folder","")
+	if growth.get("kinds",[]).is_empty() or path.is_empty(): return
+	if not FileAccess.file_exists(path.path_join("planting.json")): return
+	var grove := Thicket.new()
+	add_child(grove)
+	if not grove.open(path,growth.get("view",{})):
+		grove.free()
+		return
+	_foliage = grove
+	grove.take(_roots,&"rows",growth.kinds)
+	grove.begin_bits(_growth_build)
+	_growth_build.add(_bind_growth)
+
+
+func _bind_growth() -> void:
+	if not _foliage or _foliage.failed: return
+	var far := _foliage.afar()
+	if look.has("bind"):
+		look.bind.call(far)
+		far.set_shader_parameter("anka_air_share",1.)
+
+
+## Rows for planting/Thicket in current world metres. Also available with no plant meshes.
+func plants_in(square: Rect2) -> PackedFloat32Array:
+	return _roots.rows(square)
 
 
 ## Each row owns its first station. The last row owns the end of the whole route.
@@ -223,15 +261,30 @@ func _pump(budget: int) -> void:
 			elif look.has("sea") and _pending.scene.has_sea(): Ocean.ahead(_water_build)
 		return
 	if _water_build.more(budget * .001): return
+	if _growth_build.more(budget * .001): return
 	var part := _pending
 	_pending = null
 	_want = {}
-	part.publish(look)
+	var finishes := look.duplicate()
+	if look.has("bind"): finishes.bind = _bind_surface
+	part.publish(finishes)
 	if here == null: origin = part.at
 	part.lie(origin)
 	add_child(part)
 	stretches[part.id] = part
 	_show(part)
+
+
+# A local material follows its section out. Shared ones stay in look for
+# the whole journey. Register those with the existing lighting callback
+# only once, even after their section has been evicted and brought back.
+func _bind_surface(mat: ShaderMaterial) -> void:
+	var bind: Callable = look.get("bind",Callable())
+	if not bind.is_valid() or mat in materials: return
+	if mat in [look.get("terrain"),look.get("asphalt"),look.get("facade")] \
+			or mat in look.get("finishes",{}).values() or mat in look.get("bridges",{}).values():
+		materials.append(mat)
+	bind.call(mat)
 
 
 func start(id: String, at: Vector3, within := INF) -> bool:
@@ -274,7 +327,15 @@ func follow(dt: float, eye: Vector3) -> void:
 	if here == null: return
 	_clock += dt
 	if ocean and ocean.visible: ocean.show_at(dt,eye)
+	if _foliage:
+		_seen = Vector2(eye.x,eye.z)
+		_foliage.follow(eye)
 	_neighbour(eye,fetch)
+
+
+func light(outside: Vector3, sun: Vector3, lit: float) -> void:
+	super(outside,sun,lit)
+	if _foliage: _foliage.light(outside)
 
 
 func occupy(points: Array) -> void:
@@ -366,6 +427,40 @@ func _share_out() -> void:
 			if absi(_numbers[part.id] - _numbers[seen.id]) == 1: next = seen
 		part.town.footing.connect_to(next.scene if next else null, next.position - part.position if next else Vector3.ZERO)
 	if here and look.has("sea"): _water()
+	if options.has("growth"): _share_growth()
+
+
+func _share_growth() -> void:
+	var next := Verge.View.new()
+	var ids := stretches.keys()
+	ids.sort_custom(func(a,b): return _numbers[a] < _numbers[b])
+	for id: String in ids:
+		var part: Part = stretches[id]
+		if part.scene.growth: next.parts[id] = [part.scene.growth,Vector2(part.position.x,part.position.z)]
+	if _foliage:
+		# The ground can span kilometres either side. Invalidate only changed
+		# patches, never the whole visible planting at a distant load.
+		_forget_growth(_roots,next)
+		var shift := Vector2(_planted_at-origin)
+		if not shift.is_zero_approx():
+			_foliage.carry_over(Vector3(shift.x,0.,shift.y),Vector2(origin))
+			_seen += shift
+		_forget_growth(next,_roots)
+		_foliage.ask(next)
+	_roots = next
+	_planted_at = origin
+
+
+func _forget_growth(before: Verge.View, after: Verge.View) -> void:
+	if not _seen.is_finite(): return
+	var reach: float = _foliage.profile.far + 2. * _foliage.profile.tile
+	for id: String in before.parts:
+		if after.parts.has(id): continue
+		var area: Array = before.parts[id]
+		for cell: Vector2i in area[0].patches:
+			var box := Rect2(Vector2(cell)*Verge.PATCH+Vector2(area[1]),Vector2.ONE*Verge.PATCH)
+			if _seen.distance_to(_seen.clamp(box.position,box.end)) < reach:
+				_foliage.forget(box)
 
 
 func _water() -> void:
@@ -401,5 +496,6 @@ func _water() -> void:
 
 
 func _exit_tree() -> void:
+	_growth_build.drop()
 	cancel_bring()
 	super()

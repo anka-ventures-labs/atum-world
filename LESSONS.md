@@ -6,6 +6,10 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 
 ## Looks
 
+- **Judge rows from the driver's seat.** A planting passed cover and clearance checks yet the bushes followed the survey lines in parallel. Move estimates within each cell, then sample the floor and check cover, paving and buildings again. Preserve surveyed crowns and the same positions when returning.
+- **Measure the street wall at its door.** A six-metre building on a hillside looked four storeys high. Starting its ridge above the highest corner put a whole bank under the shop. Register the real outline and its elevation survey, keep the eaves clear of coarse terrain, and sample the ground under the entrance for the layout. Compare at driver height. Looking down at the roof hid the error.
+- **Check the plant parcel and the view together.** A road could know thousands of plausible roots and draw no leaves. Ask for roots in the active world frame, share one renderer and check the actual near and far batches at a join. Use the packed plant atlas when measuring memory. With loose source pictures the same view charged the card many times as much for the leaves.
+
 - **Walk to the side of the seat.** A mapped resting point and a surveyed walking route both ended in the middle of the same bench. Adding solid furniture made the last step impossible. Preserve the resting point, put the standing approach beside it, and test the walk in both directions. Use the seat slat for the seated body's origin and the actual tabletop for anything in reach.
 - **Gaps make a row of houses real.** Not the windows: the garage before the house, the low wall, the hedge, and the strip of sea between two of them. All of it was in the survey.
 - **Test the smallest one.** Doors looked right in twelve pictures. Asked for the lowest of all, the list said 75 centimetres.

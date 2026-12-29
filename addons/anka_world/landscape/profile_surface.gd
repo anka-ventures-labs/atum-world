@@ -13,6 +13,7 @@ var triangles := PackedInt32Array()
 var _near := {}
 var _far := {}
 var _next := PackedInt32Array()
+var _drawn: ArrayMesh
 
 
 ## Faces in clockwise order as seen from above. Return false for a folded or empty triangle.
@@ -53,6 +54,35 @@ func sample(x: float, z: float, near_y := NAN) -> Vector2:
 	return here
 
 
+## A point can be a long way off the pavement. A clear square wholly
+## inside an empty index cell needs no further triangle lookups.
+func empty_cell(p: Vector2, radius: float) -> bool:
+	if not _far.is_empty(): return false
+	var a := Vector2i(((p-Vector2.ONE*radius)/SMALL).floor())
+	var b := Vector2i(((p+Vector2.ONE*radius)/SMALL).floor())
+	if _near.has(a) or _near.has(b): return false
+	if a.x == b.x and a.y == b.y: return true
+	if b.x-a.x > 1 or b.y-a.y > 1: return false
+	return not _near.has(Vector2i(a.x,b.y)) and not _near.has(Vector2i(b.x,a.y))
+
+
+## Offsets of triangles whose cells touch a local rectangle. A large face
+## can be indexed under more than one cell, including at the edge of a lot.
+func touching(area: Rect2) -> Array:
+	if not area.has_area() or not area.end.is_finite() or not area.position.is_finite(): return []
+	if area.size.x > 4096. or area.size.y > 4096.: return []
+	var found := {}
+	for step: float in [SMALL,LARGE]:
+		var cells := _near if step == SMALL else _far
+		for x in range(floori(area.position.x/step),floori(area.end.x/step)+1):
+			for z in range(floori(area.position.y/step),floori(area.end.y/step)+1):
+				var head: int = cells.get(Vector2i(x,z),-1)
+				while head >= 0:
+					found[_next[head]] = true
+					head = _next[head+1]
+	return found.keys()
+
+
 func _sample(p: Vector2, head: int, near_y: float) -> Vector2:
 	var out := Vector2(NAN, -1)
 	while head >= 0:
@@ -80,6 +110,8 @@ func _sample(p: Vector2, head: int, near_y: float) -> Vector2:
 
 
 func mesh() -> ArrayMesh:
+	if _drawn: return _drawn
+	if triangles.is_empty(): return null
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -90,6 +122,16 @@ func mesh() -> ArrayMesh:
 	if not uv2.is_empty(): arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	var made := ArrayMesh.new()
 	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	# Contact surfaces still need their exact triangles for sampling. The
+	# other batches are complete at first draw and can share one upload.
+	if _next.is_empty():
+		_drawn = made
+		points = PackedVector3Array()
+		normals = PackedVector3Array()
+		colors = PackedColorArray()
+		uv = PackedVector2Array()
+		uv2 = PackedVector2Array()
+		triangles = PackedInt32Array()
 	return made
 
 
