@@ -1,8 +1,10 @@
 # Change log
 
-## Unfinished at the checkpoint of 29 December 2026 (`wip:`)
+## Arrival, reversal and cancellation · 29 December 2026
 
-The four entries below are written and their own tests are named, but none of them has been seen or measured in a browser's page yet, and the place is not pinned to them. `tests/run.sh streets` and `tests/roadside.py` pass on this commit. `tests/run.sh country` failed once on one wrong sample in `tests/anka_sheet.gd` (an orange that lies inside the federal box), which is corrected here and not run again; `tests/anka_browser.gd` was not run. Run both before pinning. What the rings of 600 m bring to the heap is not known: if it is less than 30 MB, set `Roadside.rings` back to `[300.0]` and say so.
+A road now chooses and replaces a neighbour against the same predicted position. Jumping clears the old speed. The road releases outstanding growth, ground and edge requests on cancellation, failed reads, departure and teardown. `Roadside.along` sets the eye before splitting a sheet, handles one rail, reports outstanding work and releases the last reference to its pump. A thicket no longer schedules a second copy of an active square. Clearing it resets both the job and its translation.
+
+`tests/anka_browser.gd` exercises early requests, replacement and cancellation with a local server. `tests/anka_planting.gd` checks repeated growth and a fresh visit. Both tests caught the old faults. Ring size defaults to 300 m pending evidence that a larger second ring is worth its extra temporary storage. The effects on page memory and frame time still need measurement on the target GPU.
 
 ## Whoever arrives with a stretch · 29 December 2026
 
@@ -13,10 +15,6 @@ A car that reaches a stretch's line before the stretch is whole stood on bare gr
 - `streets/roadside.gd` lays what is nearest first. With `near` set (by `Roadside.along`: the eye) a sheet is laid in rings, `rings[0]` metres beyond its nearest point first, and each ring's rails, verge and grass stand before the next is begun. `drawn` is asked with some of a ring's places and the ring waits while the ground under them is not drawn; before, all of a stretch waited for all of its ground.
 - Plants by their own reach: a planting that is seen for some hundred metres has a stretch's survey as soon as ground is drawn `near_plants` metres (128) around the eye. Only those that reach four times as far wait for all the ground they reach, since a tree on a ridge that is not drawn stands in the sky.
 - Tests: `tests/anka_onward.gd` (how fast somebody goes, a jump is no speed, who is asked for at 110 and 55 miles an hour, on foot and driving back), `tests/anka_roadside.gd` (the first ring stands alone while the next waits, and in the end it is the same edge).
-
-## An edge in rings of 600 m · 29 December 2026
-
-One attempt at the browser's heap, which never shrinks: a whole stretch's edge was gathered before any of it was shown, by my count some 30 MB of corners for 6 km (rails 14, grass 13, gravel 4). `Roadside.rings` is now `[300, 600]`: after the first 300 m it goes on in rings of 600 m, and no more than one ring's corners are held at a time. A square that two rings share is two meshes there. What it brought is measured in the place that drives it (Wanderlust, `places/bixby/sources/road/views/README.md`).
 
 ## The verge's colour from the photograph, place by place · 29 December 2026
 

@@ -27,6 +27,8 @@ signal came(stretch: Node3D)
 signal left(id: String)
 ## A stretch that travels begins to arrive: whoever lays something of their own on it may ask for their file now, and have it when `came` says so.
 signal coming(id: String)
+## Stop fetching optional files for a cancelled reader, a failed arrival or a sheet being retired.
+signal cancel_extras(id: String)
 
 const Stretch := preload("stretch.gd")
 const Grown := preload("grown.gd")
@@ -89,6 +91,7 @@ var _early := {}
 # Stretches whose survey was asked for, and one that came before its stretch: [id, sheet, bytes, whether unpacked].
 var _survey_asked := {}
 var _survey_early := []
+var _floor_requests := {}
 ## Metres around the eye in which a stretch's ground has to be drawn before what grows near by is planted on it. Plantings that reach four times as far
 ## and more wait for all the ground they reach: a tree on a ridge that is not drawn yet stands in the sky.
 var near_plants := 128.0
@@ -219,7 +222,23 @@ func _cancel_reader() -> void:
 	if _reader != null:
 		_reader.cancel()
 		_reader = null
+		_cancel_extras(str(_coming.get("id", "")))
 		_coming = {}
+
+
+func _cancel_extras(id: String) -> void:
+	if id.is_empty(): return
+	if _survey_asked.erase(id) and is_instance_valid(later):
+		for name in ["growth.json", "growth.bin"]:
+			later.cancel(folder.path_join(id).path_join(name))
+	if _floor_requests.has(id) and is_instance_valid(later):
+		later.cancel(_floor_requests[id])
+	_floor_requests.erase(id)
+	if _survey_early and _survey_early[0] == id: _survey_early = []
+	_early.erase(id)
+	for i in range(_grown_waiting.size() - 1, -1, -1):
+		if _grown_waiting[i][1] == id: _grown_waiting.remove_at(i)
+	cancel_extras.emit(id)
 
 
 ## Cancels in-flight remote staging (and any remote reader for `id`, or all when `id` is empty).
@@ -317,12 +336,13 @@ func bring(id: String, away := 0.0, keep_at: Array = []) -> void:
 	_begin_stage(one, away)
 
 
-func _farthest_other(at: Vector3, keep_id := "", occupied := {}) -> Stretch:
+func _farthest_other(at: Vector3, keep_id := "", occupied := {}, soon := Vector3.INF) -> Stretch:
 	var farthest: Stretch = null
 	var far_away := -1.0
 	for one: Stretch in stretches.values():
 		if one == here or occupied.has(one) or (not keep_id.is_empty() and one.id == keep_id): continue
 		var d := one.away(at)
+		if soon.is_finite(): d = _priority(d, one.away(soon))
 		if d > far_away:
 			far_away = d
 			farthest = one
@@ -442,6 +462,8 @@ func start(id: String, at: Vector3, within := INF) -> bool:
 			return false
 	here = stretches[id]
 	_move_to(here.at)
+	_eye = Vector3.INF
+	_going = Vector3.ZERO
 	# Release obsolete stretches (out of drop range or over max_stretches) BEFORE fill() populates meshes/buffers.
 	for sid in stretches.keys():
 		var s: Stretch = stretches[sid]
@@ -484,8 +506,7 @@ func follow(dt: float, eye: Vector3) -> void:
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task): _wait()
 	elif _reader != null:
 		if _reader.is_remote() and _coming_away(eye) > drop:
-			_reader.cancel()
-			_reader = null
+			_cancel_reader()
 		elif _reader.step():
 			_finish_reader()
 	var occupied := _occupied_stretches()
@@ -621,9 +642,8 @@ func _exit_tree() -> void:
 		Threads.finish(_task)
 		_task = -1
 		for bridge in _box[0].get("bridges", []): bridge.free()
-	if _reader != null:
-		_reader.cancel()
-		_reader = null
+	_cancel_reader()
+	for id in stretches: _cancel_extras(id)
 	for one: Stretch in stretches.values():
 		if is_instance_valid(one): one.release_memory()
 	stretches.clear()
@@ -646,14 +666,16 @@ func _next(eye: Vector3, near := fetch, local_only := false) -> bool:
 	if _task >= 0 or _reader != null: return true
 	var best := {}
 	var best_away := near
+	var score := INF
+	var soon := eye + _going * ahead if max_stretches > 0 and not local_only else eye
 	for one in list:
 		if stretches.has(one.id) or (_stage_failed.has(one.id) and not _is_local(one.id)): continue
-		var from := Vector2(one.at[0] - origin.x, one.at[1] - origin.y)
-		var low := from + Vector2(one.own[0], one.own[1])
-		var high := from + Vector2(one.own[2], one.own[3])
-		var p := Vector2(eye.x, eye.z)
-		var away := p.distance_to(p.clamp(low, high))
-		if away < best_away:
+		var away := _row_away(one, eye)
+		if away >= near: continue
+		if local_only and _stretch_dir(one.id).is_empty(): continue
+		var rank := _priority(away, _row_away(one, soon))
+		if rank < score or (rank == score and away < best_away):
+			score = rank
 			best_away = away
 			best = one
 	if best.is_empty(): return false
@@ -661,9 +683,8 @@ func _next(eye: Vector3, near := fetch, local_only := false) -> bool:
 	if max_stretches > 0 and stretches.size() >= max_stretches:
 		var occupied := _occupied_stretches()
 		_promote_occupied(occupied, eye)
-		var farthest := _farthest_other(eye, "", occupied)
+		var farthest := _farthest_other(eye, "", occupied, soon)
 		if farthest == null: return false
-		var soon := eye + _going * ahead
 		if not sooner(best_away, _row_away(best, soon), farthest.away(eye), farthest.away(soon)): return false
 		_leave(farthest.id)
 		return false
@@ -706,10 +727,14 @@ func _row_away(one: Dictionary, at: Vector3) -> float:
 	return p.distance_to(p.clamp(from + Vector2(one.own[0], one.own[1]), from + Vector2(one.own[2], one.own[3])))
 
 
-## Whether the stretch in front is wanted more than the one behind, by their metres from somebody now and from where somebody will be soon: when it is
-## nearer now, or when it will be nearer and somebody goes towards it and not back towards the other.
+## The same order for admission, eviction and the read after eviction. Allow ten percent of
+## the distance gained as a margin against a receding sheet at the edge of the prediction.
+static func _priority(now: float, soon: float) -> float:
+	return soon + 0.1 * maxf(0.0, soon - now)
+
+
 static func sooner(front_now: float, front_soon: float, behind_now: float, behind_soon: float) -> bool:
-	return front_now < behind_now or (front_soon < behind_soon and front_soon < front_now and behind_soon >= behind_now)
+	return _priority(front_now, front_soon) < _priority(behind_now, behind_soon)
 
 
 func _wait() -> void:
@@ -734,6 +759,7 @@ func _finish_reader() -> void:
 	_reader = null
 	var t_join := Time.get_ticks_usec()
 	if got.is_empty() and was_remote:
+		_cancel_extras(cid)
 		_stage_failed[cid] = true
 		push_warning("The streamed stretch %s cannot be read." % cid)
 		return
@@ -748,6 +774,7 @@ func _finish_reader() -> void:
 
 func _accept_stretch(got: Dictionary) -> void:
 	if _join(got): return
+	_cancel_extras(_coming.id)
 	if _reject_staged(_coming.id): return
 	push_error("The stretch called %s cannot be read. The road ends before it" % _coming.id)
 	var bad := list.find_custom(func(one): return one.id == _coming.id)
@@ -807,7 +834,7 @@ func _grow_sooner(id: String, away: float) -> void:
 	if not look.has("plants") or not brings(id, "growth.json") or not brings(id, "growth.bin") or _survey_asked.has(id): return
 	_survey_asked[id] = true
 	# One at a time: what came for a stretch that never did goes.
-	if not _survey_early.is_empty() and _survey_early[0] != id: _survey_early = []
+	if not _survey_early.is_empty() and _survey_early[0] != id: _cancel_extras(_survey_early[0])
 	var from := folder.path_join(id)
 	later.ask(from.path_join("growth.json"), func(text: PackedByteArray) -> bool:
 		var sheet = JSON.parse_string(text.get_string_from_utf8())
@@ -827,7 +854,9 @@ func _survey_came(id: String, sheet: Dictionary, packed: PackedByteArray, unpack
 		return
 	var from := folder.path_join(id)
 	var grown := Growth.new()
-	if not grown.open_bytes(sheet, packed, there.land.heights, unpacked, from.path_join("growth.json"), bits): return
+	if not grown.open_bytes(sheet, packed, there.land.heights, unpacked, from.path_join("growth.json"), bits):
+		_survey_asked.erase(id)
+		return
 	# By its number: a lambda that holds a stretch which has left meanwhile is an error when it is called.
 	var number := there.get_instance_id()
 	# After the survey's own bits it waits for its ground: see _plant_grown().
@@ -847,6 +876,7 @@ func _plant_grown(eye: Vector3) -> void:
 			_early.erase(row[1])
 			continue
 		if not one.visible: continue
+		if _planted.is_empty() and not one.land.complete(): continue
 		var grown: Growth = row[2]
 		var given: Array = _early.get(row[1], [null, []])[1]
 		var whole := true
@@ -897,8 +927,10 @@ func _floor_later(one: Stretch, id: String, from: String, grown: Growth) -> void
 	if brings(id, packed) and OS.has_feature("bptc"): file = packed
 	elif not brings(id, file): return
 	var number := one.get_instance_id()
-	later.ask_texture(from.path_join(file), func(picture: ImageTexture) -> bool:
+	_floor_requests[id] = from.path_join(file)
+	later.ask_texture(_floor_requests[id], func(picture: ImageTexture) -> bool:
 		if picture == null: return false
+		_floor_requests.erase(id)
 		var there := instance_from_id(number) as Stretch
 		if there == null or stretches.get(id) != there or there.land == null: return true
 		var under := grown.ground()
@@ -908,14 +940,13 @@ func _floor_later(one: Stretch, id: String, from: String, grown: Growth) -> void
 
 func _leave(id: String) -> void:
 	_cancel_stage(id)
+	_cancel_extras(id)
 	var box: Rect2 = stretches[id].box()
 	# What grows on other threads asks this ground for its heights: it ends before the ground is given back.
 	for thicket in _planted: thicket.forget(box)
 	stretches[id].release_memory()
 	stretches[id].queue_free()
 	stretches.erase(id)
-	_early.erase(id)
-	_survey_asked.erase(id)
 	_hidden.erase(id)
 	if _staged.has(id):
 		Later.clear_dir(str(_staged[id]))

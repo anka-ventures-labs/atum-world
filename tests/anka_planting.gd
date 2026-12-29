@@ -8,6 +8,10 @@ const Bits := preload("res://addons/anka_world/display/bits.gd")
 var failed := 0
 
 
+class PausedThicket extends Thicket:
+	func _grow_some(_spend: float) -> void: pass
+
+
 func expect(ok: bool, what: String) -> void:
 	if ok: return
 	failed += 1
@@ -25,8 +29,26 @@ func _initialize() -> void:
 	await process_frame
 	await rehearsed(folder)
 	thicket_bits_exit(folder)
+	relist_during_growth(folder)
 	if failed == 0: print("ANKA PLANTING OK")
 	quit(1 if failed else 0)
+
+
+func relist_during_growth(folder: String) -> void:
+	var patch := PausedThicket.new()
+	root.add_child(patch)
+	for shift in [Vector2.ZERO, Vector2(534, -128)]:
+		expect(patch.open(folder.path_join("plants"), {"tile": 96.0, "far": 200.0}), "Test planting could not open")
+		patch._grid = shift
+		var eye := Vector3(shift.x + 2, 1, shift.y + 5)
+		patch._ask(eye, 1.0)
+		expect(patch._queue.has(Vector2i.ZERO), "Missing nearby tile")
+		patch._slow = {"key": Vector2i.ZERO}
+		patch._ask(eye + Vector3(28, 0, 0), 1.0)
+		expect(not patch._queue.has(Vector2i.ZERO), "A tile under construction was queued twice")
+		patch.clear()
+		expect(patch._slow.is_empty() and patch._grid == Vector2.ZERO, "Reopening a planting kept a previous tile or origin")
+	patch.free()
 
 
 func grove(folder: String) -> void:

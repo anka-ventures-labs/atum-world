@@ -68,13 +68,15 @@ static func along(road: Node, look := {}) -> void:
 		var stretch_id := stretch.get_instance_id()
 		var side_id := side.get_instance_id()
 		var road_id := road.get_instance_id()
+		# lay() groups pieces by distance while reading the sheet.
+		if later:
+			var eye = road.get("_eye")
+			if eye is Vector3 and eye.is_finite(): side.near = eye - stretch.position
 		side.lay(sheet, func(x: float, z: float) -> float:
 			var on := instance_from_id(stretch_id) as Node3D
 			return on.land.height_at(x, z) if on != null and on.land != null and on.land.heights != null else 0.0, later)
 		if later:
 			# Nearest to whoever is on the way first, each ring when the ground under it is drawn.
-			var eye = road.get("_eye")
-			if eye is Vector3 and eye.is_finite(): side.near = eye - stretch.position
 			side.drawn = func(places: PackedVector2Array) -> bool:
 				var on := instance_from_id(stretch_id) as Node3D
 				if on == null or on.land == null: return false
@@ -83,19 +85,7 @@ static func along(road: Node, look := {}) -> void:
 				for place in places:
 					if not on.land.near_complete(Vector3(place.x, 0.0, place.y) + on.position, 24.0): return false
 				return true
-			var pump := [Callable()]
-			pump[0] = func() -> void:
-				var on := instance_from_id(stretch_id) as Node3D
-				var edge := instance_from_id(side_id) as Node3D
-				var way := instance_from_id(road_id) as Node
-				if on == null or edge == null or way == null or on.land == null or on.land.heights == null or on.is_queued_for_deletion(): return
-				if not edge.more(): return
-				# A ring that waits for its ground is asked again in the next frame.
-				if not edge.waiting: way.bits.add(pump[0])
-				elif way.is_inside_tree(): way.get_tree().process_frame.connect(func() -> void:
-					var still := instance_from_id(road_id) as Node
-					if still != null: still.bits.add(pump[0]), CONNECT_ONE_SHOT)
-			road.bits.add(pump[0])
+			road.bits.add(_pump.bind(stretch_id, side_id, road_id))
 	# Sheets of stretches that travel: asked for when the stretch begins to arrive, so that its edge can be laid the moment it is seen. By id: the sheet, or true while it is on its way.
 	var sheets := {}
 	var ask := func(id: String) -> void:
@@ -106,6 +96,7 @@ static func along(road: Node, look := {}) -> void:
 			var way := instance_from_id(road_id) as Node
 			if way == null: return true
 			var sheet = JSON.parse_string(bytes.get_string_from_utf8())
+			if not sheet is Dictionary: return false
 			var on = way.stretches.get(id)
 			# Its stretch is seen already: laid now. Or it is still on its way: kept for it. Or it was given up.
 			if on != null and on.visible and on.land != null:
@@ -127,7 +118,28 @@ static func along(road: Node, look := {}) -> void:
 	for stretch in road.stretches.values(): one.call(stretch, false)
 	road.came.connect(one)
 	if road.has_signal("coming"): road.coming.connect(ask)
+	if road.has_signal("cancel_extras"):
+		road.cancel_extras.connect(func(id: String) -> void:
+			if sheets.get(id) is bool and is_instance_valid(road.later):
+				road.later.cancel(road.folder.path_join(id).path_join("roadside.json"))
+			sheets.erase(id))
 	if road.has_signal("left"): road.left.connect(func(id: String) -> void: sheets.erase(id))
+
+
+# The queue can outlive any of these nodes. A new bound call for each piece
+# avoids a closure holding its own reference after the work is finished.
+static func _pump(stretch_id: int, side_id: int, road_id: int) -> void:
+	var on := instance_from_id(stretch_id) as Node3D
+	var edge := instance_from_id(side_id) as Node3D
+	var way := instance_from_id(road_id) as Node
+	if on == null or edge == null or way == null or on.land == null or on.land.heights == null or on.is_queued_for_deletion(): return
+	if not edge.more(): return
+	var next := _pump.bind(stretch_id, side_id, road_id)
+	if not edge.waiting: way.bits.add(next)
+	elif way.is_inside_tree():
+		way.get_tree().process_frame.connect(func() -> void:
+			var still := instance_from_id(road_id) as Node
+			if still != null: still.bits.add(next), CONNECT_ONE_SHOT)
 
 
 func open(more := {}) -> void:
@@ -176,7 +188,7 @@ func _mine(x: float, z: float) -> bool: return not only.has_area() or only.has_p
 ## `drawn` is asked for each ring with some of the places it stands on, x and z in the sheet's metres (none: whether all the ground is there), and the ring
 ## waits while it says no: more() then does nothing, and `waiting` is true. Heights are known before ground is drawn, and an edge would hang in the air.
 var near := Vector3.INF
-var rings := [300.0, 600.0]
+var rings := [300.0]
 var drawn := Callable()
 var waiting := false
 
@@ -218,7 +230,7 @@ func lay(sheet: Dictionary, ground: Callable, later := false) -> bool:
 		# Where each ring ends: the first ones as `rings` says, then on in steps of the last.
 		var ends := []
 		var end := least
-		while end < most:
+		while is_finite(least) and (ends.is_empty() or end < most):
 			end += rings[mini(ends.size(), rings.size() - 1)]
 			ends.append(end)
 		var from := -INF
@@ -280,6 +292,10 @@ func _ring(rails: Array, slices: Array, ground: Callable) -> void:
 func more(ms := 0.0) -> bool:
 	waiting = false
 	return _bits.more(ms)
+
+
+func more_left() -> bool:
+	return not _bits.empty()
 
 
 func _exit_tree() -> void: _bits.drop()
