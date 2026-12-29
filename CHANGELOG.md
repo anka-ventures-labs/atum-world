@@ -1,5 +1,10 @@
 # Change log
 
+## Opening a saved game while plants arrive · 29 December 2026
+
+- A first draw may now call `Thicket.fill` during `begin_bits`. The pending species stay in their queue until they can safely begin gathering. A missing species cannot cause a wait on an invalid task.
+- The browser now gives optional pipeline draws a 180 ms budget after early links are complete. The remaining work continues in the background. Long individual graphics calls can still overrun a slice. This limit does not include downloading or linking the required shaders.
+
 ## Pre-warmed WebGL/Metal render pipelines in `ahead.js` (`feat/programs-and-screens`) · 29 December 2026
 
 - `tools/play/web/ahead.js`, `tools/play/web/shell.html`: records per-program `(FBO formats/samples, VAO layout, render state, mode)` pipeline tuples alongside `programs.json` v2 and pre-warms them via 0-pixel scissor degenerate draws behind curtains with full GL state preservation, quiet skipping of unsupported formats/attributes, `fenceSync`-paced batching, a `4 s` boot budget cap (`bootBudgetMs`), open-play throttling (`LATER = 2`, skipping ticks when `rAF > 22 ms`), `progress(names)`, and `prefer(name)` for mid-trip reloads. Covered by `tests/page.mjs`.
