@@ -1,5 +1,10 @@
 # Change log
 
+## Access to a surveyed site · 29 December 2026
+
+- The streets module can fit two driveable lanes and a parked pose to a surveyed surface, retaining the driving side and clipping each road to the connected loaded terrain. The approach, aisle and departure are world data. A failed replacement leaves the old network intact.
+- Roads out of town and streets use the same pavement shader in landscape. The previous include paths still work.
+
 ## Grading a long country road · 29 December 2026
 
 - The street compiler now clips work to the area that can touch a road, in small batches. It retains contacts at a corner and preserves the order of the original cells and survey points. Five fixture worlds yielded identical output before and after the change.
@@ -59,6 +64,24 @@
 - `tools/play/web/steady.js`, `tools/play/web/shell.html`, `tests/page.mjs` (F7): added single-try `atumSteady.once()` with its own short deadline (`optionalPatience = 8000`) for optional `programs.json` so a 404 or hung fetch never enters the 40-try retry loop.
 - `tools/play/web/ahead.js`, `addons/anka_world/display/ahead.gd`, `tests/page.mjs`, `tests/anka_browser.gd` (F2/F3): kept `drive` rows in standby on fresh starts so they can be dropped and rebuilt on return, allowed urgent `ask()` and `drop()` on `base_name` in `Ahead`, and supported multi-occasion `prefer()` for evening/mid-trip reloads.
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F6): hoisted GL state save/restore, scratch buffer/VAO setup, texture-unit unbinding, and `getError()` checks once per warm batch instead of per pipeline to eliminate warm-boot IPC overhead.
+## Connected survey sections · 29 December 2026
+
+- Terrain clearance respects the outgoing span of a bridge flag, leaving the bed clear up to the far bank. Painted lanes preserve odd totals, with the unassigned lane on the selected side.
+- `tools/landscape/profile_links.py` writes the short measured lane continuations and splits a surveyed guardrail at a change of origin.
+- At a join, a cut guardrail keeps its beam and collision wall. The player’s height selects the nearest deck when loaded roads cross. A restart leaves old traffic lanes alive through the last vehicle’s handoff.
+- Surveyed shores supply lengths and directional exposure for the sound of surf. Sound rays sample triangulated ground directly. The first listen shares the frame budget, and leaving the last coast stops its breakers.
+- Surveyed shores keep all four samples of the sea’s depth filter wet. The first seaside section prepares its moving water in the existing build queue and later sections reuse the lit material.
+- `onward/profile_road.gd` uses the shared road, street network, footing, traffic, driver, water and browser loader interfaces. It keeps at most two active sections and one pending request. Land, route data, vehicle selection and gameplay remain with the place.
+
+## Measured land beside a road · 29 December 2026
+
+- `tools/landscape/profile_land.py` joins measured ground in map space even where the road bends back on itself. The terrain is stored beside the original survey. Offsets that would coincide on conversion to 32 bits are refused.
+- Into Atum World went the ground and road builder, the colour option on scanned land, paint on the driving surface and the triangle contacts shared by walkers and cars. Tests use a winding mountain road and a bridge over an estuary. The place supplies its survey, plants, paint standard, materials and water.
+
+## Measured road sections · 29 December 2026
+
+- `tools/landscape/profile.py` packs a long surveyed road in sections and finds a station from a longitude and latitude. Adjacent sections include the same complete end row. The reader `landscape/profile.gd` keeps the deck separate from the ground, with samples of height, colour and cover to either side, road dimensions and building outlines.
+- Into Atum World went the converter, the reader and tests for a high dry road and a wet crossing of the date line. Actual surveys and their credits belong with each place.
 ## Arrival, reversal and cancellation · 29 December 2026
 
 A road now chooses and replaces a neighbour against the same predicted position. Jumping clears the old speed. The road releases outstanding growth, ground and edge requests on cancellation, failed reads, departure and teardown. `Roadside.along` sets the eye before splitting a sheet, handles one rail, reports outstanding work and releases the last reference to its pump. A short or rejected survey stays on the retry queue until it arrives or its stretch leaves. A thicket no longer schedules a second copy of an active square. Clearing it resets both the job and its translation.
@@ -162,6 +185,30 @@ Checked by `tests/anka_country.gd`, `tests/anka_planting.gd` and `tests/anka_swe
 ## Homes on piers · 29 December 2026
 
 - `tools/houses/homes.py`: a kind of house `mobile`, for parks of mobile homes: the floor stands 0.62 m over the ground, small windows run along the sides, and `skirt` hides the piers with boards all the way round, from below the ground up to the floor. `eaves` is a look of its own now: a flat roof that ends in a board and has no parapet. No new shader. `tests/homes.py` draws one with a flat roof on level ground and one with a low gable on a slope.
+## Northern elephant seals · 29 December 2026
+
+The [shore module](addons/anka_world/shore/README.md#resting-elephant-seals) gains
+a measured elephant seal, breathing and flipper motion, and a colony that fits
+the survey. One terrain-following mesh shades the sand under the colony.
+Two invented beaches exercise placement, contact and the speaker.
+The optional [four calls](assets/sounds/elephant_seals/CREDITS.md) come from two
+CC0 field recordings. The place supplies the sand patches and visitor barriers.
+
+## Stops on surveyed ground · 29 December 2026
+
+- `tools/shore` builds a Land grid, colour field and batched foreground from measured outlines, lines and elevations. It reuses the terrain, street and kerbside tools. The map, profiles, stand-ins and their rights stay with the place.
+- `addons/anka_world/streets/venue.gd` opens that foreground from a folder or bytes. Land, Sea, Grove, Bench, street and beach props and the player's ground now share the same deck heights, steps, clear openings and seat transforms. Hands can pick up the centres of a plate and a cup resting on the table.
+- `tests/venue.py` and `tests/anka_venue.gd` try wheels and feet in a garden and at a pier. The [street guide](addons/anka_world/streets/README.md#a-stop-on-the-ground) records the measurements from nine further stops and what remains approximate.
+- Review caught a missing terrain header entry that could stall a load and invisible trunks when no plant collection was installed. The reader now checks the dimensions and contiguous ranges first. The writer groups trunks by species and the reader registers a trunk only with its model. Both cases have regression tests.
+- Shore venues distinguish leafy ground from bare soil in the map palette and pass the local water level to the landscape shader, including when another scene draws the sea.
+- The optional `flat_water_m` style fits a submerged bed where an elevation survey filled the open sea to its observed surface. Disconnected inland flats stay at their original height.
+- Given back to Atum World are the generic writer, runtime and footings, with two invented surveys. The place retains its cast, interiors, itineraries, datasets and geographic styling.
+
+## Data-driven line of stops and contextual lessons (`feat/next-stop`) · 29 December 2026
+
+- Atum World’s [journey module](addons/anka_world/journey/README.md#leave-a-stop-open) can leave unfinished stops open and revisit them. Guidance follows the chosen return destination across saves, then resumes in order. Progress stays intact and work done out of order still counts.
+- `addons/anka_world/journey/line.gd`: added a pure `RefCounted` stop/step/lesson engine driven by plain-word conditions and results answered by the caller (`ask` / `perform`). Evaluates all playable stops and active steps in any order of arrival so work done early is never asked again, supports dormant data for unbuilt stops (`playable: false`) and capability-gated steps (`requires`), shows one contextual lesson at a time with `{action}` placeholders (zero key names or drawing), and persists progress and `lessons_enabled` in `snapshot()`/`restore()`.
+- `tests/anka_line.gd` (registered in `tests/run.sh`): verifies `line.gd` on two invented, unlike domains — a harbour ferry run and a pottery kiln workshop.
 
 ## Shops and offices on their outlines · 28 December 2026
 

@@ -1,0 +1,302 @@
+extends SceneTree
+## The same driver and ground APIs in two unrelated, georeferenced road networks.
+const ProfileRoad := preload("../addons/anka_world/onward/profile_road.gd")
+const Traffic := preload("../addons/anka_world/streets/traffic.gd")
+const Driver := preload("../addons/anka_world/streets/driver.gd")
+const Road := preload("../addons/anka_world/onward/road.gd")
+const Later := preload("../addons/anka_world/onward/later.gd")
+const Roadside := preload("../addons/anka_world/streets/roadside.gd")
+const Part := preload("../addons/anka_world/onward/profile_stretch.gd")
+const Coast := preload("../addons/anka_world/audio/coast_sound.gd")
+
+var checks := 0
+var failed := false
+
+
+class ProbedRoad extends ProfileRoad:
+	var owner_queries := 0
+
+	func whose(at: Vector3) -> Stretch:
+		owner_queries += 1
+		return super(at)
+
+
+class Queue extends Later:
+	var tasks := {}
+
+	func ask(path: String, then: Callable, _away := 0.0) -> void:
+		tasks[path] = then
+
+	func cancel(path: String) -> void:
+		tasks.erase(path)
+
+	func answer(source: String, bad := false) -> void:
+		for name: String in tasks.keys():
+			if not tasks.has(name): continue
+			var callback: Callable = tasks[name]
+			tasks.erase(name)
+			callback.call(PackedByteArray() if bad else FileAccess.get_file_as_bytes(source.path_join(name.get_file())))
+
+
+func expect(ok: bool, why: String) -> void:
+	checks += 1
+	if not ok and not failed:
+		failed = true
+		push_error(why)
+
+
+func wait_for(section: String, road: Road, queue: Queue, source: String) -> bool:
+	for i in 1200:
+		if road.ready_stretch(section): return true
+		if road.failed_stretch(section): return false
+		if queue != null: queue.answer(source)
+		await process_frame
+	return false
+
+
+func drive(road: ProfileRoad, step: int, shifts: Array, start: Transform3D) -> void:
+	var traffic := Traffic.new()
+	traffic.setup(road.here.net)
+	var player := Driver.new()
+	var ground = road.here.town.footing
+	player.setup(ground, traffic)
+	player.place(start.origin,start.basis.get_euler().y)
+	var standing: Vector3 = ground.standing(start.origin)
+	expect(standing.is_finite() and standing.distance_to(start.origin) < 1.0, "could not stand on lane")
+	expect(player.go(road.onward(step)), "driver could not find a through route")
+	if failed: return
+	for tick in 480:
+		player.step(1.0/60.0)
+		traffic.step(1.0/60.0,player.seen())
+		var body := player.pose.origin
+		body.y = ground.base(body.x,body.z)
+		road.occupy([body])
+		if road.cross(body):
+			var speed := player.speed()
+			var by: Vector3 = shifts[-1]
+			traffic.ground = road.here.town.footing
+			traffic.carry_over(road.here.net,by)
+			player.carry_over(traffic.ground,by,road.onward(step))
+			expect(player.driving_itself() and player.speed() >= speed - .1 and speed > 1.0, "driver stopped at change of frame")
+			expect(player.pose.origin.distance_to(Vector3(body.x,0,body.z)+by) < .01, "relocated driver")
+			player.release()
+			return
+	expect(false,"driver never crossed")
+
+
+func surf(road: ProbedRoad, wet: bool) -> void:
+	var sheet := road.shore()
+	expect(absf(sheet.level - .9) < .001, "surf has the wrong level")
+	if not wet:
+		expect(sheet.shore.is_empty(), "surf on a dry climb")
+		return
+	var metres := 0.0
+	for piece: Array in sheet.shore:
+		expect(piece[2] > 0.0 and piece[3] >= 0.0 and piece[3] <= 1.0, "shore expects length and exposure")
+		metres += piece[2]
+	expect(absf(metres - 150.0) < .05, "surveyed shoreline length changed")
+	expect(sheet.shore.size() >= 3 and sheet.shore.size() <= 9, "shore sampled at road density")
+	var coast := Coast.new()
+	coast.along(sheet, road)
+	coast.swell(1.4, 87.)
+	coast.budget = 1
+	var ear := road.pose_at(75.).origin + Vector3.UP * 1.45
+	var probes := road.owner_queries
+	for jump in 2:
+		coast.sync(.016, ear)
+		expect(coast._i == 1, "first listen ignored the ground budget")
+		for i in sheet.shore.size() - 1: coast.sync(.016, ear)
+		expect(coast._i == 0 and is_finite(coast.roar) and coast.roar > -100., "no complete surf round")
+		ear.x += 65.
+	expect(road.owner_queries == probes, "sound rays searched for the nearest lane")
+	coast.carry_over({"level":.9, "shore":[], "incremental":true}, road)
+	coast.sync(.016, ear)
+	expect(coast.roar == Coast.NONE and coast.hiss == Coast.NONE, "evicted surf still playing inland")
+	coast.free()
+
+
+func check(folder: String, remote: bool) -> void:
+	for bad in ["jump.json","bad_edges.json"]:
+		var probe := ProfileRoad.new()
+		expect(not probe.open(folder.path_join(bad),folder), "accepted bad catalogue " + bad)
+		probe.free()
+	var road := ProbedRoad.new()
+	var queue := Queue.new() if remote else null
+	road.later = queue
+	road.incremental = remote
+	road.options = {"side":"left" if remote else "right","speed":17.0,"budget_usec":2000}
+	var sea_bindings := []
+	road.look = {"sea":{"wind":7.0,"way":[-1,0],"swell":1.1,"length":98.}}
+	road.look.bind = func(mat: ShaderMaterial) -> void:
+		if mat.shader.resource_path.ends_with("/sea.gdshader"): sea_bindings.append(mat)
+	if remote: road.options.roadside = Roadside
+	root.add_child(road)
+	var where := folder.path_join("index.json")
+	expect(road.open(where, "res://missing" if remote else folder), "could not open local index")
+	if failed: return
+	expect(road.list.size() == 4 and road.row("c").id == "c" and road.row("none").is_empty(), "index rows")
+	expect(road.locate(road.row("b").from_m) == "b" and road.locate(-1.0) == "", "section ownership")
+	if remote:
+		road.bring("d")
+		road.cancel_bring("d")
+		expect(queue.tasks.is_empty(), "did not cancel")
+		road.bring("a")
+		queue.answer(folder, true)
+		for i in 3: await process_frame
+		expect(road.failed_stretch("a") and not road.ready_stretch("a"), "bad remote bytes accepted")
+	road.bring("a")
+	expect(await wait_for("a", road, queue, folder), "failed to start")
+	if failed: return
+	expect(road.start("a", Vector3.ZERO, 30.0), "first section")
+	surf(road, remote)
+	var shifts := []
+	road.moved.connect(func(by: Vector3): shifts.append(by))
+	for pair in [["a", "b", 1], ["b", "c", 1], ["c", "d", 1], ["d", "c", -1]]:
+		var here: String = pair[0]
+		var next: String = pair[1]
+		var step: int = pair[2]
+		var seam: float = road.row(next).from_m if step > 0 else road.row(next).to_m
+		var pose := road.pose_at(seam - 6.0 * step, step)
+		expect(road.here.id == here and pose.is_finite(), "position before join")
+		expect(absf(road.station(pose.origin) - (seam - 6.0 * step)) < .15, "projected station")
+		road.occupy([pose.origin])
+		road.follow(.016, pose.origin)
+		expect(await wait_for(next, road, queue, folder), "missing survey ahead")
+		if failed: return
+		expect(road.stretches.size() <= 2 and road.whose(pose.origin) == road.here, "wrong resident or owner")
+		var net = road.here.net
+		for lane in net.lanes.size():
+			for next_lane in net.lanes[lane].next:
+				expect(net.is_turn(lane) != net.is_turn(next_lane), "expected a straight connection")
+				expect(net.at[lane][-1].distance_to(net.at[next_lane][0]) < .002, "network gap")
+		var closest: Dictionary = net.nearest(pose.origin, -pose.basis.z)
+		var target: Dictionary = net.nearest(road.onward(step))
+		expect(not closest.is_empty() and not target.is_empty(), "missing road lanes")
+		expect(not net.route(closest.lane, target.lane, 1.9).is_empty(), "disconnected lanes")
+		if here == "a":
+			var rail: Array = road.here.rail_sheet.rails[0].points
+			var k := (rail.size() / 6) * 3
+			var post := Vector3(rail[k], rail[k+1], rail[k+2])
+			expect(road.here.town.footing.hit(post,post,.25) >= 0, "guardrail without collision")
+			var beyond = road.stretches[next]
+			var rest: Array = beyond.rail_sheet.rails[0].points
+			k = rest.size() - 9 if remote else 6
+			post = Vector3(rest[k],rest[k+1],rest[k+2]) + beyond.position
+			expect(road.here.town.footing.hit(post,post,.25) >= 0, "joint hides the next guardrail")
+			var end := 0 if remote else rail.size()-3
+			var begin := rest.size()-3 if remote else 0
+			var edge := Vector3(rail[end],rail[end+1],rail[end+2])
+			var other: Vector3 = Vector3(rest[begin],rest[begin+1],rest[begin+2]) + beyond.position
+			expect(edge.distance_to(other) < .003, "guardrail endpoints do not meet")
+			expect(road.here.town.footing.hit(edge,edge,.05) >= 0, "open guardrail at joint")
+			var inward := 3 if remote else -3
+			var previous := Vector3(rail[end+inward],rail[end+inward+1],rail[end+inward+2])
+			var following := Vector3(rest[begin-inward],rest[begin-inward+1],rest[begin-inward+2])
+			for p: Vector3 in [previous,following + beyond.position]:
+				var middle := p.lerp(edge,.5)
+				expect(road.here.town.footing.hit(middle,middle,.05) >= 0, "guardrail tapered mid-run")
+		var near := road.pose_at(seam - .35 * step, step)
+		expect(road.clear(near, Vector2(.92, 2.1)), "car blocked by joint")
+		var after := road.pose_at(seam + 3.0 * step, step)
+		var floor_y := road.here.town.footing.floor_height_at(after.origin)
+		expect(absf(floor_y - after.origin.y) < .02, "step at walking boundary")
+		expect(road.whose(after.origin).id == next, "failed to find next section")
+		if here == "a" or step < 0:
+			drive(road, step, shifts, pose)
+		else:
+			road.occupy([after.origin])
+			expect(road.cross(after.origin), "could not change local frame")
+		if failed: return
+		var carried := after.origin + Vector3(shifts[-1])
+		expect(carried.distance_to(road.pose_at(seam + 3.0 * step, step).origin) < .005, "jump at joint")
+		expect(road.here.id == next and road.clear(Transform3D(after.basis, carried), Vector2(.92,2.1)), "bad arrival")
+		if remote:
+			expect(road.ocean != null and road.ocean.visible, "sea lost in change of frame")
+			var sea := road.ocean.water
+			expect(sea.get_shader_parameter("anka_air_share") == 1., "missing horizon haze")
+			expect(is_equal_approx(sea.get_shader_parameter("swell"),1.1) and is_equal_approx(road.ocean.level,.9), "changed waves")
+			expect(sea.get_shader_parameter("anka_origin") == Vector2(road.origin), "wave phase left behind")
+			var frame: Rect2 = road.here.scene.frame()
+			var bed_frame := Vector4(frame.position.x,frame.position.y,1./frame.size.x,1./frame.size.y)
+			expect(bed_frame.is_equal_approx(sea.get_shader_parameter("bed_frame")), "bed left behind")
+			expect(sea_bindings == [sea], "light bound more than once")
+		else: expect(road.ocean == null and sea_bindings.is_empty(), "ocean over inland surface")
+	road.trim_to_current()
+	expect(road.stretches.size() == 1 and shifts.size() == 4, "leaked resident")
+	# A distant restart can evict a part while its traffic still needs the old
+	# lanes. With 75 m of continuation on each side the hairpin sections overlap,
+	# while the estuary sections touch at just one point.
+	var traffic := Traffic.new()
+	traffic.setup(road.here.net)
+	var prior: WeakRef = weakref(traffic.net)
+	var count := traffic.net.lanes.size()
+	var car := traffic.add({},0,21.)
+	var before := traffic.pose(car)
+	var origin := road.origin
+	road.bring("a")
+	expect(await wait_for("a", road, queue, folder), "missing restart section")
+	expect(road.start("a",Vector3.ZERO,0.) and not road.ready_stretch("c"), "restart kept distant stretch")
+	# The continuation is a lane in a's network. Its physical surface is in b.
+	road.bring("b")
+	expect(await wait_for("b", road, queue, folder), "missing restart surface")
+	expect(traffic.net.lanes.size() == count and traffic.net.along.size() == count, "eviction emptied active traffic lanes")
+	if not failed:
+		var by := Vector3(origin.x - road.origin.x, 0, origin.y - road.origin.y)
+		traffic.ground = road.here.town.footing
+		traffic.carry_over(road.here.net,by)
+		if remote:
+			expect(car.away, "unseen car followed a non-overlapping lane across the estuary")
+		else:
+			expect(not car.away and car.loose.is_empty(), "car lost its lane at restart")
+			expect(traffic.pose(car).origin.distance_to(before.origin + by) < .01, "car moved at restart")
+		expect(prior.get_ref() == null, "old network survived the last vehicle")
+	road.queue_free()
+	if queue != null: queue.free()
+	await process_frame
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func different_levels() -> void:
+	# The upper and lower road are in different local frames at the same plan position.
+	var road := ProfileRoad.new()
+	var low := Part.new()
+	var high := Part.new()
+	high.position = Vector3(256.,0.,-64.)
+	var bridge := Vector3(0.,16.,0.)
+	var street := Vector3(0.,7.,0.)
+	for part: Part in [low,high]:
+		var p := (street if part == low else bridge) - part.position
+		var deck := part.scene._road
+		deck.points = PackedVector3Array([p+Vector3(-4,0,-4),p+Vector3(4,0,-4),p+Vector3(0,0,4)])
+		expect(deck.add(0,1,2), "test crossing")
+	road.stretches = {"low":low,"high":high}
+	expect(road.whose(bridge) == high and road.whose(street) == low, "first crossing hides the other deck")
+	var foot := Part.ProfileFooting.new()
+	foot.take(low.scene)
+	foot.other = high.scene
+	foot.offset = high.position
+	foot.near_y = street.y
+	expect(foot.base(0.,0.) == street.y, "wheel left the lower road")
+	expect(foot.floor_height_at(bridge) == bridge.y, "walker fell from the upper road")
+	foot.near_y = bridge.y
+	expect(foot.base(0.,0.) == bridge.y, "wheel fell from the upper road")
+	foot.release_memory()
+	road.stretches.clear()
+	high.free()
+	low.free()
+	road.free()
+
+
+func run() -> void:
+	var base := OS.get_cmdline_user_args()[0]
+	different_levels()
+	if not failed: await check(base.path_join("hairpin"), false)
+	if not failed: await check(base.path_join("estuary"), true)
+	var seat := Part._lane(5.4,3)
+	expect(seat - 1.01 > .19 and seat + 1.01 < 2.7-.075, "three lane guide crosses a dash")
+	expect(is_equal_approx(Part._lane(3.6,2),1.8), "two lane guide moved")
+	if not failed: print("ANKA PROFILE DRIVE OK ", checks)
+	quit(1 if failed else 0)

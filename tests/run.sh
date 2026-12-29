@@ -128,6 +128,10 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 cat "$log"
 grep -q '^ANKA SHORE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_access.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA ACCESS OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 30 --script tests/shelter.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^PASS rotated roof' "$log"
@@ -243,10 +247,17 @@ fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
   python3 tests/lot.py
   python3 tests/yards.py
+  python3 tests/venue.py "$work/venue"
+  "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_venue.gd -- "$work/venue" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA VENUE OK' "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   if python3 -c 'import rasterio' 2>/dev/null; then python3 tests/worn.py; python3 tests/kerbs.py; else echo 'SKIP the surface of roads and their kerbs: rasterio is not installed'; fi
 else
   echo 'SKIP car parks: numpy, scipy, shapely, mapbox_earcut or Pillow is not installed'
 fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_rookery.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA ROOKERY OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_lot.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA LOT OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
@@ -441,6 +452,26 @@ if part country; then
 python3 tests/shader_names.py
 python3 tests/shader_pictures.py
 python3 tests/circles.py
+if python3 -c 'import numpy, shapely' 2>/dev/null; then
+  python3 tests/land_profile.py "$work/profile"
+  "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_profile.gd -- "$work/profile" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA PROFILE OK' "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  if python3 -c 'import scipy' 2>/dev/null; then
+    python3 tests/profile_land.py "$work/scenery"
+    "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_profile_land.gd -- "$work/scenery" >"$log" 2>&1 || { cat "$log"; exit 1; }
+    grep '^ANKA PROFILE LAND OK' "$log"
+    if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+    python3 tests/profile_drive.py "$work/drive-survey"
+    "${GODOT:-godot}" --headless --path . --quit-after 2400 --script tests/anka_profile_drive.gd -- "$work/drive-survey" >"$log" 2>&1 || { cat "$log"; exit 1; }
+    grep '^ANKA PROFILE DRIVE OK' "$log"
+    if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  else
+    echo 'SKIP profile scenery: scipy is not installed'
+  fi
+else
+  echo 'SKIP profile: numpy or shapely is not installed'
+fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL, cv2' 2>/dev/null && [ -d tools/streets/node_modules ]; then
   python3 tests/planting.py "$work" >"$work/plants.log" 2>&1 & light=$!
   python3 tests/along.py "$work/along"
