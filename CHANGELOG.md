@@ -1,5 +1,9 @@
 # Change log
 
+## Keep rolling when assisted driving takes over · 29 December 2026
+
+- A driver who is already moving down the selected lane keeps speed, position and heading on a fresh route. Parking, misalignment and a turn that the rear has yet to clear retain the slower approach. Tests use a crossing with and without a signal, an estuary and a hairpin.
+
 ## Access to a surveyed site · 29 December 2026
 
 - The streets module can fit two driveable lanes and a parked pose to a surveyed surface, retaining the driving side and clipping each road to the connected loaded terrain. The approach, aisle and departure are world data. A failed replacement leaves the old network intact.

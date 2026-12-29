@@ -54,6 +54,39 @@ func wait_for(section: String, road: Road, queue: Queue, source: String) -> bool
 	return false
 
 
+# A change of map creates a fresh driver. Picking up automatic steering
+# in a moving car must not start the low-speed parking manoeuvre.
+func rolling(road: ProfileRoad, step: int, start: Transform3D) -> void:
+	var traffic := Traffic.new()
+	traffic.setup(road.here.net)
+	var player := Driver.new()
+	player.setup(road.here.town.footing, traffic)
+	var yaw := start.basis.get_euler().y
+	player.place(start.origin + start.basis.x * .12, yaw + .035)
+	player.drive.speed = 11.0
+	var before := player.pose.origin
+	expect(player.go(road.onward(step)), "moving car could not pick up the route")
+	if not player.driving_itself(): return
+	expect(player.me.loose.is_empty(), "moving car starts a parking manoeuvre")
+	var joined := Traffic.flat(traffic.pose(player.me))
+	expect(before.distance_to(joined.origin) < .01, "car jumped when taking the wheel")
+	expect(absf(angle_difference(yaw + .035, joined.basis.get_euler().y)) < .001, "heading changed on handover")
+	for tick in 12:
+		player.step(1.0/60.0)
+		traffic.step(1.0/60.0,player.seen())
+	expect(player.speed() > 8.0 and player.pose.origin.distance_to(before) > 1.75,
+		"lost speed on a clear lane: %.3f" % player.speed())
+	player.release()
+	player.place(start.origin, yaw)
+	expect(player.go(road.onward(step)) and not player.me.loose.is_empty(), "parked car missed the ordinary lane approach")
+	player.release()
+	player.place(start.origin, yaw + .6)
+	player.drive.speed = 6.
+	if player.go(road.onward(step)):
+		expect(not player.me.loose.is_empty(), "an angled car snapped onto the lane")
+		player.release()
+
+
 func drive(road: ProfileRoad, step: int, shifts: Array, start: Transform3D) -> void:
 	var traffic := Traffic.new()
 	traffic.setup(road.here.net)
@@ -202,6 +235,7 @@ func check(folder: String, remote: bool) -> void:
 		expect(absf(floor_y - after.origin.y) < .02, "step at walking boundary")
 		expect(road.whose(after.origin).id == next, "failed to find next section")
 		if here == "a" or step < 0:
+			rolling(road, step, pose)
 			drive(road, step, shifts, pose)
 		else:
 			road.occupy([after.origin])

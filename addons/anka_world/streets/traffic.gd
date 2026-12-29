@@ -1005,6 +1005,29 @@ func _give_up(v: Dictionary) -> void:
 	if not v.has("to") and unseen.call(v.loose.pose.origin): _again(v)
 
 
+## Pick up a freshly chosen route in the current lane, preserving speed
+## and lateral offset. Leave a parked, crossing or displaced car to WayBack.
+func join_moving(v: Dictionary) -> void:
+	if v.v < 0.5 or not v.loose or v.loose.lane < 0 or not v.has("to"): return
+	var id: int = v.loose.lane
+	var on := net.project(id, _on_lane(v.loose))
+	# A fresh vehicle has no tail or reservations in the previous junction.
+	# Only take over after even its rear has cleared the start of the lane.
+	if on.away > 0.35: return
+	if on.s < _half(v).y + CLEAR:
+		for prior in net.about(net.point(id, 0.), 1.):
+			if contested(prior) and net.lanes[prior].next.has(id): return
+	var yaw := _askew(v.loose, on.s)
+	if absf(yaw) > 0.12: return
+	var route: Variant = _route_for(v, id, on.s, 0.0)
+	if route == null: return
+	var heading: float = v.loose.pose.basis.get_euler().y
+	_rejoin(v, on, yaw, route)
+	# The axles can straddle a bend even when the point below the driver
+	# is on a straight segment. Match the incoming heading on this frame.
+	v.twist += angle_difference(flat(pose(v)).basis.get_euler().y, heading)
+
+
 func _rejoin(v: Dictionary, there: Dictionary, yaw: float, precomputed_route: Variant = null) -> void:
 	var id: int = v.loose.lane
 	var was: Vector3 = v.loose.pose.origin
