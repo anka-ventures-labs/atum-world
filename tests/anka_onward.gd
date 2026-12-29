@@ -4,6 +4,7 @@ extends SceneTree
 
 const Road := preload("res://addons/anka_world/onward/road.gd")
 const Ride := preload("res://addons/anka_world/streets/ride.gd")
+const Traffic := preload("res://addons/anka_world/streets/traffic.gd")
 const DT := 1.0 / 60
 
 var failed := 0
@@ -52,7 +53,36 @@ func stand(ride: Ride, at: Vector3, way: Vector3) -> void:
 	expect(false, "No lane leads that way")
 
 
+func straight(x: float) -> Traffic.Network:
+	var net := Traffic.Network.new()
+	net.setup({"side":"right","lanes":[{"points":[x,0,0,x,0,-80],"width":3.6,"clear":3.6,
+			"speed":14.0,"next":[],"leave":true,"kind":"primary"}]})
+	return net
+
+
+# A distant restart can evict the previous stretch before the ride changes towns.
+func carried_after_unload() -> void:
+	var part := Road.Stretch.new()
+	part.net = straight(12.)
+	var prior: WeakRef = weakref(part.net)
+	var traffic := Traffic.new()
+	traffic.setup(part.net)
+	var car := traffic.add({},0,21.)
+	var before := traffic.pose(car)
+	part.release_memory()
+	expect(part.net == null, "The old stretch kept its lanes")
+	part.free()
+	expect(traffic.net.along.size() == 1, "The old lanes disappeared from under the moving cars")
+	if traffic.net.along.is_empty(): return
+	var by := Vector3(-48.,0.,0.)
+	traffic.carry_over(straight(12.+by.x),by)
+	expect(not car.away and car.loose.is_empty(), "A car lost its lane at a restart")
+	expect(traffic.pose(car).origin.distance_to(before.origin+by) < .001, "The change of frame moved a car")
+	expect(prior.get_ref() == null, "An old network survived the last person using it")
+
+
 func run() -> void:
+	carried_after_unload()
 	var work: String = OS.get_cmdline_user_args()[0]
 	if OS.get_cmdline_user_args()[1] == "broken":
 		# This one prints errors, as it should.

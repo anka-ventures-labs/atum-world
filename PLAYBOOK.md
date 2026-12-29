@@ -357,6 +357,8 @@ Keep shared light state authoritative across surfaces. A different city should c
 
 ### A build for the browser
 
+For each web export, record the programs from a complete route at ordinary and high density. Compare repeat loads with the same device and scene. The web player spends up to 180 ms between batches on optional pipeline draws after the early links finish, then continues behind the opening scene. A saved view can arrive while a plant parcel is still being unpacked. Keep advancing the parcel during that transition.
+
 One Godot project gives both an app with the full picture and a page that runs on the player's own computer. Start on this early: it shows which shaders ask for too much. [tools/play](tools/play/README.md#a-game-in-the-browser) has every tool named here.
 
 1. **Look first.** Export, open and lay the same six views beside the full renderer's.
@@ -396,3 +398,23 @@ Prove the change in two contexts, including a synthetic fixture without game con
 ### Bring a car into a local survey
 
 Survey an aisle, a bay and the two directions of the road beside it. Keep the connection point identical, use the live ground to fit wheels and stop at the survey edge. The [shore access loader](addons/anka_world/shore/README.md#from-the-road-to-a-bay) makes a small streets network for either driving side. Check that a turn can be completed at the vehicle’s real wheelbase and that someone can get out on foot. A line on the map alone cannot establish that.
+
+### Jump to a distant point before testing the crossing
+
+Exercise both the ordinary drive across an overlap and a restart beyond all resident stretches. Check the old vehicles’ world poses and verify that references disappear when traffic leaves the old lanes. For the return drive, include the distance to the first legal turning point when choosing the test deadline.
+
+### Grade a narrow corridor through a full tile
+
+When a narrow road crosses a large survey tile, use the street compiler's
+sparse grading path before cutting a smaller survey. Its memory footprint
+comes mostly from cells along the road. Keep the full tile for views into
+the distance. Verify that pavement ownership and bridge openings agree
+with the reference at cell edges as well as in their centres.
+
+### Check integer inputs when preparing WebGL draws
+
+Record both the landscape and animated people. Check the browser console on
+a fresh load as well as the number of pipelines prepared. A successful link
+and a complete frame buffer alone cannot tell whether an integer vertex input
+got a floating point value. The play tools describe how to keep the drawing
+context intact even when the game left a vertex array disabled.
