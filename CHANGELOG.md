@@ -2,7 +2,7 @@
 
 ## Arrival, reversal and cancellation · 29 December 2026
 
-A road now chooses and replaces a neighbour against the same predicted position. Jumping clears the old speed. The road releases outstanding growth, ground and edge requests on cancellation, failed reads, departure and teardown. `Roadside.along` sets the eye before splitting a sheet, handles one rail, reports outstanding work and releases the last reference to its pump. A thicket no longer schedules a second copy of an active square. Clearing it resets both the job and its translation.
+A road now chooses and replaces a neighbour against the same predicted position. Jumping clears the old speed. The road releases outstanding growth, ground and edge requests on cancellation, failed reads, departure and teardown. `Roadside.along` sets the eye before splitting a sheet, handles one rail, reports outstanding work and releases the last reference to its pump. A short or rejected survey stays on the retry queue until it arrives or its stretch leaves. A thicket no longer schedules a second copy of an active square. Clearing it resets both the job and its translation.
 
 `tests/anka_browser.gd` exercises early requests, replacement and cancellation with a local server. `tests/anka_planting.gd` checks repeated growth and a fresh visit. Both tests caught the old faults. Ring size defaults to 300 m pending evidence that a larger second ring is worth its extra temporary storage. The effects on page memory and frame time still need measurement on the target GPU.
 

@@ -827,7 +827,10 @@ func _grow_later(one: Stretch) -> void:
 	if not _survey_early.is_empty() and _survey_early[0] == one.id:
 		var kept := _survey_early
 		_survey_early = []
-		_survey_came(kept[0], kept[1], kept[2], kept[3])
+		if not _survey_came(kept[0], kept[1], kept[2], kept[3]):
+			# The original request ended before there was ground to check it against.
+			_survey_asked.erase(one.id)
+			_grow_sooner(one.id, 0.0)
 
 
 func _grow_sooner(id: String, away: float) -> void:
@@ -838,31 +841,32 @@ func _grow_sooner(id: String, away: float) -> void:
 	var from := folder.path_join(id)
 	later.ask(from.path_join("growth.json"), func(text: PackedByteArray) -> bool:
 		var sheet = JSON.parse_string(text.get_string_from_utf8())
-		if not sheet is Dictionary: return false
+		if not sheet is Dictionary or sheet.get("version") not in [1.0, 2.0, 3.0] or int(sheet.get("bytes", 0)) <= 0: return false
 		later.ask_inflated(from.path_join("growth.bin"), func(packed: PackedByteArray, unpacked: bool) -> bool:
-			_survey_came(id, sheet, packed, unpacked)
-			return true, away)
+			if packed.is_empty() or (unpacked and packed.size() != int(sheet.bytes)): return false
+			# A rejected answer belongs to Later until retry or cancellation on leaving.
+			return _survey_came(id, sheet, packed, unpacked), away)
 		return true, away)
 
 
-func _survey_came(id: String, sheet: Dictionary, packed: PackedByteArray, unpacked: bool) -> void:
+func _survey_came(id: String, sheet: Dictionary, packed: PackedByteArray, unpacked: bool) -> bool:
 	var there: Stretch = stretches.get(id)
 	if there == null or there.land == null:
 		# Before its stretch: kept until that has joined. If that one was given up meanwhile, nobody wants it.
 		if _coming.get("id", "") == id and (_reader != null or _task >= 0): _survey_early = [id, sheet, packed, unpacked]
 		else: _survey_asked.erase(id)
-		return
+		return true
 	var from := folder.path_join(id)
 	var grown := Growth.new()
 	if not grown.open_bytes(sheet, packed, there.land.heights, unpacked, from.path_join("growth.json"), bits):
-		_survey_asked.erase(id)
-		return
+		return false
 	# By its number: a lambda that holds a stretch which has left meanwhile is an error when it is called.
 	var number := there.get_instance_id()
 	# After the survey's own bits it waits for its ground: see _plant_grown().
 	bits.add(func() -> void:
 		var still := instance_from_id(number) as Stretch
 		if still != null and stretches.get(id) == still: _grown_waiting.append([still, id, grown, from]))
+	return true
 
 
 # A survey that has come is planted when the ground under it is drawn as far as plants are seen: no tree stands in the air over ground that is still on its way.

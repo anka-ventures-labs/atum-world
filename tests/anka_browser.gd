@@ -1209,7 +1209,19 @@ func streamed_growth() -> void:
 	expect(loader.waiting() == 0, "streamed_growth: without plants nobody asks for growth")
 	road.look.plants = {}
 	road._grow_later(beta)
-	expect(_answer_all(loader, sroot, remote_src) == 2, "streamed_growth: growth.json and growth.bin are asked for")
+	# The courier can supply already inflated data. A short answer must leave the request
+	# with Later so it retries even when the owning stretch is already in view.
+	var json_path := sroot.path_join("beta/growth.json")
+	var bin_path := sroot.path_join("beta/growth.bin")
+	var answer: Dictionary = loader._wait[json_path]
+	loader._wait.erase(json_path)
+	loader._answer(json_path, answer, HTTPRequest.RESULT_SUCCESS, 200, FileAccess.get_file_as_bytes(remote_src.path_join("beta/growth.json")))
+	answer = loader._wait[bin_path]
+	loader._wait.erase(bin_path)
+	var before_bad: int = loader.failed
+	loader._answer(bin_path, answer, HTTPRequest.RESULT_SUCCESS, 200, raw.slice(0, 7), true)
+	expect(loader.failed == before_bad + 1 and loader._wait.has(bin_path) and road._survey_asked.has("beta"), "streamed_growth: a short survey gets another chance")
+	expect(_answer_all(loader, sroot, remote_src) == 1, "streamed_growth: only growth.bin needs asking again")
 	# The survey is sorted and handed over among the road's bits, some in each frame.
 	expect(beta.growth == null and not road.bits.empty(), "streamed_growth: the survey holds no frame up")
 	# Nothing is planted over ground that is not drawn yet.
