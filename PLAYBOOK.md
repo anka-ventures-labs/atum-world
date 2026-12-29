@@ -392,3 +392,7 @@ Prove the change in two contexts, including a synthetic fixture without game con
 - Upstream change and tests, or local reason and extraction trigger
 - Two-context evidence, performance, fallback and known regressions
 - Consumer pin, package verification, rollback revision and next decision
+
+### Jump to a distant point before testing the crossing
+
+Exercise both the ordinary drive across an overlap and a restart beyond all resident stretches. Check the old vehicles’ world poses and verify that references disappear when traffic leaves the old lanes. For the return drive, include the distance to the first legal turning point when choosing the test deadline.

@@ -1,5 +1,9 @@
 # Change log
 
+## Vehicle poses across road restarts · 29 December 2026
+
+- Keep a still-occupied network valid for the last traffic handoff when a distant jump removes the old stretch. The old lanes free with their final owner.
+
 ## Different lengths along one road · 29 December 2026
 
 - `tools/landscape/onward.py` accepts `lengths` by stretch id. Choose a shorter span to keep a village together and limit its transfer size without changing the default for a whole route. No new runtime data or dependency. Downstream cuts can move.
