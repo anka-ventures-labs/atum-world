@@ -33,3 +33,32 @@ Keep that object for as long as its section is in use. Each section contains **b
 - Each building takes six floats of `buildings` (local east, local south, length, width, bearing, height). The matching pair in `building_lonlat` gives centre longitude and latitude.
 
 For `n` stations, `m` offsets and `b` buildings, the arrays use `n * (54 + 9 * m) + 4 * m + 40 * b` bytes on the usual single-precision Godot build. Opening temporarily needs the compressed file, uncompressed data and some column copies. Uncompressed sections are capped at 8 MiB. Offsets and flags are shared conventions with the converter. The land cover codes and any vertical datum belong to the survey. Checked by `tests/land_profile.py` and `tests/anka_profile.gd`.
+
+## Building the surroundings
+
+A [packed survey and its terrain](../../../tools/landscape/README.md#optional-ground-beside-a-road) can produce the land, roadway, bridge sides, a tunnel shell and building envelopes from a single definition of the ground.
+
+```gdscript
+const Land := preload("res://addons/anka_world/landscape/profile_land.gd")
+
+func section(parent: Node3D, part, terrain: PackedByteArray, look: Dictionary):
+    var land := Land.new()
+    var options := {"land": terrain, "plants": {"T": 8.0}, "water": "OW"}
+    if not land.begin(part, options): return null
+    while not land.advance(4000): await get_tree().process_frame
+    if not land.ready: return null
+    var view := land.draw(parent, look)
+    return [land, view]
+```
+
+Use one `Land` per section. `land` in the options can also be a path. Behind a curtain `build(part, options)` does the same work synchronously. `advance` takes a microsecond budget and finishes the current small batch before returning. `cancel()` drops outstanding preparation. Schedule `draw` on the main thread. Budget separately for the first use of shared scans, creating meshes and uploading them. The caller owns the resulting node and decides when it leaves. The section and every returned position are in profile-local metres.
+
+- `deck(station, offset)` gives the road position in metres. `half_at(station)` includes the shoulder. `half_at(station, false)` reaches the outer lane. The measured centreline is a real edge in the mesh. Each side is made from two triangles per span. Heights for shoes and wheels come from these triangles.
+- `height_at(x,z)` gives bare ground, `base(x,z)` the deck or traversable land, `floor_height_at(p)` uses the height of the body to tell the bridge from the ground below it. Give `base(x,z,near_y)` or `road_height(x,z,near_y)` the occupied level where a road passes over itself. Unknown or unwalkable floors give NAN. `kind_at(x,z)` gives `road`, the local cover character or the empty string. The same box as a drawn building goes into `blocks`. A spatial grid keeps feet and wheels from having to ask every face or box.
+- `plants` maps cover letters to spacing in metres. `foliage` gives candidate positions, one per occupied square and cover type, as a PackedVector3Array. Candidates follow measured ground samples. A survey may describe an area of trees without locating each trunk. The place supplies the species and models. `green` maps letters to the green fraction for the scanned ground. The defaults are 1 for T, 0.55 for G and A and zero elsewhere. `water` names the non-walkable cover letters, by default O and W.
+- `walls` goes directly to `Footing.add_walls` for the tunnel and bridge barriers. The facade shader estimates simple window bays and keeps the exposed foundations solid. Use `look.facade` to supply another wall finish.
+- When `has_sea()`, pass `sea_level`, `picture()` and `frame()` to the existing `water/sea.gd`. Translate the frame by the section's position in the scene. `picture` is the bed elevation in metres, stored as a single half-precision channel (FORMAT_RH). Call `Sea.ahead(bits)` before the first coast on a slow machine.
+- `paint` takes `line_centre` (`width`, `apart`), `line_edge` (`width`, `in`) and `line_lane` (`width`, `dash`, `gap`), all in metres. Paint is part of the surface shader, avoiding a second mesh that fights for depth. The fallback marks are 0.15 m wide with a 0.08 m centre gap, edges inset 0.2 m and dashes 3 m long every 12 m. `slab`, `rail` and `clearance` are the bridge depth, barrier height and tunnel clearance. Defaults of 0.8, 0.82 and 5 m are estimates. Supply the local standards and surveyed dimensions.
+- Pass the shared onward `look`. The builder uses `ground`, `scans`, `finishes`, `bridges` and `bind`. Optional `terrain` and `asphalt` replace the two main materials entirely. Without scans the fallback ground shows its observed vertex colours. The road shader reuses the car park's aggregate and wetness. Surface texture, building finish, local atmosphere and all source credits still belong to the place.
+
+The ground has three floats each for position and normal, a colour and the cover byte per vertex, plus three indices per triangle. The contact index stores a pair of integers per face in each overlapping grid cell. The road uses three vertices per station. There are up to five draw groups before vegetation and the sea. The generated faces are meant for travel and walking beside the road. Detailed storefronts, separate median geometry and individual bridge designs call for the corresponding local assets.

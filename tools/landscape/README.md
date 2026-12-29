@@ -86,7 +86,7 @@ The converter needs NumPy and Shapely from the existing toolchain. It uses the s
 
 `SURVEY/index.json` is a version 1 object. It gives `distance_m` (the final station in metres), `offsets_m` and `segments` **in road order**. Each entry names a unique `id` (letters, digits, underscores or hyphens, starts with a letter or digit) and a `file` in the same folder. Optional `from_m`, `to_m`, `rows`, `buildings` (count) and `sha256` are checked against the input. Include source credits, licences, vertical datum and landmark references with the survey. Top-level metadata is carried through. Do not include signed URLs or private data.
 
-Every segment gives `version` (1), its `id`, the same `offsets_m`, and at least two `rows`. **Repeat the last complete row of one segment as the first of the next.** Store each building just once. Offsets in metres increase through zero, positive right when looking along increasing station. The arrays below use that same order.
+Every segment gives `version` (1), its `id`, the same `offsets_m`, and at least two `rows`. **Repeat the last complete row of one segment as the first of the next.** Store each building just once. Offsets in metres increase strictly through zero, even at float32 precision, positive right when looking along increasing station. The arrays below use that same order.
 
 | Row field | Meaning |
 | --- | --- |
@@ -107,3 +107,19 @@ The converter accumulates successive local east and south displacements in doubl
 `locate(folder, lon, lat)` returns the closest span of the packed survey. It checks interiors as well as vertices, both sides and both ends. It reports `id`, lower `row`, interpolation fraction `t`, `distance_m`, signed `offset_m` and unsigned `separation_m`. The projected centre is `road_x, road_y, road_z`. The requested point has local `x, z` and accumulated `global_x, global_z`. An exact tie keeps the earlier station. This projects into a local tangent plane for matching nearby entrances. A planar lookup cannot tell which level to take at a stacked junction.
 
 The output index lists each section's filename, hash, byte count, bounds (west, south, east, north), `base_x`, `base_z`, counts and station range. Fetch by filename to reuse unchanged data. Its digest identifies the bytes, without authenticating the sender. Repacking leaves old content-addressed sections alone and replaces the index after the new sections are available. Keep the source survey and its rights record with the consumer.
+
+### Optional ground beside a road
+
+```sh
+python3 -m tools.landscape.profile_land OUT --sea-level 0.0 --ocean O
+```
+
+This reads the packed survey, writes one `.land` file per section and updates `index.json`. Ship the new index and both filenames from every entry. The existing profile reader works by itself. Load the companion from `entry.land` for [the scenery builder](../../addons/anka_world/landscape/README.md#building-the-surroundings). Pass the local ocean code and mean level in the survey's own datum. Without any such samples a section has no water mask.
+
+Connecting matching columns across every pair of rows turns the hillside inside out at the first hairpin. The converter projects observations into a common east/south frame and triangulates them there with SciPy's Qhull. This uses the existing toolchain and leaves the browser only the chosen samples and their connections. A height grid at the same spacing would cover empty country as densely as the road. Godot's own Delaunay algorithm would have to be run afresh while driving. The bed for the shared sea shader uses a 16 m grid and a distance transform, only for the colour and height of the waves. Surface triangles still determine where land meets water.
+
+Near the road, sample density follows the survey. It falls away to one row per 180 m at 1.5 km. Profiles and both adjacent ends are considered together. The terrain is pinned just below the shoulder, with a short taper into surveyed ground. The land underneath a bridge remains at its measured height. A 60 m cosine taper across abrupt category changes and a 1 in 5 limit on verge movement keep the pavement within the radius of the bend. These transitions estimate what the map does not describe. The original dimensions remain in the profile.
+
+The extra file holds local differences in 1/32 m, RGB565 colours, cover bytes, normals, triangle indices, the tapered widths and, where needed, a half-float depth image. The 8 MiB uncompressed limit still applies. At most 65,535 vertices fit in a section. Build more, shorter sections for denser observations. A normal bend sees the same observations on both sides of a join. A marked bridge can cross another part of the same roadway. A road folding back across several **non-adjacent** sections or a tunnel through a mountain needs a separate local survey for all visible layers. A single triangle surface cannot represent them all. The generated bridge sides, tunnel shell and building boxes are envelopes. Use the bridge, gallery, fronts and house makers for individual structures.
+
+Tests are `tests/profile_land.py` and `tests/anka_profile_land.gd`. They check the direction and area of every face in both example surveys, matched end rows, damage rejection, a deck and the bed under it, the ground at both edges of a turn and where a body can stand.

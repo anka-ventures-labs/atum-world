@@ -1,0 +1,138 @@
+"""Terrain behind the road. A dry hairpin and an estuary crossing in unrelated frames."""
+import json
+import math
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.landscape import profile, profile_land
+from tools.streets.town import Plane
+
+
+def survey(folder, wet, pieces=2):
+    source = folder / "source"
+    source.mkdir(parents=True, exist_ok=True)
+    plane = Plane(53 if wet else -21, 0)
+    rows = []
+    offsets = [-432, -240, -128, -80, -48, -24, -16, -10, -6, -3, 0, 3, 6, 10, 16, 24, 48, 80, 128, 240, 432]
+    buildings = []
+    for i in range(121):
+        if wet:
+            x, z, bearing, hw = 5 * i, 0, 90, 7.2
+            grade = 9 + i / 100
+            flags = 1 if 40 <= i <= 77 else 0
+            shore = -34 if not flags else -5
+        else:
+            # Radius is much smaller than the reach of the cross sections.
+            bend = np.clip(i - 38, 0, 44) * math.pi / 44
+            x = 35 * (1 - math.cos(bend))
+            z = -35 * math.sin(bend) + max(38 - i, i - 82, 0) * 2.5
+            bearing, hw = math.degrees(bend), 14
+            grade = 1250 + .025 * x - .07 * z
+            flags = 2 if 12 <= i <= 21 else 0
+            shore = None
+        right = np.array([math.cos(math.radians(bearing)), math.sin(math.radians(bearing))])
+        heights, colours, surface = [], [], []
+        for off in offsets:
+            u, v = np.array([x, z]) + off * right
+            water = wet and (v < -34 or (200 <= u <= 385 and v < 24))
+            y = (grade - 12 if water else grade + .04 * v) if wet else 1250 + .025 * u - .07 * v
+            heights.append(y)
+            colours.append(0x11475b if water else 0x99a962)
+            surface.append("O" if water else "T" if off > 15 else "G")
+        s = 0 if i == 0 else rows[-1][0] + math.hypot(x - before[0], z - before[1])
+        before = x, z
+        rows.append([s, x / plane.east, plane.lat - z / plane.north, grade, bearing, flags, heights, colours,
+                     "".join(surface), 2 if wet else 4, hw, 1.2, shore])
+        if i == 15:
+            u, v = np.array([x, z]) + 20 * right
+            buildings.append([u / plane.east, plane.lat - v / plane.north, 12, 9, bearing, 7])
+    index = dict(version=1, distance_m=s, offsets_m=offsets, segments=[])
+    span = 120 // pieces
+    for i, name in enumerate("abcd"[:pieces]):
+        entry = dict(version=1, id=name, offsets_m=offsets, rows=rows[span*i:span*(i+1)+1], buildings=[] if i else buildings)
+        path = name + ".json"
+        (source / path).write_text(json.dumps(entry))
+        index["segments"].append(dict(id=name, file=path))
+    (source / "index.json").write_text(json.dumps(index))
+    profile.pack(source, folder)
+
+
+def inspect(folder, wet):
+    survey(folder, wet)
+    profile_land.prepare(folder)
+    entries = json.loads((folder / "index.json").read_text())["segments"]
+    tiles = []
+    for entry in entries:
+        tile = profile_land.unpack((folder / entry["land"]).read_bytes())
+        vertices, faces = tile["points"], tile["triangles"]
+        assert len(vertices) > 60 and len(faces) > len(vertices)
+        assert np.isfinite(vertices).all()
+        assert np.min(faces) >= 0 and np.max(faces) < len(vertices)
+        # Godot's clockwise winding seen from above.
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        assert np.all(np.cross(c - a, b - a)[:, 1] > 0), "overturned terrain"
+        assert np.all(tile["normals"][:, 1] > 0)
+        assert np.allclose(np.linalg.norm(tile["normals"],axis=1), 1, atol=.001)
+        assert len(tile["colors"]) == len(tile["cover"]) == len(vertices)
+        assert np.any(tile["cover"] == ord("O")) == wet
+        world = vertices.astype("f8") + [entry["base_x"], 0, entry["base_z"]]
+        keys = [tuple(p) for p in world]
+        edges = set()
+        for i, j, k in faces:
+            for a,b in ((i,j),(j,k),(k,i)):
+                edge = (keys[a],keys[b])
+                if edge[::-1] in edges: edges.remove(edge[::-1])
+                else:
+                    assert edge not in edges
+                    edges.add(edge)
+        tiles.append(edges)
+        try: profile_land.unpack((folder / entry["land"]).read_bytes()[:-1])
+        except ValueError: pass
+        else: raise AssertionError("truncated terrain accepted")
+    assert len(tiles[0].intersection({e[::-1] for e in tiles[1]})) >= 4
+    assert not tiles[0].intersection(tiles[1]), "overlapping ground at the seam"
+
+
+def crossing():
+    # The same track passes over itself. Nearest in the map is the bridge. Bare earth
+    # measured off the verge must never plug the road below it.
+    lines = np.array([[-20,0,13,4,1,0], [0,0,13,4,1,0], [20,0,13,4,1,0],
+                      [50,-30,8,4,0,0], [0,-20,5,4,0,0], [0,0,5,4,0,0], [0,20,5,4,0,0]], float)
+    samples = np.array([[2,0,7,0,65,0], [18,0,3,0,65,0]], float)
+    _, kept = profile_land._ground(lines, samples)
+    assert len(kept) == 1 and kept[0,0] == 18 and kept[0,2] == 3, "filled in underpass"
+
+
+def shared_grid():
+    # Repeated squares two hundred kilometres from the origin. A Delaunay tie can
+    # legitimately resolve either way. Both windows must choose the same diagonal.
+    def patch(first):
+        i = np.arange(first,first+100)
+        x = -210000 + i * 8
+        z = np.full_like(x, 130000)
+        lines = np.column_stack((x,z,i*.01,0*i+5,0*i,0*i,0*i,0*i+1))
+        samples = np.vstack([np.column_stack((x,z+8*j,i*.01-.1,0*i,0*i+65,0*i+1)) for j in range(-4,5)])
+        points,faces,_,_ = profile_land._surface(lines,samples)
+        seen = points[faces,:2]
+        zone = seen[:,:,0].mean(axis=1)+210000
+        return {tuple(sorted(map(tuple, f))) for f in seen[(zone>400)&(zone<600)]}
+    left,right = patch(0),patch(30)
+    assert left == right and len(left)>300, "inconsistent choices of diagonal"
+
+
+def test(path):
+    crossing()
+    shared_grid()
+    inspect(path / "hairpin", False)
+    inspect(path / "estuary", True)
+    print("PROFILE TERRAIN OK: no reversed triangles or overlapping joins")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 2: test(Path(sys.argv[1]))
+    else:
+        with TemporaryDirectory() as tmp: test(Path(tmp))

@@ -431,6 +431,14 @@ if python3 -c 'import numpy, shapely' 2>/dev/null; then
   "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_profile.gd -- "$work/profile" >"$log" 2>&1 || { cat "$log"; exit 1; }
   grep '^ANKA PROFILE OK' "$log"
   if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  if python3 -c 'import scipy' 2>/dev/null; then
+    python3 tests/profile_land.py "$work/scenery"
+    "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_profile_land.gd -- "$work/scenery" >"$log" 2>&1 || { cat "$log"; exit 1; }
+    grep '^ANKA PROFILE LAND OK' "$log"
+    if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  else
+    echo 'SKIP profile scenery: scipy is not installed'
+  fi
 else
   echo 'SKIP profile: numpy or shapely is not installed'
 fi

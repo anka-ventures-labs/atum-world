@@ -44,7 +44,11 @@ void fragment() {
 	vec3 up = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// On an upright face, a kerb or a low wall, it lies in the face: seen from above it would run down in streaks.
 	vec2 lie = up.y > 0.5 ? place.xz : UV;
+#ifdef LOT_LANES
+	vec2 a = anka_tile(lie, metres);
+#else
 	vec2 a = lie / metres;
+#endif
 	vec2 b = mat2(vec2(0.79, 0.61), vec2(-0.61, 0.79)) * lie / (metres * 1.37) + 0.31;
 	float which = smoothstep(0.35, 0.65, anka_wet_noise(lie * 0.45));
 	vec3 scan = mix(texture(grain, a).rgb, texture(grain, b).rgb, which) / mean;
@@ -56,6 +60,9 @@ void fragment() {
 #endif
 	float gap = max(joint(UV.x, joints.x), joint(UV.y, joints.y));
 	base *= 1.0 - 0.55 * gap;
+#ifdef LOT_LANES
+	base = lane_surface(base, UV, UV2, light);
+#endif
 #ifdef LOT_PAINT
 	// It goes first where tyres turn, and from the tops of the stones. Far off only its share is left.
 	float patchy = mix(anka_wet_noise(place.xz * 0.9), anka_wet_noise(place.xz * 5.0), 0.45);

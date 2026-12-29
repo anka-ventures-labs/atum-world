@@ -141,6 +141,9 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 
 ## Tests and builds
 
+- **Compare the triangles on both sides of a terrain join.** Two overlapping windows had exactly the same surveyed vertices. A square can be split on either diagonal, and far from the origin roundoff gave different answers. The gaps were beside the road and wheel tests missed them. Triangulate in a local frame with the same minute, nonlinear offset for each common grid point. Preserve the original coordinates in the mesh. Test the common faces and the unpaired outer edges in map space.
+- **An interchange can cross itself.** At one place a wheel test read the road six metres below the bridge. Use the occupied height to choose among triangles at the same horizontal point. Cut the terrain for the lower road even when the nearest centreline belongs to the bridge.
+
 - **Jolt counts every triangle in `intersect_shape`.** A car asked for 64 shapes around it, got 64 triangles of its own hull and drove past people as if nobody stood there. A street does the same to a blast. `Blow.around()` puts aside what fills the list and asks again.
 - **A test that says OK may have looked at nothing.** The range's `--break` with a grenade had ended in a script error for days and passed. Print what was seen, and count it.
 - **Godot leaves with 0 after a script error.** Look for `ERROR:` in the output and for a line that says it passed. `tools/play/check.py` does.

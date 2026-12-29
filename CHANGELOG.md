@@ -1,5 +1,10 @@
 # Change log
 
+## Measured land beside a road · 29 December 2026
+
+- `tools/landscape/profile_land.py` joins measured ground in map space even where the road bends back on itself. The terrain is stored beside the original survey. Offsets that would coincide on conversion to 32 bits are refused.
+- Into Atum World went the ground and road builder, the colour option on scanned land, paint on the driving surface and the triangle contacts shared by walkers and cars. Tests use a winding mountain road and a bridge over an estuary. The place supplies its survey, plants, paint standard, materials and water.
+
 ## Measured road sections · 29 December 2026
 
 - `tools/landscape/profile.py` packs a long surveyed road in sections and finds a station from a longitude and latitude. Adjacent sections include the same complete end row. The reader `landscape/profile.gd` keeps the deck separate from the ground, with samples of height, colour and cover to either side, road dimensions and building outlines.

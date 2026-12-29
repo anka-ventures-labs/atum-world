@@ -5,6 +5,7 @@ const LIMIT := 8 * 1024 * 1024
 const HEADER := 28
 
 var id := ""
+var digest := PackedByteArray()  # ties optional terrain to the exact survey used to build it
 var base_x := 0.0  # east, metres
 var base_z := 0.0  # south, metres
 var offsets := PackedFloat32Array()  # positive to the right
@@ -75,6 +76,7 @@ func decode(data: PackedByteArray) -> bool:
 		if not is_finite(stations[i]) or (i and stations[i] <= stations[i - 1]): return false
 
 	id = name
+	digest = data.slice(4, 36)
 	base_x = raw.decode_double(12)
 	base_z = raw.decode_double(20)
 	offsets = cross

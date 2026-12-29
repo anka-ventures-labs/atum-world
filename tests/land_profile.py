@@ -112,6 +112,14 @@ def verify(home, dry):
         reject(lambda: profile.pack(source, destination))
         assert json.loads((destination / "index.json").read_text()) == summary
     path.write_text(original)
+    if not dry:
+        # These distinct source offsets collapse onto the same binary32 value used by the mesh.
+        for file in source.glob("*.json"):
+            survey = json.loads(file.read_text())
+            survey["offsets_m"] = [0., 1000., 1000.00001]
+            for row in survey.get("rows", []): row[12] = None
+            file.write_text(json.dumps(survey))
+        reject(lambda: profile.pack(source, destination))
 
 
 def test(work):

@@ -187,6 +187,7 @@ def pack(source, target):
     _check(spec["version"] == 1 and spec["segments"], "expected a version 1 survey")
     offsets = _numbers(spec["offsets_m"], -100000, 100000, "invalid offsets")
     _check(offsets.ndim == 1 and 0 in offsets and np.all(np.diff(offsets) > 0), "offsets must increase through zero")
+    _check(np.all(np.diff(offsets.astype("f4")) > 0), "offsets coincide at packed precision")
     target.mkdir(exist_ok=True, parents=True)
     if (target / "index.json").exists(): _index(target)
     index = dict(spec, format=MAGIC.decode(), segments=[])
