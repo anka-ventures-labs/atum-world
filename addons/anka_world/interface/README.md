@@ -63,3 +63,19 @@ like and draws only when they have changed. None knows a place, a stage or a fil
 `tests/anka_panels.gd -- FOLDER` draws all of them for two invented places. Whoever shows map data writes its credit beside the map: OpenStreetMap asks for it.
 The fonts are Barlow, Barlow Condensed and Inter, Latin letters only, under the SIL Open Font License: each lies beside its `LICENSE`, which `tools/play/package_mac.py` puts into the notices. They are resources made by `tools/fonts.gd`, so that
 they need no import and a fresh checkout runs at once. A language with other letters needs its own font in `look.gd`.
+
+### Water on the chart
+
+Use `Chart.water(land.heights, land.water, 2)` for the `water` entry in
+`show_ground` when opening a place. The input is a decoded, finite Heights grid.
+You can set a different elevation for a lake. A level of `-INF` leaves it dry.
+It reads every second sample in this example and always keeps the last column and
+row. At full detail omit the third argument.
+
+The chart interpolates water crossings along each sampled row. Where the number
+of channels changes, each row covers half of the interval. An island narrower
+than the sample spacing can disappear. This is a map layer, unsuitable for
+physics and navigation. Keep using the actual land for both. Sampling costs
+one pass over the chosen rows and columns. Memory scales with the number of
+wet spans, drawn as one mesh. Generate once at arrival and let the chart
+rotate it. The caller supplies decks, beaches, walks, buildings and labels.

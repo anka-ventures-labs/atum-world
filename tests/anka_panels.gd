@@ -61,6 +61,7 @@ func run(args: PackedStringArray) -> void:
 	words()
 	buttons()
 	chart()
+	tide()
 	await steady()
 	card()
 	await titles(args)
@@ -103,6 +104,33 @@ func buttons() -> void:
 	check(heard == ["auto", "pause"], "the buttons said %s" % [heard])
 	check(not tools._has_point(Vector2(tools.size.x - Tools.TALL - 5, 20)), "the gap between two buttons takes the mouse")
 	tools.free()
+
+
+func tide() -> void:
+	const Heights := preload("res://addons/anka_world/landscape/heights.gd")
+	var grid := Heights.new({"columns": 5, "rows": 3, "x": 10.0, "z": -8.0, "cell": 2.0},
+		PackedFloat32Array([-1, -1, 1, 1, 1, -1, -1, 1, 1, 1, -1, -1, 1, 1, 1]))
+	var half: Array = Chart.water(grid, 0.)
+	var area := 0.
+	for polygon in half:
+		for i in polygon.size():
+			area += Vector2(polygon[i-1]).cross(polygon[i]) * .5
+	check(absf(absf(area) - 12.) < .001, "the measured shoreline runs midway between columns 1 and 2")
+	check(Chart.water(grid, -1.).is_empty(), "the tide is below the beach")
+	check(Chart.water(grid, -INF).is_empty(), "an inland grid has no sea")
+	var full: Array = Chart.water(grid, 4., 2)
+	check(full.size() == 1 and full[0].has(Vector2(18., -4.)) and full[0].has(Vector2(10., -8.)), "full grid covers exactly its bounds at lower detail")
+	# A pool, then two channels round an island, with an uneven final interval.
+	grid.y = PackedFloat32Array([1, -1, -1, -1, 1, 1, -1, 1, -1, 1, 1, -1, -1, -1, 1])
+	var wet: Array = Chart.water(grid, 0.)
+	for point in [Vector2(12,-6.2), Vector2(16,-5.8), Vector2(14,-7.8)]:
+		check(wet.any(func(ring): return Geometry2D.is_point_in_polygon(point, ring)), "water missing at %s" % point)
+	for point in [Vector2(10.7,-6.2), Vector2(14,-6.2), Vector2(14,-5.8)]:
+		check(not wet.any(func(ring): return Geometry2D.is_point_in_polygon(point, ring)), "land submerged at %s" % point)
+	var low: Array = Chart.water(grid, 4., 3)
+	check(low.size() == 1 and low[0].has(Vector2(18.,-4.)), "last column survives a stride not dividing the width")
+	check(Chart._joined(wet).get_surface_count() == 1, "water draws as one mesh")
+	check(Chart.water(grid, 0., 0).is_empty(), "ignore a zero stride")
 
 
 func chart() -> void:
