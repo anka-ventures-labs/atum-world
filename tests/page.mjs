@@ -914,6 +914,7 @@ for (const parallel of [true, false]) {
 
   // 4. Boot budget cap: slow GPU fence stops waiting once bootBudgetMs is spent.
   const budEnv = makeStatefulEnv({ record: false, slowSync: true, slowDrawMs: 20 })
+  assert.ok(budEnv.ctx.atumAhead.bootBudgetMs <= 250, 'returning players should not wait seconds for optional warm draws')
   budEnv.ctx.atumAhead.bootBudgetMs = 30
   const tBud = performance.now()
   budEnv.ctx.atumAhead.begin(budEnv.canvas, pipeList)
