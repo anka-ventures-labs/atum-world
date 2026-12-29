@@ -4,6 +4,10 @@
 
 - Atum World's web shell stops updating progress on failure. It keeps the reason visible when a required loader script is missing or a download fails before Godot starts, including a separate boot pack.
 
+## A shared finish gets one set of sky updates · 29 December 2026
+
+- Rebinding a live material while streaming the next tile no longer adds work to every future sky update. In a headless stress test with two climates and a separate run of 105 visits to nine materials, the latter went from 945 recipients to nine. There is no change to shaders or the render settings.
+
 ## Local clocks and solar light · 29 December 2026
 
 - A place can supply the wall clock hour of noon from its longitude and time zone. The sun, horizon crossings, slow time near sunset and the next light to visit follow the same offset. Existing clocks still start on solar time.
