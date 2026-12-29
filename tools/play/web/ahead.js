@@ -465,7 +465,10 @@
           if (loc < 0) continue
           const signed = a.type === 5124 || (a.type >= 0x8B53 && a.type <= 0x8B55)
           const unsigned = a.type === 5125 || (a.type >= 0x8DC6 && a.type <= 0x8DC8)
-          attrs.push([loc, signed ? -1 : unsigned ? 1 : 0])
+          // Matrix columns occupy consecutive locations (including matCxR).
+          const columns = a.type >= 0x8B5A && a.type <= 0x8B5C ? a.type - 0x8B58
+            : a.type >= 0x8B65 && a.type <= 0x8B6A ? 2 + ((a.type - 0x8B65) >> 1) : 1
+          for (let k = 0; k < columns; ++k) attrs.push([loc + k, signed ? -1 : unsigned ? 1 : 0])
         }
         inputs.set(program, attrs)
       }
@@ -475,13 +478,14 @@
         if (row) {
           // The integral storage enums alternate signed and unsigned.
           if ((row[1] ? ((row[3] & 1) ? 1 : -1) : 0) !== kind) return null
-        } else if (kind) {
+        } else {
           if (!getVertexAttrib || !vertexAttrib4fv || !vertexAttribI4iv || !vertexAttribI4uiv) return null
           constants.push([loc, kind])
         }
       }
       return constants
     }
+    const floatDefault = new Float32Array([0, 0, 0, 1])
     const signedDefault = new Int32Array([0, 0, 0, 1])
     const unsignedDefault = new Uint32Array([0, 0, 0, 1])
     const bindUniqueSamplers = (program) => {
@@ -716,9 +720,10 @@
               const prev = getVertexAttrib.call(on, loc, 0x8626) // CURRENT_VERTEX_ATTRIB
               if (!prev || prev.length !== 4) throw new Error('No generic attribute')
               const restore = prev instanceof Uint32Array ? vertexAttribI4uiv : prev instanceof Int32Array ? vertexAttribI4iv : vertexAttrib4fv
+              const set = kind === 1 ? vertexAttribI4uiv : kind === -1 ? vertexAttribI4iv : vertexAttrib4fv
+              if (set === restore) continue
               changed.push([loc, restore, prev])
-              if (kind === 1) vertexAttribI4uiv.call(on, loc, unsignedDefault)
-              else vertexAttribI4iv.call(on, loc, signedDefault)
+              set.call(on, loc, kind === 1 ? unsignedDefault : kind === -1 ? signedDefault : floatDefault)
             }
             drawArrays.call(on, mode, 0, count)
           } catch {

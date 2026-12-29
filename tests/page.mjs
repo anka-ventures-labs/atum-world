@@ -944,16 +944,20 @@ for (const parallel of [true, false]) {
 
   // The font and skeleton shaders have unbound integer inputs. Defaults
   // belong to the context, including their numerical type, across VAOs.
-  const oldDefaults = { 7: new Float32Array([.25, .5, 1, 1]), 8: new Uint32Array([9, 5, 4, 2]) }
+  const oldDefaults = { 7: new Float32Array([.25, .5, 1, 1]), 8: new Uint32Array([9, 5, 4, 2]),
+    9: new Float32Array([1, 0, 0, 1]), 10: new Int32Array([2, -1, 1, 9]) }
   const generic = { ...oldDefaults }
   const masked = makeStatefulEnv({ generic })
-  masked.canvas.getContext('webgl2').inputs = [...vgl.inputs, { name: 'axis', location: 8, size: 1, type: 0x8B55 }]
+  masked.canvas.getContext('webgl2').inputs = [...vgl.inputs, { name: 'axis', location: 8, size: 1, type: 0x8B55 },
+    { name: 'basis', location: 9, size: 1, type: 0x8B5A }]
   masked.ctx.atumAhead.begin(masked.canvas, JSON.stringify(typedPlan))
   await masked.ctx.atumAhead.ready
   assert.equal(masked.draws.length, 4)
   assert.equal(masked.ctx.atumAhead.pipesSkipped, 2)
   assert.deepEqual(masked.draws[0].generic[7], new Uint32Array([0, 0, 0, 1]))
   assert.deepEqual(masked.draws[0].generic[8], new Int32Array([0, 0, 0, 1]))
+  assert.deepEqual([...masked.draws[0].generic[10]], [0, 0, 0, 1])
+  assert.equal(masked.draws[0].generic[10].constructor.name, 'Float32Array')
   assert.deepEqual(generic, oldDefaults, 'generic inputs must retain the game’s values and types')
 
   // 4. Boot budget cap: slow GPU fence stops waiting once bootBudgetMs is spent.

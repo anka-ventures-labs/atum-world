@@ -2,7 +2,7 @@
 
 ## WebGL integer inputs · 29 December 2026
 
-- First-visit preparation now reads the linked program's active vertex inputs. For a missing integer array it temporarily supplies the correct signed or unsigned constant, restoring the game's original value and type after the draw. Incompatible enabled arrays are skipped.
+- First-visit preparation now reads the linked program's active vertex inputs. For a disabled vertex array it temporarily supplies a matching float, signed or unsigned constant, restoring the game's original value and type after the draw. Incompatible enabled arrays are skipped.
 
 ## Local photographs · 29 December 2026
 

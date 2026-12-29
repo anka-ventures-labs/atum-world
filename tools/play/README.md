@@ -77,8 +77,8 @@ After the early programs link, `atumAhead.bootBudgetMs` allows 180 ms by default
 
 A recorded pipeline can have a disabled array for an integer input. WebGL 2
 uses a context-wide constant there, even on a new vertex array object. During
-preparation, `web/ahead.js` consults the linked shader, uses a signed or
-unsigned integer constant where needed and puts the original typed value back
+preparation, `web/ahead.js` consults the linked shader, uses a floating point, signed or
+unsigned constant where needed and puts the original typed value back
 after each draw. It skips incompatible enabled arrays. No extra fields are
 required in a recording. Run `node tests/page.mjs` at the repository root to
 exercise the constant, mismatch and restoration cases.
