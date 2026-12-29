@@ -1,5 +1,9 @@
 # Change log
 
+## Grading a long country road · 29 December 2026
+
+- The street compiler now clips work to the area that can touch a road, in small batches. It retains contacts at a corner and preserves the order of the original cells and survey points. Five fixture worlds yielded identical output before and after the change.
+
 ## Vehicle poses across road restarts · 29 December 2026
 
 - Keep a still-occupied network valid for the last traffic handoff when a distant jump removes the old stretch. The old lanes free with their final owner.

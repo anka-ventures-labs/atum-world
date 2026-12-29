@@ -398,3 +398,9 @@ Prove the change in two contexts, including a synthetic fixture without game con
 ### Jump to a distant point before testing the crossing
 
 Exercise both the ordinary drive across an overlap and a restart beyond all resident stretches. Check the old vehicles’ world poses and verify that references disappear when traffic leaves the old lanes. For the return drive, include the distance to the first legal turning point when choosing the test deadline.
+
+When a narrow road crosses a large survey tile, use the street compiler's
+sparse grading path before cutting a smaller survey. Its memory footprint
+comes mostly from cells along the road. Keep the full tile for views into
+the distance. Verify that pavement ownership and bridge openings agree
+with the reference at cell edges as well as in their centres.
