@@ -2107,3 +2107,20 @@ The country suite exposed two offline scan fixtures that still implemented the o
   mends in a page already. The lesson is in `LESSONS.md`.
 - Not done: the simple column in a real page; larger pictures; a face that moves; hairline and brows. Nobody has seen any of it on a graphics card or in a game.
 - Into Atum World: the tool, its test, the lesson. The eye's numbers are every person's, in every place.
+
+## People: a face in a real page, and the white of an eye from each one's picture · 29 December 2026
+
+- `tools/people/page.py SHEETS.json OUT` draws sheets of `godot/stage.gd` in a page: the stage and today's pictures of whoever is on the sheets packed for the web, Godot's own player,
+  `tools/play/web/renderer.js`, and a Chromium that nobody sees. `stage.gd` hands a page its pictures, and is the page's main loop there, since the player for the web takes no `--script`.
+  `tiers.py` has it as a third column.
+- Known from it: in a page Lead is 5.9 and 5.0 off his picture's skin (front, three quarters) where the full renderer is 3.7 and 5.8, and a little harder in his shadows. `renderer.js` mended
+  41 shaders and found none strange. So a browser shows these people as an app does. Software drivers, one person, stills.
+- Found on the way, in the private library: Lead's packed pictures were older than his pictures, and nine people have none packed. A game that brings packed pictures alone drew his old
+  skin. `make.py` packs somebody's packed pictures again whenever it writes new ones, and `page.py` never takes a packed one. `proof.py` names the fault, `tests/people_tools.py` holds
+  what a page is packed from.
+- `make.py`, step `face`: the white of the eyes is painted as light beside the cheek as the picture has it (`features.whites`, `NAME/whites.json`, `iris.picture(..., white)`), measured
+  on the drawing and painted again, at most twice. `proof.py` holds everybody to it: `eyes, white beside the cheek`, 0.08 of the cheek. Tried on three: Lead from 1.05 of his cheek to 0.90 (picture 0.88), Nell from 1.08 to 0.94 (0.91), Bea, whose skin is dark, from 1.11 to 1.16 (1.18): one round each.
+- `stage.gd`: every sheet gets the sky of its own light and time for it to settle. A "shade" behind a "studio" sheet was 135 of 255 on a cheek and is 71, as alone.
+- Not done: nobody has run this on a phone, in Safari or Firefox, or on a graphics card. A page takes a quarter of an hour here. The catch-light in an eye, hairline, brows and the
+  shape of a jaw are as they were.
+- Into Atum World: both tools, the tests, two lessons. In the private library: Lead's pictures packed anew, and each person's `whites.json` as it is found.

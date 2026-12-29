@@ -9,20 +9,20 @@ was solved for the picture, and measures it against the picture at the same plac
   modelling how far light and shade go apart across the face, at the size of a cheek. Less than the picture is flat, more is hard
   detail    how much the skin varies at the size of pores and fine lines, of what the picture shows. Far below 1 is wax
 
-`full` is the full renderer. `simple` is the simple renderer of a desktop, with shaders turned as a build for a browser turns them,
-and it is NOT yet what a page shows: a page mends five faults of that renderer on the way to the graphics card
-(tools/play/web/renderer.js), a desktop does not. The one that changes a face is how sun and sky are added, so here the sun casts no
-shadow in that column, which makes a desktop add them as a page does: right in colour, and without the shade of chin and hair that a
-page has. It says whether somebody can be drawn there at all, and how far skin, eyes and hair are from the full renderer's. What a
-page really shows has to be judged in a page (LESSONS.md, "Judge the browser's light in the browser"): the next step for this tool.
+`full` is the full renderer. `page` is a page in a browser: page.py packs the stage for the web and draws it in a Chromium, with
+what tools/play/web/renderer.js mends on the way to the graphics card. That is what somebody who plays in a browser sees, and it
+takes a quarter of an hour without a graphics card. `simple` is the simple renderer of a desktop, with shaders turned as a build for
+a browser turns them: a minute, and NOT what a page shows. A desktop adds a sun that casts a shadow to the sky's light as a screen
+shows colours, which a page mends; so in that column the sun casts no shadow, which makes a desktop add them as a page does: right in
+colour, and without the shade of chin and hair that a page has. It says quickly whether somebody can be drawn there at all.
 
-Environment: ATUM_HUMANS; GODOT_FULL and GODOT_WEB, two commands that start Godot 4 with its full and its simple renderer;
-STAGE, a project with addons/anka_world; STAGE_WEB, a copy of it whose shaders display/simple_files.gd has turned. A column
-whose command is missing is left out. NAME/drawn/head.json must be there: make.py NAME from draw to draw.
-SCALE (2) draws that many times the pixels of make.py's head.
+Environment: ATUM_HUMANS; STAGE, a project with addons/anka_world, and GODOT_FULL, a command that starts Godot 4 with its full
+renderer; STAGE_WEB, a copy of the project whose shaders display/simple_files.gd has turned, with GODOT_WEB, a command for the
+simple renderer, and, for the page, WEB_TEMPLATE and GODOT as page.py wants them. A column whose things are missing is left out.
+NAME/drawn/head.json must be there: make.py NAME from draw to draw. SCALE (2) draws that many times the pixels of make.py's head.
 
-Writes NAME/tiers.png (picture, full, simple; front and three quarters, eyes at one place and one size) and NAME/tiers.json.
-Without a graphics card both renderers run on Mesa's software drivers: the picture is the same, the time is not.
+Writes NAME/tiers.png (picture, then the columns; front and three quarters, eyes at one place and one size) and NAME/tiers.json.
+Without a graphics card everything runs on software drivers: the picture is the same, the time is not.
 """
 import json
 import os
@@ -78,6 +78,13 @@ def beside(a, b):
     return {'skin': float(np.linalg.norm(lab(a['skin'])-lab(b['skin']))), 'whites': [a['whites'], b['whites']], 'warmth': [a['warmth'], b['warmth']], 'modelling': [a['modelling'], b['modelling']], 'detail': a['detail']/max(b['detail'], 1e-6)}
 
 
+def whites(taken, marks, drawing, found, views=(0, 1)):
+    """How light the white of the eyes is beside the cheek, in a picture and in a drawing of it: (picture, drawn), the middle of those of
+    `views` in which a face was found in both. `taken`, `drawing`: RGB; `marks`, `found`: their 478 points for each view, or None."""
+    both = [(measured(*level(taken, marks[i]))['whites'], measured(*level(drawing, found[i]))['whites']) for i in views if marks[i] is not None and found[i] is not None]
+    both = [q for q in both if np.isfinite(q).all()]; return tuple(float(v) for v in np.mean(both, 0)) if both else (float('nan'), float('nan'))
+
+
 def said(name, view, m):
     return '%-7s %-15s skin %4.1f off   whites %.2f (%.2f), red to blue %.2f (%.2f)   modelling %.2f (%.2f)   detail %.2f of the picture' % (name, view, m['skin'], *m['whites'], *m['warmth'], *m['modelling'], m['detail'])
 
@@ -101,10 +108,13 @@ if __name__ == '__main__':
     spec = json.load(open(at+'drawn/head.json')); spec['head']['size'] = [int(v*scale) for v in spec['head']['size']]; w = spec['head']['size'][0]
     a, cut, _ = panels(ROOT+f'pictures/{NAME}/face.png', bare=False); taken = landmarks(a, cut); views = ('front', 'three quarters'); rows, out = {}, {}
     rows['picture'] = [level(a[..., ::-1].copy(), taken[i]) for i in range(2)]; mine = [measured(*r) for r in rows['picture']]
-    for tier, godot, stage in (('full', os.environ.get('GODOT_FULL'), os.environ.get('STAGE')), ('simple', os.environ.get('GODOT_WEB'), os.environ.get('STAGE_WEB'))):
-        if not godot or not stage: print('--', tier, 'left out: no', 'GODOT_FULL and STAGE' if tier == 'full' else 'GODOT_WEB and STAGE_WEB'); continue
-        how = {'head': {**spec['head'], 'shadows': tier == 'full'}}          # see the head of this file
-        d = cv2.imread(drawn(godot, stage, how, at+'tiers/'+tier)); found = landmarks(d, [0, w, 2*w, 3*w])
+    for tier, godot, stage in (('full', os.environ.get('GODOT_FULL'), os.environ.get('STAGE')), ('simple', os.environ.get('GODOT_WEB'), os.environ.get('STAGE_WEB')), ('page', os.environ.get('WEB_TEMPLATE') and os.environ.get('GODOT'), os.environ.get('STAGE_WEB'))):
+        if not godot or not stage: print('--', tier, 'left out: no', {'full': 'GODOT_FULL and STAGE', 'simple': 'GODOT_WEB and STAGE_WEB', 'page': 'WEB_TEMPLATE, GODOT and STAGE_WEB'}[tier]); continue
+        how = {'head': {**spec['head'], 'shadows': tier != 'simple'}}          # see the head of this file
+        if tier == 'page':
+            import page; told = page.draw(how, at+'tiers/page'); print('   the page was drawn by', told['card'], 'and mended', told['mended']); d = cv2.imread(at+'tiers/page/head.png')
+        else: d = cv2.imread(drawn(godot, stage, how, at+'tiers/'+tier))
+        found = landmarks(d, [0, w, 2*w, 3*w])
         if found[0] is None or found[1] is None: raise SystemExit(f'{tier}: no face was found in what was drawn, see {at}tiers/{tier}/head.png')
         rows[tier] = [level(d[..., ::-1].copy(), found[i]) for i in range(2)]; out[tier] = {v: beside(measured(*rows[tier][i]), mine[i]) for i, v in enumerate(views)}
         for v in views: print(said(tier, v, out[tier][v]))

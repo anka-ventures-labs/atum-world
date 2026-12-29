@@ -458,7 +458,8 @@ def eyeball(NAME, how):
     """The picture on the eyeballs: colour and size of the irises from the front picture. `iris` under "picture" for a colour set by hand."""
     import iris; Z = np.load(ROOT+NAME+'/face_fit.npz'); a, cut, _ = panels(ROOT+f'pictures/{NAME}/face.png'); lum = a.astype(np.float32)@np.array([.11, .59, .3], np.float32); O = ROOT+NAME+'/out/'
     c = Z['marks'][0][468]; rad = np.linalg.norm(Z['marks'][0][469:473]-c, axis=1).mean(); y_, x_ = np.mgrid[0:a.shape[0], 0:a.shape[1]]; d = np.hypot(x_-c[0], y_-c[1])/rad; at = (d > .45) & (d < .80) & (y_ > c[1]-.15*rad); at &= lum < np.quantile(lum[at], .88); tone = np.median(a[at], 0)[::-1];          # below the shadow of the lid, without the glint: a pale iris is bright all over
-    tone = np.array(how.get('iris', tone*1.05)); wide_ = iris_radius(Z); print('iris', tone.round(), 'radius %.2f mm' % (1000*wide_)); Image.fromarray(iris.picture(tone.tolist(), wide_)).save(O+'eye_albedo.png')
+    white = float(json.load(open(ROOT+NAME+'/whites.json'))) if os.path.exists(ROOT+NAME+'/whites.json') else 1.          # make.py, face
+    tone = np.array(how.get('iris', tone*1.05)); wide_ = iris_radius(Z); print('iris', tone.round(), 'radius %.2f mm' % (1000*wide_), 'white %.2f' % white); Image.fromarray(iris.picture(tone.tolist(), wide_, white)).save(O+'eye_albedo.png')
 
 
 def skin(NAME, how):

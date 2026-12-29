@@ -58,23 +58,30 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
 
 `tiers.py lead`, 29 December 2026, studio light, software drivers, against the picture (in brackets). Front, three quarters.
 
-| | Full renderer | Simple renderer of a desktop, sun without its shadow |
-| --- | --- | --- |
-| Skin, off the picture's in CIE Lab | 3.7, 5.8 | 3.4, 5.5 |
-| White of an eye beside the cheek | 1.09 (0.84), 1.02 (0.92) | 1.10 (0.84), 1.04 (0.92) |
-| Light against shade across the face | 0.59 (0.58), 0.74 (0.73) | 0.62 (0.58), 0.81 (0.73) |
-| Fine detail of the skin, of the picture's | 0.48, 0.28 | 0.43, 0.28 |
+| | Full renderer | A page in a browser | Simple renderer of a desktop, sun without its shadow |
+| --- | --- | --- | --- |
+| Skin, off the picture's in CIE Lab | 3.7, 5.8 | 5.9, 5.0 | 3.4, 5.0 |
+| White of an eye beside the cheek | 1.09 (0.84), 1.03 (0.92) | 1.13, 1.03 | 1.10, 1.04 |
+| Light against shade across the face | 0.59 (0.58), 0.74 (0.73) | 0.64, 0.84 | 0.62, 0.81 |
+| Fine detail of the skin, of the picture's | 0.48, 0.28 | 0.54, 0.37 | 0.43, 0.28 |
 
+- **In a page Lead is the Lead of the full renderer**, a little harder in his shadows, which a browser does not soften. `page.py` draws the stage in a Chromium with
+  `tools/play/web/renderer.js`; it mended 41 shaders there and knew every one. A desktop's simple renderer is no stand-in for that: with the sun's shadow on it draws skin 12 off its picture.
+- **Lead's packed pictures were older than his pictures.** `library/game/texture.lead_*.res` had been packed before his skin was painted the last time. Where the pictures lie beside
+  them `people.gd` warns and takes the picture, so nobody saw it; a page, or any game that brings the packed ones alone, showed his old skin, a third darker on the neck and stained. They
+  are packed anew, `make.py` now packs them again with every new picture, and `page.py` packs its own from the pictures of the day. **The other nine have none packed**: a game loads
+  theirs from the loose pictures and halves them at the start, which takes seconds a person. `godot/pack.gd LIBRARY game texture.` packs all.
+- **`library/looks.json` still names the scanned people**: `man` is `theo`, who is in no library. `people.person({like = "man"})` cannot work. Point 7 above.
 - **The people could not be drawn in the simple renderer at all** before main was merged into this line: their shader asked a question that renderer has no answer to
   (`textureQueryLod`), and main had put that right in `smaller.gdshaderinc` weeks before. This line was 283 changes behind. It is merged here.
-- **The simple column is not a page.** A page mends five faults of that renderer (`tools/play/web/renderer.js`); a desktop does not, and with the sun's shadow on, a desktop draws
-  skin 12 off its picture where the full renderer is 4 off. Some hours of 29 December went into finding two of those five faults again. Draw the simple tier in a page next.
 - **Skin has a third to a half of the detail of its picture**, and the picture's face is 330 pixels wide. No shader gives back what the picture never had: ask for larger ones (below).
 - **Eyes.** A drawn white is grey and, on fair skin, too light. Beside the cheek, from the front, drawn and in the picture: Lead 1.09 and 0.84, Nell 1.06 and 0.92, Bea 1.13 and 1.17.
   Red to blue it was 1.11 on all three where their pictures have 1.19 to 1.33. The shader's white is warmer now, 1.16, and no darker: a white made darker for Lead and Nell made Bea's,
-  which was right, wrong. How light a white is belongs to each person: let the `face` step of `make.py` set it from their picture, as it sets the lids.
+  which was right, wrong. How light a white is belongs to each person: the `face` step of `make.py` now paints it from their picture (`whites.json`), as it sets the lids.
 - **To look at:** Bea from three quarters is 15.7 off her skin and far harder than her picture (light against shade 0.74 where the picture has 0.49). Nell from three quarters has
   1.3 times her picture's detail, which a face cannot have: hair across the cheek, or noise.
+- **The stage** let a studio's grey sky stand for every sheet after it in the same run, and a sky that changes needs some twenty frames before its light has followed. Both are mended in
+  `godot/stage.gd`; drawings of "shade" or "sun" that came after a studio sheet before 29 December are too light.
 - Nobody has looked at any of this on a graphics card, in motion, or in a game.
 
 **Larger pictures of a face, to ask of whoever makes the packs.** One picture for each view, 4096 pixels on its long side, the face filling seven tenths of the height: front, both three

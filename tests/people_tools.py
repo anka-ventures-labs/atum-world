@@ -622,10 +622,28 @@ def only_our_own():
     print('PASS everybody, their clothes and their movements are from the sources that were chosen')
 
 
-one_command(); rules_of_hair(); patches(); own_bearing(); a_profile(); one_point_of_a_chin(); a_nape(); torn_cloth(); a_nodding_head(); finished_people(); one_ridge(); corners_of_a_mouth(); a_jaw(); arms_and_hands(); a_forehead(); features_of_a_face(); light_and_dark_hair(); one_light_on_a_neck(); a_gaze(); only_our_own(); print('PASS the kind of hair, the cut of trousers, the steps and the verdicts of a person made in one go')
+# --- what a page is packed from: tools/people/page.py ---
+def a_page():
+    """Of a library a page gets the parts of whoever its sheets show, both sets of clips, and their pictures as they are today: never one that was packed before."""
+    import page, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        for f in ('body.lead', 'body.nell', 'hair.swept.lead', 'hair.lob.nell', 'hair.lob.lead', 'garment.button_down.lead', 'garment.crew.lead', 'garment.crew.nell', 'piece.watch.lead', 'piece.cap.lead', 'clips.m', 'clips.f', 'texture.lead_head_albedo', 'texture.swept_cap_albedo'):
+            os.makedirs(d+'/game', exist_ok=True); open(d+'/game/'+f+'.res', 'w').close()
+        for f in ('lead_head_albedo', 'lead_body_normal', 'nell_head_albedo', 'swept_cap_albedo', 'lob_cap_albedo', 'button_down_albedo', 'button_down_plain_albedo', 'crew_albedo', 'lashes_albedo', 'watch_albedo', 'leader_albedo'):
+            os.makedirs(d+'/textures', exist_ok=True); open(d+'/textures/'+f+'.webp', 'w').close()
+        lead = {'body': 'lead', 'hair': 'swept', 'top': 'button_down', 'wear': ['watch']}
+        parts, pictures = page.needed(d, {'one': {'who': lead}})
+        assert parts == ['body.lead.res', 'clips.f.res', 'clips.m.res', 'garment.button_down.lead.res', 'hair.swept.lead.res', 'piece.watch.lead.res'], parts
+        assert pictures == ['button_down_albedo.webp', 'button_down_plain_albedo.webp', 'lashes_albedo.webp', 'lead_body_normal.webp', 'lead_head_albedo.webp', 'swept_cap_albedo.webp', 'watch_albedo.webp'], pictures
+        both = page.needed(d, {'two': {'people': [{'who': lead}, {'who': {'body': 'nell', 'hair': 'lob', 'under': 'crew'}}]}})
+        assert 'body.nell.res' in both[0] and 'garment.crew.nell.res' in both[0] and 'garment.crew.lead.res' not in both[0] and 'hair.lob.lead.res' not in both[0] and 'nell_head_albedo.webp' in both[1] and 'crew_albedo.webp' in both[1], both
+        assert not any(f.startswith('texture.') for f in both[0]), 'a page was given a picture that was packed before'
+    print('PASS a page gets the parts and today\'s pictures of whoever is on its sheets, and nobody else\'s')
+
+
 # --- a face beside its picture: tools/people/tiers.py, on a face made of an oval, two almonds and two discs ---
 import tiers
-if True:
+def a_face_beside_its_picture():
     import cv2
     def made_face(white, skin=(180, 125, 100), grain=6.):
         """A picture and its 478 marks. Eyes 120 pixels apart, level; whites of the colour `white`."""
@@ -654,5 +672,19 @@ if True:
     tilted, m_ = made_face((150, 120, 105)); T_ = cv2.getRotationMatrix2D((200, 200), 12, .8); t_ = tiers.measured(*tiers.level(cv2.warpAffine(tilted, T_, (400, 460), borderValue=(180, 125, 100)), m_@T_[:, :2].T+T_[:, 2]))
     assert abs(t_['whites']-warm_['whites']) < .06 and np.abs(np.array(t_['skin'])-warm_['skin']).max() < 3, (t_, warm_)
     print('PASS a face beside its picture: skin, the white of an eye past its lashes, wax, and a head that leans')
+    # the white that a face step would paint next: darker for a white that glows, lighter for one that is dull, right as it is when it is right, and never past paper
+    import features
+    again = lambda white, level=1.: tiers.measured(*tiers.level(*made_face(tuple(int(min(v*level, 255)) for v in white))))['whites']
+    glow = (214, 206, 200); want = warm_['whites']; some = (190, 183, 178); k1 = features.whites(1., 1.1, again(some)); assert .7 < k1 < .9 and abs(again(some, k1)-1.1) < .03, (k1, again(some), again(some, k1))
+    assert features.whites(.7, .9, .9) == .7 and features.whites(1., 1.5, .5) == 1.18 and features.whites(1., .2, 1.2) == .45
+    both = tiers.whites(made_face((150, 120, 105))[0], [made_face((150, 120, 105))[1], None], made_face(glow)[0], [made_face(glow)[1], None]); assert abs(both[0]-want) < 1e-6 and both[1] > 1.1, both
+    assert not np.isfinite(tiers.whites(made_face(glow)[0], [None, None], made_face(glow)[0], [None, None])[0])
+    import iris
+    pale_, dark_ = iris.picture([80, 51, 34]), iris.picture([80, 51, 34], white=.6); ring_ = np.hypot(*(np.mgrid[0:1024, 0:1024]-511.5)) > 330; ring_ &= np.hypot(*(np.mgrid[0:1024, 0:1024]-511.5)) < 420
+    assert abs(dark_[ring_].mean()/pale_[ring_].mean()-.6) < .03 and np.abs(dark_[480:540, 480:540].astype(int)-pale_[480:540, 480:540]).max() == 0, 'a darker white changed the iris, or did not change the white'
 
+
+a_face_beside_its_picture()
+a_page()
+one_command(); rules_of_hair(); patches(); own_bearing(); a_profile(); one_point_of_a_chin(); a_nape(); torn_cloth(); a_nodding_head(); finished_people(); one_ridge(); corners_of_a_mouth(); a_jaw(); arms_and_hands(); a_forehead(); features_of_a_face(); light_and_dark_hair(); one_light_on_a_neck(); a_gaze(); only_our_own(); print('PASS the kind of hair, the cut of trousers, the steps and the verdicts of a person made in one go')
 print('PEOPLE TOOLS OK')

@@ -33,6 +33,16 @@ def lids(was, picture, drawn):
     return round(float(np.clip(1-(1-was)*(1+(picture/max(drawn, 1.)-1)*.9), -.1, .35)), 3)
 
 
+WHITE, WHITE_FINE = 'eyes, white beside the cheek', .08          # not in millimetres: of how light the cheek is
+
+
+def whites(was, picture, drawn):
+    """How light the white of an eye should be painted (iris.picture) that was painted `was` and is drawn `drawn` of the cheek instead of `picture`.
+    The picture on an eye is painted as a screen shows it, and so are both of these: a white that is to be a tenth darker on the screen is painted
+    a tenth darker. Taken for light, with a power of 2.2, it went from 1.05 past 0.88 to 0.74 and back again. Never lighter than paper, never darker than half."""
+    return round(float(np.clip(was*picture/max(drawn, .05), .45, 1.18)), 3)
+
+
 def judged(a, b):
     """(name, picture, drawn, off, fine?), the worst first. a: measured() of the picture, b: of the drawing."""
     r = [(k, a[k], b[k], b[k]-a[k], abs(b[k]-a[k]) <= FINE[k]) for k in a]; return sorted(r, key=lambda q: -abs(q[3])/FINE[q[0]])
@@ -47,7 +57,10 @@ if __name__ == '__main__':
     a, cut, _ = panels(ROOT+f'pictures/{NAME}/face.png'); one = lambda i: (lambda i: landmarks(np.hstack([i]*3), [0, i.shape[1], 2*i.shape[1], 3*i.shape[1]])[0])(i)
     pic = a[:, cut[0]:cut[1]].astype(np.uint8).copy(); d = cv2.imread(f); d = d[:, :d.shape[1]//n].copy(); k = pic.shape[0]/d.shape[0]; d = cv2.resize(d, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC); P, D = one(pic), one(d)
     if P is None or D is None: raise SystemExit('no face found in '+('the picture' if P is None else 'the drawing'))
-    rows = judged(measured(P), measured(D)); print('\n'.join('%s  %s: picture %.1f, drawn %.1f mm (%+.1f)' % ('fine' if ok else 'LOOK', k_, x, y, o) for k_, x, y, o, ok in rows)); json.dump({k_: [round(x, 2), round(y, 2)] for k_, x, y, _, _ in rows}, open(ROOT+NAME+'/features.json', 'w'), indent=1)
+    import tiers; full = cv2.imread(f); w_ = full.shape[1]//n; found = landmarks(full, [0, w_, 2*w_, 3*w_]) if n >= 3 else [D/k, None]          # the three quarters too, where the drawing has them
+    seen = tiers.whites(a[..., ::-1].copy(), landmarks(a, cut), full[..., ::-1].copy(), found)
+    rows = judged(measured(P), measured(D)); print('\n'.join('%s  %s: picture %.1f, drawn %.1f mm (%+.1f)' % ('fine' if ok else 'LOOK', k_, x, y, o) for k_, x, y, o, ok in rows)); print('%s  %s: picture %.2f, drawn %.2f of the cheek' % ('fine' if abs(seen[1]-seen[0]) <= WHITE_FINE else 'LOOK', WHITE, *seen))
+    json.dump({**{k_: [round(x, 2), round(y, 2)] for k_, x, y, _, _ in rows}, WHITE: [round(seen[0], 3), round(seen[1], 3)]}, open(ROOT+NAME+'/features.json', 'w'), indent=1)
     # both upright, eyes at the same place, the one's points on the other
     def laid(img, p, w=560, h=700, s=4.):
         q = p*[1, -1.]; e = lambda i: q[i].mean(0); A, B = e([33, 133]), e([263, 362]); u = (B-A)/np.linalg.norm(B-A); m = s*63/np.linalg.norm(B-A); R = m*np.array([[u[0], -u[1]], [u[1], u[0]]]); c = (A+B)/2*[1, -1]; M = np.c_[R, [w/2, h*.42]-R@c]; return cv2.warpAffine(img, M, (w, h), flags=cv2.INTER_AREA), (p@R.T)+M[:, 2]
