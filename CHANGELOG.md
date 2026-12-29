@@ -1,5 +1,9 @@
 # Change log
 
+## Water on walking maps · 29 December 2026
+
+- Atum World's chart now derives the wet parts of a height grid from the same water level used by the land. It draws separate channels and islands as one mesh. Each place still supplies its own paths, decks and pins.
+
 ## Keep rolling when assisted driving takes over · 29 December 2026
 
 - A driver who is already moving down the selected lane keeps speed, position and heading on a fresh route. Parking, misalignment and a turn that the rear has yet to clear retain the slower approach. Tests use a crossing with and without a signal, an estuary and a hairpin.

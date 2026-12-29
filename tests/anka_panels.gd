@@ -127,6 +127,10 @@ func tide() -> void:
 		check(wet.any(func(ring): return Geometry2D.is_point_in_polygon(point, ring)), "water missing at %s" % point)
 	for point in [Vector2(10.7,-6.2), Vector2(14,-6.2), Vector2(14,-5.8)]:
 		check(not wet.any(func(ring): return Geometry2D.is_point_in_polygon(point, ring)), "land submerged at %s" % point)
+	# One inlet per row, at opposite ends of the grid. Neither runs across the land.
+	grid.y = PackedFloat32Array([-1,-1,1,1,1, 1,1,1,-1,-1, 1,1,1,-1,-1])
+	var inlets: Array = Chart.water(grid, 0.)
+	check(not inlets.any(func(ring): return Geometry2D.is_point_in_polygon(Vector2(14,-7.1),ring)), "disconnected inlets crossed dry ground")
 	var low: Array = Chart.water(grid, 4., 3)
 	check(low.size() == 1 and low[0].has(Vector2(18.,-4.)), "last column survives a stride not dividing the width")
 	check(Chart._joined(wet).get_surface_count() == 1, "water draws as one mesh")
