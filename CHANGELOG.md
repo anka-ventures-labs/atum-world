@@ -1,5 +1,10 @@
 # Change log
 
+## Surf on bright shoals · 29 December 2026
+
+- Atum World now shows water between moving flecks of foam where a coastal survey caught a white breaker. The existing ripple and wave samples drive those gaps.
+- A fixed overhead camera checks 12 cm, 1.35 m and 24 m of water at two times. Both shallow marks lost the solid band in Compatibility and Forward+. Deep water and the oblique breaker test stayed unchanged on the local software renderers. Target GPU timing is still open.
+
 ## Stone textures between visits · 29 December 2026
 
 - Atum World now releases stone colour and relief textures when the last user closes. The shared mesh cache keeps its levels of detail for return visits.
