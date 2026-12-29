@@ -6,6 +6,17 @@ const Underfoot := preload("res://addons/anka_world/underfoot.gd")
 var errors := 0
 
 
+class SampleScans:
+	extends RefCounted
+	var folder := "sample"
+	var rows := {"stone": {"metres": [1., 1.]}}
+	func has(key: String) -> bool: return rows.has(key)
+	func image(_key: String, _channel: String) -> Image:
+		var out := Image.create(8, 8, false, Image.FORMAT_RGB8)
+		out.fill(Color(.5, .5, .5))
+		return out
+
+
 func check(ok: bool, what: String) -> void:
 	if ok: return
 	errors += 1
@@ -43,7 +54,9 @@ func _run() -> void:
 			wrong.land[pair[0]] = pair[1]
 			check(not invalid.open_from_bytes(JSON.stringify(wrong), blob, {"id": key}), "Invalid height header " + str(pair))
 		invalid.free()
-		var loaded := venue.open(folder, {"id": key}, {"water": false}) if key == "pier" else venue.open_from_bytes(manifest, blob, {"id": key})
+		var look := {"water": false, "scans": SampleScans.new(),
+			"ground": {"plants": "stone", "soil": "stone", "rock": "stone", "cliff": "stone"}}
+		var loaded := venue.open(folder, {"id": key}, look) if key == "pier" else venue.open_from_bytes(manifest, blob, {"id": key})
 		if not loaded:
 			check(false, "Could not open " + key)
 			venue.free()
@@ -66,6 +79,17 @@ func _run() -> void:
 		var cup: Transform3D = frame.affine_inverse()*seat.cup_rest
 		check(cup.origin.distance_to(Vector3(.2, .39, -.47)) < .001, "The cup moved relative to a seated person")
 		if key == "pier":
+			check(venue.land.material.get_shader_parameter("water") == 0.5, "The beach shader lacks the local water level")
+			if venue.has_method("_ground_picture"):
+				var tones := PackedByteArray([134,116,76, 195,172,129, 82,107,72, 97,113,119])
+				var photo: Image = venue.call("_ground_picture", 2, 2, tones)
+				check(photo != null and photo.has_mipmaps(), "The ground lacks filtered colour")
+				if photo != null:
+					check(photo.get_pixel(0, 0).a8 == 0 and photo.get_pixel(1, 0).a8 == 0, "Soil or sand has grass grain")
+					check(photo.get_pixel(0, 1).a8 > 200 and photo.get_pixel(1, 1).a8 == 0, "The green mask mixes leaves and water")
+					check(photo.get_pixel(1, 0).r8 == 195, "The green mask changed the palette")
+			else:
+				check(false, "No coverage channel on RGB ground")
 			check(absf(ground.floor_at(1, 13) - 2) < .001 and is_nan(ground.floor_at(7, 13)), "Walking over open water or falling off the deck")
 			check(not ground.opens(Vector3(3, 2, 14), Vector3(5, 2, 14), .2, .2), "A body went through a rail")
 			check(ground.opens(Vector3(2, 2, -3), Vector3(2, 2, 10), .2, .2), "The head of the pier is closed")

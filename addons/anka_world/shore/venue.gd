@@ -154,6 +154,22 @@ static func _geometry(data: PackedByteArray, look: Dictionary) -> Node3D:
 	return model
 
 
+# The landscape shader reads the green share from alpha. Here the map is an
+# RGB palette with no infrared survey. Estimate that share only where green
+# beats blue and is close to or brighter than red. Keep neutral soil bare.
+static func _ground_picture(width: int, height: int, pixels: PackedByteArray) -> Image:
+	if pixels.size() != width * height * 3: return null
+	var picture := Image.create_from_data(width, height, false, Image.FORMAT_RGB8, pixels)
+	picture.convert(Image.FORMAT_RGBA8)
+	var rgba := picture.get_data()
+	for i in range(0, rgba.size(), 4):
+		var green: int = rgba[i + 1]
+		rgba[i + 3] = clampi(15 * mini(green - rgba[i] + 6, green - rgba[i + 2]), 0, 255)
+	picture.set_data(width, height, false, Image.FORMAT_RGBA8, rgba)
+	picture.generate_mipmaps()
+	return picture
+
+
 func _surface(look: Dictionary, tone: PackedByteArray, ocean: bool) -> void:
 	var frame := land.frame()
 	var origin := global_position if is_inside_tree() else position
@@ -169,11 +185,12 @@ func _surface(look: Dictionary, tone: PackedByteArray, ocean: bool) -> void:
 		var width := land.columns
 		var height := land.rows
 		var pixels := tone.decompress(width * height * 3, FileAccess.COMPRESSION_DEFLATE)
-		var picture := Image.create_from_data(width, height, false, Image.FORMAT_RGB8, pixels)
-		picture.generate_mipmaps()
-		land.material = GroundLook.surface(scans, ImageTexture.create_from_image(picture), frame, names)
-		_bind(land.material, look)
-	else:
+		var picture := _ground_picture(width, height, pixels)
+		if picture != null:
+			land.material = GroundLook.surface(scans, ImageTexture.create_from_image(picture), frame, names)
+			if ocean: land.material.set_shader_parameter("water", land.water)
+			_bind(land.material, look)
+	if land.material == null:
 		land.material = look.get("finishes", {}).get("ground", _simple("9c8d69"))
 	if not ocean or not look.get("water", true): return
 	_swell = look.get("sea", {})
