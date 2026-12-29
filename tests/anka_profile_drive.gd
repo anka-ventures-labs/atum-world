@@ -191,9 +191,41 @@ func _initialize() -> void:
 	run.call_deferred()
 
 
+func different_levels() -> void:
+	# The upper and lower road are in different local frames at the same plan position.
+	var road := ProfileRoad.new()
+	var low := Part.new()
+	var high := Part.new()
+	high.position = Vector3(256.,0.,-64.)
+	var bridge := Vector3(0.,16.,0.)
+	var street := Vector3(0.,7.,0.)
+	for part: Part in [low,high]:
+		var p := (street if part == low else bridge) - part.position
+		var deck := part.scene._road
+		deck.points = PackedVector3Array([p+Vector3(-4,0,-4),p+Vector3(4,0,-4),p+Vector3(0,0,4)])
+		expect(deck.add(0,1,2), "test crossing")
+	road.stretches = {"low":low,"high":high}
+	expect(road.whose(bridge) == high and road.whose(street) == low, "first crossing hides the other deck")
+	var foot := Part.ProfileFooting.new()
+	foot.take(low.scene)
+	foot.other = high.scene
+	foot.offset = high.position
+	foot.near_y = street.y
+	expect(foot.base(0.,0.) == street.y, "wheel left the lower road")
+	expect(foot.floor_height_at(bridge) == bridge.y, "walker fell from the upper road")
+	foot.near_y = bridge.y
+	expect(foot.base(0.,0.) == bridge.y, "wheel fell from the upper road")
+	foot.release_memory()
+	road.stretches.clear()
+	high.free()
+	low.free()
+	road.free()
+
+
 func run() -> void:
 	var base := OS.get_cmdline_user_args()[0]
-	await check(base.path_join("hairpin"), false)
+	different_levels()
+	if not failed: await check(base.path_join("hairpin"), false)
 	if not failed: await check(base.path_join("estuary"), true)
 	var seat := Part._lane(5.4,3)
 	expect(seat - 1.01 > .19 and seat + 1.01 < 2.7-.075, "three lane guide crosses a dash")

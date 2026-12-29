@@ -44,9 +44,14 @@ func knows(x: float, z: float) -> bool:
 	return scene.inside(x, z) or (other != null and other.inside(x - offset.x, z - offset.z))
 
 
-func _across(x: float, z: float) -> bool:
-	if other == null or is_finite(scene.road_height(x,z)): return false
-	return not scene.inside(x,z) or is_finite(other.road_height(x - offset.x, z - offset.z))
+func _across(x: float, z: float, y: float) -> bool:
+	if other == null: return false
+	var local := scene.road_height(x,z,y)
+	if not is_finite(local):
+		return not scene.inside(x,z) or is_finite(other.road_height(x - offset.x, z - offset.z))
+	if not is_finite(y) or absf(y - local) < .001: return false
+	var there := other.road_height(x - offset.x, z - offset.z,y)
+	return is_finite(there) and absf(y - there) < absf(y - local)
 
 
 func kind(x: float, z: float) -> int:
@@ -62,7 +67,7 @@ func base(x: float, z: float) -> float:
 	if places:
 		var place := _place(x, z)
 		if place: return place.height.call(x, z)
-	if _across(x,z):
+	if _across(x,z,near_y):
 		x -= offset.x
 		z -= offset.z
 		var next := other.base(x,z,near_y)
@@ -78,13 +83,14 @@ func floor_height_at(p: Vector3) -> float:
 		var room_at := _room(p.x, p.z, p.y) if rooms else {}
 		if room_at: return _floor(room_at.room, room_at.at)
 		if places and _place(p.x,p.z): return base(p.x,p.z)
-	return other.floor_height_at(p - offset) if _across(p.x,p.z) else scene.floor_height_at(p)
+	return other.floor_height_at(p - offset) if _across(p.x,p.z,p.y) else scene.floor_height_at(p)
 
 
 func below(p: Vector3) -> bool:
-	if _across(p.x,p.z):
+	if _across(p.x,p.z,p.y):
 		var q := p - offset
-		return q.y < other.road_height(q.x,q.z) - UNDER and other.height_at(q.x,q.z) < other.road_height(q.x,q.z) - UNDER
+		var above := other.road_height(q.x,q.z,q.y)
+		return q.y < above - UNDER and other.height_at(q.x,q.z) < above - UNDER
 	var top := scene.road_height(p.x,p.z,p.y)
 	return p.y < top - UNDER and scene.height_at(p.x,p.z) < top - UNDER
 

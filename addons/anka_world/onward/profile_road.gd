@@ -286,12 +286,20 @@ func occupy(points: Array) -> void:
 
 func whose(at: Vector3) -> Stretch:
 	var land: Part
-	# At a bend one section's terrain can lie under another section's road.
+	var deck: Part
+	var distance := INF
+	# A bridge and the road beneath it can belong to different local frames.
 	for part: Part in stretches.values():
 		var p := at - part.position
-		if is_finite(part.scene.road_height(p.x,p.z,p.y)): return part
-		if part.scene.inside(p.x,p.z) and part.away(at) == 0.0: land = part
-	return land
+		var y := part.scene.road_height(p.x,p.z,p.y)
+		if is_finite(y):
+			var gap := absf(y - p.y)
+			if gap < .001: return part
+			if gap < distance:
+				deck = part
+				distance = gap
+		elif deck == null and part.scene.inside(p.x,p.z) and part.away(at) == 0.0: land = part
+	return deck if deck else land
 
 
 func cross(body: Vector3) -> bool:
