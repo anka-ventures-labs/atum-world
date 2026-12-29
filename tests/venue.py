@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.shore.venue import bake
+from tools.shore.venue import Ground, bake
 from tools.landscape.heights import unpack
 
 
@@ -38,6 +38,35 @@ def sample(path, waterfront):
         features["trees"] = [dict(at=[-15, -14])]
         options["buildings"] = dict(details={"a":dict(door=dict(at=[-9.,-6.],width=1.7))})
         data["steps"] = dict(top=[6, 3.3, 2], bottom=[6, 2.1, 5], width_m=2., count=8)
+    # A skewed apron inland and a narrow threshold beside the pier. Neither
+    # falls on grid nodes. The ground under the entire footprint must be level.
+    pad = (dict(ring=[[8, -12], [9.25, -12.3], [10.4, -11.3], [9.3, -10.8]], height=2.21)
+           if waterfront else dict(ring=[[6.8, -16.2], [12.8, -15.7], [12.6, -11.6], [6.4, -12]], height=2.26))
+    pad.update(blend=3., limit=.4)
+    raw_ground = Ground(data, options)
+    options["level_areas"] = [pad]
+    before = json.dumps(data)
+    graded = Ground(data, options)
+    assert json.dumps(data) == before, "Never change the survey"
+    for corner in pad["ring"]:
+        assert abs(graded.level(corner)-pad["height"]) < .005, "An edge of the plinth is in mid-air"
+    assert abs(raw_ground.level([-17., -18.]) - graded.level([-17., -18.])) < .004
+    try:
+        Ground(data, dict(options, level_areas=[pad, pad]))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Two pads cannot claim the same ground")
+    occupied = [[1, 1], [2, 1], [2, 2]] if waterfront else [[6, 1], [7, 1], [7, 2]]
+    for bad in [dict(ring=occupied, limit=3.), dict(limit=.015), dict(blend=-1.), dict(height=float("nan")),
+                dict(ring=[[0, 0], [3, 3], [1, 1]]), dict(ring=[[1, 0], [3, 1], [1, 6], [3, 4]]),
+                dict(ring=[[17, 0], [24, 2], [17, 4]])]:
+        try:
+            Ground(data, dict(options, level_areas=[dict(pad, **bad)]))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Bad grading instruction accepted " + str(bad))
     plan = bake(data, options, path)
     raw = (path / "venue.bin").read_bytes()
     assert json.loads((path / "venue.json").read_text())["version"] == 1
@@ -57,6 +86,44 @@ def sample(path, waterfront):
     return len(raw)
 
 
+def landing_limits():
+    # A flat approach is still reserved when no grading was needed.
+    data = dict(extent=[-4,-4,4,4], features={}, terrain=dict(
+        step=1, rows=9, cols=9, at=[-4,-4], cm=[200]*81))
+    pad = dict(ring=[[-.5,-.8], [.5,-.8], [.5,-.2], [-.5,-.2]], height=2.3, blend=.5, limit=.4)
+    pier = dict(ring=[[-1,0], [1,0], [1,2], [-1,2]], y=2.)
+    stair = dict(top=[0,2,0], bottom=[0,1.5,2], width_m=2., count=5)
+    wet = dict(data, water_m=.5, terrain=dict(data["terrain"], cm=[0]*9+[200]*72))
+    other = [[1.1, 1.1], [1.9, 1.1], [1.9, 1.9]]
+    failures = []
+    for label, survey, level in [
+            ("pier", dict(data, pier=pier), pad), ("stairs", dict(data, steps=stair), pad),
+            ("pier approach", dict(data, pier=pier), dict(pad, ring=[[-.4,-2.7],[.2,-2.7],[.3,-2.5]])),
+            ("wet blend", wet, dict(pad, blend=3.3)),
+            ("waterline", dict(wet, terrain=dict(data["terrain"], cm=[50]*81)), dict(pad, height=.8)),
+            ("water", dict(data, water_m=.5), dict(pad, height=.501, limit=2.))]:
+        try:
+            Ground(survey, dict(level_areas=[level], pier=dict(landings=[0])))
+        except ValueError:
+            continue
+        failures.append(label)
+    try:
+        Ground(data, dict(level_areas=[pad, dict(pad, ring=other, blend=1.1)]))
+    except ValueError:
+        pass
+    else:
+        failures.append("overlapping blends")
+    both = Ground(data, dict(level_areas=[pad, dict(pad, ring=other, height=1.9)]))
+    assert abs(both.level([1.5, 1.5])-1.9) < .005
+    try:
+        flat = Ground(data, dict(level_areas=[dict(pad, height=2.1, limit=.1)]))
+        assert abs(flat.level([0.,-.5])-2.1) < .005
+    except ValueError:
+        failures.append("exact limit")
+    assert not failures, "Grading conflict checks failed: " + str(failures)
+
+
 if __name__ == "__main__":
+    landing_limits()
     out = Path(sys.argv[1])
     print("VENUE TOOLS OK", sample(out / "pier", True), sample(out / "garden", False))

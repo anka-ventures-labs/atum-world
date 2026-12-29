@@ -1,5 +1,9 @@
 # Change log
 
+## Level floors on surveyed slopes · 29 December 2026
+
+- Atum World's venue tool accepts a bounded correction under a measured footprint. It grades the cells supporting a floor once for feet, wheels, paving and furnishings. The author supplies the footprint and height. The builder rejects work that would displace a deck, stair, water or another floor. The two example places test packed land and Godot footing.
+
 ## Water on walking maps · 29 December 2026
 
 - Atum World's chart now derives the wet parts of a height grid from the same water level used by the land. It draws separate channels and islands as one mesh. Each place still supplies its own paths, decks and pins.

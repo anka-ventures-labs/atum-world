@@ -78,6 +78,10 @@ func _run() -> void:
 		check(frame.origin.distance_to(seat.food) > .55 and frame.origin.distance_to(seat.food) < 1.1, "The table is out of reach")
 		var cup: Transform3D = frame.affine_inverse()*seat.cup_rest
 		check(cup.origin.distance_to(Vector3(.2, .39, -.47)) < .001, "The cup moved relative to a seated person")
+		var level := 2.21 if key == "pier" else 2.26
+		var corner := Vector2(9.25, -12.3) if key == "pier" else Vector2(6.4, -12)
+		check(absf(ground.floor_at(corner.x, corner.y) - level) < .005, "Feet lost the level edge")
+		check(absf(ground.base(corner.x, corner.y) - level) < .005, "Wheels disagree with the floor")
 		if key == "pier":
 			check(venue.land.material.get_shader_parameter("water") == 0.5, "The beach shader lacks the local water level")
 			if venue.has_method("_ground_picture"):
