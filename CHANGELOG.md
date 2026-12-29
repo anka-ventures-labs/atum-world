@@ -1,5 +1,10 @@
 # Change log
 
+## Different lengths along one road · 29 December 2026
+
+- `tools/landscape/onward.py` accepts `lengths` by stretch id. Choose a shorter span to keep a village together and limit its transfer size without changing the default for a whole route. No new runtime data or dependency. Downstream cuts can move.
+- `tests/road.py` exercises mixed spans on invented eastbound and southbound routes, a return to the default, an unchanged prefix and invalid names and sizes.
+
 ## Local photographs · 29 December 2026
 
 - `interface/shutter.gd` reads one frame while the overlays are hidden. A stopped renderer gives the player the screen back within two frames.
