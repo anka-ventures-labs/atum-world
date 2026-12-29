@@ -179,6 +179,46 @@ func test_harbour_ferry() -> void:
 	with_horn.tick(0.016)
 	check(with_horn.is_stop_done("pier_a"), "Transient did('horned') satisfies waiting step and finishes stop")
 
+	# A diversion changes only the directions. No credits or lessons are earned.
+	var ferry := Line.new(data)
+	var awards := []
+	ferry.step_done.connect(func(s, st): awards.append(s.id + "/" + st.id))
+	ferry.stop_done.connect(func(s): awards.append(s.id))
+	ferry.noted.connect(func(t): awards.append(t))
+	ferry.complete_stop("fog_buoy", false)
+	ferry.complete_step("pier_a", "throttle")
+	ferry.tick(0.01)
+	awards.clear()
+	var before := ferry.snapshot()
+	check(not ferry.leave_open("missing") and not ferry.leave_open("fog_buoy"), "Reject unknown and completed stops")
+	check(ferry.leave_open("pier_a") and not ferry.leave_open("pier_a"), "A stop is left open once")
+	check(ferry.current_lesson().is_empty(), "Cast-off prompt retires on departure")
+	ferry.tick(0.01)
+	check(ferry.current_step_key() == "island_quay/approach" and ferry.holds(["doing island_quay"]), "Directions move ahead")
+	check(ferry.current_lesson().get("id") == "timed" and not ferry.knows_lesson("cast"), "New lesson replaces the unfinished one")
+	check(ferry.current_step("pier_a").get("id") == "cast_off", "Explicit lookup still finds the remaining task")
+	check(awards.is_empty() and ferry.done_steps == before.done_steps and ferry.done_stops == before.done_stops and ferry.facts == before.facts,
+		"Leaving a stop grants no work, results or signals")
+	check(ferry.leave_open("island_quay"), "Can leave the last stop open")
+	ferry.tick(0.01)
+	check(ferry.current_stop().is_empty() and ferry.current_step().is_empty() and ferry.current_lesson().is_empty() and ferry.done_stop_count() == 1,
+		"No default directions with every unfinished stop open")
+	var saved := ferry.snapshot()
+	check(ferry.revisit("pier_a") and not ferry.revisit("pier_a") and not ferry.revisit("missing"), "Only open stops can rejoin the line")
+	ferry.tick(0.01)
+	check(ferry.current_step_key() == "pier_a/cast_off" and ferry.current_lesson().get("id") == "cast", "Revisit resumes the unfinished lesson")
+	saved.left_open.merge({"missing":true, "fog_buoy":true, "":true})
+	ferry.restore(saved)
+	check(ferry.snapshot().left_open == {"pier_a":true, "island_quay":true} and ferry.current_stop().is_empty(), "Only known unfinished stops round trip")
+	before.erase("left_open")
+	ferry.restore(before)
+	check(not ferry.left_open("pier_a") and ferry.current_step_key() == "pier_a/cast_off", "An older save clears open flags")
+	ferry.leave_open("pier_a")
+	check(ferry.complete_stop("pier_a", false) and not ferry.left_open("pier_a"), "Explicit completion clears the flag")
+	ferry.leave_open("island_quay")
+	ferry.reset()
+	check(not ferry.left_open("island_quay"), "Reset clears the open list")
+
 
 func test_pottery_workshop() -> void:
 	# Second, unlike use: not a road trip or vehicle at all — a ceramic studio firing cycle.
@@ -250,3 +290,15 @@ func test_pottery_workshop() -> void:
 	line.did("fired")
 	line.tick(0.016)
 	check(line.is_stop_done("kiln") and kiln_bells[0] == 1 and line.done_stop_count() == 3, "Kiln finished and custom perform fired once")
+
+	var next := Line.new(studio)
+	next.perform = line.perform
+	check(next.leave_open("kiln") and kiln_bells[0] == 1, "Deferring the kiln does not ring the bell")
+	next.did("stacked")
+	next.tick(0.01)
+	check(next.left_open("kiln") and next.is_step_done("kiln", "stack"), "A partial visit still counts")
+	next.did("fired")
+	next.tick(0.01)
+	next.tick(0.01)
+	check(next.is_stop_done("kiln") and not next.left_open("kiln") and kiln_bells[0] == 2,
+		"Out-of-order firing clears the open stop and rings the bell once")

@@ -24,6 +24,14 @@ line.tick(dt)
 var text := Line.format_actions(line.current_lesson().get("text", ""), keys.cap)
 ```
 
+## Leave a stop open
+
+Call `line.leave_open(id)` to move guidance past an unfinished stop. This preserves work already done and awards nothing. A lesson that no longer applies clears immediately. The next `tick()` selects a lesson for the new context. `current_stop()` and `current_step()` return `{}` if all unfinished stops are left open. Check `done_stop_count()` for actual progress.
+
+`line.left_open(id)` reports the choice. `line.revisit(id)` puts the stop back in its original order. Both changes return `true` only when the choice changes. Explicit `current_step(id)` and automatic completion still work while away. Finishing a stop clears the choice. Saves retain only known, unfinished IDs. Older saves start with none left open.
+
+The extra storage is one dictionary entry per open stop. Guidance adds one lookup per unfinished stop examined. The place decides when to leave or revisit.
+
 ## Cost and limits
 
 - Runs without a scene tree or window; pure dictionary/array checks (`O(stops + lessons)` per tick, well under 0.1 ms).
