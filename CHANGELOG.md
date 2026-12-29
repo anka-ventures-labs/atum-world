@@ -92,6 +92,18 @@ Checked by `tests/anka_country.gd`, `tests/anka_planting.gd` and `tests/anka_swe
 `tools/streets/roadside.py` writes what stands and lies beside a country road from its lanes, the ground and a region's rules: a verge of gravel and grass, steel rails over a drop, delineators spaced by the curve, loose rock at the foot of a cut bank. `streets/roadside.gd` lays it in squares, one mesh a kind, and `Roadside.along(road)` gives it to every stretch of a long road as it comes. First used on Highway 1 at Bixby Creek. Checked on an invented pass with left-hand traffic by `tests/roadside.py` and `tests/anka_roadside.gd`.
 
 `planting/grove.gd` and `thicket.gd` take `variants` in their profile: no more than so many variants of each kind. Each variant is drawn by itself near, farther and as shade, so one of each is a third of the draws in a browser. Checked by `tests/anka_planting.gd`.
+## Keeping parked cars clear of turns · 29 December 2026
+
+- `tools/streets/envelope.py` now returns all wall indices that reduce lane clearance through `Way.obstructions`. That lets a place choose a shorter parked car or move a post before building. The town check and the new query share the same limits, including known tight lanes. The source survey, choice of car and curb placement stay with the place.
+
+## Joints of a bridge · 29 December 2026
+
+- `tools/kerbside/street.py`: a deck takes `joints`, how wide the gaps are that part its edge, its rail and the walls on it over every row of columns and at both ends, and `panels`, the lengths that those walls are laid in and the foot of concrete that they stand on. A wall without either is one grey plane from bank to bank. They are lines a centimetre off the face in a finish that the deck has already, so no draw is added. `tests/kerb_street.py` measures them on a straight and on a skewed bridge.
+
+## Homes on piers · 29 December 2026
+
+- `tools/houses/homes.py`: a kind of house `mobile`, for parks of mobile homes: the floor stands 0.62 m over the ground, small windows run along the sides, and `skirt` hides the piers with boards all the way round, from below the ground up to the floor. `eaves` is a look of its own now: a flat roof that ends in a board and has no parapet. No new shader. `tests/homes.py` draws one with a flat roof on level ground and one with a low gable on a slope.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
