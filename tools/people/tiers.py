@@ -1,4 +1,4 @@
-"""Somebody's face as each renderer draws it, beside the picture it was made from: python tiers.py NAME [SCALE]
+"""Somebody's face as each renderer draws it, beside the picture it was made from: python tiers.py NAME [SCALE] [again]
 
 A game is seen through two renderers: the full one of an app, and the simple one of a browser (Compatibility, which WebGL 2
 follows). Nobody is finished who was looked at in one of them. This draws the head of `make.py`'s `draw` step through the camera that
@@ -20,6 +20,7 @@ Environment: ATUM_HUMANS; STAGE, a project with addons/anka_world, and GODOT_FUL
 renderer; STAGE_WEB, a copy of the project whose shaders display/simple_files.gd has turned, with GODOT_WEB, a command for the
 simple renderer, and, for the page, WEB_TEMPLATE and GODOT as page.py wants them. A column whose things are missing is left out.
 NAME/drawn/head.json must be there: make.py NAME from draw to draw. SCALE (2) draws that many times the pixels of make.py's head.
+`again` draws nothing and measures what was drawn the last time, whichever columns are there.
 
 Writes NAME/tiers.png (picture, then the columns; front and three quarters, eyes at one place and one size) and NAME/tiers.json.
 Without a graphics card everything runs on software drivers: the picture is the same, the time is not.
@@ -103,15 +104,18 @@ if __name__ == '__main__':
     import cv2
     from scan import *
     from picture import panels, landmarks
+    again = 'again' in sys.argv; sys.argv = [a for a in sys.argv if a != 'again']
     NAME = sys.argv[1]; scale = float(sys.argv[2]) if len(sys.argv) > 2 else 2.; at = ROOT+NAME+'/'
     if not os.path.exists(at+'drawn/head.json'): raise SystemExit(f'there is no {NAME}/drawn/head.json: make.py {NAME} from draw to draw')
     spec = json.load(open(at+'drawn/head.json')); spec['head']['size'] = [int(v*scale) for v in spec['head']['size']]; w = spec['head']['size'][0]
     a, cut, _ = panels(ROOT+f'pictures/{NAME}/face.png', bare=False); taken = landmarks(a, cut); views = ('front', 'three quarters'); rows, out = {}, {}
     rows['picture'] = [level(a[..., ::-1].copy(), taken[i]) for i in range(2)]; mine = [measured(*r) for r in rows['picture']]
     for tier, godot, stage in (('full', os.environ.get('GODOT_FULL'), os.environ.get('STAGE')), ('simple', os.environ.get('GODOT_WEB'), os.environ.get('STAGE_WEB')), ('page', os.environ.get('WEB_TEMPLATE') and os.environ.get('GODOT'), os.environ.get('STAGE_WEB'))):
+        if again and os.path.exists(at+'tiers/'+tier+'/head.png'): godot = stage = 'as drawn'
         if not godot or not stage: print('--', tier, 'left out: no', {'full': 'GODOT_FULL and STAGE', 'simple': 'GODOT_WEB and STAGE_WEB', 'page': 'WEB_TEMPLATE, GODOT and STAGE_WEB'}[tier]); continue
         how = {'head': {**spec['head'], 'shadows': tier != 'simple'}}          # see the head of this file
-        if tier == 'page':
+        if again: d = cv2.imread(at+'tiers/'+tier+'/head.png')
+        elif tier == 'page':
             import page; told = page.draw(how, at+'tiers/page'); print('   the page was drawn by', told['card'], 'and mended', told['mended']); d = cv2.imread(at+'tiers/page/head.png')
         else: d = cv2.imread(drawn(godot, stage, how, at+'tiers/'+tier))
         found = landmarks(d, [0, w, 2*w, 3*w])

@@ -52,6 +52,8 @@ server.listen(0, '127.0.0.1', async () => {
   let finish; const end = new Promise((ok) => { finish = ok }); const said = []; const saves = []
   page.on('console', (m) => { said.push(m.text()); if (m.text().includes('STAGE DONE')) finish('done') })
   page.on('pageerror', (e) => said.push('PAGE ERROR ' + e.message))
+  // A page that is gone will not say that it is done: a Chromium without a graphics card has died after the last picture, and was waited for half an hour.
+  page.on('crash', () => finish('crashed')); page.on('close', () => finish('closed')); browser.on('disconnected', () => finish('gone'))
   page.on('download', (d) => saves.push(d.saveAs(path.join(out, d.suggestedFilename()))))
   await page.goto(`http://127.0.0.1:${server.address().port}/`)
   const how = await Promise.race([end, new Promise((ok) => setTimeout(() => ok('late'), seconds * 1000))])
@@ -59,7 +61,7 @@ server.listen(0, '127.0.0.1', async () => {
   const mended = await page.evaluate(() => window.atumRenderer).catch(() => null)
   const card = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); const e = gl && gl.getExtension('WEBGL_debug_renderer_info'); return gl ? (e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'WebGL 2') : 'no WebGL 2' }).catch(() => 'unknown')
   console.log(JSON.stringify({ how, mended, card, said: said.slice(-40) }))
-  await browser.close(); server.close()
+  await browser.close().catch(() => {}); server.close()
 })
 '''
 
@@ -109,8 +111,8 @@ def draw(sheets, into, seconds=1800):
     line = [l for l in q.stdout.split('\n') if l.startswith('{')]
     if not line: raise SystemExit('the page did not answer: '+q.stdout[-1500:])
     told = json.loads(line[-1]); missing = [n for n in sheets if not os.path.exists(os.path.join(into, n+'.png'))]
-    if told['how'] != 'done' or missing: raise SystemExit('the page did not draw '+', '.join(missing or sheets)+': '+'\n'.join(told['said'][-25:]))
-    return told
+    if missing: raise SystemExit('the page ended ('+told['how']+') and did not draw '+', '.join(missing)+': '+'\n'.join(told['said'][-25:]))
+    return told          # with every picture there, a page that died or was slow to say so is no failure: `how` says which
 
 
 if __name__ == '__main__':
