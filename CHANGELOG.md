@@ -1,5 +1,10 @@
 # Change log
 
+## Street fronts, plants and parking beside a profile road · 29 December 2026
+
+- Atum World can now fit regional styles and surveyed roof elevations to mapped buildings. It projects surveyed parking and footways onto walkable terrain, can scatter plants within each cover type and shares a single moving Thicket between loaded profiles. The measurements, palettes, species, scans, and local corrections stay with the place.
+- Existing profile and terrain packets stay valid. Without appearance settings, earlier roads keep their simple finish.
+
 ## Size key tables from their labels · 29 December 2026
 
 - A fourth group of shortcuts could extend past a three-column legend. The requested widths are now minima. On a change of rows, measure each label with its actual keycap and font. Panels can shrink back to the requested widths when labels change.

@@ -65,4 +65,35 @@ Use one `Land` per section. `land` in the options can also be a path. Behind a c
 - The survey gives the total lane count. With an odd total, the extra marked lane is placed on the driving side. Set `odd_lane` to `"left"` or `"right"` to override that estimate. Both halves retain the same measured width. The Y component of UV2 carries each side’s lane count at the edge and their mean at the centre.
 - Pass the shared onward `look`. The builder uses `ground`, `scans`, `finishes`, `bridges` and `bind`. Optional `terrain` and `asphalt` replace the two main materials entirely. Without scans the fallback ground shows its observed vertex colours. The road shader reuses the car park's aggregate and wetness. Surface texture, building finish, local atmosphere and all source credits still belong to the place.
 
-The ground has three floats each for position and normal, a colour and the cover byte per vertex, plus three indices per triangle. The contact index stores a pair of integers per face in each overlapping grid cell. The road uses three vertices per station. There are up to five draw groups before vegetation and the sea. The generated faces are meant for travel and walking beside the road. Detailed storefronts, separate median geometry and individual bridge designs call for the corresponding local assets.
+The ground has three floats each for position and normal, a colour and the cover byte per vertex, plus three indices per triangle. The contact index stores a pair of integers per face in each overlapping grid cell. The road uses three vertices per station. The basic layout has up to five draw groups before vegetation and the sea. A surveyed approach can add up to three more for paving, markings and footways.
+
+### Finishing a surveyed approach
+
+The following settings in `Land.begin` and `Land.build` are optional. A place supplies observations, local practice and credits. No building colours or species are encoded in the road packet.
+
+```gdscript
+var home := {"pattern":"home", "wall":"#e4ddcd", "roof":"#615957", "trim":"#dcdcd6",
+    "door":"#435946", "frame":"#ece6df", "skin":"boards", "window":[1.6,1.4],
+    "bay":2.9, "sill":.94, "sash":true, "rise":.9, "eave":.31, "canopy":.55}
+var flats := {"pattern":"flats", "wall":"#b0a89d", "roof":"#715d56", "balcony":.75}
+var options := {
+    "land":bytes,
+    "fronts":{"styles":[home, flats], "known":{"hill_0":1}, "tops":{"hill_0":42.65},
+        "rules":[{"height":6.0, "area":220.0, "pick":[0]}, {"pick":[1,0]}], "detail":80.0},
+    "reflectance":{"G":[.85,.92,.68]},
+    "aprons":{"hill":{"paving":[[12,1, 24,1, 24,8, 12,8]],
+        "paint":[[15,2, 15.1,2, 15.1,7, 15,7]],
+        "walks":[[12,8, 24,8, 24,10, 12,10]]}}
+}
+```
+
+- `fronts.styles` accepts up to 250 finishes. `known` associates the section id, underscore and zero-based building index with a style index. Keep the order of the measured envelopes stable or regenerate these keys. For other buildings the first rule that fits gives a pool to pick from at the building's centre. Limits are inclusive. `height` and `width` use metres, `area` uses square metres. Without a match the first style applies.
+- `tops` gives absolute roof elevations in metres in the survey's vertical datum. Otherwise the envelope height starts at its highest sampled corner. If the terrain is too coarse to fit a measured roof, the eave is kept at least 26 cm above that corner. The box used for collisions ends at the drawn ridge. The original footprint stays fixed.
+- `pattern` accepts `home`, `flats`, `shop`, `office` or `hall`. The street side faces the nearest sampled alignment. The builder uses its own ground sample under the door. `bay`, `window` (width and height), `sill`, `rise`, `eave`, `canopy` and `balcony` are metres. `sash` chooses the glazing bars. `rail` and `accent` are colours like `trim`, in sRGB. Openings and added details are estimates. Projections are limited to the `detail` distance from the road in metres, by default 90. A canopy or balcony projects at most 95 cm and needs 2.2 m clearance under its outer corners. Interior rooms and access through the doors need a local asset.
+- The existing `look.finishes.wall` and `look.bridges.concrete` diffuse maps supply boards and plaster. Provide `fronts.wood_mean` and `fronts.plaster_mean` with their three mean linear channels to retain the chosen paint. Trim, frames and openings share a small RGBA8 lookup of 16 bytes per style. Trim and projections join the roof batch. The builder releases the CPU staging arrays for decorations once a mesh is uploaded. Any additional views share that mesh.
+- `reflectance` multiplies individual cover colours by linear RGB gains. The builder uses the original observation when choosing a plant and applies the correction after that. It changes neither ground height nor the green fraction.
+- `aprons` contains one optional entry per section id. Each layer lists disjoint simple polygons as flat x,z pairs in section-local metres. Split across section ends and cut out the main road and holes before export. A polygon spans at most 4096 m on either axis. A lot is a finish over the same triangles that carry the player. The builder skips faces with an upward normal component below 0.55. The parking marks sit 3.2 cm above the terrain. Paving and footways sit 1.8 cm above it. `kind_at` reports `lot` on the apron and `pavement` on a footway. Supply `road`, `line_edge` and `pavement` under `look.finishes` for their materials. Routing through an aisle needs a separate local network.
+
+See the [profile road](../onward/README.md#plants-on-a-profile-road) for vegetation, and `tests/anka_profile_land.gd` for fixtures on a hillside and an estuary.
+
+In a five-section headless check with Godot 4.7.2, retained static memory after building and drawing one section ranged from 3.3 to 8.8 MB with the optional appearance and 3.3 to 7.7 MB with the earlier simple finish. The busiest section had 1,692 buildings. Its geometry grew from 40,443 triangles to 69,779. That measurement excludes graphics memory for scans, cars and the shared Thicket. An 880 × 496 comparison from a car with 187 adjacent buildings and a parking survey used 112.7 MB in textures with a GPU-packed atlas, against 104.2 MB without planting. Actual frame times depend on the renderer and hardware.
