@@ -33,6 +33,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	carried()
+	on_the_table()
 	lamps()
 	hulls()
 	boom()
@@ -267,3 +268,41 @@ func legend() -> void:
 	check(Marks.place(camera, Vector3(50, 0, -5), Vector2(400, 300)) == null, "No mark off the screen")
 	box.queue_free()
 	stage.queue_free()
+
+
+func on_the_table() -> void:
+	var props = load("res://addons/anka_world/props/carry.gd")
+	if not props.has_method("cup") or not props.has_method("sandwich"):
+		check(false, "Serving needs a lidded cup and a bun")
+		return
+	for tint in [Color("2b5845"), Color("9f4224")]:
+		var cup: ArrayMesh = props.cup(tint)
+		var box := cup.get_aabb()
+		near(box.position.y, -0.076, 0.001, "Cup stands on its foot")
+		near(box.size.x, 0.096, 0.002, "Cup lid width")
+		near(box.end.y, 0.092, 0.002, "Drinking lip height")
+		check(cup.get_surface_count() == 1, "One surface for sleeve, lid and rim")
+		var parts := cup.surface_get_arrays(0)
+		var slot := Vector3.ZERO
+		var count := 0
+		for i in parts[Mesh.ARRAY_VERTEX].size():
+			var vertex: Vector3 = parts[Mesh.ARRAY_VERTEX][i]
+			var ink: Color = parts[Mesh.ARRAY_COLOR][i]
+			if vertex.y > 0.09 and ink.v < 0.01:
+				slot += vertex
+				count += 1
+		var lip: Vector3 = preload("res://addons/anka_world/gestures/serving.gd").LIP
+		check(count > 0 and (slot / count - lip).slide(Vector3.UP).length() < 0.003, "The mouth meets the drinking opening")
+	var before := 1.0
+	for amount in [1.0, 0.666, 0.333]:
+		var bun: ArrayMesh = props.sandwich(amount)
+		var box := bun.get_aabb()
+		near(box.position.y, -0.046, 0.001, "Heel touches the plate")
+		near(box.end.y, 0.060, 0.003, "Toasted cap")
+		check(box.size.z < before and box.end.z >= 0.052 and bun.get_surface_count() == 1, "Turn the bite away and keep the next edge in reach")
+		before = box.size.z
+		var points: PackedVector3Array = bun.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var distance := 1.0
+		for point in points:
+			distance = minf(distance, point.distance_to(Vector3(0.0, 0.05, 0.042)))
+		check(distance < 0.006, "Fresh edge meets the mouth within 6 mm")
