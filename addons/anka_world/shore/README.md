@@ -1,9 +1,42 @@
 # Atum World shore
 
+## A stop on the ground
+
+Use `venue.gd` with a local Land grid and the output of [tools/shore](../../../tools/shore/README.md) for a walking or driving stop. A stop has one ground, a foreground model, optional water, and independent props. This part of shore uses the shared landscape, streets, water, planting and props modules.
+
+```gdscript
+const Venue := preload("res://addons/anka_world/shore/venue.gd")
+
+func arrive(folder: String, id: String, look: Dictionary, eye: Vector3):
+    var stop := Venue.new()
+    add_child(stop)
+    if not stop.open(folder, {"id": id}, look):
+        stop.free()
+        return null
+    stop.follow(eye)
+    return stop
+```
+
+`open_from_bytes(text, bytes, survey, look)` takes the same manifest and binary already fetched. Add the stop at the local origin, Y up. Call `follow(eye)` in local metres and `light(day)` for daylight on the trees. Land finishes its work incrementally. The parent can check `stop.land.near_complete(eye, metres)` before revealing the scene. Free the node when leaving. Each instance can be opened only once.
+
+- `stop.ground` implements the terrain, foot and wheel interfaces in `underfoot.gd`. `height_at(x, z)` samples the surveyed soil or inferred bed. `base(x, z)` adds decks and steps. Use `floor_height_at(point)` and `opens` for feet and `body_clear(pose, half)` for wheels. The edge of the surveyed grid, deep water and the interiors of solid shells are closed.
+- `stop.seats[id].seat` is a Transform3D on the actual seat slats. Its negative Z axis points towards the table. Bring a walker to `approach`, beside the bench. The entries `cup` and `food` sit on the top. `cup_rest` and `food_rest` place those same objects by their centres, ready for the hands. `stop.doors[id]` gives the opening of a building, facing out.
+- `look` takes the same scans, ground names, finishes, sea settings, plant folder, compression and light binder as an onward road. `water = false` lets a neighbouring scene keep its sea. Without shared looks, simple finishes are used. The place must provide the named plants to draw them. The writer keeps trunk contacts by species. The ground receives a trunk only for a plant that the grove can draw.
+
+The ground colours here are a map palette. The terrain shader takes a vegetation weight in alpha, so the venue estimates it from the green channel relative to red and blue. Bare soil and sand get the soil scan. The shore gets its local water level even if a neighbouring scene draws the sea. This estimate has no infrared or species data. In a disposable Compatibility export, run Atum's [shader conversion](../display/simple_files.gd) once as for other landscape scenes.
+
+The runtime checks the height header, grid size, contiguous byte ranges and binary digest before constructing the venue. A venue covers at most 4,194,304 terrain samples.
+
+The writer combines the opaque foreground by finish. Nine local stops took three to seven foreground surfaces and 11,698 to 57,355 triangles each. Their manifest and binary were 0.34 to 1.29 MB per stop. With the same regional planting collection, one at a time, Godot 4.7.2 headless reported an additional 55 to 70 MiB of static memory. Count Land, water, labels, props and plants separately for draw calls. Scans and GPU buffers are outside those figures. The first sea prepares a shared ripple texture. `Sea.ahead` can do that work earlier.
+
+Run `python3 tests/venue.py /tmp/venue-example` followed by `godot --headless --path . --quit-after 600 --script tests/anka_venue.gd -- /tmp/venue-example`. The two contexts are a garden with a stair and a door, and a pier over water. The platform is closed below. Individual steps have one continuous walking grade. Water depth is a visual estimate wherever the survey records only a flat surface.
+
+## Sand and wrack
+
 Loose dry sand that looks walked on and blown over, and what the last tides
 left on the beach, for any coast whose ground is a shader of the game's own.
 
-The folder depends on the environment field in `../environment`, on the cell
+The sand and wrack depend on the environment field in `../environment`, on the cell
 hashes in `../vegetation/vegetation.gdshaderinc` and on nothing else: no game
 script, data file, asset, coordinate origin or region. A region adapter says
 where the sand is, how high the last tide reached, where people come onto
@@ -11,7 +44,7 @@ the beach and what lies on it. Malibu's adapter is `godot/malibu/coast.gd`
 in the Wanderlust repository, and its ground shader shows the include in
 use.
 
-Nothing here is an asset. The wrack is drawn once on the graphics card when
+The wrack is drawn once on the graphics card when
 a place loads and kept in memory. So is the relief, unless a place brings
 measured relief such as [assets/sand/beach](../../../assets/sand/beach),
 which looks better and adds 1.4 MB.

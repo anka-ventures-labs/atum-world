@@ -146,6 +146,15 @@ Checked by `tests/anka_country.gd`, `tests/anka_planting.gd` and `tests/anka_swe
 ## Homes on piers · 29 December 2026
 
 - `tools/houses/homes.py`: a kind of house `mobile`, for parks of mobile homes: the floor stands 0.62 m over the ground, small windows run along the sides, and `skirt` hides the piers with boards all the way round, from below the ground up to the floor. `eaves` is a look of its own now: a flat roof that ends in a board and has no parapet. No new shader. `tests/homes.py` draws one with a flat roof on level ground and one with a low gable on a slope.
+## Stops on surveyed ground · 29 December 2026
+
+- `tools/shore` builds a Land grid, colour field and batched foreground from measured outlines, lines and elevations. It reuses the terrain, street and kerbside tools. The map, profiles, stand-ins and their rights stay with the place.
+- `addons/anka_world/shore/venue.gd` opens that foreground from a folder or bytes. Land, Sea, Grove, Bench, street and beach props and the player's ground now share the same deck heights, steps, clear openings and seat transforms. Hands can pick up the centres of a plate and a cup resting on the table.
+- `tests/venue.py` and `tests/anka_venue.gd` try wheels and feet in a garden and at a pier. The [shore guide](addons/anka_world/shore/README.md) records the measurements from nine further stops and what remains approximate.
+- Review caught a missing terrain header entry that could stall a load and invisible trunks when no plant collection was installed. The reader now checks the dimensions and contiguous ranges first. The writer groups trunks by species and the reader registers a trunk only with its model. Both cases have regression tests.
+- Shore venues distinguish leafy ground from bare soil in the map palette and pass the local water level to the landscape shader, including when another scene draws the sea.
+- The optional `flat_water_m` style fits a submerged bed where an elevation survey filled the open sea to its observed surface. Disconnected inland flats stay at their original height.
+- Given back to Atum World are the generic writer, runtime and footings, with two invented surveys. The place retains its cast, interiors, itineraries, datasets and geographic styling.
 
 ## Shops and offices on their outlines · 28 December 2026
 
