@@ -8,6 +8,10 @@ const Bits := preload("res://addons/anka_world/display/bits.gd")
 var failed := 0
 
 
+class PausedThicket extends Thicket:
+	func _grow_some(_spend: float) -> void: pass
+
+
 func expect(ok: bool, what: String) -> void:
 	if ok: return
 	failed += 1
@@ -19,12 +23,32 @@ func _initialize() -> void:
 	grove(folder)
 	shapes()
 	elsewhere(folder)
+	few(folder)
+	toned(folder)
 	# Only then is anything in the tree.
 	await process_frame
 	await rehearsed(folder)
 	thicket_bits_exit(folder)
+	relist_during_growth(folder)
 	if failed == 0: print("ANKA PLANTING OK")
 	quit(1 if failed else 0)
+
+
+func relist_during_growth(folder: String) -> void:
+	var patch := PausedThicket.new()
+	root.add_child(patch)
+	for shift in [Vector2.ZERO, Vector2(534, -128)]:
+		expect(patch.open(folder.path_join("plants"), {"tile": 96.0, "far": 200.0}), "Test planting could not open")
+		patch._grid = shift
+		var eye := Vector3(shift.x + 2, 1, shift.y + 5)
+		patch._ask(eye, 1.0)
+		expect(patch._queue.has(Vector2i.ZERO), "Missing nearby tile")
+		patch._slow = {"key": Vector2i.ZERO}
+		patch._ask(eye + Vector3(28, 0, 0), 1.0)
+		expect(not patch._queue.has(Vector2i.ZERO), "A tile under construction was queued twice")
+		patch.clear()
+		expect(patch._slow.is_empty() and patch._grid == Vector2.ZERO, "Reopening a planting kept a previous tile or origin")
+	patch.free()
 
 
 func grove(folder: String) -> void:
@@ -117,6 +141,42 @@ func elsewhere(folder: String) -> void:
 			var root_: Vector3 = pose * Vector3(3, 0, 4)
 			expect(absf(root_.distance_to(mat.get_shader_parameter("eye")) - Vector3(0, 1.7, 5).length()) < 0.001, "The shaders count another distance than the grove")
 		place.free()
+
+
+# Where every draw counts a grove takes one variant of each kind: a third of the meshes, and the same plants stand.
+func few(folder: String) -> void:
+	var counts := []
+	for most in [0, 1]:
+		var plants := Grove.new()
+		root.add_child(plants)
+		expect(plants.open(folder.path_join("plants"), {"variants": most}), "The grove does not open with %d variants" % most)
+		var kinds := 0
+		for kind: String in plants.book.plants:
+			if most > 0: expect(plants.book.plants[kind].variants.size() == 1, "More than one variant of " + kind)
+			var rows := PackedFloat32Array()
+			for i in 24: rows.append_array([i * 7.3, 0, i * 3.1, 0, 1])
+			plants.plant(kind, rows)
+			kinds += 1
+		plants.finish()
+		plants.update(Vector3(0, 1.7, 0))
+		# Without a word every plant keeps the green it was grown with.
+		expect(plants.materials().all(func(mat): return mat.shader.resource_path.get_file() == "stem.gdshader" or mat.get_shader_parameter("hue") == Vector3.ONE), "A grove that was told no tone has one")
+		counts.append([kinds, plants.get_children().filter(func(n): return n is MultiMeshInstance3D and n.multimesh.mesh.get_surface_count() > 0 and n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and n.multimesh.mesh.get_faces().size() > 12).size()])
+		plants.free()
+	expect(counts[0][1] > counts[1][1] and counts[1][1] >= counts[1][0], "One variant of each kind is fewer meshes than all of them, and every kind still stands: %s" % [counts])
+
+
+# A place's photographs say how dark its plants are: every leaf, near and far, takes that, in another place another.
+func toned(folder: String) -> void:
+	for tone in [[0.4, 0.38, 0.5], [1.3, 1.1, 0.7]]:
+		var plants := Grove.new()
+		root.add_child(plants)
+		plants.open(folder.path_join("plants"), {"tone": tone})
+		for kind: String in plants.book.plants: plants.plant(kind, PackedFloat32Array([4, 0, 3, 0, 1, 300, 0, 40, 1, 1]))
+		plants.finish()
+		var leaves := plants.materials().filter(func(mat): return mat.shader.resource_path.get_file() != "stem.gdshader")
+		expect(leaves.size() > 2 and leaves.all(func(mat): return mat.get_shader_parameter("hue").is_equal_approx(Vector3(tone[0], tone[1], tone[2]))), "Not every leaf has the place's tone %s" % [tone])
+		plants.free()
 
 
 # A rehearsal draws one plant of each form in the way that the grove does, and leaves nothing behind. Here with rows of one sort and the other, near zero and far from it.

@@ -182,6 +182,9 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_player.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PLAYER OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_gestures.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA GESTURES OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_vehicle.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^anka vehicle passed' "$log"
@@ -460,6 +463,7 @@ if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL, cv2' 2>/dev/nul
   grep '^ANKA SWELL OK' "$log"
   if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   python3 tests/kerbside.py
+  GODOT="${GODOT:-godot}" python3 tests/roadside.py | grep '^ROADSIDE OK'
   python3 tests/road.py "$work" >"$work/roads.log" 2>&1 & drive=$!
   python3 tests/country.py "$work"
   wait "$drive" || { drive=; cat "$work/roads.log"; exit 1; }
