@@ -62,6 +62,23 @@
 - `tools/play/web/steady.js`, `tools/play/web/shell.html`, `tests/page.mjs` (F7): added single-try `atumSteady.once()` with its own short deadline (`optionalPatience = 8000`) for optional `programs.json` so a 404 or hung fetch never enters the 40-try retry loop.
 - `tools/play/web/ahead.js`, `addons/anka_world/display/ahead.gd`, `tests/page.mjs`, `tests/anka_browser.gd` (F2/F3): kept `drive` rows in standby on fresh starts so they can be dropped and rebuilt on return, allowed urgent `ask()` and `drop()` on `base_name` in `Ahead`, and supported multi-occasion `prefer()` for evening/mid-trip reloads.
 - `tools/play/web/ahead.js`, `tests/page.mjs` (F6): hoisted GL state save/restore, scratch buffer/VAO setup, texture-unit unbinding, and `getError()` checks once per warm batch instead of per pipeline to eliminate warm-boot IPC overhead.
+## Connected survey sections · 29 December 2026
+
+- Terrain clearance respects the outgoing span of a bridge flag, leaving the bed clear up to the far bank. Painted lanes preserve odd totals, with the unassigned lane on the selected side.
+- `tools/landscape/profile_links.py` writes the short measured lane continuations and splits a surveyed guardrail at a change of origin.
+- At a join, a cut guardrail keeps its beam and collision wall. The player’s height selects the nearest deck when loaded roads cross. A restart leaves old traffic lanes alive through the last vehicle’s handoff.
+- Surveyed shores keep all four samples of the sea’s depth filter wet. The first seaside section prepares its moving water in the existing build queue and later sections reuse the lit material.
+- `onward/profile_road.gd` uses the shared road, street network, footing, traffic, driver, water and browser loader interfaces. It keeps at most two active sections and one pending request. Land, route data, vehicle selection and gameplay remain with the place.
+
+## Measured land beside a road · 29 December 2026
+
+- `tools/landscape/profile_land.py` joins measured ground in map space even where the road bends back on itself. The terrain is stored beside the original survey. Offsets that would coincide on conversion to 32 bits are refused.
+- Into Atum World went the ground and road builder, the colour option on scanned land, paint on the driving surface and the triangle contacts shared by walkers and cars. Tests use a winding mountain road and a bridge over an estuary. The place supplies its survey, plants, paint standard, materials and water.
+
+## Measured road sections · 29 December 2026
+
+- `tools/landscape/profile.py` packs a long surveyed road in sections and finds a station from a longitude and latitude. Adjacent sections include the same complete end row. The reader `landscape/profile.gd` keeps the deck separate from the ground, with samples of height, colour and cover to either side, road dimensions and building outlines.
+- Into Atum World went the converter, the reader and tests for a high dry road and a wet crossing of the date line. Actual surveys and their credits belong with each place.
 ## Arrival, reversal and cancellation · 29 December 2026
 
 A road now chooses and replaces a neighbour against the same predicted position. Jumping clears the old speed. The road releases outstanding growth, ground and edge requests on cancellation, failed reads, departure and teardown. `Roadside.along` sets the eye before splitting a sheet, handles one rail, reports outstanding work and releases the last reference to its pump. A short or rejected survey stays on the retry queue until it arrives or its stretch leaves. A thicket no longer schedules a second copy of an active square. Clearing it resets both the job and its translation.
