@@ -231,6 +231,10 @@ fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
   python3 tests/lot.py
   python3 tests/yards.py
+  python3 tests/venue.py "$work/venue"
+  "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_venue.gd -- "$work/venue" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA VENUE OK' "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   if python3 -c 'import rasterio' 2>/dev/null; then python3 tests/worn.py; python3 tests/kerbs.py; else echo 'SKIP the surface of roads and their kerbs: rasterio is not installed'; fi
 else
   echo 'SKIP car parks: numpy, scipy, shapely, mapbox_earcut or Pillow is not installed'

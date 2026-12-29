@@ -6,6 +6,7 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 
 ## Looks
 
+- **Walk to the side of the seat.** A mapped resting point and a surveyed walking route both ended in the middle of the same bench. Adding solid furniture made the last step impossible. Preserve the resting point, put the standing approach beside it, and test the walk in both directions. Use the seat slat for the seated body's origin and the actual tabletop for anything in reach.
 - **Gaps make a row of houses real.** Not the windows: the garage before the house, the low wall, the hedge, and the strip of sea between two of them. All of it was in the survey.
 - **Test the smallest one.** Doors looked right in twelve pictures. Asked for the lowest of all, the list said 75 centimetres.
 - **Players name the parts made by eye.** In one sitting the owner called out hovering boats, a sitter inside a bench, a plastic

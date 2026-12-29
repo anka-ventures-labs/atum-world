@@ -1,5 +1,12 @@
 # Change log
 
+## Stops on surveyed ground · 29 December 2026
+
+- `tools/shore` builds a Land grid, colour field and batched foreground from measured outlines, lines and elevations. It reuses the terrain, street and kerbside tools. The map, profiles, stand-ins and their rights stay with the place.
+- `addons/anka_world/shore/venue.gd` opens that foreground from a folder or bytes. Land, Sea, Grove, Bench, street and beach props and the player's ground now share the same deck heights, steps, clear openings and seat transforms. Hands can pick up the centres of a plate and a cup resting on the table.
+- `tests/venue.py` and `tests/anka_venue.gd` try wheels and feet in a garden and at a pier. The [shore guide](addons/anka_world/shore/README.md) records the measurements from nine further stops and what remains approximate.
+- Given back to Atum World are the generic writer, runtime and footings, with two invented surveys. The place retains its cast, interiors, itineraries, datasets and geographic styling.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
