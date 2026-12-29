@@ -3,6 +3,7 @@ extends SceneTree
 const Player := preload("res://addons/anka_world/people/player.gd")
 const Car := preload("res://addons/anka_world/vehicles/car.gd")
 const Window_ := preload("res://addons/anka_world/gestures/window.gd")
+const Serving := preload("res://addons/anka_world/gestures/serving.gd")
 const DT := 1.0 / 60.0
 
 var you := Player.new()
@@ -38,12 +39,15 @@ func run() -> void:
 		rests(id)
 		moves(id)
 		keys(id)
+		meal(id)
 	if failed == 0: print("ANKA GESTURES OK")
 	quit(1 if failed else 0)
 
 
 # Without clips the window still works, and nobody's arm moves.
 func bare() -> void:
+	var plate := Serving.new()
+	check(not plate.open("res://assets/people/players/absent") and plate.pose(null, "car", "sip", 0.5, Transform3D.IDENTITY) == Transform3D.IDENTITY, "absent grips leave a cup where it is")
 	var window := Window_.new()
 	check(not window.open("res://assets/people/players/absent"), "no clips")
 	window.arm(true)
@@ -52,6 +56,73 @@ func bare() -> void:
 	window.press()
 	for i in 240: window.step(DT)
 	check(window.down == 1.0, "the window alone")
+
+
+func meal(id: String) -> void:
+	var plate := Serving.new()
+	if not plate.open("res://assets/people/players/" + id):
+		check(false, id + " lacks fitted grips")
+		return
+	for how in ["car", "seat", "foot"]:
+		for kind in ["sip", "eat"]:
+			var sip: bool = kind == "sip"
+			var place := Serving.CUP if sip else Serving.FOOD
+			if how == "seat": place = Vector3(0.19, 0.386, -0.40) if sip else Vector3(0.030, 0.356, -0.42)
+			var miss := 0.0
+			var slip := 0.0
+			var peak := 0.0
+			var elbow_speed := 0.0
+			var elbow_last := Vector3.INF
+			var bend := 0.0
+			var grip := Transform3D.IDENTITY
+			var last := Vector3.INF
+			for i in 101:
+				var t := i * 0.01
+				var at := Transform3D(Basis(Vector3.UP, 1.15), Vector3(8.0, 2.0, -4.0))
+				if how == "foot": at = at.translated_local(Vector3.FORWARD * 3.0 * t)
+				you.step(Serving.SECONDS * 0.01, {"how": how, "at": at, "wheel": 0.75 * sin(TAU * t), "speed": 1.0})
+				var left := _point("L_Finger21")
+				var right := _point("R_Finger21")
+				var rest := at.translated_local(place)
+				var prop := plate.pose(you.rig, how, kind, t, rest)
+				check(left.distance_to(_point("L_Finger21")) < 0.0001, "the other arm stays live")
+				if how != "foot":
+					if i == 0 or i == 100: check(right.distance_to(_point("R_Finger21")) < 0.0001, "return to the live pose")
+					if i <= 20 or i >= 80: check(prop.is_equal_approx(rest), "a prop moved while the hand was open")
+					if i == 25:
+						var up := rest.affine_inverse() * prop.origin
+						check(up.y > 0.04 and Vector2(up.x, up.z).length() < 0.003, "lift out of the holder %s" % up)
+				if i == 50:
+					var lips := _point("MUpperLip").lerp(_point("MBottomLip"), 0.5)
+					miss = lips.distance_to(prop * (Serving.LIP if sip else Serving.BITE))
+					check(prop.basis.y.dot(at.basis.z) > (0.75 if sip else 0.1), "tip towards the mouth")
+				var wrist := _point("R_Hand")
+				var elbow := _point("R_Forearm")
+				if last.is_finite(): peak = maxf(peak, last.distance_to(wrist) / (Serving.SECONDS * 0.01))
+				if elbow_last.is_finite(): elbow_speed = maxf(elbow_speed, elbow_last.distance_to(elbow) / (Serving.SECONDS * 0.01))
+				last = wrist
+				elbow_last = elbow
+				if how != "foot" and (i < 20 or i > 80): continue
+				var hand := (you.rig.global_transform * you.rig.get_bone_global_pose(you.rig.find_bone("Bip01_R_Hand"))).orthonormalized()
+				if i == 0 or (i == 20 and how != "foot"): grip = hand.inverse() * prop
+				slip = maxf(slip, (hand * grip).origin.distance_to(prop.origin))
+				check((hand * grip).basis.y.distance_to(prop.basis.y) < 0.001, "object twisted free of the hand")
+				bend = maxf(bend, (wrist - elbow).angle_to(_point("R_Finger2") - wrist))
+				if i in [20, 50, 80]: _pads(prop, sip)
+			print("%s %s %s: lip %.1f mm, slip %.1f mm, peak %.2f m/s, elbow %.2f m/s, wrist bend %.1f deg" % [id, how, kind, miss * 1000.0, slip * 1000.0, peak, elbow_speed, rad_to_deg(bend)])
+			check(miss < 0.002 and slip < 0.002, "continuous hand contact and a clean sip or bite")
+			check(peak < 3.5 and elbow_speed < 3.5 and rad_to_deg(bend) < 72.0, "no arm jump or overbent wrist")
+
+
+# The last finger bone has no child. The grip solver estimates the pad
+# 85 percent of one joint further on, about 8.5 mm thick on each side.
+func _pads(prop: Transform3D, sip: bool) -> void:
+	for i in 5:
+		var last := you.rig.find_bone("Bip01_R_Finger%d2" % i)
+		var tip := you.rig.get_bone_global_pose(last) * (you.rig.get_bone_pose_position(last) * 0.85)
+		var p := prop.inverse() * you.rig.to_global(tip)
+		var gap := Vector2(p.x, p.z).length() - (0.039 if sip else 0.060)
+		check(absf(gap - 0.0085) < 0.0045 and absf(p.y) < (0.070 if sip else 0.051), "finger %d missed the grip at %s" % [i, p])
 
 
 func _solid(part: String, finishes: Array) -> TriangleMesh:
@@ -147,7 +218,12 @@ func rests(id: String) -> void:
 	var window := Window_.new()
 	check(window.open("res://assets/people/players/" + id), "clips")
 	window.restore({"window": true, "arm": 1})
-	for rim in [-0.6, 0.0, 0.6]:
+	for rim in [-0.75, -0.6, 0.0, 0.4, 0.6, 0.75]:
+		for i in range(10, 36, 2):
+			window.reach = i * 0.01
+			_drive(window, rim)
+			check(_over(_points()).deep < 0.012, "%s sleeve caught in the door at turn %.2f and reach %.2f" % [id, rim, window.reach])
+		if absf(rim) == 0.75: continue
 		window.reach = 0.0
 		_drive(window, rim)
 		if OS.get_cmdline_user_args().has("--trace"):
