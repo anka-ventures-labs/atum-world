@@ -1,7 +1,7 @@
 """Write everything a game can pick from as plain parts: python library.py [bodies|fit|garments|hair|textures|plain ...]
 
-`fit` puts the garments of donors (people who only lend clothes, see donor.py)
-on every body. `plain` makes the grey copy of a cloth's colour that dyes use.
+`fit` puts the garments of donors (people who only lend clothes) on every body.
+The tool that labelled a donor's scan is gone, so this serves what is there already. `plain` makes the grey copy of a cloth's colour that dyes use.
 
 $ATUM_HUMANS/library/raw/KIND.NAME[.BODY].part is one line of JSON followed by
 raw little-endian arrays. godot/pack.gd turns them into Godot resources with

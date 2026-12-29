@@ -1,4 +1,4 @@
-"""Download the body survey that mix.py measures by: python fetch_measures.py
+"""Download the body survey that tape.py measures by: python fetch_measures.py
 
 ANSUR II, the US Army's anthropometric survey of 2012: 93 measures of 4,082 men
 and 1,986 women, published without names in 2017 and "cleared for unlimited public release"

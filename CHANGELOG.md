@@ -1150,3 +1150,16 @@ From Mirasa's homes, where a flat with hidden light showed what baked rooms lack
 - A review held this back. A wing took the name of another house and pushed it out, half of an outline that touches itself was lost without a word, and a guessed roof could be steeper than `roofs` allows. The first two stop now and say which house it is. A second look found the same roof too steep over a round house, and lines of two points that nobody named. Each has its test.
 - `tests/lone_houses.py`: the wooded hill once more without a map, a tower with a shaft and one of boughs, an inn that bends, turned and drawn backwards, four outlines that do not, a steep gable in a country without, and walls of five lengths.
 - Stays out: the outlines, the rules of which house looks like what, and what had to go from the older game to make room.
+
+## People: what only the scans needed is out · 29 December 2026
+
+- The owner's word: the scanned people and their scans go, and everybody is made from pictures. Out of `tools/people`: the settings of four scanned people and twelve captures,
+  `seg.py`, `seg_bare.py`, `seg_him.py`, `wrap.py`, `mix.py`, `new.sh`, `run.sh`, `fetch_scans.py`, `scans.tsv`, `godot/touch.gd`, the tools that only those fed (`bare.py`, `donor.py`,
+  `relabel.py`, `skin.py`, `limbs.py`) and eleven stage sheets that drew two people who are no longer in any library. 42 files.
+- Two tools that every person from pictures runs read three things out of those files. `hair.py` takes `adj` and `vcolor` from `scan.py` now, and `picture.py` draws its own sheet at the
+  end of `skin`, as `work/look_NAME.png` (it was `mix_NAME.png`). Unchanged otherwise: on one of the ten, the hair step wrote the same ten arrays and the sheet the same file, byte for byte, before and after.
+- `tests/people_imports.py`, in `tests/run.sh`: no tool imports, and no tool or script runs by name, a tool that is not there. It needs no package. With the files deleted and nothing else changed it names
+  `hair.py` and `picture.py`.
+- Not done: eleven more tools began as steps on a scan and nothing that `make.py` runs reaches them, and `library.py fit`, `lend.py` and `again.py` still serve scans as well. `HANDOFF.md`, point 8,
+  lists them for somebody who knows which a picture still needs. The examples in the addon's README still name a scanned person. No rule of `proof.py` and no file a game reads changes.
+- Into Atum World: the test. Nothing stays in a place, none uses these people yet.
