@@ -22,6 +22,11 @@ def sample(path, waterfront):
                 extent=[-20, -20, 20, 20], anchors={}, walk=[])
     options = dict(seats={"one": dict(at=[0, 11 if waterfront else 8], face=[1, 0], table=True, cup=[.2,.47,.08], food=[-.01,.52,.04])})
     if waterfront:
+        # Some surveys report a flat water surface, even above the selected tide.
+        for j in range(14, 21):
+            cm[21*j:21*(j+1)] = [52]*21
+        cm[4*21+10] = 52  # isolated low area, away from the water
+        options["flat_water_m"] = .52
         data["pier"] = dict(id="d", ring=[[-4, -1], [4, -1], [4, 16], [-4, 16]], axis=[[0, -1], [0, 16]], y=2.)
         options["pier"] = dict(open_edges=[0], landings=[0], lamp_every=7.)
         options["viewers"] = [dict(at=[-2.5, 14.], face=[0,1])]
@@ -39,7 +44,10 @@ def sample(path, waterfront):
     a, n = plan["land"]["range"]
     y, _ = unpack(plan["land"], raw[a:a+n])
     assert y.shape == (21, 21)
-    assert bool(y[19, 10] < 0.5) == waterfront
+    assert bool(y[19, 10] < 0.5) == waterfront, "A water-filled survey became a sheet of dry land"
+    if waterfront:
+        assert y[19, 10] < -1.0 and y[14, 10] > y[19, 10], "No shoreward grade on the inferred bed"
+        assert abs(y[4, 10] - .52) < .01, "A disconnected inland patch became open water"
     assert plan["triangles"] > 100 and plan["seats"]["one"]["table"]
     assert plan["walls"] and plan["buildings"] == 1
     if not waterfront:

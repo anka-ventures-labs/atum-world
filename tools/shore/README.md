@@ -22,6 +22,10 @@ Each feature group is a list. A polygon is one exterior `ring` without a repeate
 
 ## Style
 
+If a height grid fills open water with a flat measured surface, give `flat_water_m` in the style. This is the fill value of the survey, which can differ from the world's `water_m`. The writer follows matching cells from the edge of the grid, within half a centimetre, via shared edges. It keeps disconnected inland flats at their original height. Use this only for a known survey fill value.
+
+Wet cells drop at least `fall` metres per metre from shore to a depth of `depth` metres, defaulting to 0.18 and 9 m. If the source is deeper, that depth stays. This is an inferred bed for visible water, wave response and the walking boundary. It has no navigational value.
+
 `buildings.details` gives overrides by ID. A wall takes a finish, roof finish, optional `windows`, `eave` and `sills`, and window bay width. A four-sided building can have a pitched `gable` of a given rise. A `door` takes `at` and `width`. The selected centre is projected onto the closest actual wall. A separate `light` can supply a tapered tower with a hall, gallery, rail and lantern bands. Place-specific profiles stay outside the writer.
 
 Each entry in `seats` has a plan point `at`, a direction `face`, an approach point and optional `style` for the shared Bench. For `table`, also give `cup` and `food` as [right, forward, height of centre above top] measured from the seat. `rise` measures from the bench slats to the top. Reject placements too close to an edge. Use `markings` [records with at, nose, width] for stall lines, `fences` for barriers, and `keep_clear` for paths the plant writer must preserve.

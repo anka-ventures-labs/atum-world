@@ -7,6 +7,7 @@
 - `tests/venue.py` and `tests/anka_venue.gd` try wheels and feet in a garden and at a pier. The [shore guide](addons/anka_world/shore/README.md) records the measurements from nine further stops and what remains approximate.
 - Review caught a missing terrain header entry that could stall a load and invisible trunks when no plant collection was installed. The reader now checks the dimensions and contiguous ranges first. The writer groups trunks by species and the reader registers a trunk only with its model. Both cases have regression tests.
 - Shore venues distinguish leafy ground from bare soil in the map palette and pass the local water level to the landscape shader, including when another scene draws the sea.
+- The optional `flat_water_m` style fits a submerged bed where an elevation survey filled the open sea to its observed surface. Disconnected inland flats stay at their original height.
 - Given back to Atum World are the generic writer, runtime and footings, with two invented surveys. The place retains its cast, interiors, itineraries, datasets and geographic styling.
 
 ## Shops and offices on their outlines · 28 December 2026

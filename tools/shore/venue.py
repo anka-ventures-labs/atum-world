@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely as sh
-from scipy.ndimage import distance_transform_edt, gaussian_filter
+from scipy.ndimage import binary_propagation, distance_transform_edt, gaussian_filter
 
 from ..kerbside.mesh import Mesh, plain, unit, write
 from ..landscape import heights
@@ -81,6 +81,14 @@ class Ground:
             self._landings(u, v, h, data["steps"])
         if self.water is not None:
             wet = h < self.water
+            # Elevation grids sometimes fill the sea with the surveyed surface,
+            # even above the tide used by the scene. Keep inland flats intact.
+            if "flat_water_m" in style:
+                same = np.isclose(h, float(style["flat_water_m"]), rtol=0., atol=.005)
+                edge = np.zeros_like(same)
+                edge[[0, -1], :] = True
+                edge[:, [0, -1]] = True
+                wet |= binary_propagation(same & edge, mask=wet | same)
             distance = distance_transform_edt(wet) * self.cell
             bed = self.water - np.minimum(style.get("depth", 9.0), distance * style.get("fall", 0.18))
             h[wet] = np.minimum(h[wet], bed[wet])
