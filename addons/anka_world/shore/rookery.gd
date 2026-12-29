@@ -2,6 +2,7 @@ extends Node3D
 ## Resting northern elephant seals. Surveyed patches are rectangles in local XZ,
 ## relative to the anchor. Only suitable ground gets populated, up to each limit.
 const Seal := preload("./elephant_seal.gd")
+const Simple := preload("../display/simple.gd")
 const Bank := preload("../audio/bank.gd")
 const COATS := ["ac9773", "d1bd94", "8f7958", "b8ab8a", "79674e", "9e8b71", "d2c4a7"]
 const MAX_SEALS := 80
@@ -36,6 +37,7 @@ func setup(ground, centre: Vector3, water: float, sounds := "", variation := 221
 	_fur.shader = preload("./elephant_seal.gdshader")
 	_batch(true)
 	_batch(false)
+	_contact(ground)
 	if (not sounds.is_empty() and FileAccess.file_exists(sounds.path_join("sounds.json"))
 			and FileAccess.file_exists(sounds.path_join("sounds.bin"))):
 		_bank = Bank.open(sounds.path_join("sounds.json"), sounds.path_join("sounds.bin"))
@@ -121,6 +123,65 @@ func _batch(bull: bool) -> void:
 	group.material_override = _fur
 	group.visibility_range_end = 190.
 	add_child(group)
+
+
+# A diffuse shadow where the sand meets the belly. Keep it shorter and
+# fainter under the flippers and muzzle, which can leave the ground.
+static func _print_material() -> Material:
+	var ink := Image.create(64, 32, false, Image.FORMAT_RGBA8)
+	for i in ink.get_width():
+		var x := (i / 63. - .5) * 4.64
+		var weight := smoothstep(-2.07, -.32, x) * (1. - smoothstep(.89, 2.24, x))
+		var taper := smoothstep(-2.32, -1.73, x) * (1. - smoothstep(1.65, 2.32, x))
+		var spread := .47 + .48 * weight
+		for j in ink.get_height():
+			var z := absf(j / 31. - .5) * 1.9
+			var strength := taper * (.32 + .53 * weight) * (1. - smoothstep(.24, spread, z))
+			ink.set_pixel(i,j,Color(0,0,0,strength))
+	ink.generate_mipmaps()
+	var picture := ImageTexture.create_from_image(ink)
+	picture.set_meta(&"dark", true)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.texture_repeat = false
+	material.albedo_texture = picture
+	return Simple.shade(material)
+
+
+# Project all patches onto the same terrain as the animals in one draw.
+func _contact(ground) -> void:
+	var vertices := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var triangles := PackedInt32Array()
+	for body: Dictionary in seals:
+		var rest: Transform3D = body.pose
+		for j in 5:
+			for i in 13:
+				var at := Vector2(i/12., j/4.)
+				var p := rest * Vector3((at.x - .5) * 4.64, 0., (at.y - .5) * 1.9)
+				if ground.knows(p.x, p.z):
+					var h: float = ground.height_at(p.x, p.z)
+					if is_finite(h): p.y = h
+				var n := vertices.size()
+				vertices.append(p + Vector3.UP * .012)
+				uv.append(at)
+				if i < 12 and j < 4:
+					triangles.append_array([n,n+1,n+13, n+13,n+1,n+14])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_INDEX] = triangles
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var node := MeshInstance3D.new()
+	node.name = "Contact"
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.mesh = mesh
+	node.material_override = _print_material()
+	node.visibility_range_end = 100.
+	add_child(node)
 
 
 func _process(delta: float) -> void:

@@ -307,16 +307,21 @@ the same survey and seed restores the layout. The return value is the
 number that fit, possibly zero. There are no collisions for visitors.
 Use a surveyed barrier to maintain distance.
 
-Two meshes cover up to 80 animals, under 3,000 triangles each before
+Two body meshes cover up to 80 animals, under 3,000 triangles each before
 instancing. Godot's MultiMesh and a vertex shader animate the spine,
 head, fore flippers and hind fans. Each animal has its own curl, colour
-and rhythm. A single positional player starts a call after the head rises.
+and rhythm. Within 100 m a third mesh adds diffuse shade where the bellies
+meet the sand. It samples 65 ground points per animal in one batch.
+The 64 × 32 alpha mask fades towards the moving head and flippers.
+`Simple.shade` adapts the opacity for the Compatibility renderer.
+A single positional player starts a call after the head rises.
 Timing between calls, playback level, head and flipper movement, ages and
 mix of sexes are estimates. The animals stay hauled out. They do not
 swim, breed or move across the beach. Visibility ends at 190 m. On one
-40-animal venue Godot 4.7.2 reported about 0.2–0.4 MiB more static memory
-and 0.11–0.49 s at setup on a heavily shared CPU, excluding shader
-compilation and drawing. The scripts and shader are about 14 kB before
+41-animal venue Godot 4.7.2 reported about 0.2 MiB more static memory
+and 0.24 s at setup with Compatibility, 1.0 MiB and 1.39 s with Forward+.
+These are two samples on a heavily shared CPU using software rendering,
+excluding the first draw. The scripts and shader are about 16 kB before
 compression. The [optional audio bank](../../../assets/sounds/elephant_seals)
 adds 87,008 bytes of QOA plus its index. Nothing is fetched from a service.
 

@@ -75,6 +75,21 @@ func _beach(shore: Bank, centre: Vector3, tide: float, calls: String) -> Array:
 	check(colony.setup(shore, centre, tide, calls) == 0, "Loaded twice")
 	var bodies := colony.find_children("*", "MultiMeshInstance3D", false, false)
 	check(bodies.size() == 2, "One batch per body type")
+	var shade := colony.get_node_or_null("Contact") as MeshInstance3D
+	check(shade != null, "Missing diffuse ground contact")
+	if shade:
+		check(shade.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Shade casts a second shadow")
+		var data := shade.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		check(vertices.size() >= count*15 and vertices.size() <= count*100, "Contact mesh budget")
+		for v: Vector3 in vertices:
+			var gap := v.y - shore.height_at(v.x,v.z)
+			check(gap > .003 and gap < .025, "Floating ground contact")
+		var index: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+		for n in range(0,index.size(),3):
+			var start := vertices[index[n]]
+			var up := (vertices[index[n+2]] - start).cross(vertices[index[n+1]] - start)
+			check(up.y > 0., "Contact triangle invisible from above")
 	var speakers := colony.find_children("*", "AudioStreamPlayer3D", false, false)
 	check(speakers.size() == int(not calls.is_empty()), "Optional sound")
 	colony._process(7.0)

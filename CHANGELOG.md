@@ -4,7 +4,8 @@
 
 The [shore module](addons/anka_world/shore/README.md#resting-elephant-seals) gains
 a measured elephant seal, breathing and flipper motion, and a colony that fits
-the survey. Two invented beaches exercise placement, contact and the speaker.
+the survey. One terrain-following mesh shades the sand under the colony.
+Two invented beaches exercise placement, contact and the speaker.
 The optional [four calls](assets/sounds/elephant_seals/CREDITS.md) come from two
 CC0 field recordings. The place supplies the sand patches and visitor barriers.
 
