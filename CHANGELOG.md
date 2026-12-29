@@ -1,5 +1,9 @@
 # Change log
 
+## Local clocks and solar light · 29 December 2026
+
+- A place can supply the wall clock hour of noon from its longitude and time zone. The sun, horizon crossings, slow time near sunset and the next light to visit follow the same offset. Existing clocks still start on solar time.
+
 ## Level floors on surveyed slopes · 29 December 2026
 
 - Atum World's venue tool accepts a bounded correction under a measured footprint. It grades the cells supporting a floor once for feet, wheels, paving and furnishings. The author supplies the footprint and height. The builder rejects work that would displace a deck, stair, water or another floor. The two example places test packed land and Godot footing.

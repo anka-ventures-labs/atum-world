@@ -57,6 +57,22 @@ anka_cloud_clock={"type": "float", "value": 0.0}
 
 `glow_meter` lets the exposure heed a sunset as a camera pointed at it would. At 0 the ground alone sets it. At 1 the colour stays and the land goes darker.
 
+## Local time
+
+A new `Clock` uses solar hours. To show the time of a place, set
+`clock.noon = Clock.noon_at(longitude, utc_offset)`. Use east-positive degrees
+and the effective UTC offset in hours, including daylight saving. The optional
+third argument is the equation of time in minutes, apparent minus mean.
+A place with no date can omit that small seasonal correction. The place
+supplies its zone and date and updates noon if either changes.
+
+`hour`, `words()`, `edges()` and `moments()` now use that local clock. Sunrise
+comes first in the pair even when sunset falls after midnight. `sun()` and
+`pace()` account for noon automatically. When preparing light for a different
+destination, pass `Clock.solar_hour(wall_hour, destination_noon)` into
+`Atmosphere.sun_direction`. This takes a subtraction, an addition and a wrap.
+It needs no zone database or extra rendering pass.
+
 ## Units
 
 Radiance is display referred. A white surface facing the sun has the radiance of the sun's `light_energy`, and the sky is in the same units, so the ratio between sunlight and skylight is the model's. `adaptation` then scales both the way an eye or camera would as the light falls, without touching local lamps. The profile keys and their defaults are documented where they are declared in `light_rig.gd` and `atmosphere.gd`.

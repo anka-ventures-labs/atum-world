@@ -235,6 +235,40 @@ func clock() -> void:
 	c.hour = 23.999
 	check(c.words() == "00:00", "midnight reads as midnight")
 
+	# Civil hours, including a half-hour zone and daylight saving.
+	var civil = Clock.new(0., 0., 13.)
+	check(civil.has_method("noon_at"), "No civil time for the sun")
+	if not civil.has_method("noon_at"): return
+	civil.noon = civil.noon_at(-90., -5.)
+	check(civil.sun().y > .99999 and civil.words() == "13:00", "the sun is highest at one on the summer clock")
+	var rising: PackedFloat32Array = civil.edges()
+	check(rising == PackedFloat32Array([7., 19.]), "both edges of the day move to the civil clock")
+	civil.hour = rising[1]
+	check(absf(civil.sun().y) < .001 and is_equal_approx(civil.pace(), .33), "slow time follows sunset")
+	civil.hour = 12.7
+	civil.next()
+	check(is_equal_approx(civil.hour, 13.0), "next goes to solar noon on the wall clock")
+	check(is_equal_approx(civil.noon_at(82.5, 5.5, 9.), 11.85), "east longitude, fractional hour and equation of time")
+	check(is_equal_approx(civil.noon_at(-172.5, 12.5), 12.), "the same time across the date line")
+	civil.noon = 17.9999998
+	check(civil.edges()[1] == 0., "a Float32 sunset at midnight must wrap to zero")
+	for pole in [-90., 90.]:
+		civil.latitude = pole
+		check(civil.edges().is_empty(), "a sun along the horizon never crosses it")
+	civil.latitude = 65.
+	civil.declination = 23.44
+	civil.noon = 14.
+	var wrapped: PackedFloat32Array = civil.edges()
+	check(wrapped.size() == 2 and wrapped[1] < wrapped[0], "a late sunset wraps into tomorrow")
+	for when in wrapped:
+		civil.hour = when
+		check(absf(civil.sun().y) < .001, "the high-latitude sun crosses the horizon at the stated time")
+	for latitude in [65., 88., -88.]:
+		civil.latitude = latitude
+		var hours: PackedFloat32Array = civil.moments()
+		check(hours.has(14.) and hours[0] >= 0. and hours[-1] < 24., "local hours including noon even with polar days or nights")
+		for i in range(1, hours.size()): check(hours[i] > hours[i-1], "civil moments in time order")
+
 
 func dial() -> void:
 	var c := Clock.new(21.0, 0.0, 9.5)
