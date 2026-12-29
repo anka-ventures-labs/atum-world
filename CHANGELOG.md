@@ -1,5 +1,17 @@
 # Change log
 
+## Grading a long country road · 29 December 2026
+
+- The street compiler now clips work to the area that can touch a road, in small batches. It retains contacts at a corner and preserves the order of the original cells and survey points. Five fixture worlds yielded identical output before and after the change.
+
+## Vehicle poses across road restarts · 29 December 2026
+
+- Keep a still-occupied network valid for the last traffic handoff when a distant jump removes the old stretch. The old lanes free with their final owner.
+
+## Different lengths along one road · 29 December 2026
+
+- `tools/landscape/onward.py` accepts `lengths` by stretch id. Choose a shorter span to keep a village together and limit its transfer size without changing the default for a whole route. No new runtime data or dependency. Downstream cuts can move.
+- `tests/road.py` exercises mixed spans on invented eastbound and southbound routes, a return to the default, an unchanged prefix and invalid names and sizes.
 ## WebGL integer inputs · 29 December 2026
 
 - First-visit preparation now reads the linked program's active vertex inputs. For a disabled vertex array it temporarily supplies a matching float, signed or unsigned constant, restoring the game's original value and type after the draw. Incompatible enabled arrays are skipped.
