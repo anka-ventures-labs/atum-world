@@ -1,5 +1,9 @@
 # Change log
 
+## Stone textures between visits · 29 December 2026
+
+- Atum World now releases stone colour and relief textures when the last user closes. The shared mesh cache keeps its levels of detail for return visits.
+
 ## Street fronts, plants and parking beside a profile road · 29 December 2026
 
 - Atum World can now fit regional styles and surveyed roof elevations to mapped buildings. It projects surveyed parking and footways onto walkable terrain, can scatter plants within each cover type and shares a single moving Thicket between loaded profiles. The measurements, palettes, species, scans, and local corrections stay with the place.
