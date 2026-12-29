@@ -28,7 +28,9 @@ var text := Line.format_actions(line.current_lesson().get("text", ""), keys.cap)
 
 Call `line.leave_open(id)` to move guidance past an unfinished stop. This preserves work already done and awards nothing. A lesson that no longer applies clears immediately. The next `tick()` selects a lesson for the new context. `current_stop()` and `current_step()` return `{}` if all unfinished stops are left open. Check `done_stop_count()` for actual progress.
 
-`line.left_open(id)` reports the choice. `line.revisit(id)` puts the stop back in its original order. Both changes return `true` only when the choice changes. Explicit `current_step(id)` and automatic completion still work while away. Finishing a stop clears the choice. Saves retain only known, unfinished IDs. Older saves start with none left open.
+`line.left_open(id)` reports the choice. Call `line.revisit(id)` on an open stop to make it the current destination, even if an earlier stop remains unfinished. The latest return choice takes priority until the player finishes that stop or leaves it open again. Guidance then resumes in the original order. Both changes return `true` only when the choice changes.
+
+Explicit `current_step(id)` and automatic completion still work while away. Saves retain the open stops and the chosen return destination using known, unfinished IDs. Older saves start in the usual order with none left open.
 
 The extra storage is one dictionary entry per open stop. Guidance adds one lookup per unfinished stop examined. The place decides when to leave or revisit.
 

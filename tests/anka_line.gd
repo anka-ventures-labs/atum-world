@@ -211,6 +211,7 @@ func test_harbour_ferry() -> void:
 	ferry.restore(saved)
 	check(ferry.snapshot().left_open == {"pier_a":true, "island_quay":true} and ferry.current_stop().is_empty(), "Only known unfinished stops round trip")
 	before.erase("left_open")
+	before.erase("revisit")
 	ferry.restore(before)
 	check(not ferry.left_open("pier_a") and ferry.current_step_key() == "pier_a/cast_off", "An older save clears open flags")
 	ferry.leave_open("pier_a")
@@ -218,6 +219,34 @@ func test_harbour_ferry() -> void:
 	ferry.leave_open("island_quay")
 	ferry.reset()
 	check(not ferry.left_open("island_quay"), "Reset clears the open list")
+
+	# Choose a later stop while an earlier one is unfinished.
+	ferry.tick(0.01)
+	ferry.leave_open("island_quay")
+	check(ferry.revisit("island_quay") and ferry.current_lesson().is_empty(), "Choosing a later stop retires the earlier lesson")
+	ferry.tick(0.01)
+	check(ferry.current_step_key() == "island_quay/approach" and ferry.current_lesson().get("id") == "timed",
+		"A return journey takes priority over earlier directions")
+	var chosen := ferry.snapshot()
+	ferry.reset()
+	check(ferry.current_step_key() == "pier_a/cast_off", "Reset releases the chosen stop")
+	ferry.restore(chosen)
+	check(ferry.holds(["doing island_quay"]) and not ferry.left_open("pier_a"), "The return journey survives a save with the earlier stop intact")
+	ferry.leave_open("island_quay")
+	check(ferry.current_step_key() == "pier_a/cast_off", "Leaving the chosen stop again restores normal order")
+	ferry.restore(chosen)
+	ferry.complete_stop("island_quay", false)
+	check(ferry.holds(["doing pier_a"]) and ferry.snapshot().get("revisit", "") == "", "Explicit completion releases priority")
+	chosen.revisit = "missing"
+	ferry.restore(chosen)
+	check(ferry.holds(["doing pier_a"]) and ferry.snapshot().get("revisit", "") == "", "Reject unknown return stops")
+	chosen.revisit = "island_quay"
+	chosen.left_open["island_quay"] = true
+	ferry.restore(chosen)
+	check(ferry.holds(["doing pier_a"]) and ferry.snapshot().get("revisit", "") == "", "Open status wins over a stale return choice")
+	chosen.done_stops["island_quay"] = true
+	ferry.restore(chosen)
+	check(ferry.holds(["doing pier_a"]) and ferry.snapshot().get("revisit", "") == "", "A finished stop cannot take priority")
 
 
 func test_pottery_workshop() -> void:
@@ -302,3 +331,12 @@ func test_pottery_workshop() -> void:
 	next.tick(0.01)
 	check(next.is_stop_done("kiln") and not next.left_open("kiln") and kiln_bells[0] == 2,
 		"Out-of-order firing clears the open stop and rings the bell once")
+	next.leave_open("finish")
+	next.revisit("finish")
+	next.did("trimmed")
+	next.tick(0.01)
+	check(next.current_step_key() == "finish/glaze" and next.current_lesson().get("id") == "l_glaze", "Keep the chosen bench through a partial visit")
+	next.did("glazed")
+	next.tick(0.01)
+	check(next.is_stop_done("finish") and next.current_step_key() == "prep/wedge" and next.snapshot().get("revisit", "") == "",
+		"Automatic completion hands guidance back to the first unfinished task")

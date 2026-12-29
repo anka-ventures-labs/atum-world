@@ -171,7 +171,7 @@ CC0 field recordings. The place supplies the sand patches and visitor barriers.
 
 ## Data-driven line of stops and contextual lessons (`feat/next-stop`) · 29 December 2026
 
-- Atum World’s [journey module](addons/anka_world/journey/README.md#leave-a-stop-open) can leave unfinished stops open and revisit them. Guidance moves on, progress stays intact and work done out of order still counts.
+- Atum World’s [journey module](addons/anka_world/journey/README.md#leave-a-stop-open) can leave unfinished stops open and revisit them. Guidance follows the chosen return destination across saves, then resumes in order. Progress stays intact and work done out of order still counts.
 - `addons/anka_world/journey/line.gd`: added a pure `RefCounted` stop/step/lesson engine driven by plain-word conditions and results answered by the caller (`ask` / `perform`). Evaluates all playable stops and active steps in any order of arrival so work done early is never asked again, supports dormant data for unbuilt stops (`playable: false`) and capability-gated steps (`requires`), shows one contextual lesson at a time with `{action}` placeholders (zero key names or drawing), and persists progress and `lessons_enabled` in `snapshot()`/`restore()`.
 - `tests/anka_line.gd` (registered in `tests/run.sh`): verifies `line.gd` on two invented, unlike domains — a harbour ferry run and a pottery kiln workshop.
 

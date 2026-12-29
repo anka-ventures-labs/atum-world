@@ -20,6 +20,7 @@ var stops: Array = []
 var lessons: Array = []
 var _by_id := {}
 var _left_open := {}
+var _revisit := ""
 
 ## Set by the game: func(words: PackedStringArray) -> bool.
 var ask: Callable
@@ -85,6 +86,7 @@ func configure(data: Dictionary) -> bool:
 func reset() -> void:
 	facts = {}
 	_left_open = {}
+	_revisit = ""
 	done_stops = {}
 	done_steps = {}
 	known_lessons = {}
@@ -162,19 +164,26 @@ func active_steps(stop_id: String) -> Array:
 	return out
 
 
+func _in_guidance(id: String) -> bool:
+	return id != "" and _by_id.has(id) and not is_stop_done(id) and not left_open(id)
+
+
 ## Leave a stop out of default guidance without awarding its steps or results.
 func leave_open(id: String) -> bool:
-	if id == "" or not _by_id.has(id) or is_stop_done(id) or left_open(id):
+	if not _in_guidance(id):
 		return false
 	_left_open[id] = true
+	if _revisit == id:
+		_revisit = ""
 	_drop_stale_lesson()
 	return true
 
 
-## Put a stop back in its original place in the line.
+## Guide the player back to this stop before resuming the usual order.
 func revisit(id: String) -> bool:
 	if not _left_open.erase(id):
 		return false
+	_revisit = id
 	_drop_stale_lesson()
 	return true
 
@@ -188,8 +197,10 @@ func _drop_stale_lesson() -> void:
 		_clear_lesson()
 
 
-## First unfinished stop still in guidance, or `{}` if none remain.
+## Chosen return stop, then the first unfinished stop in guidance, or `{}` if none remain.
 func current_stop() -> Dictionary:
+	if _revisit != "":
+		return stop_by_id(_revisit)
 	for s: Dictionary in stops:
 		if not is_stop_done(s.id) and not left_open(s.id):
 			return s
@@ -353,13 +364,19 @@ func complete_step(stop_id: String, step_id: String) -> bool:
 	return true
 
 
+func _mark_done(id: String) -> void:
+	done_stops[id] = true
+	_left_open.erase(id)
+	if _revisit == id:
+		_revisit = ""
+
+
 ## Marks a stop done, for example when already earned in an older save.
 func complete_stop(stop_id: String, emit := true) -> bool:
 	var s := stop_by_id(stop_id)
 	if s.is_empty() or is_stop_done(stop_id):
 		return false
-	done_stops[stop_id] = true
-	_left_open.erase(stop_id)
+	_mark_done(stop_id)
 	for st in s.get("steps", []):
 		if st is Dictionary and st.has("id"):
 			done_steps[stop_id + "/" + str(st.id)] = true
@@ -378,8 +395,7 @@ func _check_stop_finished(s: Dictionary) -> bool:
 	for st: Dictionary in active:
 		if not bool(done_steps.get(s.id + "/" + str(st.id), false)):
 			return false
-	done_stops[s.id] = true
-	_left_open.erase(s.id)
+	_mark_done(s.id)
 	apply(s.get("then", []))
 	stop_done.emit(s)
 	return true
@@ -562,6 +578,7 @@ func snapshot() -> Dictionary:
 		"facts": facts.duplicate(true),
 		"done_stops": done_stops.duplicate(true),
 		"left_open": _left_open.duplicate(),
+		"revisit": _revisit,
 		"done_steps": done_steps.duplicate(true),
 		"known_lessons": known_lessons.duplicate(true),
 		"lessons_enabled": lessons_enabled,
@@ -582,10 +599,14 @@ func restore(from: Dictionary) -> void:
 			if bool(from.done_stops[k]):
 				done_stops[str(k)] = true
 	_left_open = {}
+	_revisit = ""
 	if from.get("left_open") is Dictionary:
 		for k in from.left_open:
 			if k is String and from.left_open[k] is bool and from.left_open[k]:
 				leave_open(k)
+	var chosen = from.get("revisit", "")
+	if chosen is String and _in_guidance(chosen):
+		_revisit = chosen
 	if from.get("done_steps") is Dictionary:
 		done_steps = {}
 		for k in from.done_steps:
