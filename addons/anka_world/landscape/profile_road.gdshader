@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 // Lane paint is part of the scanned surface. UV is station and lateral metres. UV2 carries
-// travelled half width and lane count. Adjacent spans share both rows of paint coordinates.
+// travelled half width and the lane count on this side. Adjacent spans share both rows of paint coordinates.
 uniform vec4 centre_edge = vec4(0.15, 0.08, 0.15, 0.2);
 uniform vec3 lane_dashes = vec3(0.15, 3.0, 12.0);
 uniform vec3 centre_tint : source_color = vec3(0.9);
@@ -21,7 +21,7 @@ vec3 lane_surface(vec3 asphalt, vec2 mark, vec2 space, float grain_light) {
 	float middle = centre_edge.y > 0.0 ? (centre_edge.x + centre_edge.y) * 0.5 : 0.0;
 	float double_line = line_weight(across - middle, centre_edge.x, pixel);
 	float outer_line = line_weight(across - band + centre_edge.w, centre_edge.z, pixel);
-	float lanes = max(1.0, round(space.y * 0.5));
+	float lanes = max(1.0, round(space.y));
 	float gap = band / lanes;
 	float stripe = clamp(round(across / gap), 1.0, max(1.0, lanes - 1.0));
 	float width = line_weight(across - stripe * gap, lane_dashes.x, pixel);

@@ -48,22 +48,6 @@ A saved game names the stretch beside the place. Read it before anything is buil
 `start()` in a running game, to load one or to look at another place, may let go of the town that a ride still stands in. Carry the ride over afterwards, as in
 `moved`, with `by` from the old `origin` to the new one. If `start()` returns false, nothing has changed: tell `keep.refuse(slot, why)`, or the next save overwrites a game that only lacks its stretch.
 
-## What was measured
-
-Checked by `tests/road.py` and `tests/anka_onward.gd` on two invented roads, one south along a coast, one east over dry ground at 1,200 m on the other side of the earth, driven on the left. On California's Highway 1, from
-Bixby Creek to Little Sur, both sides of the line know the lane within 0.08 m at the line itself and its height within 0.025 m. In the car's own hands no frame moved it more than 0.27 m, or 0.012 m up. On an M2 with 8 GB
-that drive takes 11.7 ms a frame at 1280 by 720, 23 ms or less in 99 of 100 frames. The frame that goes over the line took 24 ms, and the worst one 67 ms.
-
-## Limits
-
-- Traffic runs in the stretch where somebody is. At the line those who are near go along, and further ones are new.
-- Self-driving looks for its way within one stretch. `onward()` gives the next point on the way, 500 m into the next one.
-- Two flat maps of a round earth fit exactly where the road crosses, and within a metre 1.5 km beside it. There a step in the ground may show from the air.
-- A road that comes back to itself, or parts, is no list of stretches yet.
-- A stretch that cannot be read ends the road before it, with an error in the log. It is not asked for again until the game starts anew.
-- When a traffic light changes depends on the number of its junction within its stretch. One that is seen from both sides of a line may change its phase there.
-- Pictures of the ground (`ground.webp`, `floor.webp`, and hills' `far.webp`) can be pre-packed as GPU-compressed ATEX (`pictures_pack.gd --pad4`, S3TC or `--bptc --out-ext .atex` with `.webp` fallback); `Ground.picture()` loads them without CPU WebP decode or RGBA8 expansion, cutting VRAM 4× and Chrome WebGL transfer memory. Staged core files are truncated and unlinked as soon as `Stretch.Reader` / `Stretch.read()` consumes them, and `growth.bin` is skipped when `look` has no `"plants"`.
-
 ## Surveyed road
 
 `profile_road.gd` extends this same road for a sequence of [surveyed profiles](../../../tools/landscape/README.md#connecting-adjacent-lanes). Use one driver, one walker and one place-specific appearance while the origin moves. Store a saved position as a section ID plus a local pose and the catalogue stamp, or register it by station and direction.
@@ -99,3 +83,19 @@ Use `null` for a local queue. For a browser, the existing `Later` fetches two fi
 - For a place using the shared roadside renderer, set `options.roadside` to that script and `options.verge` to its appearance. Measured rails use one visual and collision definition. A plain beam and posts work when no renderer is supplied. Estimated fallback dimensions are 0.79 m high, 0.31 m deep and 1.905 m between posts. Set `options.rail_spacing` in metres to change the spacing with either renderer. A measurement inside the outer lane is moved just beyond the driving surface. The road builder adds no rails from scenery alone.
 - The network supplies a through lane in each direction, with the same straight connectors and terminal traffic exits as town roads. Additional observed lanes are drawn and can be driven manually. Junction turns, a divided median and lane changes need local street design. Set the speed in metres per second. Pedestrian contacts use the drawn triangles and the shared footing, including both sides of a loaded join.
 - A spatial index uses 48 m blocks. Preparation is incremental, with a default target of 4,000 microseconds per frame. A batch completes before returning. Allow separately for decompression, mesh upload, scans and first shader use. One pending load and two published scenes are the upper bounds. `tests/anka_profile_drive.gd` exercises the same ground, traffic and autonomous driver in a winding climb and an estuary crossing, in opposite directions and on different driving sides.
+
+## What was measured
+
+Checked by `tests/road.py` and `tests/anka_onward.gd` on two invented roads, one south along a coast, one east over dry ground at 1,200 m on the other side of the earth, driven on the left. On California's Highway 1, from
+Bixby Creek to Little Sur, both sides of the line know the lane within 0.08 m at the line itself and its height within 0.025 m. In the car's own hands no frame moved it more than 0.27 m, or 0.012 m up. On an M2 with 8 GB
+that drive takes 11.7 ms a frame at 1280 by 720, 23 ms or less in 99 of 100 frames. The frame that goes over the line took 24 ms, and the worst one 67 ms.
+
+## Limits
+
+- Traffic runs in the stretch where somebody is. At the line those who are near go along, and further ones are new.
+- Self-driving looks for its way within one stretch. `onward()` gives the next point on the way, 500 m into the next one.
+- Two flat maps of a round earth fit exactly where the road crosses, and within a metre 1.5 km beside it. There a step in the ground may show from the air.
+- A road that comes back to itself, or parts, is no list of stretches yet.
+- A stretch that cannot be read ends the road before it, with an error in the log. It is not asked for again until the game starts anew.
+- When a traffic light changes depends on the number of its junction within its stretch. One that is seen from both sides of a line may change its phase there.
+- Pictures of the ground (`ground.webp`, `floor.webp`, and hills' `far.webp`) can be pre-packed as GPU-compressed ATEX (`pictures_pack.gd --pad4`, S3TC or `--bptc --out-ext .atex` with `.webp` fallback); `Ground.picture()` loads them without CPU WebP decode or RGBA8 expansion, cutting VRAM 4× and Chrome WebGL transfer memory. Staged core files are truncated and unlinked as soon as `Stretch.Reader` / `Stretch.read()` consumes them, and `growth.bin` is skipped when `look` has no `"plants"`.

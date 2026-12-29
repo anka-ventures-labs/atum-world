@@ -33,6 +33,7 @@ var _half := PackedFloat32Array()
 var _across := PackedVector3Array()
 var _station := 0.0
 var _span := 0.0
+var _odd_side := 1
 
 
 ## Prepare without a scene. A chapter has one owner. Use a new object for the next section.
@@ -60,6 +61,7 @@ func begin(source: Survey, options := {}) -> bool:
 	var stripe: Dictionary = paint.get("line_lane", {})
 	_span = maxf(.01, float(stripe.get("dash", 3.0)) + float(stripe.get("gap", 9.0)))
 	_station = floorf(source.s[0] / _span) * _span
+	_odd_side = -1 if options.get("odd_lane", options.get("side","right")) == "left" else 1
 	for i in range(0, profile.s.size(), 24): _bits.add(_pavement.bind(i))
 	for i in range(0, profile.buildings.size(), 6 * 8): _bits.add(_houses.bind(i))
 	if not _trees.is_empty():
@@ -117,13 +119,17 @@ func _pavement(start: int) -> void:
 		var grade := (profile.points[hi].y - profile.points[lo].y) / (profile.s[hi] - profile.s[lo])
 		var normal := (Vector3.UP - grade * forward).normalized()
 		var first := _road.points.size()
+		# At an odd lane count the two halves have different integer counts.
+		# Their average at the centre lets each side round to its own count.
+		var total := profile.lanes[i]
+		var extra := _odd_side * (total & 1)
 		for j in range(-1, 2):
 			var offset := j * _half[i]
 			_road.points.append(p + side * offset)
 			_road.normals.append(normal)
 			_road.colors.append(Color(.5, .5, .5))
 			_road.uv.append(Vector2(profile.s[i] - _station, offset))
-			_road.uv2.append(Vector2(_travel(i), profile.lanes[i]))
+			_road.uv2.append(Vector2(_travel(i), (total + j * extra) * .5))
 		if i == 0: continue
 		for k in [first - 3, first - 2]:
 			# The middle is an actual edge. One broad quad could cut the corner above or below it.

@@ -31,7 +31,7 @@ func check(folder: String, wet: bool) -> void:
 		var land := Land.new()
 		expect(not land.begin(profile, {"land": bytes.slice(0, -1)}), "short packet")
 		if count: expect(not land.begin(last, {"land": bytes}), "wrong road")
-		var options := {"land": bytes, "plants": {"T": 8.0}, "paint": {"line_centre": {"width": .14, "apart": .1}}}
+		var options := {"land": bytes, "side":"left" if wet else "right", "plants": {"T": 8.0}, "paint": {"line_centre": {"width": .14, "apart": .1}}}
 		if count == 0:
 			expect(land.begin(profile, options), "incremental build")
 			var steps := 0
@@ -53,6 +53,16 @@ func check(folder: String, wet: bool) -> void:
 			expect(not land.walls.is_empty(), "missing bridge or tunnel walls")
 			for wall: Array in land.walls:
 				expect(wall.size() == 6 and wall[4] > wall[5], "wall without vertical bounds")
+			var road: MeshInstance3D = shown.get_node("Road")
+			var paint: PackedVector2Array = road.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+			for row in [20,26,30]:
+				var left := paint[row*3].y
+				var right := paint[row*3+2].y
+				expect(left+right == profile.lanes[row], "paint changed the total lane count")
+				expect(paint[row*3+1].y == .5 * profile.lanes[row], "inconsistent lane transition")
+				if row == 26:
+					expect(left-right == (1 if wet else -1), "unassigned lane on wrong side")
+				else: expect(left == right, "unbalanced lane paint")
 			var facade: MeshInstance3D = shown.get_node("Walls")
 			expect(facade.material_override is ShaderMaterial and facade.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2].size() == 16, "missing facade layout")
 		expect(not land.inside(1e6, 1e6) and is_nan(land.floor_at(1e6, 1e6)), "outside ground")

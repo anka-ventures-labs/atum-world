@@ -45,8 +45,9 @@ def survey(folder, wet, pieces=2):
             surface.append("O" if water else "T" if off > 15 else "G")
         s = 0 if i == 0 else rows[-1][0] + math.hypot(x - before[0], z - before[1])
         before = x, z
+        lanes = (2 if wet else 4) + int(24 <= i <= 28 and pieces == 2)
         rows.append([s, x / plane.east, plane.lat - z / plane.north, grade, bearing, flags, heights, colours,
-                     "".join(surface), 2 if wet else 4, hw, 1.2, shore])
+                     "".join(surface), lanes, hw, 1.2, shore])
         if i == 15:
             u, v = np.array([x, z]) + 20 * right
             buildings.append([u / plane.east, plane.lat - v / plane.north, 12, 9, bearing, 7])
@@ -107,6 +108,22 @@ def crossing():
     assert len(kept) == 1 and kept[0,0] == 18 and kept[0,2] == 3, "filled in underpass"
 
 
+def bridge_boundaries():
+    # A flag at x=0 starts a bridge that ends at x=8. The high approach
+    # just before it and the bed just below its far end are different ground.
+    lines = np.array([[x,0,12,4,int(x == 0),0,0,1] for x in (-8,0,8,16)],float)
+    samples = np.array([[-2,0,16,0,65,0], [6,0,2,0,65,0]],float)
+    _, kept = profile_land._ground(lines,samples)
+    assert np.array_equal(kept[:,:3],[[6,0,2]]), "a bridge flag belongs to the following span"
+
+    # A face above the last ground span must sit below the deck even
+    # where its next station starts the bridge.
+    bank = np.array([[-6,-1,15],[-6,1,15],[-2,0,15]],float)
+    tri = profile_land.Delaunay(bank[:,:2])
+    profile_land._clear(lines,bank,tri,np.zeros(2))
+    assert np.max(bank[:,2]) < 12, "high face on the approach to a bridge"
+
+
 def shared_grid():
     # Repeated squares two hundred kilometres from the origin. A Delaunay tie can
     # legitimately resolve either way. Both windows must choose the same diagonal.
@@ -126,6 +143,7 @@ def shared_grid():
 
 def test(path):
     crossing()
+    bridge_boundaries()
     shared_grid()
     inspect(path / "hairpin", False)
     inspect(path / "estuary", True)

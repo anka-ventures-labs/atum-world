@@ -113,7 +113,9 @@ def _ground(lines, samples):
         along = a + (b - a) * t[:, None]
         gap[take] = (d - along[:, 3])[take]
         grade[take] = along[take, 2]
-        bridge[take] = along[take, 4]
+        # A bridge flag applies to the whole outgoing span, as on the deck mesh.
+        # Interpolating it would place the approach half a span too early.
+        bridge[take] = a[take, 4]
     # At a grade separation the nearest centre in plan may belong to the bridge.
     # Check the lower carriageway independently before accepting the terrain below it.
     elevated = np.flatnonzero(bridge >= .5)
@@ -146,12 +148,14 @@ def _clear(lines, samples, tri, origin):
     # A buried bank can be left on the wrong side of an edge in the triangulation.
     # Include the shoulder and the joint halfway through each span. A bridge leaves
     # the bed under the deck alone.
-    spans = np.flatnonzero((lines[:-1,4] == 0) & (lines[1:,4] == 0))
+    spans = np.flatnonzero(lines[:-1,4] == 0)
     if not len(spans): return
     right = lines[:,6:8] * lines[:,3,None]
     across = lines[:,None,:2] + right[:,None,:] * np.linspace(-1.,1.,9)[None,:,None]
-    where = np.concatenate([across[spans], .5 * (across[spans] + across[spans + 1])])
-    height = np.r_[lines[spans,2], .5 * (lines[spans,2] + lines[spans + 1,2])]
+    # Both ends of a ground span need clearance, even the shared abutment.
+    ends = np.union1d(spans, spans + 1)
+    where = np.concatenate([across[ends], .5 * (across[spans] + across[spans + 1])])
+    height = np.r_[lines[ends,2], .5 * (lines[spans,2] + lines[spans + 1,2])]
     where = where.reshape(-1,2) - origin
     face = tri.find_simplex(where)
     valid = np.flatnonzero(face >= 0)
