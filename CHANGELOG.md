@@ -1,5 +1,10 @@
 # Change log
 
+## Game and playable-show generation playbook · 29 December 2026
+
+- Added `GAME_PLAYBOOK.md` beside `PLAYBOOK.md` to document the 7-stage story-to-game and parallel mini-series workflow (Hero's Journey source story, dual screenplay and mission-graph adaptation with continuity/spoiler ledger and mechanic-intro pacing, visual bible and shared `Camera3D` profiles, asset reuse audit, swappable Slice-1 venue shells and automated mission walker, photoreal upgrade and parallel show production, independent audits and give-back).
+- Linked `GAME_PLAYBOOK.md` from `README.md`, `AGENTS.md`, `PLAYBOOK.md` and `starter/place/AGENTS.md`, and added it to `TREES` in `tools/play/engine.py` so every newly scaffolded place pins `atum/GAME_PLAYBOOK.md` automatically without disturbing existing `atum.lock.json` pins.
+
 ## A steady view through row-house windows · 29 December 2026
 
 - Atum World now takes the curtain seed, lamp flag and type of glass once per triangle. The window maker already gives every corner the same value. Removing the tiny differences from interpolation keeps a blind in place as the camera moves.
