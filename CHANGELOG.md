@@ -1,5 +1,10 @@
 # Change log
 
+## Measured road sections · 29 December 2026
+
+- `tools/landscape/profile.py` packs a long surveyed road in sections and finds a station from a longitude and latitude. Adjacent sections include the same complete end row. The reader `landscape/profile.gd` keeps the deck separate from the ground, with samples of height, colour and cover to either side, road dimensions and building outlines.
+- Into Atum World went the converter, the reader and tests for a high dry road and a wet crossing of the date line. Actual surveys and their credits belong with each place.
+
 ## Shops and offices on their outlines · 28 December 2026
 
 - `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
