@@ -1,0 +1,66 @@
+{
+ "clips": {
+  "call": [
+   {
+    "at": 0,
+    "bytes": 18688,
+    "frames": 46084.0,
+    "from": "903943",
+    "lead": 0.0,
+    "loop": false,
+    "peak": 0.465,
+    "rate": 22050.0,
+    "stereo": false
+   },
+   {
+    "at": 18688,
+    "bytes": 30536,
+    "frames": 75411.0,
+    "from": "1746874",
+    "lead": 0.0,
+    "loop": false,
+    "peak": 0.83,
+    "rate": 22050.0,
+    "stereo": false
+   },
+   {
+    "at": 49224,
+    "bytes": 27512,
+    "frames": 67914.0,
+    "from": "903943",
+    "lead": 0.0,
+    "loop": false,
+    "peak": 0.276,
+    "rate": 22050.0,
+    "stereo": false
+   },
+   {
+    "at": 76736,
+    "bytes": 10272,
+    "frames": 25358.0,
+    "from": "1746874",
+    "lead": 0.0,
+    "loop": false,
+    "peak": 0.848,
+    "rate": 22050.0,
+    "stereo": false
+   }
+  ]
+ },
+ "credits": {
+  "1746874": {
+   "by": "rich_fuller",
+   "license": "CC0-1.0",
+   "page": "https://www.inaturalist.org/observations/335555690",
+   "title": "Northern Elephant Seal, Piedras Blancas Light Station, 20 January 2026"
+  },
+  "903943": {
+   "by": "darylnolan",
+   "license": "CC0-1.0",
+   "page": "https://www.inaturalist.org/observations/199975820",
+   "title": "Northern Elephant Seal, Piedras Blancas, San Luis Obispo County, 24 December 2019"
+  }
+ },
+ "name": "sounds",
+ "recipe": "b7c706cd95054c0a507e254dade1a7a11c61207f8b8b4f26c6b9ec3ffec72c19"
+}

@@ -1,5 +1,13 @@
 # Change log
 
+## Northern elephant seals · 29 December 2026
+
+The [shore module](addons/anka_world/shore/README.md#resting-elephant-seals) gains
+a measured elephant seal, breathing and flipper motion, and a colony that fits
+the survey. Two invented beaches exercise placement, contact and the speaker.
+The optional [four calls](assets/sounds/elephant_seals/CREDITS.md) come from two
+CC0 field recordings. The place supplies the sand patches and visitor barriers.
+
 ## Stops on surveyed ground · 29 December 2026
 
 - `tools/shore` builds a Land grid, colour field and batched foreground from measured outlines, lines and elevations. It reuses the terrain, street and kerbside tools. The map, profiles, stand-ins and their rights stay with the place.
