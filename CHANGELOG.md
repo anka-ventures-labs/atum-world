@@ -1,5 +1,9 @@
 # Change log
 
+## Stone textures between visits · 29 December 2026
+
+- Atum World now releases stone colour and relief textures when the last user closes. The shared mesh cache keeps its levels of detail for return visits.
+
 ## Size key tables from their labels · 29 December 2026
 
 - A fourth group of shortcuts could extend past a three-column legend. The requested widths are now minima. On a change of rows, measure each label with its actual keycap and font. Panels can shrink back to the requested widths when labels change.
