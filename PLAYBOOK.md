@@ -399,8 +399,18 @@ Prove the change in two contexts, including a synthetic fixture without game con
 
 Exercise both the ordinary drive across an overlap and a restart beyond all resident stretches. Check the old vehicles’ world poses and verify that references disappear when traffic leaves the old lanes. For the return drive, include the distance to the first legal turning point when choosing the test deadline.
 
+### Grade a narrow corridor through a full tile
+
 When a narrow road crosses a large survey tile, use the street compiler's
 sparse grading path before cutting a smaller survey. Its memory footprint
 comes mostly from cells along the road. Keep the full tile for views into
 the distance. Verify that pavement ownership and bridge openings agree
 with the reference at cell edges as well as in their centres.
+
+### Check integer inputs when preparing WebGL draws
+
+Record both the landscape and animated people. Check the browser console on
+a fresh load as well as the number of pipelines prepared. A successful link
+and a complete frame buffer alone cannot tell whether an integer vertex input
+got a floating point value. The play tools describe how to keep the drawing
+context intact even when the game left a vertex array disabled.
