@@ -5,7 +5,7 @@ What a game needs between its world and the player. The starter uses all of it: 
 | File | Does |
 | --- | --- |
 | `keys.gd` | One list of what every key does. The game asks it what was pressed, and the hints and the full guide are drawn from the same list. Two things on one key at one time are an error at the start. `code(event)` is the key itself, also in a browser, which calls Shift and 4 "$" |
-| `legend.gd` | Rows of keys and what they do as one panel. `show_rows([[["E", "Order"]], [["WASD", "Walk"]]])`. Set `columns` for a table. `text` holds the same words for checks |
+| `legend.gd` | Rows of keys and what they do as one panel. `show_rows([[["E", "Order"]], [["WASD", "Walk"]]])`. Set `columns` to minimum widths for a table, including inter-column gaps. Use `PackedFloat32Array([0])` to fit any number of columns to their contents. Only a change of rows measures the items. Long labels can make the panel wider than the window, so check `size` after `show_rows` and scale it to fit. `text` holds the same words for checks |
 | `marks.gd` | Marks over things that can be used. `show_marks(camera, [{"at": point, "key": "E", "label": "Order", "near": 1.0}])`. Below 1 a mark is a dot that fades with distance |
 | `dial.gd` | A small panel for the time of day and the rain, over `lighting/clock.gd` |
 | `photo.gd` | Photographs without the panels, into the player's pictures, written on another thread. In a browser each is a download |

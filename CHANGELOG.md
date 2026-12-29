@@ -5,6 +5,26 @@
 - Atum World can now fit regional styles and surveyed roof elevations to mapped buildings. It projects surveyed parking and footways onto walkable terrain, can scatter plants within each cover type and shares a single moving Thicket between loaded profiles. The measurements, palettes, species, scans, and local corrections stay with the place.
 - Existing profile and terrain packets stay valid. Without appearance settings, earlier roads keep their simple finish.
 
+## Size key tables from their labels · 29 December 2026
+
+- A fourth group of shortcuts could extend past a three-column legend. The requested widths are now minima. On a change of rows, measure each label with its actual keycap and font. Panels can shrink back to the requested widths when labels change.
+
+## Browser startup errors · 29 December 2026
+
+- Atum World's web shell stops updating progress on failure. It keeps the reason visible when a required loader script is missing or a download fails before Godot starts, including a separate boot pack.
+
+## A shared finish gets one set of sky updates · 29 December 2026
+
+- Rebinding a live material while streaming the next tile no longer adds work to every future sky update. In a headless stress test with two climates and a separate run of 105 visits to nine materials, the latter went from 945 recipients to nine. There is no change to shaders or the render settings.
+
+## Local clocks and solar light · 29 December 2026
+
+- A place can supply the wall clock hour of noon from its longitude and time zone. The sun, horizon crossings, slow time near sunset and the next light to visit follow the same offset. Existing clocks still start on solar time.
+
+## Level floors on surveyed slopes · 29 December 2026
+
+- Atum World's venue tool accepts a bounded correction under a measured footprint. It grades the cells supporting a floor once for feet, wheels, paving and furnishings. The author supplies the footprint and height. The builder rejects work that would displace a deck, stair, water or another floor. The two example places test packed land and Godot footing.
+
 ## Water on walking maps · 29 December 2026
 
 - Atum World's chart now derives the wet parts of a height grid from the same water level used by the land. It draws separate channels and islands as one mesh. Each place still supplies its own paths, decks and pins.

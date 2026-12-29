@@ -256,6 +256,21 @@ func legend() -> void:
 	check(box.size.y < tall.y and box.size.x < tall.x, "The panel shrinks again")
 	box.show_rows([])
 	check(not box.visible, "Nothing to say, nothing drawn")
+	# A fourth group can arrive after the key chart was first laid out.
+	box.columns = PackedFloat32Array([80., 52., 92.])
+	var quick := [["N", "On"], ["W", "Walk through the snow"], ["R", "Back"], ["7", "Picture"]]
+	var more := [["Ctrl + S", "Save"], ["", ""]]
+	box.show_rows([quick, more])
+	var room := box.size.x - 2. * box.pad.x
+	var need := box._item(more[0]) + box._item(quick[1]) + box._item(quick[2]) + box._item(quick[3])
+	check(room >= need + box.gap * 3., "A new group of keys extends beyond its plate")
+	var large := box.size.x
+	box.show_rows([[["", "5"], ["", "4"], ["", "3"]]])
+	check(box.size.x < large and box.size.x == 80. + 52. + 92. + box.pad.x * 2.,
+			"A short score table should still use the specified widths")
+	box.columns = PackedFloat32Array()
+	box.show_rows([quick])
+	check(is_equal_approx(box.size.x, box._row(quick) + 2. * box.pad.x), "The unaligned row stays centred")
 	var stage := SubViewport.new()
 	stage.size = Vector2i(400, 300)
 	root.add_child(stage)
