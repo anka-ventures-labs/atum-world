@@ -10,6 +10,7 @@ const Ride := preload("res://addons/anka_world/streets/ride.gd")
 const Walker := preload("res://addons/anka_world/walking/walker.gd")
 const Surface := preload("res://addons/anka_world/landscape/ground.gd")
 const Growth := preload("res://addons/anka_world/planting/growth.gd")
+const Grown := preload("res://addons/anka_world/onward/grown.gd")
 const Thicket := preload("res://addons/anka_world/planting/thicket.gd")
 var failed := 0
 
@@ -202,6 +203,17 @@ func coast(folder: String, plants: String) -> void:
 		for key in ["tones", "reliefs"]:
 			var pile := ground_.get_shader_parameter(key) as Texture2DArray
 			expect(pile != null and pile.get_layers() == names.size() and pile == next.get_shader_parameter(key), "Shared %s with %d layers" % [key, names.size()])
+	# A region's photographs say how dark its green ground is and what its stone is like. Untold, both are as they were; told, a red sandstone coast and a dark one differ.
+	var plain := Surface.surface(Scans.new(), under, growth.ground(), {"plants": "a", "soil": "b", "rock": "c", "cliff": "d"})
+	expect(plain.get_shader_parameter("green_tone") == null and plain.get_shader_parameter("stone_tone") == null, "Ground that was told no tones has some")
+	for told in [{"green": [0.4, 0.4, 0.5], "dry": [1.0, 0.9, 0.6], "stone": [0.3, 0.16, 0.09]}, {"green": [1.1, 1.0, 0.8], "stone": [0.05, 0.05, 0.06, 0.8], "brightest": 0.42}]:
+		var toned := Surface.surface(Scans.new(), under, growth.ground(), {"plants": "a", "soil": "b", "rock": "c", "cliff": "d"}.merged(told))
+		var stone: Vector4 = toned.get_shader_parameter("stone_tone")
+		expect(toned.get_shader_parameter("green_tone") == Vector3(told.green[0], told.green[1], told.green[2]), "Green %s" % [told.green])
+		expect(is_equal_approx(stone.x, told.stone[0]) and is_equal_approx(stone.w, told.stone[3] if told.stone.size() > 3 else 0.55), "Stone %s" % [told.stone])
+		expect(toned.get_shader_parameter("dry_tone") == (Vector3(1.0, 0.9, 0.6) if told.has("dry") else null), "Dry %s" % [told.get("dry")])
+		expect(toned.get_shader_parameter("brightest") == told.get("brightest"), "Brightest %s" % [told.get("brightest")])
+		expect((toned.get_shader_parameter("tones") as Texture2DArray).get_layers() == 4, "Numbers were taken for scans")
 	# In a copy out of Git the word beside it names a file that nobody has made.
 	var copy: String = folder.path_join("copied.webp")
 	DirAccess.copy_absolute(folder.path_join(growth.below), copy)
@@ -265,6 +277,26 @@ func coast(folder: String, plants: String) -> void:
 	var now := growth.trees(Rect2(-400, -400, 800, 800))
 	var then := first_kind.trees(Rect2(-400, -400, 800, 800))
 	for n in range(0, now.size(), Thicket.ROW): expect(is_equal_approx(then[n + 6], maxf(now[n + 6] * 1.15, now[n + 5] * 0.22)), "A crown of version 1 is not as broad as it was")
+	# A survey kept only along a line (tools/landscape/thin.py) says the same near it, has every tree, and nothing low far from it.
+	var thin := Growth.new()
+	expect(thin.open(folder.path_join("thin/growth.json"), land), "A thinned survey is refused")
+	var by_line := Rect2(-450, 250, 900, 100)
+	var kept_ := thin.scrub(by_line)
+	var whole := growth.scrub(by_line)
+	var other := -1
+	for n in mini(kept_.size(), whole.size()):
+		if kept_[n] != whole[n]:
+			other = n
+			break
+	expect(kept_ == whole and kept_.size() > 0, "Other scrub along the line of a thinned survey: %d and %d numbers, the first other one is %d" % [kept_.size(), whole.size(), other])
+	expect(thin.under(by_line) == growth.under(by_line), "Other ferns along the line of a thinned survey")
+	expect(thin.trees(Rect2(-400, -400, 800, 800)) == now, "A thinned survey has lost trees")
+	var far_off := Rect2(-450, -400, 900, 250)
+	expect(thin.scrub(far_off).is_empty() and thin.under(far_off).is_empty() and thin.scrub(Rect2(-450, -450, 900, 900)).size() < growth.scrub(Rect2(-450, -450, 900, 900)).size(), "A thinned survey has scrub far from its line")
+	var same := true
+	for x in range(-390, 390, 7):
+		same = same and thin.height(x, 313.0) == growth.height(x, 313.0) and thin.height(x, -300.0) == 0.0
+	expect(same, "A thinned survey stands at other heights")
 	# Whoever has heights of a kind of their own may lend the ground as well.
 	var own := Plain.new()
 	expect(Growth.new().open(folder.path_join("growth.json"), own) and own.height_at(0, 0) == 3.0, "Heights of another kind are refused")
@@ -304,6 +336,41 @@ func coast(folder: String, plants: String) -> void:
 		expect(scrub.profile.shade == ask[1] and throwing.call() == 0, "Shade for %s m" % ask[0])
 		expect(shades.call() == first.near if ask[0] < 50.0 else shades.call() >= first.mid, "%d plants throw it, %s stand there" % [shades.call(), first])
 		for tile in scrub._tiles.values(): expect(tile.node == null or tile.node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Panes throw shade beyond it")
+	# Grown here a little in each frame, in squares of another width, it is the same scrub; and it goes with the world over any distance without growing anew.
+	scrub.open(plants, {"far": 150.0, "mid": 50.0, "near": 15.0, "spend": 0.2, "tile": 80.0})
+	scrub.take(growth, "scrub", growth.low)
+	var frames := 0
+	scrub.follow(eye)
+	while (scrub._slow or not scrub._queue.is_empty()) and frames < 20000:
+		frames += 1
+		scrub.follow(eye)
+	scrub.fill(eye)
+	expect(frames > 3 and frames < 20000, "A fifth of a millisecond a frame: grown in %d frames" % frames)
+	expect(scrub.counts().near == first.near and scrub.counts().mid == first.mid, "Grown piece by piece it is other scrub: %s, at once %s" % [scrub.counts(), first])
+	var before := scrub._tiles.values().map(func(tile): return tile.node)
+	var by := Vector3(-1234.0, 0.0, 5678.0)
+	scrub.carry_over(by)
+	scrub.follow(eye + by)
+	expect(scrub._queue.is_empty() and scrub._slow.is_empty() and scrub._tiles.values().map(func(tile): return tile.node) == before, "Moved by %s it grows anew" % by)
+	scrub.fill(eye + by)
+	expect(scrub.counts().near == first.near and scrub.counts().mid == first.mid, "After the move there is other scrub near: %s, before %s" % [scrub.counts(), first])
+	# The world is moved while squares are half grown (a road does that at every join): what was begun in the old frame is begun again, and the same scrub stands.
+	# As a road tells it: the survey's zero lies where the world's zero was before the moves.
+	var told := Grown.new()
+	told.kinds = {"scrub": growth.low}
+	told.parts = [[growth, Vector2(by.x, by.z), Rect2(-1e5, -1e5, 2e5, 2e5)]]
+	scrub.open(plants, {"far": 150.0, "mid": 50.0, "near": 15.0, "spend": 0.2, "tile": 80.0})
+	scrub.take(told, "scrub", growth.low)
+	for k in 4: scrub.follow(eye + by)
+	expect(not scrub._slow.is_empty() or not scrub._queue.is_empty(), "Nothing is half grown after four frames")
+	var once_more := Vector3(640.0, 0.0, -2560.0)
+	scrub.carry_over(once_more)
+	var retold := Grown.new()
+	retold.kinds = told.kinds
+	retold.parts = [[growth, Vector2(by.x + once_more.x, by.z + once_more.z), Rect2(-1e5, -1e5, 2e5, 2e5)]]
+	scrub.ask(retold)
+	scrub.fill(eye + by + once_more)
+	expect(scrub.counts().near == first.near and scrub.counts().mid == first.mid, "Moved while it grew there is other scrub: %s, before %s" % [scrub.counts(), first])
 	# Those that are as broad as they are made keep their shape and their green.
 	scrub.open(plants, {"far": 150.0, "mid": 50.0, "near": 15.0})
 	scrub.take(growth, "under", growth.shaded)
@@ -311,7 +378,7 @@ func coast(folder: String, plants: String) -> void:
 	expect(scrub.counts().plants > 0 and scrub.counts().near > 0, "No fern grows: %s" % scrub.counts())
 	for tile in scrub._tiles.values():
 		if tile.node == null: continue
-		var laid: PackedFloat32Array = Thicket._grow(Vector2i((Vector2(tile.rows[1], tile.rows[3]) / 48.0).floor()), 48.0, growth, "under", scrub._shapes, 2).far
+		var laid: PackedFloat32Array = Thicket._grow(Rect2((Vector2(tile.rows[1], tile.rows[3]) / 48.0).floor() * 48.0, Vector2.ONE * 48.0), growth, "under", scrub._shapes, 2).far
 		for n in range(0, laid.size(), 16):
 			# On a slope both ways across it, taken together, are as much narrower as the slope asks.
 			var over := laid[n] * laid[n + 10] - laid[n + 2] * laid[n + 8]
