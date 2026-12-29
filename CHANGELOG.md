@@ -1,5 +1,18 @@
 # Change log
 
+## Grading a long country road · 29 December 2026
+
+- The street compiler now clips work to the area that can touch a road, in small batches. It retains contacts at a corner and preserves the order of the original cells and survey points. Five fixture worlds yielded identical output before and after the change.
+
+## Vehicle poses across road restarts · 29 December 2026
+
+- Keep a still-occupied network valid for the last traffic handoff when a distant jump removes the old stretch. The old lanes free with their final owner.
+
+## Different lengths along one road · 29 December 2026
+
+- `tools/landscape/onward.py` accepts `lengths` by stretch id. Choose a shorter span to keep a village together and limit its transfer size without changing the default for a whole route. No new runtime data or dependency. Downstream cuts can move.
+- `tests/road.py` exercises mixed spans on invented eastbound and southbound routes, a return to the default, an unchanged prefix and invalid names and sizes.
+
 ## Shared street and impact integration · 29 December 2026
 
 Atum World now coordinates assisted parking with collision and rollover control. A shunt preserves the velocity of a car pulling off the road and releases the parking controller. Airborne cars refuse new parking requests. The compatibility renderer keeps cabin intrusion, driver movement and lighting on the same per-car materials.
