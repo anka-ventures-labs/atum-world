@@ -98,16 +98,18 @@ Set the following before calling `open` on a profile road. Use the species names
 road.options.plants = {"T":9.0, "G":5.0}
 road.options.growth = {
     "kinds":["spire", "broom", "rush"],
-    "cover":{"T":{"kind":"spire", "height":[6.,10.], "breadth":[4.,6.], "clearance":4.},
+    "cover":{"T":{"kind":"spire", "height":[6.,10.], "breadth":[4.,6.], "clearance":4., "scatter":2.5},
              "G":{"pick":["broom","rush"], "height":[.6,1.], "breadth":[.8,1.5], "rate":.7}},
     "fixed":{"hill":[["spire",32.,-12.,0.7,9.2,5.0]]},
     "view":{"variants":1, "near":22., "mid":90., "far":750., "tile":144., "spend":.9}
 }
 ```
 
-`plants` maps cover letters to spacing in metres. `growth.cover` supplies the corresponding species and dimensions. `rate` in [0,1] thins roots deterministically. `green:true` screens out grey samples of developed ground. `clearance` checks the road under a crown at four offsets in metres. `fixed` adds observations by section id, each row giving kind, local x and z, turn in radians, height and breadth in metres. A known crown takes precedence over estimates under it. Trees avoid buildings, travel lanes and surveyed paving. They are scenery without trunk colliders.
+`plants` maps cover letters to spacing in metres. `growth.cover` supplies the corresponding species and dimensions. `rate` in [0,1] thins roots deterministically. `scatter` moves estimated roots by up to the specified metres, capped at 40% of the spacing and rounded to the nearest 1/32 m on each axis. It keeps each plant on the same cover and samples its new ground height. `green:true` screens out grey samples of developed ground. `clearance` checks the road under a crown at four offsets in metres. `fixed` adds observations by section id, each row giving kind, local x and z, turn in radians, height and breadth in metres. A known crown takes precedence over estimates under it. Trees avoid buildings, travel lanes and surveyed paving. They are scenery without trunk colliders.
 
 `plants_in(Rect2)` returns the current world rows for [Thicket](../planting/thicket.gd), including the ground height and species index. It works without plant meshes. With a folder the road grows one shared Thicket according to `growth.view`. The ordinary road calls to `follow` and `light` update its tiles and illumination. A new neighbour shares the active world frame and duplicate seam positions are drawn once. Eviction and rebasing invalidate only affected tiles within sight. Each retained root uses eight floats plus sparse grid entries. Budget separately for the shared species meshes and foliage atlas, which are loaded once per open road.
+
+The road calls `look.bind` once per shared surface material across section changes and return visits. Keep the same callback and regional materials for the life of the road. Local materials remain with their own section.
 
 ## What was measured
 

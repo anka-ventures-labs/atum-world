@@ -4,6 +4,7 @@ extends RefCounted
 const CELL := 48.
 const PATCH := 384.
 const STRIDE := 8
+const Terrain := preload("profile_terrain.gd")
 
 var patches := {}
 var _names := []
@@ -31,7 +32,23 @@ func _init(settings: Dictionary) -> void:
 		if h.size() != 2 or w.size() != 2 or minf(h[0],w[0]) <= 0. or h[1] < h[0] or w[1] < w[0]: continue
 		_kinds[code.unicode_at(0)] = {"use":which,"h":Vector2(h[0],h[1]),"w":Vector2(w[0],w[1]),
 				"green":rule.get("green",false),"clearance":maxf(0.,rule.get("clearance",1.5)),
+				"scatter":maxf(0.,rule.get("scatter",0.)),
 				"rate":clampf(rule.get("rate",1.),0.,1.)}
+
+
+## Break up visible survey rows without crossing a cover boundary. Displace
+## estimated roots only, on the same 1/32 m grid as the two resident surveys.
+func scatter(code: int, p: Vector3, cell: Vector3i, spacing: float, terrain: Terrain) -> Vector3:
+	if not _kinds.has(code): return Vector3.INF
+	var radius := minf(_kinds[code].scatter,.4*spacing)
+	if radius <= 0.: return p
+	var seed := hash(Vector3i(cell.z,cell.y*13,cell.x))
+	var delta := Vector2(float(seed & 65535),float((seed >> 16) & 65535))/32767.5 - Vector2.ONE
+	var xz := Vector2(p.x,p.z) + (delta.limit_length() * (radius*32.)).round() / 32.
+	var sample := terrain.ground.sample(xz.x,xz.y)
+	var row := int(sample.y)
+	if row < 0 or terrain.cover[row] != code or terrain.ground.normals[row].y < .55: return Vector3.INF
+	return Vector3(xz.x,sample.x,xz.y)
 
 
 func accepts(code: int, colour: Color, p: Vector3, cell: Vector3i, road: Object) -> bool:

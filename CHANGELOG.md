@@ -2,7 +2,7 @@
 
 ## Street fronts, plants and parking beside a profile road · 29 December 2026
 
-- Atum World can now fit regional styles and surveyed roof elevations to mapped buildings. It projects parking surfaces onto walkable terrain and shares a single moving Thicket between loaded profiles. The measurements, palettes, species, scans, and local corrections stay with the place.
+- Atum World can now fit regional styles and surveyed roof elevations to mapped buildings. It projects surveyed parking and footways onto walkable terrain, can scatter plants within each cover type and shares a single moving Thicket between loaded profiles. The measurements, palettes, species, scans, and local corrections stay with the place.
 - Existing profile and terrain packets stay valid. Without appearance settings, earlier roads keep their simple finish.
 
 ## Water on walking maps · 29 December 2026

@@ -150,6 +150,7 @@ func surf(road: ProbedRoad, wet: bool) -> void:
 
 func growth(road: ProfileRoad) -> Dictionary:
 	var found := {}
+	var shifted := 0
 	expect(road.has_method("plants_in"), "missing surveyed plants")
 	if not road.has_method("plants_in"): return {}
 	for r in [Rect2(-4096,-4096,4096,8192),Rect2(0,-4096,4096,8192)]:
@@ -169,6 +170,10 @@ func growth(road: ProfileRoad) -> Dictionary:
 				var code := part.scene.kind_at(p.x,p.z)
 				if code != ("T" if rows[i] == 0. else "G"): continue
 				if not part.scene.body_clear(Transform3D(Basis.IDENTITY,p),Vector2.ONE*.5): continue
+				var ground := part.scene._terrain.ground
+				var index := int(ground.sample(p.x,p.z).y)
+				var vertex := ground.points[index]
+				if Vector2(p.x-vertex.x,p.z-vertex.z).length() > .05: shifted += 1
 				valid = true
 				break
 			expect(valid, "vegetation off its ground or inside a building")
@@ -176,6 +181,7 @@ func growth(road: ProfileRoad) -> Dictionary:
 				"vegetation size")
 			found[key] = [rows[i],rows[i+2],rows[i+4],rows[i+5],rows[i+6],rows[i+7]]
 	expect(not found.is_empty(), "empty verge")
+	expect(shifted > found.size() * .4,"plants still line up on the survey grid")
 	return found
 
 
@@ -191,11 +197,17 @@ func check(folder: String, remote: bool) -> void:
 	road.options = {"side":"left" if remote else "right","speed":17.0,"budget_usec":2000}
 	road.options.plants = {"T":10.0,"G":8.0}
 	road.options.growth = {"kinds":["spire","bush"],"cover":{
-			"T":{"kind":"spire","height":[5.,11.],"breadth":[2.,4.]},
-			"G":{"kind":"bush","height":[.6,1.7],"breadth":[.8,1.9]}}}
+			"T":{"kind":"spire","height":[5.,11.],"breadth":[2.,4.],"scatter":2.1},
+			"G":{"kind":"bush","height":[.6,1.7],"breadth":[.8,1.9],"scatter":1.6}}}
 	var sea_bindings := []
+	var common_bindings := []
+	var shared := ShaderMaterial.new()
+	shared.shader = preload("res://addons/anka_world/landscape/ground.gdshader")
 	road.look = {"sea":{"wind":7.0,"way":[-1,0],"swell":1.1,"length":98.}}
+	road.look.terrain = shared
+	road.look.bridges = {"concrete":shared}
 	road.look.bind = func(mat: ShaderMaterial) -> void:
+		if mat == shared: common_bindings.append(mat)
 		if mat.shader.resource_path.ends_with("/sea.gdshader"): sea_bindings.append(mat)
 	if remote: road.options.roadside = Roadside
 	root.add_child(road)
@@ -268,6 +280,7 @@ func check(folder: String, remote: bool) -> void:
 		var after := road.pose_at(seam + 3.0 * step, step)
 		var floor_y := road.here.town.footing.floor_height_at(after.origin)
 		var plants := growth(road)
+		expect(common_bindings.size() == 1,"registered a shared finish multiple times")
 		expect(absf(floor_y - after.origin.y) < .02, "step at walking boundary")
 		expect(road.whose(after.origin).id == next, "failed to find next section")
 		if here == "a" or step < 0:

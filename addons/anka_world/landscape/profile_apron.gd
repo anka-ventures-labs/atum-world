@@ -8,12 +8,13 @@ const BATCH := 24
 
 var paving := Surface.new()
 var paint := Surface.new()
+var walks := Surface.new()
 
 
 func prepare(field: Surface, marks: Dictionary, bits: Bits) -> void:
-	for layer in ["paving","paint"]:
-		var surface := paving if layer == "paving" else paint
-		var lift := .018 if layer == "paving" else .032
+	for layer in ["paving","paint","walks"]:
+		var surface := paving if layer == "paving" else paint if layer == "paint" else walks
+		var lift := .032 if layer == "paint" else .018
 		for raw: Array in marks.get(layer,[]):
 			if raw.size() < 6 or raw.size()%2 != 0: continue
 			var path := PackedVector2Array()

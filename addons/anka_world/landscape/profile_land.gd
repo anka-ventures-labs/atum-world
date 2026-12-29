@@ -299,7 +299,7 @@ func _fixed(rows: Array) -> void:
 
 
 func _paved(x: float, z: float) -> bool:
-	return _apron != null and is_finite(_apron.paving.sample(x,z).x)
+	return _apron != null and (is_finite(_apron.paving.sample(x,z).x) or is_finite(_apron.walks.sample(x,z).x))
 
 
 func _plant(start: int) -> void:
@@ -309,7 +309,11 @@ func _plant(start: int) -> void:
 		var p := _terrain.ground.points[i]
 		var spacing: float = _cover[code]
 		var cell := Vector3i(floori((p.x + profile.base_x) / spacing), code, floori((p.z + profile.base_z) / spacing))
-		if _occupied.has(cell) or is_finite(_road.sample(p.x, p.z).x) or _paved(p.x,p.z): continue
+		if _occupied.has(cell): continue
+		if growth:
+			p = growth.scatter(code,p,cell,spacing,_terrain)
+			if not p.is_finite(): continue
+		if is_finite(_road.sample(p.x, p.z).x) or _paved(p.x,p.z): continue
 		if growth and not growth.accepts(code,_terrain.ground.colors[i],p,cell,_road): continue
 		if not body_clear(Transform3D(Basis.IDENTITY, p), Vector2.ONE * .5): continue
 		_occupied[cell] = true
@@ -340,7 +344,9 @@ func height_at(x: float, z: float) -> float:
 
 func kind_at(x: float, z: float) -> String:
 	if is_finite(_road.sample(x,z).x): return "road"
-	if _paved(x,z): return "lot"
+	if _apron:
+		if is_finite(_apron.paving.sample(x,z).x): return "lot"
+		if is_finite(_apron.walks.sample(x,z).x): return "pavement"
 	var row := int(_terrain.ground.sample(x,z).y)
 	return String.chr(_terrain.cover[row]) if row >= 0 else ""
 
@@ -510,6 +516,7 @@ func draw(parent: Node3D, look := {}) -> Node3D:
 	if _apron:
 		_show(section, _apron.paving, finishes.get("road", _plain("676764")), "Aprons", bind)
 		_show(section, _apron.paint, finishes.get("line_edge", _plain("dbd9d1")), "Markings", bind)
+		_show(section, _apron.walks, finishes.get("pavement", _plain("aaa69d")), "Footways", bind)
 	var walls_look := _wall_finish(look)
 	_show(section, _wall, walls_look, "Walls", bind)
 	_show(section, _roof, walls_look if _detail else finishes.get("roof", _plain("777168")), "Roofs", bind)

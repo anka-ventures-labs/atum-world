@@ -104,22 +104,26 @@ func apron(profile: Profile, bytes: PackedByteArray, host: Node3D) -> void:
 	var a := near.x
 	var b := near.z
 	var patch := {"paving":[[a-4,b-4,a-4,b+4,a+4,b+4,a+4,b-4]],
+			"walks":[[a-7,b-3,a-5,b-3,a-5,b+3,a-7,b+3]],
 			"paint":[[a-.06,b-2,a+.06,b-2,a+.06,b+2,a-.06,b+2]]}
 	var trees := {"kinds":["spire"],"cover":{"T":{"kind":"spire"}},
 			"fixed":{profile.id:[["spire",pin.x,pin.z,.15,6.,3.],["spire",a,b,.1,7.,3.],
+					["spire",a-6,b,.3,8.,4.],
 					["spire",road.x,road.z,.2,8.,4.]]}}
 	expect(land.build(profile,{"land":bytes,"plants":{"T":3.},"growth":trees,
 			"aprons":{profile.id:patch}}),"approach surface")
 	var drawing := land.draw(host)
 	var lot := drawing.get_node_or_null("Aprons") as MeshInstance3D
 	var stripe := drawing.get_node_or_null("Markings") as MeshInstance3D
+	var path := drawing.get_node_or_null("Footways") as MeshInstance3D
 	expect(lot != null and stripe != null,"surveyed lot or paint missing")
-	if not lot or not stripe: return
+	expect(path != null and land.kind_at(a-6,b)=="pavement","missing measured footway")
+	if not lot or not stripe or not path: return
 	expect(land.kind_at(a,b) == "lot" and land.kind_at(a-5,b) != "lot","paved boundary")
 	var height := land.terrain_height(a,b)
 	expect(absf(land.base(a,b)-height) < .001 and absf(land.floor_at(a,b)-height) < .001,
 			"paint changed footing")
-	for node: MeshInstance3D in [lot,stripe]:
+	for node: MeshInstance3D in [lot,stripe,path]:
 		var arrays := node.mesh.surface_get_arrays(0)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -134,14 +138,15 @@ func apron(profile: Profile, bytes: PackedByteArray, host: Node3D) -> void:
 			var middle := (v+w+u)/3.
 			var gap := middle.y-land.terrain_height(middle.x,middle.z)
 			expect(gap > .001 and gap < .042, "paving left the terrain")
-		expect(absf(area - (64. if node == lot else .48)) < .02, "paving overlap or holes")
+		var expected := 64. if node == lot else 12. if node == path else .48
+		expect(absf(area - expected) < .02, "paving overlap or holes")
 	var view := land.growth
 	var roots := PackedFloat32Array()
 	view._append(Rect2(a-11,b-11,22,22),Vector2.ZERO,{},roots)
 	var found := 0
 	for i in range(0,roots.size(),8):
 		var p := Vector3(roots[i+1],roots[i+2],roots[i+3])
-		expect(land.kind_at(p.x,p.z) != "lot", "planted through parking")
+		expect(land.kind_at(p.x,p.z) not in ["lot","pavement"], "planted through paving")
 		if roots[i+5] < 2.: continue
 		found += 1
 		expect(absf(land.terrain_height(p.x,p.z)-p.y)<.002 and absf(p.x-pin.x)<.001

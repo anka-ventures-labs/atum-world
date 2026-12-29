@@ -265,12 +265,26 @@ func _pump(budget: int) -> void:
 	var part := _pending
 	_pending = null
 	_want = {}
-	part.publish(look)
+	var finishes := look.duplicate()
+	if look.has("bind"): finishes.bind = _bind_surface
+	part.publish(finishes)
 	if here == null: origin = part.at
 	part.lie(origin)
 	add_child(part)
 	stretches[part.id] = part
 	_show(part)
+
+
+# A local material follows its section out. Shared ones stay in look for
+# the whole journey. Register those with the existing lighting callback
+# only once, even after their section has been evicted and brought back.
+func _bind_surface(mat: ShaderMaterial) -> void:
+	var bind: Callable = look.get("bind",Callable())
+	if not bind.is_valid() or mat in materials: return
+	if mat in [look.get("terrain"),look.get("asphalt"),look.get("facade")] \
+			or mat in look.get("finishes",{}).values() or mat in look.get("bridges",{}).values():
+		materials.append(mat)
+	bind.call(mat)
 
 
 func start(id: String, at: Vector3, within := INF) -> bool:
