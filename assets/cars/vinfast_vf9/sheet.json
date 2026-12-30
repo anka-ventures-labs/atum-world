@@ -84,24 +84,29 @@
  "finishes": {
   "paint": {
    "kind": "paint",
-   "rough": 0.42,
    "pigment": "#1b2b66",
    "metal": 0.35,
-   "flake": 0.5
+   "flake": 0.5,
+   "rough": 0.34,
+   "coat_roughness": 0.17,
+   "gap": 0.3
   },
   "windscreen": {
    "kind": "glass",
-   "passes": 0.6
+   "passes": 0.6,
+   "outside_specular": 0.55
   },
   "tint": {
    "kind": "glass",
-   "passes": 0.2
+   "passes": 0.2,
+   "outside_specular": 0.42
   },
   "lens": {
    "kind": "glass",
    "passes": 0.88,
    "tint": "#ffffff",
-   "lamp": true
+   "lamp": true,
+   "outside_specular": 0.27
   },
   "trim": {
    "kind": "trim",
@@ -258,8 +263,8 @@
   {
    "center": [
     0.0,
-    0.562,
-    -2.4186
+    0.585,
+    -2.4246
    ],
    "size": [
     0.52,
@@ -271,8 +276,8 @@
   {
    "center": [
     0.0,
-    0.845,
-    2.5735
+    0.829,
+    2.574
    ],
    "size": [
     0.52,
