@@ -151,6 +151,22 @@ def mirrors():
     assert glass_support(pane, support - [0., 0., .04])[2] == 0., "Floating glass"
 
 
+def lamp_priority():
+    # A headlight and indicator occupy equally small patches beside a large panel.
+    v = np.array([[0., 0., 0.], [.01, 0., 0.], [0., .01, 0.]])
+    f = np.tile([[0, 1, 2]], (3, 1))
+    names = ["head", "signal", "panel"]
+    sheet = {"finishes": {m: {"kind": "trim" if m == "panel" else "lamp"} for m in names}}
+    skin = v, None, f, np.arange(3), [None] * 5 + [names], None
+    normal, shine = far.worth(skin, sheet, 6, .5)
+    kept, gloss = far.worth(skin, sheet, 6, .5, priority_lamps=["head", "head"])
+    np.testing.assert_array_equal(normal * [2., 1., 1.], kept)
+    np.testing.assert_array_equal(shine, gloss)
+    for bad in ("panel", "unknown"):
+        with np.testing.assert_raises(ValueError):
+            far.worth(skin, sheet, 6, .5, priority_lamps=[bad])
+
+
 def lamp_apertures():
     """A single close lens, an attached rim and the same lens partly hidden."""
     from vehicles import common_cars_lenses as lenses
@@ -864,6 +880,7 @@ if __name__ == "__main__":
     repeaters()
     mirrors()
     rear_apertures()
+    lamp_priority()
     lamp_apertures()
     assert np.allclose(pane(False), pane(True), atol=1e-8)
     side_windows()
