@@ -80,12 +80,15 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
   which was right, wrong. How light a white is belongs to each person: the `face` step of `make.py` now paints it from their picture (`whites.json`), as it sets the lids.
   All ten went through it on 29 December: nine are within 0.03 of their pictures. Cass's picture has whites a quarter lighter than her cheek, and painted as light as paper hers
   come to 1.13 where the picture has 1.25: that stands in `debts.json`, and may not get worse.
-- **Hair seen close was a comb**, 23 hairs of half a millimetre to a lock where a hair has 0.07. `lead` and `lucia` have `fine` hair since 30 December: locks from one sheet that all heads
-  share (`hairs.py`), coloured in their corners. 28,000 triangles (25,000 before) and 48,000 (46,000), 1 MB of picture for everybody where each had 3 to 8. Both were drawn in a page and hold there. From two metres the step is smaller than from half a
-  metre: colour and range are those of the pictures, what is still missing is the large shape of tufts. **The other eight have the comb still.** For
-  each: `"fine": 1` and `rows` 26 under "groom", then `quick.py NAME` until the shape is right (`tousle`, `wave`, `locks`, `broad`: smaller and more of them than before), and only then the
-  engine. It took three to five tries each, a minute and a half a try, three variants beside each other. Without `fine` nobody's hair changes by one number: tried on `grant` and `cass`.
-  Still off: `lead` is darker and closer at the front hairline than his picture; `lucia` has more bare forehead at the parting, less height on top.
+- **Hair seen close was a comb**, 23 hairs of half a millimetre to a lock where a hair has 0.07. All ten have `fine` hair since 30 December: locks from one sheet that all heads share
+  (`hairs.py`), coloured in their corners. 1 MB of picture for everybody where ten heads had 57. Triangles before and now: `lead` 25,000 and 28,000, `lucia` 46,000 and 48,000, `grant` 49,000 and
+  49,000, `bea` 32,000 and 46,000, `nell` 46,000 and 52,000, `cass` 73,000 and 50,000, `mina` 33,000 and 40,000, `vera` 38,000 and 40,000, `imogen` 210,000 and 100,000, `rory` 80,000 and 80,000.
+  Close up it is hair now. `lead`, `lucia`, `bea`, `nell`, `rory` and `mina` were drawn in a page. From two metres the step is smaller: plain on `bea`, `nell`, `rory`, `cass` and `lucia`, small on `mina` and `vera`.
+  For the next one: `"fine": 1`, then the quick preview (`quick.py NAME`) until the shape is right, and only then the engine, because the preview shows hair lighter and glossier than it is. What
+  went wrong before it went right: `rows` made fewer breaks waves (`locks bend at their joints` says so; hanging waves want 80); locks 14 mm broad look painted, 8 to 10 mm and twice as many do
+  not; a bob wants `blunt` .3 or .45, and curls that grew out next to none.
+  Still off, and older than this: `rory` has bare skin at one temple behind her fringe, `imogen` and `nell` a square hairline, `grant` no lock that falls over his forehead, `mina` front
+  pieces that end at the temple and a brown tone where her picture is blue-black, `lead` a hard front hairline, `lucia` and `vera` too little height. On all of them the large shape of tufts is missing.
 - **Under the chin** the head's picture has what no camera saw: a dark line along the jaw, a paler plate below it and crescents of stretched skin, each a few hundredths of the
   tone, where `skin()` in `picture.py` takes skin that it sees at a slant, evens the neck with `one_light` and keeps what is narrower than 1.6 mm as "pores". Seen as a step of
   4 % a centimetre under the chin. Not mended.

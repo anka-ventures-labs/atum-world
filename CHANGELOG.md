@@ -2159,7 +2159,7 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - `grant`, `bea`, `nell` and `lead` hold all 47 rules; six have small debts. `lucia` is hardly better and `nell` better in some things and worse in others: `tools/people/HANDOFF.md`.
 - Mended on the way: a profile counts for more than marks and takes in the bare forehead; the shape to go by ends at the brows; ears stand off as far as GNM's; what was painted out of a
   picture is no skin.
-- In the private library: everybody. Hair is still slabs, skin no finer, and none of them was seen in a page or moving.
+- In the private library: everybody. Hair was still slabs, skin no finer, and none of them was seen in a page or moving.
 
 ## People: hair of a hair's width · 30 December 2026
 
@@ -2167,5 +2167,7 @@ The country suite exposed two offline scan fixtures that still implemented the o
   own, four times as large, whose hairs were half a millimetre thick.
 - `groom.py`: `fine` turns it on, for one person at a time. Tips lift off what lies below, tufts come out dark from under one another, triangles go where locks bend.
 - `person.gdshaderinc`, `people.gd`: `strands`. The hard cut takes only what is dense, the soft pass the rest, in every renderer.
-- `lead` and `lucia` have it, with about as many triangles as before, in a page too. Nobody else is changed: `grant` and `cass`, grown again, are the same to the last number.
-- Into Atum World: all of it, with tests on the sheet, on the colours and on what the game tells a material. In the private library: two heads of hair.
+- `blunt` for hair that was cut along a line, `parts` for long locks that come out of a parting as a point, and tight curls out of the wisps of the same sheet.
+- All ten have it. One picture of 1 MB in place of ten of 57 together. 28,000 to 100,000 triangles a head: about as many as before, fewer for `cass` and half for `imogen`, more for `bea`.
+- Without `fine` no hair changes: `grant` and `cass`, grown again before they had it, were the same to the last number.
+- Into Atum World: all of it, with tests on the sheet, on the colours and on what the game tells a material. In the private library: ten heads of hair.
