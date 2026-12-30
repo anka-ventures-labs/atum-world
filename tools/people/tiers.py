@@ -61,14 +61,16 @@ def measured(face, marks):
     h, w = face.shape[:2]; Y = face.astype(np.float32)@np.array([.2126, .7152, .0722], np.float32); yy, xx = np.mgrid[0:h, 0:w]
     disc = lambda p, mm: (xx-p[0])**2+(yy-p[1])**2 < (mm/FINE)**2
     poly = lambda ids: cv2.fillPoly(np.zeros((h, w), np.uint8), [marks[list(ids)].round().astype(np.int32)], 1) > 0
-    skin = [disc(marks[i], 9.) for i in SKIN]; cheeks = skin[1] | skin[2]; all_ = skin[0] | cheeks
+    inside = cv2.erode(poly(OVAL).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0; skin = [disc(marks[i], 9.) & inside for i in SKIN]; cheeks = skin[1] | skin[2]; all_ = skin[0] | cheeks
+    # A strand of the fringe across the forehead is no detail of skin, though it is the finest there: it made .28 of the picture's detail .71. What is far darker than the skin round it goes, with a millimetre beside it
+    strand = cv2.dilate((Y < .72*np.median(Y[cheeks])).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0; all_ = all_ & ~strand if (all_ & ~strand).sum() > .2*all_.sum() else all_
     whites, warm = [], []
     for lids, iris in zip(LIDS, IRIS):
         # Between the lids and outside the iris lie lashes, rims and corners too, and in a small picture they are most of it: the lightest fifth is the white itself.
         ring = np.linalg.norm(marks[list(iris[1:])]-marks[iris[0]], axis=1).mean(); white = poly(lids) & ~disc(marks[iris[0]], ring*1.25*FINE)
         if white.sum() > 12: top = Y[white] >= np.quantile(Y[white], .8); whites.append(float(np.median(Y[white][top]))); warm.append(float(np.median(face[white][top][:, 0]/np.maximum(face[white][top][:, 2], 1.))))
     oval = cv2.erode(poly(OVAL).astype(np.uint8), np.ones((15, 15), np.uint8)) > 0; broad = cv2.GaussianBlur(Y, (0, 0), 3./FINE); lo, hi = np.quantile(broad[oval], [.1, .9])
-    fine = Y-cv2.GaussianBlur(Y, (0, 0), 1.5/FINE)
+    keep = 1.-strand.astype(np.float32); fine = Y-cv2.GaussianBlur(Y*keep, (0, 0), 1.5/FINE)/np.maximum(cv2.GaussianBlur(keep, (0, 0), 1.5/FINE), 1e-3)          # a strand darkens nothing beside it either
     return {'skin': [float(v) for v in np.median(face[all_], 0)], 'whites': float(np.mean(whites)/max(np.median(Y[cheeks]), 1.)) if whites else float('nan'),
             'warmth': float(np.mean(warm)) if warm else float('nan'),
             'modelling': float((hi-lo)/max(np.median(broad[oval]), 1.)), 'detail': float(fine[all_].std())}

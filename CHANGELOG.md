@@ -2140,3 +2140,14 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - GNM's head was fitted to three pictures each of `lead`, `bea` and `grant` and measured beside ours. Its shape lies better on all three, and the better part of our own error is the
   angle at which we think the second and third picture were taken. Numbers and what is missing: `tools/people/HANDOFF.md`, "Seen close".
 - Into Atum World: the finding, a lesson, and a line in `SOURCES.md`. No tool changed yet. The trial's scripts stay in the private repository until they are more than a trial.
+
+## People: where the pictures of a face were taken from, and Lead's own cheeks · 30 December 2026
+
+- `lay.py` reads off the skin where a picture was taken from: the front picture is laid on the head and must come to lie on the others. The fit holds its cameras to that. Lead's profile was
+  taken 8 degrees from where the fit had it, and was painted on him by that.
+- `gnm_head.py`: the shape of a face by Google's GNM head, in an environment of its own, as a guide for our mesh. `make.py` uses it where `GNM` is set.
+- `picture.py NAME again`: a new head on the body that somebody has. Nothing below the neck moves.
+- `lead` has a new face: cheeks 6.0 mm too broad before, 1.3 now; the front picture lands 0.65 and 1.3 mm off the others, 1.4 and 4.5 before. 47 rules of `proof.py` hold. The other nine have the
+  same fault and stand in `debts.json`.
+- `tiers.py` leaves out hair and the wall when it looks at skin.
+- Into Atum World: all of it, tested on a made-up head. In the private library: Lead, and nobody else.

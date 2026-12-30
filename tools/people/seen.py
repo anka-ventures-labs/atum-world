@@ -67,3 +67,11 @@ def on_the_nape(P, cloth, neck, wide=.0016, below=.028, beside=.062):
     """1 where cloth lies on the nape, above the collar of any shirt, and a little round it: from `below` the joint of the neck upwards and `beside` it, metres. The rest of what is worn stays:
     nobody is bare under their clothes."""
     near = (np.abs(P[..., 0]-neck[0]) < beside) & (P[..., 1] > neck[1]-below) & (P[..., 2] < neck[2]+.01); return cv2.dilate((cloth & near).astype(np.uint8), np.ones((15, 15), np.uint8))*near
+
+
+def joined(old, new, part, F):
+    """`new` head on the `old` body: nothing below the neck moves, and the neck goes over from the one into the other as softly as it can."""
+    import scipy.sparse as sp, scipy.sparse.linalg as sl; from trimath import adjacency
+    d = np.where((part == 'head')[:, None], new-old, 0.); free = part == 'neck'
+    if not free.any(): return old+d
+    A = adjacency(F, len(part)); L = (sp.diags(np.asarray(A.sum(1)).ravel())-A).tocsr(); L = L@L; d[free] = sl.splu(L[free][:, free].tocsc()).solve(-(L[free][:, ~free]@d[~free])); return old+d

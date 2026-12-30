@@ -252,6 +252,32 @@ def carried(marks, seen, other, X, F, top, far):
     reach = np.where(h['primID'] >= 0, h['tfar'], np.median(h['tfar'][h['primID'] >= 0])); p = eye+d*reach[:, None]; return onto(p, other, top, far)
 
 
+class Guide:
+    """The shape of a face that gnm_head.py found, for our own mesh to go by. Marks of the front picture say which place is which, the surface says the rest. Not the lids, which whole() lays on the
+    eyeballs, not the ears, which find_ear has measured, and not what lies further than a centimetre from it."""
+    def __init__(self, path, F, hd, base, soft):
+        Z = np.load(path); self.px, self.deep, self.G, self.F = Z['px'], Z['depth'], Z['F'].astype(np.int64), F; at = base[hd].mean(0); caps = np.load('data/mhr_eyes.npz'); eyes = [base[caps['loop_'+s]].mean(0) for s in 'lr']
+        ear = (np.abs(base[:, 0]) > .05) & (np.hypot((base[:, 2]-at[2]+.0716)/.017, (base[:, 1]-at[1]+.0123)/.026) < 2.); lid = np.min([np.linalg.norm(base-e, axis=1) for e in eyes], 0) < .021
+        self.use = np.where(hd & (soft > .3) & ~ear & ~lid)[0]; self.near, self.marks, self.left = None, None, float('nan')
+
+    def meet(self, q, t, s, far, marks, tri, w):
+        """Which place of it each point goes to now. q: our points before the front camera."""
+        import lay; from fit import nearest
+        eye = np.array([0, 0, far]); way = np.stack([(self.px[:, 0]-t[0])/(s*far), -(self.px[:, 1]-t[1])/(s*far), -np.ones(len(self.px))], 1); G = eye+way*self.deep[:, None]; look_ = np.stack([(marks[:, 0]-t[0])/(s*far), -(marks[:, 1]-t[1])/(s*far), -np.ones(len(marks))], 1)
+        hit, P = lay.Head(G, self.G).sight(eye, look_); ours = (q[tri]*w[..., None]).sum(1); free = hit & np.isin(tri, self.use).all(1); k = float(np.median((far-ours[free, 2])/(far-P[free, 2]))); G, P = eye+k*(G-eye), eye+k*(P-eye)          # how far away it stands a picture does not say
+        n_ = np.cross(G[self.G[:, 1]]-G[self.G[:, 0]], G[self.G[:, 2]]-G[self.G[:, 0]]); n_ /= np.linalg.norm(n_, axis=1, keepdims=True)+1e-12; n_ *= np.sign(np.median(n_[nearest(P[free], G, self.G)[1], 2])); N = normals(q, self.F)[self.use]; d, i, _, c = nearest(q[self.use], G, self.G); good = (d < .012) & ((N*n_[i]).sum(1) > .5)
+        self.marks = (torch.as_tensor(np.where(free)[0]), T(P[free])); self.near = (torch.as_tensor(self.use[good]), T(c[good]), T(n_[i[good]])); self.left = 1000*float(np.median(d[good])) if good.any() else float('nan')
+
+    def off(self, q, tri, w):
+        i, P = self.marks; j, c, n = self.near; h = torch.nn.functional.huber_loss; a = ((q[tri[i]]*w[i][..., None]).sum(1)-P)*1000; b = ((q[j]-c)*n).sum(1)*1000
+        return .5*h(a, torch.zeros_like(a), reduction='none', delta=3.).sum(1).mean()+4.*h(b, torch.zeros_like(b), delta=3.)
+
+
+def views(NAME, how):
+    """The three pictures of the face for gnm_head.py, which runs elsewhere."""
+    a, cut, _ = panels(ROOT+f'pictures/{NAME}/face.png'); L = landmarks(a, cut)[0]; eyes = float(np.linalg.norm(L[468]-L[473])); np.savez_compressed(ROOT+NAME+'/gnm_views.npz', a=a, cut=np.array(cut), lens=2.2*eyes/how.get('pupils', .064)); print('lens of %.0f pixels' % (2.2*eyes/how.get('pupils', .064)))
+
+
 def head(NAME, how):
     import scipy.sparse as sp
     W = dict(np.load(ROOT+NAME+'/person.npz', allow_pickle=True)); F, part = W['F'].astype(np.int64), W['part']; m = MHR.from_files(folder='mhr/assets', device=torch.device('cpu'), lod=1); a, cut, masks = panels(ROOT+f'pictures/{NAME}/face.png'); L2 = landmarks(a, cut); print('faces found:', [x is not None for x in L2])
@@ -314,7 +340,28 @@ def head(NAME, how):
         d = moved(); e, s = errors(p0+d, 2.);          # how far a jaw reaches is a matter of the jaw: asked of the few numbers of a head it bent the nape and the chin
         e = e+chin_off(p0+d)+side(r)+3000*(torch.log(size[:2]/px)**2).sum()+300*(torch.log(size[2]/px)**2)+how.get('smooth', 4e4)*(torch.sparse.mm(Lt, d)**2).sum()+how.get('near', 100.)*(d**2).sum(); o.zero_grad(); e.backward(); o.step()
         if k % 200 == 0 or k == 599: print('points', k, 'off by mm: '+', '.join('%.2f' % x for x in s), 'moved up to %.1f mm' % float(d.norm(dim=1).max()*1000), flush=True)
-    with torch.no_grad(): X = (p0+moved()).numpy().astype(float); cams = [dict(r=rodrigues(r[i]).numpy(), t=t[i].numpy(), s=float(size[i])) for i in range(3)]
+    # where the second and third picture were taken is read off the skin (lay.py) and held: free to turn, a camera hid cheeks that were 5 mm too broad. Then the points once more, with GNM's shape to go by where there is one
+    import lay; bare_ = lay.bare(a, cut); solid_ = F[np.isin(part, ['head', 'neck'])[F].all(1)]; guide = Guide(ROOT+NAME+'/gnm.npz', F, hd, base, soft.numpy()[:, 0]) if how.get('gnm', 1) and os.path.exists(ROOT+NAME+'/gnm.npz') else None
+    def stood():
+        with torch.no_grad(): X_ = (p0+moved()).numpy().astype(float); c_ = [dict(r=rodrigues(r[i]).numpy().astype(float), t=t[i].numpy().astype(float), s=float(size[i])) for i in range(3)]
+        H_ = lay.Head(X_, solid_); return H_, [c_[0], *(lay.angle(H_, a, bare_, cut, c_, i, top.numpy(), far, line=(line, way) if i == 2 else None) for i in (1, 2))], c_
+    for turn_ in range(how.get('turns', 3)):
+        H_, cams, were = stood(); print('the cameras are turned by %.1f and %.1f degrees; the first picture then lies %s mm off the second and third' % (*(lay.degrees(were[i], cams[i]) for i in (1, 2)), ' and '.join('%.2f' % lay.off(H_, a, bare_, cut, cams, i, top.numpy(), far)[0] for i in (1, 2))), flush=True)
+        with torch.no_grad():
+            for i in (1, 2): r[i] = T(cv2.Rodrigues(cams[i]['r'])[0].ravel()); t[i] = T(cams[i]['t']); size[i] = cams[i]['s']
+        held = [q.detach().clone() for q in (r, t, size)]; o = torch.optim.Adam([{'params': [D], 'lr': .0002}, {'params': [r], 'lr': .001}, {'params': [t, size], 'lr': .2}])
+        for k in range(300):
+            d = moved(); p = p0+d; e, s = errors(p, .2 if guide else 2.); e = e*(.25 if guide else 1.)+chin_off(p)+side(r)          # marks and outlines of old pull at a jaw that the better shape has right: together they fold it
+            e = e+3000*(torch.log(size[:2]/px)**2).sum()+how.get('smooth', 4e4)*(torch.sparse.mm(Lt, d)**2).sum()+how.get('near', 100.)*(.1 if guide else 1.)*(d**2).sum()
+            if guide:
+                q0, z0 = look(p, 0)
+                if k % 50 == 0: guide.meet(z0.detach().numpy().astype(float), t[0].detach().numpy(), float(size[0]), far, L2[0][ok], F[f], w.numpy())
+                e = e+how.get('gnm', 1)*guide.off(z0, tri, w)
+            o.zero_grad(); e.backward(); o.step()
+            with torch.no_grad(): r[1:], t[1:], size[1:] = held[0][1:], held[1][1:], held[2][1:]
+        print('points, cameras held', 'off by mm: '+', '.join('%.2f' % x for x in s), 'moved up to %.1f mm' % float(d.norm(dim=1).max()*1000), 'off the shape to go by %.2f mm' % guide.left if guide else '', flush=True)
+    H_, cams, _ = stood(); print('the first picture lies %s mm off the second and third' % ' and '.join('%.2f' % lay.off(H_, a, bare_, cut, cams, i, top.numpy(), far)[0] for i in (1, 2)))
+    with torch.no_grad(): X = (p0+moved()).numpy().astype(float)
     L2 = [x if x is not None else carried(L2[0], cams[0], cams[i], X, F, top.numpy(), far) for i, x in enumerate(L2)]
     np.savez(ROOT+NAME+'/face_fit.npz', marks=np.stack([x if x is not None else np.full((478, 2), np.nan) for x in L2]), X=X, top=top.numpy(), far=far, idc=torch.where(body_, idc0, idc).detach().numpy(), **{f'{k}{i}': v for i, c in enumerate(cams) for k, v in c.items()})
     show = []
@@ -388,6 +435,17 @@ def fit(NAME, how, rounds=3, necks=2):
         d = json.load(open(f)); d['picture'] = how; json.dump(d, open(f, 'w'), indent=1)
     if how.get('figure', 1) and how.get('sheet'): import figure; figure.shape(NAME)          # girths are right by now, and the figure is flat
     import subprocess; subprocess.run([sys.executable, '-W', 'ignore', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bearing.py'), NAME], check=True)
+
+
+def again(NAME, how):
+    """The head once more on the body that they have, whose figure, clothes and stance stay: for a better way of finding faces, where fit() would make the body anew too. Then make.py NAME from skin."""
+    if 'ear' not in how: how.update({k: v for k, v in (('ear', find_ear(NAME)),) if v})
+    R, W = ROOT+NAME+'/rest.npz', ROOT+NAME+'/wrap.npz'; old, form = dict(np.load(R, allow_pickle=True)), ROOT+NAME+'/figure.npz'; keep = open(form, 'rb').read() if os.path.exists(form) else None
+    true, B = old.pop('X_true', old['X']).astype(float), old.pop('B_true', old['B'])          # without what supple.py did to the points at rest: it has to run again
+    head(NAME, how); whole(NAME, how); new, w_ = dict(np.load(R, allow_pickle=True)), dict(np.load(W, allow_pickle=True)); X = joined(true, new['X'].astype(float), old['part'], old['F'].astype(np.int64)); eyes = [NAMES.index(n) for n in ('LeftEye', 'RightEye')]; J = old['J'].copy(); J[eyes] = new['J'][eyes]
+    np.savez_compressed(R, **{**old, 'X': X, 'B': B, 'J': J, **{k: new[k] for k in new if k.startswith('eye_')}}); np.savez(W, **{**w_, 'X': X})
+    if keep is not None: open(form, 'wb').write(keep)
+    print('the head is new, moved by up to %.1f mm; below the neck nothing moved' % (1000*np.linalg.norm(X-true, axis=1).max()))
 
 
 def ears(X, part, box, Z):

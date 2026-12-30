@@ -13,7 +13,7 @@ measures at the end what came out against the pictures. Nothing in between is as
   report    NAME/report.png and report.json: the pictures beside the person, every measure, and what to look at
 
 Environment: ATUM_HUMANS; GODOT, a Godot 4 binary, and STAGE, a project with addons/anka_world, for pack and draw; PATTERNS, the Python that
-has GarmentCode, and GARMENTCODE for sew. What is missing is said at the start and those steps are left out. 25 minutes on four cores.
+has GarmentCode, and GARMENTCODE for sew; GNM, the Python that has Google's GNM, for a better shape of the face (gnm_head.py), and the face is fitted without it where it is not set. What is missing is said at the start and those steps are left out. 25 minutes on four cores.
 """
 import glob
 import json
@@ -63,7 +63,13 @@ class Person:
         if not os.path.exists(os.path.join(HERE, s.name+'.json')): raise Failed('there is no '+s.name+'.json: give the pack')
     def style(s): s.run('style.py', s.name, keep=s.name+' has')
     def worn(s): s.run('unworn.py', s.name, keep='worn|lay|nothing')
+    def guide(s):
+        """The shape of the face by GNM's head, for picture.head() to go by. Once for each picture; no fault where there is no GNM."""
+        f, pic = s.at+'gnm.npz', ROOT+f'pictures/{s.name}/face.png'
+        if not s.env.get('GNM') or os.path.exists(f) and os.path.getmtime(f) > os.path.getmtime(pic): return
+        s.run('picture.py', s.name, 'views', made=[s.at+'gnm_views.npz'], keep='lens'); s.run('gnm_head.py', s.name, made=[f], keep='shape found', need=8, python=s.env['GNM'])
     def fit(s):
+        s.guide()
         out = s.run('picture.py', s.name, 'fit', made=[s.at+'rest.npz', s.at+'face_fit.npz'], keep='eyes|off the outline', say=False); print('   ', [l for l in out.split('\n') if l.startswith('eyes')][-1]); print('   ', '; '.join(l for l in out.split('\n') if 'off the outline' in l)[:170])
     def styled(s):
         """Nobody's hair is grown without a style: whoever starts in the middle gets theirs now."""

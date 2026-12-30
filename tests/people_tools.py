@@ -657,6 +657,9 @@ def a_face_beside_its_picture():
     read = lambda *a, **k: tiers.measured(*tiers.level(*made_face(*a, **k)))
     assert np.abs(tiers.lab([255, 255, 255])-[100, 0, 0]).max() < .5 and np.abs(tiers.lab([[0, 0, 0]])).max() < 1e-6, tiers.lab([255, 255, 255])
     pale, warm_ = read((235, 232, 230)), read((150, 120, 105)); same = tiers.beside(pale, pale)
+    img_, m_ = made_face((235, 232, 230)); m_[280] = (322, 235); yy_, xx_ = np.mgrid[0:460, 0:400]; img_[((xx_-200)/122.)**2+((yy_-215)/177.)**2 > 1] = 235; edge_ = tiers.measured(*tiers.level(img_, m_)); assert np.abs(np.array(edge_['skin'])-pale['skin']).max() < 4 and edge_['detail'] < 1.15*pale['detail'], ('the wall behind a cheek was taken for skin', edge_['skin'], pale['skin'], edge_['detail'])
+    img_, m_ = made_face((235, 232, 230)); bare_ = tiers.measured(*tiers.level(img_, m_)); [cv2.line(img_, (170+k, 60), (185+k, 120), (28, 22, 20), 2) for k in (0, 14, 30)]; hairy = tiers.measured(*tiers.level(img_, m_))
+    assert abs(hairy['detail']/bare_['detail']-1) < .12, ('strands of hair were taken for detail of the skin', bare_['detail'], hairy['detail'])
     assert same['skin'] < 1e-9 and abs(same['detail']-1) < 1e-9, same
     # the white of an eye as light as paper is lighter than the cheek and no redder than blue; a shaded, warm one is neither
     assert pale['whites'] > 1.2 and abs(pale['warmth']-1.02) < .03, pale
@@ -684,7 +687,37 @@ def a_face_beside_its_picture():
     assert abs(dark_[ring_].mean()/pale_[ring_].mean()-.6) < .03 and np.abs(dark_[480:540, 480:540].astype(int)-pale_[480:540, 480:540]).max() == 0, 'a darker white changed the iris, or did not change the white'
 
 
+def a_new_head_on_the_old_body():
+    """A column whose head has grown and shifted: the trunk stays to the last digit, the head is the new one, and the neck goes over without a step."""
+    from seen import joined
+    h_, n_ = 60, 24; y, a_ = np.meshgrid(np.linspace(0, .6, h_), np.linspace(0, 2*np.pi, n_, endpoint=False), indexing='ij'); X = np.stack([.06*np.cos(a_), y, .06*np.sin(a_)], -1).reshape(-1, 3); g = np.arange(h_*n_).reshape(h_, n_); r_ = np.roll(g, -1, 1); F = np.vstack([np.c_[g[:-1].ravel(), r_[:-1].ravel(), g[1:].ravel()], np.c_[r_[:-1].ravel(), r_[1:].ravel(), g[1:].ravel()]])
+    part = np.where(X[:, 1] < .25, 'trunk', np.where(X[:, 1] < .4, 'neck', 'head')); new = X*[1.1, 1, 1.1]+[0, 0, .01]; out = joined(X, new, part, F); moved = np.linalg.norm(out-X, axis=1).reshape(h_, n_)
+    assert np.abs(out[part == 'trunk']-X[part == 'trunk']).max() == 0 and np.abs(out[part == 'head']-new[part == 'head']).max() < 1e-12, 'the body moved, or the head is not the new one'
+    assert np.abs(np.diff(moved, axis=0)).max() < .25*moved.max(), 'there is a step in the neck'
+
+
+def where_a_camera_stood():
+    """A made-up head with spots on it, seen from three places. A camera that was believed to stand 6 degrees further round is found again by the skin, also on a head whose cheeks are a little wrong."""
+    import lay, cv2
+    n = 90; el, az = np.meshgrid(np.linspace(-1.45, 1.45, n), np.linspace(-np.pi, np.pi, 2*n, endpoint=False), indexing='ij'); d_ = np.stack([np.sin(az)*np.cos(el), np.sin(el), np.cos(az)*np.cos(el)], -1).reshape(-1, 3)
+    nose = np.exp(-((d_[:, 0]/.16)**2+((d_[:, 1]+.05)/.25)**2))*(d_[:, 2] > 0); X = d_*[.075, .115, .095]+np.c_[0*nose, 0*nose, .022*nose]; g = np.arange(2*n*n).reshape(n, 2*n); r = np.roll(g, -1, 1); F = np.vstack([np.c_[g[:-1].ravel(), r[:-1].ravel(), g[1:].ravel()], np.c_[r[:-1].ravel(), r[1:].ravel(), g[1:].ravel()]])
+    top, far, H = np.zeros(3), 2.2, lay.Head(X, F); yaw = lambda a: cv2.Rodrigues(np.array([0, np.radians(a), 0]))[0]; rng = np.random.default_rng(3); size = (300, 260); cuts = [0, 260, 520, 780]
+    spots = d_[rng.integers(0, len(d_), 900)]*[.075, .115, .095]; tone = rng.uniform(-70, 70, 900)
+    true = [dict(r=yaw(a), t=np.array([130.+260*i, 150.]), s=1000.) for i, a in enumerate((0, 35, 70))]; img = np.full((300, 780, 3), 120, np.uint8); skin = np.zeros((300, 780), bool)
+    for i, c in enumerate(true):
+        on, P = H.seen(c, top, far, size, cuts[i]); q = P[on]; v = sum(t_*np.exp(-((q*[1, 1, 1]-s_)**2).sum(1)/(2*.0032**2)) for t_, s_ in zip(tone, spots)); img[:, cuts[i]:cuts[i+1]][on] = np.clip(150+v, 0, 255)[:, None]; skin[:, cuts[i]:cuts[i+1]] = on
+    wrong = [true[0], dict(true[1], r=yaw(41), t=true[1]['t']+[3, -2]), dict(true[2], r=yaw(64))]
+    for i in (1, 2):
+        c = lay.angle(H, img, skin, cuts, wrong, i, top, far); assert lay.degrees(wrong[i], true[i]) > 5.9 and lay.degrees(c, true[i]) < .5, ('the camera was not found', i, lay.degrees(c, true[i]))
+        before, after = lay.off(H, img, skin, cuts, wrong, i, top, far)[0], lay.off(H, img, skin, cuts, [true[0], c, c], i, top, far)[0]; assert before > 2. and after < .35, ('the skin does not lie on itself', i, before, after)
+    broad = lay.Head(X*[1.04, 1, 1], F); c = lay.angle(broad, img, skin, cuts, wrong, 1, top, far); assert lay.degrees(c, true[1]) < 2.5, lay.degrees(c, true[1])
+    assert lay.off(broad, img, skin, cuts, [true[0], c, c], 1, top, far)[0] > 1.2*lay.off(H, img, skin, cuts, true, 1, top, far)[0], 'a head that is too broad fits as well as the right one'
+    nothing = lay.angle(H, img, np.zeros_like(skin), cuts, wrong, 1, top, far); assert lay.degrees(nothing, wrong[1]) < 1e-6 or np.allclose(nothing['r'], wrong[1]['r']), 'a camera was turned by nothing at all'
+
+
 a_face_beside_its_picture()
+a_new_head_on_the_old_body()
+where_a_camera_stood()
 a_page()
 one_command(); rules_of_hair(); patches(); own_bearing(); a_profile(); one_point_of_a_chin(); a_nape(); torn_cloth(); a_nodding_head(); finished_people(); one_ridge(); corners_of_a_mouth(); a_jaw(); arms_and_hands(); a_forehead(); features_of_a_face(); light_and_dark_hair(); one_light_on_a_neck(); a_gaze(); only_our_own(); print('PASS the kind of hair, the cut of trousers, the steps and the verdicts of a person made in one go')
 print('PEOPLE TOOLS OK')

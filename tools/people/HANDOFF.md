@@ -87,17 +87,16 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
   tone, where `skin()` in `picture.py` takes skin that it sees at a slant, evens the neck with `one_light` and keeps what is narrower than 1.6 mm as "pores". Seen as a step of
   4 % a centimetre under the chin. Not mended.
 - **Cheeks** are 6 mm broader than Lead's picture (153.6 against 147.6), which `features.py` says and no rule of `proof.py` holds. The fit follows 478 marks and three outlines.
-  Not mended. Found on 30 December: `head()` in `picture.py` turns the camera until the outline fits, and so hides it. Seen from the right angle the far cheek stands out 2.6 mm.
-- **The angles of the second and third picture are wrong, and the skin is laid on by them.** The front picture put on the finished head and seen from the other two should
-  land on them. Against optical flow, middle of the skin that both see, mm, as fitted and with the same head turned to its best angle:
-
-  | | three quarters | profile |
-  | --- | --- | --- |
-  | `lead` | 1.2, turned 0.8 | 5.0, turned 1.5 |
-  | `bea` | 1.3, turned 1.2 | 3.3, turned 1.0 |
-  | `grant` | 1.5, turned 1.2 | 3.3, turned 1.4 |
-
-  To be mended first: it needs no new model, and `skin()` lays pictures millimetres beside each other as it is.
+  Mended on him on 30 December: 1.3 mm. `head()` in `picture.py` had turned the camera until the outline fitted, and so hid it.
+- **The angles of the second and third picture were wrong, and the skin is laid on by them.** On all ten. The front picture put on the finished head and seen from the other two should lie on
+  them; middle of the skin that both see, mm (three quarters, profile): `lead` 1.4, 4.5; `grant` 1.5, 4.9; `nell` 1.3, 2.5; `bea` 1.6, 3.6; `mina` 1.4, 6.1; `imogen` 1.4, 6.3;
+  `cass` 1.6, 3.1; `rory` 2.3, 2.7; `vera` 2.0, 4.9; `lucia` 2.8, 4.8. `lay.py` finds the angles, `head()` holds the cameras to them, `proof.py` has two rules for it (1 and 2 mm).
+  **Mended on `lead` alone: 0.65 and 1.3.** The other nine stand in `debts.json`. For each: `gnm_head.py`, `picture.py NAME again`, `make.py NAME from shell`, some fifteen minutes, then
+  look at them. Without GNM Lead came to 0.72 and 1.36.
+- **Still off on the new Lead:** ears stand out a little further than in his picture, the crease under the chin is there, brows rise half a millimetre more, the jaw is 1.5 mm narrower than the
+  finder of faces says, whose marks lie on his neck there. Not drawn again in a page, nor moving.
+- **`tiers.py`, detail from three quarters, is not to be trusted.** Strands and the wall behind the far cheek were counted as skin; without them the number still jumps from one way of measuring
+  to the next (.36 to .55 for one and the same drawing). From the front it holds: .52 before, .50 now, so the new shape brought no finer skin.
 - **GNM, Google's head model, tried on those three** (Apache 2.0, weights too; v4, 30 December 2026). As a body: no. A preview of 21 December, twice our points, no learned
   correction of bent joints, and clothes, clips, hair and skins all lie on MHR. As a finder of shapes: yes. Its 729 marks and its fitter, one face for three pictures, each head at its
   best angle, skin off in mm (ours, GNM, and GNM's shape carried onto our mesh):
@@ -110,8 +109,8 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
 
   Outlines are mixed: at that angle Lead's far cheek goes from 2.6 to 0.6 mm, Grant's from 1.2 to 1.5. **Give it the real lens** (`far` times `s0` pixels): with the one it
   guesses, Lead's cheek was 5 mm off, worse than ours. Its numbers went to 7.6 where 3 is usual. Four minutes a person without a graphics card, 3.4 GB of weights.
-  What is missing: the carrying over is rough. Eyelids come out round or folded, ears do not move, Lead's throat got 6 mm worse. Nobody has been drawn with it in the engine. The scripts are in the
-  private repository, `history/gnm-trial/`. Its teeth, tongue and expressions were not tried.
+  Now `gnm_head.py`, and `Guide` in `picture.py` draws our mesh towards it: lids, ears and everything below the neck stay ours. Its pull and the older marks and outlines together folded the jaw,
+  so those count a quarter where there is a guide. The first trial's scripts are in the private repository, `history/gnm-trial/`. Its teeth, tongue and expressions were not tried.
 - **The catch-light** of a portrait is a lamp a hand wide. A shader is told a lamp's direction and not its size, the sun's glint on an eye is smaller than a pixel here, and the
   sky's is a sheen that the lid's shade takes most of. Nothing was changed.
 - **To look at:** Bea from three quarters is 15.7 off her skin and far harder than her picture (light against shade 0.74 where the picture has 0.49). Nell from three quarters has
