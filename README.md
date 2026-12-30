@@ -22,6 +22,15 @@ Each folder of `addons/anka_world` is a module. [Its page](addons/anka_world/REA
 - `lab/frame.gd` records camera pose, image size, display luma percentiles and clipping. Use the same camera, scale, exposure and time when comparing versions. Display codes cannot establish physical illumination or visual quality.
 - `lab/flashes.gd` finds spots that light up for one moment, from a row of pictures of an eye that stands still while wind and leaves go on.
 
+## Local queries and player actions
+
+Use [spatial](addons/anka_world/spatial/README.md) for nearby points, footprints,
+spawn checks and interaction rays. [Audio](addons/anka_world/audio/README.md)
+can defer ambient loops and evict unused takes. Feed sightings to
+[stealth](addons/anka_world/stealth/README.md), rest offers to
+[journey](addons/anka_world/journey/README.md) and personal history to
+[regard](addons/anka_world/regard/README.md). Each works independently.
+
 ## Contributing from a game
 
 1. Start with a playable case. Keep inputs, regional assets, story, tuning and game-specific adapters in the game.
