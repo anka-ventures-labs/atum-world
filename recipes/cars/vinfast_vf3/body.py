@@ -6,7 +6,8 @@ from shapely import affinity
 from vehicles import wheels
 from vehicles.shapes import both, even, face, grid, join, lerp, nrm, oval, plate, skin
 from vehicles.vf_series import pressing
-from sheets import BL as bl, STRIP, WS_TOP, band, bonnet, front_bumper, house, rear_bumper, roof
+from shut import guide
+from sheets import STRIP, WS_TOP, band, bonnet, front_bumper, house, rear_bumper, roof
 H = Heap(); L = LINES; T = measured("traces")
 B = band(); HD, HS, RF, FB, RB = bonnet(B), house(), roof(), front_bumper(), rear_bumper()
 from vehicles.crease import Creased
@@ -42,7 +43,7 @@ U, V = B.size
 def past(q): q = A(q, float); q[q[:, 0] < .003, 0] = -.01; q[q[:, 0] > U - .003, 0] = U + .01; return q
 box = [A([(0, 0), (U, 0)]), A([(U, 0), (U, V)]), A([(U, V), (0, V)]), A([(0, V), (0, 0)])]
 belt = L["belt"][L["belt"][:, 2] < .97]
-top = on([(.646, .94, -1.48), (.646, .9615, -1.478)], bl[:-1], [(.722, 1.074, -.70), (.730, 1.072, -.64), (.735, 1.071, -.56), (.735, 1.074, -.42)], belt[belt[:, 2] > -.32])
+top = on(guide(), [(.735, 1.071, -.56), (.735, 1.074, -.42)], belt[belt[:, 2] > -.32])
 k = L["pillar"]; fin = on(belt[-6:], k[6:112], A([(.623, 1.298, 1.218), (.616, 1.299, 1.262), (.618, 1.292, 1.290), (.626, 1.268, 1.311), (.632, 1.216, 1.328), (.634, 1.176, 1.343), (.627, 1.158, 1.364), (.600, 1.151, 1.392), (.565, 1.149, 1.409)]), crop_line("glass_lo", lambda p: (X(p) < .53) & (X(p) > -.02)), [(-.02, 1.1455, 1.453)])
 g_top = crop_line("grille_top", lambda p: X(p) < .665); g_lo = crop_line("grille_lo", lambda p: (X(p) < .70) & (Y(p) < .90) & (X(p) > .50))
 grille = poly(B, on([(-.02, .9585, -1.53)], g_top[::-1], [(.688, .950, -1.458)], [(.7025, .925, -1.46)], g_lo[:: 1], [(-.02, .7165, -1.55)]))

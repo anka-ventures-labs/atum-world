@@ -7,12 +7,21 @@
     "toyota_vios": "cpu",
     "vinfast_ecvan": "cpu",
     "vinfast_ecvan_taxi": "cpu",
+    "vinfast_herio": "cpu",
+    "vinfast_klara_s": "cpu",
     "vinfast_limo": "cpu",
     "vinfast_limo_taxi": "cpu",
     "vinfast_minio": "cpu",
     "vinfast_minio_taxi": "cpu",
+    "vinfast_vento_s": "cpu",
+    "vinfast_vf3": "cpu",
+    "vinfast_vf5": "cpu",
     "vinfast_vf6": "cpu",
-    "vinfast_vfe34": "cpu"
+    "vinfast_vf7": "cpu",
+    "vinfast_vf8": "cpu",
+    "vinfast_vf9": "cpu",
+    "vinfast_vfe34": "cpu",
+    "vinfast_vinbus": "cpu"
   },
   "refit": [
     "defender_110",

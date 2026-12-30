@@ -756,6 +756,11 @@ def run(folder):
         assert 0 < count <= budget, f"{level} has {count} triangles, budget {budget}"
         stray = far.stray_lamps(rows, light, sheet)
         assert not stray, f"{level} has stray lights on {stray}"
+        if name == "vinfast_vfe34":
+            # A bumper facet can swallow one lamp even with both finishes present.
+            for hand in (-1, 1):
+                area = aperture(light, sheet, "beam", hand, -1) * 1.e6
+                assert area > 1000., f"Small {level} headlamp on side {hand} ({area:.1f} mm²)"
         if name == "kia_morning" and level == "far":
             # The high-mounted centre light masks a missing outer ribbon
             # if the test only checks whether a brake material exists.

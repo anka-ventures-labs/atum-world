@@ -344,3 +344,13 @@ On the shared Linux runner the initial 32-sample exterior and assembly took
 491 and 1,391 seconds respectively. Repacking with cached lighting including
 the two traffic meshes and verification took 552 seconds. A cached repeat
 matched all nine files and took 2.06 seconds in the driver.
+
+### Check the side mirrors from the seat
+
+Use `python3 tests/vf7.py` on the assembled folder. The test samples the
+projected glass at 1 mm from the driver's eye, including door trim and
+dashboard obstructions. The former black cover hid over 94% of the left
+aperture. Returning the case behind the existing glass and seating the
+indicator on that surface exposed 99.93% left and 99.01% right in the
+packed pilot. This checks the line of sight. The in-game reflected scene
+still needs a moving inspection.

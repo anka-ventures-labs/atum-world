@@ -68,18 +68,22 @@
  "finishes": {
   "paint": {
    "kind": "paint",
-   "rough": 0.42,
    "pigment": "#e3e4e3",
    "metal": 0.02,
-   "flake": 0.2
+   "flake": 0.2,
+   "rough": 0.34,
+   "coat_roughness": 0.17,
+   "gap": 0.267
   },
   "windscreen": {
    "kind": "glass",
-   "passes": 0.55
+   "passes": 0.55,
+   "outside_specular": 0.55
   },
   "rearscreen": {
    "kind": "glass",
-   "passes": 0.2
+   "passes": 0.2,
+   "outside_specular": 0.43
   },
   "tint": {
    "kind": "glass",
@@ -87,19 +91,22 @@
    "ahead": [
     0.24,
     0.45
-   ]
+   ],
+   "outside_specular": 0.42
   },
   "lens": {
    "kind": "glass",
    "passes": 0.88,
    "tint": "#ffffff",
-   "lamp": true
+   "lamp": true,
+   "outside_specular": 0.27
   },
   "smoke": {
    "kind": "glass",
    "passes": 0.8,
    "tint": "#ffffff",
-   "lamp": true
+   "lamp": true,
+   "outside_specular": 0.4
   },
   "net": {
    "kind": "trim",

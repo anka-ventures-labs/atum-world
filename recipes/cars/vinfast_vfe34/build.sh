@@ -20,4 +20,4 @@ export TAXI=1 ASSET="$WORK/whole_taxi"
 assemble variant "$@"
 cd "$HERE/../../.."
 "$P" -m tools.vehicles.variant "$WORK/whole_taxi" "$WORK/vinfast_vfe34" "$WORK/vinfast_vfe34_taxi" "$@" --without caps_paint
-"$P" -m tools.vehicles.far --match-contact --far-limit .00065 --far-tread "$WORK/vinfast_vfe34" "$WORK/vinfast_vfe34_taxi"
+"$P" -m tools.vehicles.far --match-contact --far-limit .0012 --far-tread --priority-lamp beam "$WORK/vinfast_vfe34" "$WORK/vinfast_vfe34_taxi"
