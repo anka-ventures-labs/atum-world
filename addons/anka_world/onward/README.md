@@ -40,6 +40,8 @@ When `road.incremental` is true (default in web exports without threads), `road.
 
 A stretch read that way has its ground first. If the look has `plants`, `growth.json`, `growth.bin` and the floor's picture are fetched after it is shown and the plants stand then; `road.brings(id, "roadside.json")` tells others (`streets/roadside.gd`) that a file of the stretch travels, to be asked of `road.later` under `road.folder/id/`.
 
+A local or staged picture can be any `Texture2D` supported by the ground material. Native projects may supply a `CompressedTexture2D` from the import cache. The web courier still hands the reader an `ImageTexture`. Both move into the stretch by reference, without a pixel readback or second texture.
+
 ## Why the world moves
 
 Numbers of 32 bits place a thing to a millimetre within some 8 km, and to 3 cm after 400. So every stretch counts metres from its own middle. Whoever goes 16 m over an end is in the next, and in that frame everything
