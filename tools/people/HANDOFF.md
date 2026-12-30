@@ -91,8 +91,8 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
 - **The angles of the second and third picture were wrong, and the skin is laid on by them.** On all ten. The front picture put on the finished head and seen from the other two should lie on
   them; middle of the skin that both see, mm (three quarters, profile): `lead` 1.4, 4.5; `grant` 1.5, 4.9; `nell` 1.3, 2.5; `bea` 1.6, 3.6; `mina` 1.4, 6.1; `imogen` 1.4, 6.3;
   `cass` 1.6, 3.1; `rory` 2.3, 2.7; `vera` 2.0, 4.9; `lucia` 2.8, 4.8. `lay.py` finds the angles, `head()` holds the cameras to them, `proof.py` has two rules for it (1 and 2 mm).
-  **Mended on `lead` alone: 0.65 and 1.3.** The other nine stand in `debts.json`. For each: `gnm_head.py`, `picture.py NAME again`, `make.py NAME from shell`, some fifteen minutes, then
-  look at them. Without GNM Lead came to 0.72 and 1.36.
+  **Mended on `lead` alone: 0.7 and 1.5.** The other nine stand in `debts.json`. For each: `gnm_head.py`, `picture.py NAME again`, `make.py NAME from shell`, some fifteen minutes, then
+  look at them. At the end of `head()`, before lids and ears, Lead came to 0.65 and 1.33 with GNM and to 0.72 and 1.36 without.
 - **Still off on the new Lead:** ears stand out a little further than in his picture, the crease under the chin is there, brows rise half a millimetre more, the jaw is 1.5 mm narrower than the
   finder of faces says, whose marks lie on his neck there. Not drawn again in a page, nor moving.
 - **`tiers.py`, detail from three quarters, is not to be trusted.** Strands and the wall behind the far cheek were counted as skin; without them the number still jumps from one way of measuring
