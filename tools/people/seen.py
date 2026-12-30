@@ -80,3 +80,8 @@ def joined(old, new, part, F):
 def closer(X, share, out):
     """Ears that reach `out` metres from the middle of the head, x = 0: laid nearer to the skull or further off, about where they grow from it. `share`: 1 on an ear, 0 off it. Gives how far they reached, too."""
     ear = share > .9; x = np.abs(X[:, 0]); was, root = float(np.quantile(x[ear], .99)), float(np.quantile(x[ear], .05)); k = float(np.clip((out-root)/max(was-root, 1e-4), .45, 1.3)); Y = X.copy(); Y[:, 0] = np.sign(X[:, 0])*np.where(x > root, root+(x-root)*(1+(k-1)*share), x); return Y, was
+
+
+def painted_over(taken, mended, least=14, beside=9):
+    """Where a picture was painted over by hand or tool, and a few pixels round it: `taken` as it was, `mended` as it is used."""
+    return cv2.dilate((np.abs(taken.astype(int)-mended.astype(int)).max(2) > least).astype(np.uint8), np.ones((beside, beside), np.uint8)) > 0

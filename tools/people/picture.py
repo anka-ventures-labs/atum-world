@@ -547,6 +547,7 @@ def skin(NAME, how):
         if 'ear' in how: less[int(b_[1]):int(b_[3]), int(b_[0]):int(b_[2])] = False
         stray |= less
     a = cv2.inpaint(a, cv2.dilate(stray.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))), 7, cv2.INPAINT_TELEA)
+    painted = painted_over(cv2.imread(ROOT+f'pictures/{NAME}/face.png'), cv2.imread(ROOT+NAME+'/face_skin.png')) if clear else np.zeros(a.shape[:2], bool)          # where a ring was painted out of an ear another picture knows better: as skin like any other it stayed on the neck as the ghost of a ring
     for i in range(3):
         r, t, s = Z[f'r{i}'].astype(np.float32), Z[f't{i}'].astype(np.float32), float(Z[f's{i}']); z = (P-top)@r.T; k = far/(far-z[..., 2]); px = np.stack([t[0]+z[..., 0]*k*s, t[1]-z[..., 1]*k*s], 2).astype(np.float32); eye = (top+np.array([0, 0, far], np.float32)@r).astype(np.float32); to = eye-P; to /= np.linalg.norm(to, axis=2, keepdims=True); face = (to*N).sum(2).astype(np.float32); on = m & (face > .12); hit = np.zeros(m.shape, bool); hit[on] = scene.run((P[on]+N[on]*.0012).astype(np.float32), to[on].astype(np.float32)) >= 0; see = on & ~hit
         # hair: dark, and hanging together with the crown
@@ -561,6 +562,7 @@ def skin(NAME, how):
                 end = outer-6 if y >= level-long*.10 else M[8, 0] if y > min(M[105, 1], M[334, 1])-long*.06 else inner-6; x = np.where(thin[y, cut[i]:cut[i+1]] | (hair[y, cut[i]:cut[i+1]] > 0))[0]+cut[i]; x = x[x < end] if left else x[x > 2*M[1, 0]-end]
                 if len(x): top_ = y > min(M[105, 1], M[334, 1])-long*.06 and y < level-long*.10; bad_[y, cut[i]:int(min(x.max()+14, M[8, 0] if top_ else 1e9))] = left; bad_[y, int(max(x.min()-14, M[8, 0] if top_ else 0)):cut[i+1]] |= not left          # beside the brows no further than the middle: the other brow begins there
         if i == 2: bad_ |= y_ < level+long*.04
+        bad_ |= painted & (y_ > level+long*.42) & (np.abs(x_-M[1, 0]) > long*.42 if i < 2 else x_ < M[152, 0]-long*.45)
         if i == 2 and 'ear' in how: b = how['ear']; bad_[int(b[1])-4:int(b[3])+6, int(b[0])-6:int(b[2])+8] = False; bad[int(b[1]):int(b[3])+4, int(b[0])-2:int(b[2])+4] &= hair[int(b[1]):int(b[3])+4, int(b[0])-2:int(b[2])+4] > 0
         bad |= cv2.dilate(worn, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))) > 0          # on an ear too
         shirt = np.zeros(a.shape[:2], np.uint8); shirt[:, cut[i]:cut[i+1]] = hairmask.classes(a[:, cut[i]:cut[i+1], ::-1].astype(np.float32))[..., hairmask.CLOTH] > .4; shirt[:int(M[152, 1])] = 0; row = np.where(shirt[:, cut[i]:cut[i+1]].sum(1) > 15)[0]; bad_ |= y_ > (row.min()-10 if len(row) else 1e9)

@@ -2151,3 +2151,12 @@ The country suite exposed two offline scan fixtures that still implemented the o
   same fault and stand in `debts.json`.
 - `tiers.py` leaves out hair and the wall when it looks at skin.
 - Into Atum World: all of it, tested on a made-up head. In the private library: Lead, and nobody else.
+
+## People: ten new faces · 30 December 2026
+
+- All ten were made again with their cameras where the pictures were taken from and GNM's shape to go by. Cheeks that were 6 to 12 mm too broad on eight of them are 0 to 5 now. Ears are where the
+  pictures have them: those of `cass` and `lucia` had been sunk in their cheeks. Nothing below a neck moved.
+- `grant`, `bea`, `nell` and `lead` hold all 47 rules; six have small debts. `lucia` is hardly better and `nell` better in some things and worse in others: `tools/people/HANDOFF.md`.
+- Mended on the way: a profile counts for more than marks and takes in the bare forehead; the shape to go by ends at the brows; ears stand off as far as GNM's; what was painted out of a
+  picture is no skin.
+- In the private library: everybody. Hair is still slabs, skin no finer, and none of them was seen in a page or moving.

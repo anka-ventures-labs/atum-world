@@ -1,39 +1,25 @@
 {
- "bea": {
-  "front picture, off the three quarters": 1.58,
-  "front picture, off the profile": 3.63
- },
  "cass": {
-  "eyes, white beside the cheek": -0.12,
-  "front picture, off the three quarters": 1.62,
-  "front picture, off the profile": 3.06
- },
- "grant": {
-  "front picture, off the three quarters": 1.47,
-  "front picture, off the profile": 4.94
+  "front picture, off the three quarters": 1.02
  },
  "imogen": {
-  "front picture, off the three quarters": 1.39,
-  "front picture, off the profile": 6.25
+  "front picture, off the profile": 2.43,
+  "front picture, off the three quarters": 1.13
  },
  "lucia": {
-  "front picture, off the three quarters": 2.84,
-  "front picture, off the profile": 4.83
+  "front picture, off the three quarters": 2.15,
+  "front picture, off the profile": 2.95
  },
  "mina": {
-  "front picture, off the three quarters": 1.44,
-  "front picture, off the profile": 6.06
- },
- "nell": {
-  "front picture, off the three quarters": 1.26,
-  "front picture, off the profile": 2.45
+  "front picture, off the profile": 2.26,
+  "front picture, off the three quarters": 1.0
  },
  "rory": {
-  "front picture, off the three quarters": 2.33,
-  "front picture, off the profile": 2.71
+  "front picture, off the three quarters": 1.56,
+  "locks bend at their joints": 28.34
  },
  "vera": {
-  "front picture, off the three quarters": 2.01,
-  "front picture, off the profile": 4.85
+  "front picture, off the three quarters": 1.47,
+  "front picture, off the profile": 2.04
  }
 }

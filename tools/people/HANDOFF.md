@@ -91,10 +91,29 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
 - **The angles of the second and third picture were wrong, and the skin is laid on by them.** On all ten. The front picture put on the finished head and seen from the other two should lie on
   them; middle of the skin that both see, mm (three quarters, profile): `lead` 1.4, 4.5; `grant` 1.5, 4.9; `nell` 1.3, 2.5; `bea` 1.6, 3.6; `mina` 1.4, 6.1; `imogen` 1.4, 6.3;
   `cass` 1.6, 3.1; `rory` 2.3, 2.7; `vera` 2.0, 4.9; `lucia` 2.8, 4.8. `lay.py` finds the angles, `head()` holds the cameras to them, `proof.py` has two rules for it (1 and 2 mm).
-  **Mended on `lead` alone: 0.7 and 1.5.** The other nine stand in `debts.json`. For each: `gnm_head.py`, `picture.py NAME again`, `make.py NAME from shell`, some fifteen minutes, then
-  look at them. At the end of `head()`, before lids and ears, Lead came to 0.65 and 1.33 with GNM and to 0.72 and 1.36 without.
-- **Still off on the new Lead:** ears stand out a little further than in his picture, the crease under the chin is there, brows rise half a millimetre more, the jaw is 1.5 mm narrower than the
-  finder of faces says, whose marks lie on his neck there. Not drawn again in a page, nor moving.
+  **All ten were made again on 30 December.** Finished heads, before and now, mm:
+
+  | | three quarters | profile | cheeks too broad |
+  | --- | --- | --- | --- |
+  | `lead` | 1.4, 0.7 | 4.5, 1.5 | 6.0, 1.4 |
+  | `grant` | 1.5, under 1 | 4.9, under 2 | 8.2, 0.9 |
+  | `bea` | 1.6, under 1 | 3.6, under 2 | 6.4, 3.0 |
+  | `nell` | 1.3, under 1 | 2.5, under 2 | 6.4, 4.7 |
+  | `cass` | 1.6, 1.02 | 3.1, under 2 | -0.8, -0.1 |
+  | `mina` | 1.4, 1.00 | 6.1, 2.3 | 7.7, 3.7 |
+  | `imogen` | 1.4, 1.1 | 6.3, 2.4 | 7.7, -0.4 |
+  | `rory` | 2.3, 1.6 | 2.7, under 2 | 5.6, 1.0 |
+  | `vera` | 2.0, 1.5 | 4.9, 2.04 | 12.2, 4.4 |
+  | `lucia` | 2.8, 2.2 | 4.8, 3.0 | 2.9, 2.1 |
+
+  "Under" is what `proof.py` lets through. What is over it stands in `debts.json`. `rory` and `lucia` smile in their second picture and in no other: their skin cannot lie on itself.
+- **Two of the ten did not come out of `make.py NAME from shell` as they are.** `rory`: with the hair traced anew a lock floated on her forehead and dark roots lay on a temple, so she has
+  her old `scan`, `views`, `guides`, `roots`, `labels` and `fine` files and only `grow` was run on the new head. Her locks bend 28.3 degrees where 28 is the most. `lead`: made a second
+  time his fringe was worse and his eyes 1.2 mm too far apart, so he is the first new one with his ears laid nearer by `seen.closer`. Run from `shell` again, both have to be looked at.
+- **Look at everybody.** The proof passed over a floating fleck, the ghost of an ear ring and a wrong fringe. `nell` got a truer nose and jaw and a face 2 mm too long, and paler freckles; her
+  features as a whole are further off than before (.56 of what is fine, .38 before). `lucia` is hardly better. `bea` has a faint smudge under the ear where her ring was.
+- **One at a time.** `hair.py` and `skin` take 7 GB each, GNM as much: beside each other on 16 GB one was killed.
+- **Still off on the new Lead:** the crease under the chin. Nobody of the ten was drawn again in a page, nor moving.
 - **`tiers.py`, detail from three quarters, is not to be trusted.** Strands and the wall behind the far cheek were counted as skin; without them the number still jumps from one way of measuring
   to the next (.36 to .55 for one and the same drawing). From the front it holds: .52 before, .50 now, so the new shape brought no finer skin.
 - **GNM, Google's head model, tried on those three** (Apache 2.0, weights too; v4, 30 December 2026). As a body: no. A preview of 21 December, twice our points, no learned

@@ -704,6 +704,12 @@ def ears_that_stand_off():
     o_ = np.argsort(np.abs(X[:, 0])); assert (np.diff(np.abs(Y[:400, 0])[o_]) > -1e-12).all() and (np.sign(Y[:400, 0]) == np.sign(X[:, 0])).all()
 
 
+def a_ring_painted_out():
+    """What was painted over in a picture is known, with its rim; grain that a file loses is none of it."""
+    from seen import painted_over
+    a_ = np.full((60, 80, 3), 120, np.uint8); b_ = a_+np.random.default_rng(1).integers(0, 9, a_.shape).astype(np.uint8); b_[20:30, 40:50] = 200; m_ = painted_over(a_, b_); assert m_[20:30, 40:50].all() and m_[17, 45] and not m_[:12].any() and m_.sum() < 400, m_.sum()
+
+
 def where_a_camera_stood():
     """A made-up head with spots on it, seen from three places. A camera that was believed to stand 6 degrees further round is found again by the skin, also on a head whose cheeks are a little wrong."""
     import lay, cv2
@@ -725,6 +731,7 @@ def where_a_camera_stood():
 
 a_face_beside_its_picture()
 ears_that_stand_off()
+a_ring_painted_out()
 a_new_head_on_the_old_body()
 where_a_camera_stood()
 a_page()
