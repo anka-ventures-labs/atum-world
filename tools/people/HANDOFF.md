@@ -87,7 +87,31 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
   tone, where `skin()` in `picture.py` takes skin that it sees at a slant, evens the neck with `one_light` and keeps what is narrower than 1.6 mm as "pores". Seen as a step of
   4 % a centimetre under the chin. Not mended.
 - **Cheeks** are 6 mm broader than Lead's picture (153.6 against 147.6), which `features.py` says and no rule of `proof.py` holds. The fit follows 478 marks and three outlines.
-  Not mended.
+  Not mended. Found on 30 December: `head()` in `picture.py` turns the camera until the outline fits, and so hides it. Seen from the right angle the far cheek stands out 2.6 mm.
+- **The angles of the second and third picture are wrong, and the skin is laid on by them.** The front picture put on the finished head and seen from the other two should
+  land on them. Against optical flow, middle of the skin that both see, mm, as fitted and with the same head turned to its best angle:
+
+  | | three quarters | profile |
+  | --- | --- | --- |
+  | `lead` | 1.2, turned 0.8 | 5.0, turned 1.5 |
+  | `bea` | 1.3, turned 1.2 | 3.3, turned 1.0 |
+  | `grant` | 1.5, turned 1.2 | 3.3, turned 1.4 |
+
+  To be mended first: it needs no new model, and `skin()` lays pictures millimetres beside each other as it is.
+- **GNM, Google's head model, tried on those three** (Apache 2.0, weights too; v4, 30 December 2026). As a body: no. A preview of 21 December, twice our points, no learned
+  correction of bent joints, and clothes, clips, hair and skins all lie on MHR. As a finder of shapes: yes. Its 729 marks and its fitter, one face for three pictures, each head at its
+  best angle, skin off in mm (ours, GNM, and GNM's shape carried onto our mesh):
+
+  | | three quarters | profile |
+  | --- | --- | --- |
+  | `lead` | 0.83, 0.58, 0.64 | 1.48, 1.26, 1.42 |
+  | `bea` | 1.18, 0.78, 0.81 | 1.02, 0.86, 0.98 |
+  | `grant` | 1.20, 0.74, 0.69 | 1.36, 0.93, 1.04 |
+
+  Outlines are mixed: at that angle Lead's far cheek goes from 2.6 to 0.6 mm, Grant's from 1.2 to 1.5. **Give it the real lens** (`far` times `s0` pixels): with the one it
+  guesses, Lead's cheek was 5 mm off, worse than ours. Its numbers went to 7.6 where 3 is usual. Four minutes a person without a graphics card, 3.4 GB of weights.
+  What is missing: the carrying over is rough. Eyelids come out round or folded, ears do not move, Lead's throat got 6 mm worse. Nobody has been drawn with it in the engine. The scripts are in the
+  private repository, `history/gnm-trial/`. Its teeth, tongue and expressions were not tried.
 - **The catch-light** of a portrait is a lamp a hand wide. A shader is told a lamp's direction and not its size, the sun's glint on an eye is smaller than a pixel here, and the
   sky's is a sheen that the lid's shade takes most of. Nothing was changed.
 - **To look at:** Bea from three quarters is 15.7 off her skin and far harder than her picture (light against shade 0.74 where the picture has 0.49). Nell from three quarters has

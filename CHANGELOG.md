@@ -2134,3 +2134,9 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - Known and not mended, with where each comes from, in `tools/people/HANDOFF.md`, "Seen close": the skin under a chin, cheeks 6 mm too broad on Lead, the catch-light of an eye, and
   hair, which is still slabs behind its finer ends.
 - Stays out: nothing. In the private library: every person's eyes painted anew, Lead's and Grant's hair grown again.
+
+## People: whose head fits a picture better, ours or Google's · 30 December 2026
+
+- GNM's head was fitted to three pictures each of `lead`, `bea` and `grant` and measured beside ours. Its shape lies better on all three, and the better part of our own error is the
+  angle at which we think the second and third picture were taken. Numbers and what is missing: `tools/people/HANDOFF.md`, "Seen close".
+- Into Atum World: the finding, a lesson, and a line in `SOURCES.md`. No tool changed yet. The trial's scripts stay in the private repository until they are more than a trial.
