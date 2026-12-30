@@ -16,22 +16,26 @@
  "finishes": {
   "paint": {
    "kind": "paint",
-   "rough": 0.42,
    "pigment": "#10b4b4",
    "metal": 0.05,
-   "flake": 0.2
+   "flake": 0.2,
+   "rough": 0.34,
+   "coat_roughness": 0.17,
+   "gap": 0.24
   },
   "roof": {
    "kind": "paint",
-   "rough": 0.42,
    "pigment": "#10b4b4",
    "metal": 0.05,
-   "flake": 0.2
+   "flake": 0.2,
+   "rough": 0.34,
+   "coat_roughness": 0.17,
+   "gap": 0.24
   },
   "cover": {
    "kind": "trim",
-   "pigment": "#111214",
-   "rough": 0.3,
+   "pigment": "#191b1e",
+   "rough": 0.34,
    "metal": 0.0
   },
   "sign": {
