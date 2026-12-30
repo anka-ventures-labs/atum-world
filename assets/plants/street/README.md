@@ -1,6 +1,6 @@
 # Plants of a tropical street
 
-Trees, palms, shrubs, hedges and grass for `addons/anka_world/planting`, first made for Vinhomes Ocean Park in Hanoi. Built by [recipes/plants/street](../../../recipes/plants/street). All sources are CC0: [CREDITS.md](CREDITS.md).
+Trees, palms, shrubs, hedges and grass for `addons/anka_world/planting`, first made for Vinhomes Ocean Park in Hanoi. Built by [recipes/plants/street](../../../recipes/plants/street). [CREDITS.md](CREDITS.md) lists the CC0 scans and the photograph used only for measurements.
 
 ```sh
 python3 engine.py add ENGINE assets/plants/street          # into game/assets/plants/street
@@ -29,11 +29,15 @@ That is for a town that `finish/` dresses. By hand: `grove.open("res://assets/pl
 | `bloom` | Red flowers, one metre | 0.5 m | 2 | 334 | 14 | grown out of leaves, LeafSet024 |
 | `bloom_white` | White flowers, one metre | 0.5 m | 2 | 334 | 14 | grown out of leaves, LeafSet024 |
 | `fan_low` | Fan palm without a stem | 2.1 m | 2 | 2,192 | 530 | grown out of leaves, Foliage006 |
-| `coconut` | Coconut palm | 11.1 to 11.2 m | 2 | 12,640 | 1,490 | grown out of leaves, Foliage006 |
+| `coconut` | Coconut palm with a flared foot and rings | 11.09 to 11.25 m | 2 | 14,292 to 14,404 | 1,546 | grown out of leaves, Foliage006 |
+| `coconut_young` | Coconut palm, 4.9 m to its first fronds | 9.83 m | 1 | 20,178 | 2,485 | grown out of leaves, Foliage006 |
+| `canna` | Narrow flowering clump, one of three in flower | 1.16 to 1.25 m | 3 | 2,416 to 2,536 | 576 to 648 | bent blades from [Anthurium Botany 01](https://polyhaven.com/a/anthurium_botany_01) |
 | `royal` | Royal palm | 12.7 to 12.9 m | 2 | 9,144 | 1,074 | grown out of leaves, Foliage006 |
 | `fan` | Fan palm with a skirt of old leaves | 8.8 to 9.0 m | 3 | 3,792 | 914 | grown out of leaves, Foliage006 |
 
-- **No scan is of the species that stands in Hanoi.** Height, breadth and colour are of the real plant where a photograph gave them and estimated elsewhere, the leaf is not. What is which stands in `from` of the recipe.
+- The scans are stand-ins. Photographs gave some of the heights, breadths and colours. See the recipe for estimates.
+- `coconut_young` and `canna` share the existing `coconut` and `ground_cover` atlases. Place them sparingly in small groups as they keep their middle meshes past the last switch. The two mature coconut palms still use their original crowns and far cards.
+- The mature coconut palms had 12,640 triangles near and 1,490 in the middle. The wider foot, stem normals and upper 2.65 m of shallow ridges add 1,652 to 1,764 triangles near and 56 in the middle per drawn instance. The far draw costs the same.
 - Colour of `hedge_low` and `ground_cover`: from one photograph under a closed sky, beside kerb and asphalt whose brightness was assumed.
 - `street_b`: its leaflets are finer than a pixel from some ten metres on and run together, so it reads as a tree with larger leaves.
 - Turn hedges by lot, half round or not: each variant shows its own part of the face, and a row then does not beat.

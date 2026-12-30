@@ -29,6 +29,55 @@ around = lambda posts=(): g.Around(houses, streets, unary_union([roads, pond]), 
 one = lambda rows, **more: {p.kind: p for p in g.plan(rows, around(**more), KINDS)}
 
 
+def beside_gate():
+    # A drawing seen from the street gives the left or right of a gate.
+    # Reverse the fence and rotate it. Its point order cannot define "right".
+    yard = g.Plot({"kind": "school", "shape": box(-25, -25, 25, 25)},
+                  g.Around([], [], Polygon()), {"panel": {"long": 3.6}}, None)
+    for turn, sign in ((0., -1), (2.13, 1)):
+        along = np.array([math.cos(turn), -math.sin(turn)])
+        gate = {"at": [4., -8.], "turn": turn, "wide": 7., "post": .5}
+        wall = LineString([gate["at"] + sign * x * along for x in (12., 4.)])
+        other = LineString([gate["at"] - sign * x * along for x in (4., 12.)])
+        both = unary_union([wall, other])
+        place = {**gate}
+        yard.how["panel"]["side"] = "left" if sign < 0 else "right"
+        remains = yard.panel(place, both)
+        assert place["panel"]["side"] == sign
+        assert np.allclose(place["panel"]["at"], gate["at"] + sign * 5.8 * along)
+        assert abs(remains.length - both.length + 3.6) < 1e-6
+        assert yard.panel(gate, other) is None and "panel" not in gate
+        del yard.how["panel"]["side"]
+        assert yard.panel(place, other) is not None and place["panel"]["side"] == -sign
+    yard.how["panel"]["side"] = "south"
+    with np.testing.assert_raises(ValueError):
+        yard.panel(gate, both)
+
+
+beside_gate()
+
+
+def covered_doors():
+    houses = [(box(-16, -20, 16, -12), "hall", 9.), (box(-10, 10, 10, 18), "gym", 7.)]
+    around = g.Around(houses, [])
+
+    def school(**how):
+        plot = g.Plot({"kind": "school", "shape": box(-30, -30, 30, 30)},
+                      around, {"porch": True, **how}, None)
+        assert plot.cut(Polygon())
+        plot.lay()
+        return plot
+
+    plain, covered = school(), school(covered=["hall"])
+    assert len(plain.things) == 2 and covered.things == plain.things[1:]
+    assert plain.ways and plain.paths.equals_exact(covered.paths, 1e-6)
+    assert school(covered=["elsewhere"]).things == plain.things
+    assert school().things == plain.things
+
+
+covered_doors()
+
+
 def shut(plot):
     """Every way over the outline is a wall, a gate or a house."""
     edge = unary_union([LineString(c) for c in plot.rows]).buffer(0.2)

@@ -2,6 +2,7 @@
 #   python3 tests/fronts.py WORK TOWN ...   only gives fronts to towns that tests/streets.py has made there
 #   python3 tests/fronts.py WORK   writes WORK/fronts-a, WORK/fronts-b and WORK/fronts-styles.json for tests/anka_fronts.gd
 import json
+import random
 import math
 import sys
 from pathlib import Path
@@ -11,7 +12,7 @@ from shapely.geometry import Point, Polygon
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from tools.fronts.bake import FIELDS, bake, outlines, tidy
+from tools.fronts.bake import FIELDS, Bake, bake, outlines, tidy
 
 STYLES = {
     "skins": {"brick": {"metres": 1.0, "rough": 0.9}, "bright": {"rough": 0.3}},
@@ -95,7 +96,41 @@ def check(folder, houses, out, chosen):
     return len(strips)
 
 
+def traced():
+    """The two walls can have the same length. Only the surveyed one gets counted windows."""
+    work = Bake(STYLES, STYLES["kinds"])
+    edges = np.array([[[0, 0], [10, 0]], [[10, 0], [10, 10]]])
+    roles = [("front", 10.), ("front", 10.)]
+    zones = [(0., 3., 4, {"front": "blank"}, None)]
+    line = {"zone": 0, "from": [10, 9.97], "to": [10, 0], "cells": [["sash", 3.0], ["blank", 7.0]],
+            "bands": [{"floors": 1, "palette": "cold"}, {"floors": 3}]}
+    marked = work.traced(edges, roles, zones, [line])
+    assert list(marked) == [1] and len(zones) == 1
+    work.wall(0, "red", *edges[1], marked[1], "front", random.Random(9))
+    strips = work.strips[0]
+    assert [r[12] for r in strips] == [work.kinds[k] for k in ["blank", "sash"] * 2]
+    assert [r[13] for r in strips] == [work.palettes[k] for k in ["cold"] * 2 + ["red"] * 2]
+    assert [(r[7], r[11], r[14], r[16]) for r in strips] == [(0, 0, 1, 7), (0, 7, 1, 3), (3, 0, 3, 7), (3, 7, 3, 3)]
+    doorway = {"cells": [["door", 5.5], ["blank", 4.5]], "floors": 1}
+    alternate = {**line, "bands": [doorway, {"floors": 3}]}
+    plan = work.traced(edges, roles, zones, [alternate])
+    work.wall(1, "red", *edges[1], plan[1], "front", random.Random(9))
+    assert [r[12] for r in work.strips[1]] == [work.kinds[k] for k in ["blank", "door", "blank", "sash"]]
+    for change in [{"to": [11, 0]}, {"cells": [["blank", 11.0]]}, {"cells": [["sash", 1], ["blank", 9]]},
+                   {"zone": 1}, {"bands": [{"floors": 3}]}, {"bands": [{"floors": 4, "palette": "missing"}]},
+                   {"cells": [["shed", float("nan")]]}, {"from": [10, 0]}]:
+        try: work.traced(edges, roles, zones, [{**line, **change}])
+        except ValueError: continue
+        raise AssertionError(change)
+    for er, lines in [(roles, [line, line]), ([("front", 10.), ("party", 10.)], [line])]:
+        try: work.traced(edges, er, zones, lines)
+        except ValueError: continue
+        raise AssertionError("two traces or a party wall")
+    print("PASS a measured wall, a reversed ring, two bands and ten bad traces")
+
+
 def main(work):
+    traced()
     work = Path(work)
     row = []
     for k in range(18):

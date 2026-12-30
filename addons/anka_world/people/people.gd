@@ -63,10 +63,42 @@ func _init(library: String, which := "game") -> void:
 	var path := folder.path_join("textures/tones.json")
 	if FileAccess.file_exists(path): _tones = JSON.parse_string(FileAccess.get_file_as_string(path))
 	path = folder.path_join("looks.json")
-	if FileAccess.file_exists(path): looks = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if FileAccess.file_exists(path):
+		var entries = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if entries is Dictionary:
+			for name in entries:
+				if entries[name] is Dictionary: looks[name] = entries[name]
 	for look: Dictionary in looks.values():
 		if look.has("hair_color"): look.hair_color = Color(look.hair_color)
 		for slot in look.get("dye", {}): look.dye[slot] = Color(look.dye[slot])
+
+
+# The same inventory for assembly and for deciding whether to offer a look in the first place.
+static func _inventory(look: Dictionary) -> Dictionary:
+	var body := String(look.get("body", ""))
+	var ids := {"body": "body." + body, "clips": "clips." + String(look.get("moves", "f")), "pieces": {}}
+	for slot in SLOTS:
+		if look.has(slot): ids[slot] = "garment.%s.%s" % [look[slot], body]
+	if look.has("hair"): ids.hair = "hair.%s.%s" % [look.hair, body]
+	for id in look.get("wear", []): ids.pieces[id] = "piece.%s.%s" % [id, body]
+	return ids
+
+
+## Is every part of the advertised outfit installed? No errors or partial undressing for an old index.
+## Like person(), this assumes a trusted local library. It does not check the contents of resources.
+func offers(id: String) -> bool:
+	if not looks.has(id) or not looks[id].get("body", ""): return false
+	var ids := _inventory(looks[id])
+	var files: Array = ids.pieces.values()
+	ids.erase("pieces")
+	files.append_array(ids.values())
+	for file: String in files:
+		if not file.is_valid_filename() or not ResourceLoader.exists(_path(file)): return false
+	return true
+
+
+func _path(id: String) -> String:
+	return folder.path_join(version).path_join(id + ".res")
 
 
 ## Names on offer: kind is "body", "garment", "hair" or "piece".
@@ -181,18 +213,28 @@ func _keep(one: Actor, look: Dictionary, grips: Array) -> void:
 func part(id: String) -> Resource:
 	_lock.lock()
 	if not _parts.has(id):
-		var path := folder.path_join(version).path_join(id + ".res")
+		var path := _path(id)
 		_parts[id] = ResourceLoader.load(path) if ResourceLoader.exists(path) else null
 		if _parts[id] == null: push_error("No such part of a person: " + path)
+	var found: Resource = _parts[id]
 	_lock.unlock()
-	return _parts[id]
+	return found
 
 
 func texture(name: String) -> Texture2D:
 	_lock.lock()
 	if not _textures.has(name): _textures[name] = _picture(name)
+	var found: Texture2D = _textures[name]
 	_lock.unlock()
-	return _textures[name]
+	return found
+
+
+## After leaving a group of visitors behind. People still on screen keep their own resources.
+func forget() -> void:
+	_lock.lock()
+	_textures.clear()
+	_parts.clear()
+	_lock.unlock()
 
 
 func _picture(name: String) -> Texture2D:
@@ -240,8 +282,9 @@ func person(look: Dictionary) -> Actor:
 func _person(look: Dictionary) -> Actor:
 	for word in look:
 		if not word in WORDS: push_warning("A person's description does not know \"%s\"" % word)
-	var body := part("body." + String(look.get("body", "")))
-	var clips := part("clips." + String(look.get("moves", "f")))
+	var order := _inventory(look)
+	var body := part(order.body)
+	var clips := part(order.clips)
 	if body == null or clips == null: return null
 	var out := Actor.new()
 	out.wants = look.duplicate(true)
@@ -265,7 +308,7 @@ func _person(look: Dictionary) -> Actor:
 	var worn := {}
 	for slot in SLOTS:
 		if not look.has(slot): continue
-		var garment := part("garment.%s.%s" % [look[slot], look.body])
+		var garment := part(order[slot])
 		if garment and garment.about.get("slot", slot) != slot: push_error("%s goes in the slot \"%s\", not \"%s\"" % [look[slot], garment.about.slot, slot])
 		elif garment: worn[slot] = garment
 	for id in dyes:
@@ -313,10 +356,10 @@ func _person(look: Dictionary) -> Actor:
 		if slot == "feet": out.tread = _tread(garment.surfaces.cloth.arrays, about.bones)
 		out.under = maxf(out.under, garment.about.get("under", 0.0))
 	if look.has("hair"):
-		var hair := part("hair.%s.%s" % [look.hair, look.body])
+		var hair := part(order.hair)
 		if hair: style(out, rig, skin, hair, look)
 	for id in look.get("wear", []):
-		var piece := part("piece.%s.%s" % [id, look.body])
+		var piece := part(order.pieces[id])
 		if piece and not _buried(piece, hides.values()): out.wear(id, piece, _piece(piece, dyes.get(id)))
 	out.flesh = body.surfaces.body.arrays
 	out.setup(about, clips)
@@ -402,9 +445,10 @@ static func _tread(arrays: Array, bones: Array) -> Dictionary:
 ## every direction: rings from its rim to the top, and how far down the rim
 ## runs. Returns the surface and what is hidden of it.
 func _pressed(from: Dictionary, look: Dictionary) -> Array:
+	var order := _inventory(look)
 	var out := PackedByteArray()
 	for id in look.get("wear", []):
-		var piece := part("piece.%s.%s" % [id, look.body])
+		var piece := part(order.pieces[id])
 		if piece == null or not piece.about.has("dome"): continue
 		var at := _vector(piece.about.dome[0])
 		var rings: Array = piece.about.dome[1]

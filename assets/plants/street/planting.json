@@ -696,8 +696,8 @@
      "height": 11.25,
      "reach": 4.6,
      "triangles": [
-      12640,
-      1490
+      14404,
+      1546
      ]
     },
     {
@@ -707,8 +707,8 @@
      "height": 11.09,
      "reach": 4.6,
      "triangles": [
-      12640,
-      1490
+      14292,
+      1546
      ]
     }
    ],
@@ -810,6 +810,83 @@
    "bark_scan": [
     "bark_fan.bark.bin",
     1.86
+   ]
+  },
+  "coconut_young": {
+   "variants": [
+    {
+     "mesh": "coconut_young_0.glb.bin",
+     "far": -1,
+     "side": 11.752,
+     "height": 9.83,
+     "reach": 5.65,
+     "trunk_vertices": [
+      1860,
+      120
+     ],
+     "triangles": [
+      20178,
+      2485
+     ]
+    }
+   ],
+   "leaf": "coconut.leaf.bin",
+   "bark": "bark_rings",
+   "bark_tone": [
+    0.52,
+    0.47,
+    0.4
+   ],
+   "form": "palm",
+   "bark_scan": [
+    "bark_rings.bark.bin",
+    1.3
+   ]
+  },
+  "canna": {
+   "leaf": "ground_cover.leaf.bin",
+   "leaf_n": "ground_cover.leaf_n.bin",
+   "form": "shoots",
+   "bark": null,
+   "bark_tone": [
+    0.79,
+    0.28,
+    0.07
+   ],
+   "variants": [
+    {
+     "mesh": "canna_0.glb.bin",
+     "far": -1,
+     "side": 1.518,
+     "height": 1.25,
+     "reach": 0.73,
+     "triangles": [
+      2536,
+      648
+     ]
+    },
+    {
+     "mesh": "canna_1.glb.bin",
+     "far": -1,
+     "side": 1.518,
+     "height": 1.25,
+     "reach": 0.73,
+     "triangles": [
+      2416,
+      576
+     ]
+    },
+    {
+     "mesh": "canna_2.glb.bin",
+     "far": -1,
+     "side": 1.518,
+     "height": 1.16,
+     "reach": 0.73,
+     "triangles": [
+      2416,
+      576
+     ]
+    }
    ]
   }
  }

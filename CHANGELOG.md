@@ -1427,3 +1427,14 @@ The audit checks for an unexpected wheel light even if the actual lamp is still 
 The shared recipe helpers
 also replace a bus builder's import of another car. The comparison produced identical body and sheet
 bytes before adjusting the bus itself.
+## Shore, grounds and street detail · 30 December 2026
+
+Shared with Atum World. Reuse the shoreline rail, supported entrance, traced elevation
+courses, garden gates and lamps, planting groups and close visitor selection in another
+place by supplying its own data. The camera utilities preserve roll and can reject
+mismatched captures. See the module guides under tools and addons/anka_world.
+The wardrobe readers come from the existing people draft. Private outfits stay external.
+
+Tested the rail and frontage fixtures, coordinate checks and fallback figures. A full
+game comparison at both quality settings and performance on player hardware remain
+open at this checkpoint. Keep the map outline and the underlying source licences intact.

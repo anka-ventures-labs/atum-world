@@ -147,6 +147,9 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_visitors.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA VISITORS OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 200 --script tests/anka_cast.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA CAST OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_gathering.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA GATHERING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
@@ -387,6 +390,15 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d to
   python3 tests/streets.py "$work"
   python3 tests/streets_sources.py build
   python3 tests/grounds.py
+  python3 tests/view_poses.py
+  python3 tests/frontages.py
+  "${GODOT:-godot}" --headless --path . --quit-after 120 --script tests/anka_gardens.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep "^GARDEN FURNITURE OK" "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  python3 tests/shores.py
+  "${GODOT:-godot}" --headless --path . --quit-after 120 --script tests/anka_rail.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep "^ANKA RAIL OK" "$log"
+  if grep -q "ERROR:" "$log"; then exit 1; fi
   python3 tests/finish.py "$work"
   python3 tests/town_checks.py "$work"
   "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_finish.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
@@ -468,6 +480,7 @@ python3 tests/shader_names.py
 python3 tests/shader_places.py
 python3 tests/circles.py
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL, cv2' 2>/dev/null && [ -d tools/streets/node_modules ]; then
+  python3 tests/planted_borders.py
   python3 tests/planting.py "$work" >"$work/plants.log" 2>&1 & light=$!
   python3 tests/scanned_plants.py "$work" >"$work/scanned.log" 2>&1 || { cat "$work/scanned.log"; exit 1; }
   grep '^PASS' "$work/scanned.log"

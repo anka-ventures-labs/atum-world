@@ -44,6 +44,20 @@ for v, (at, focal) in stand.items():
     c.c[7:] = -0.06, 0.01
     real[v] = c
 some = rng.uniform((-0.8, 0.3, -2), (0.8, 1.8, 2), (40, 3))
+# Carry the same solved lens into the game for a van or a tall building. The second camera leans.
+for size_ in [(1600, 900), (600, 960)]:
+    for up in [[0, 1, 0], [.25, .91, -.16]]:
+        view = {"at": [10, 1.5, -5], "look": [0., 3., 7.], "up": up, "fov": 57.}
+        one = photos.Camera.from_view(view, size_)
+        two = photos.Camera.from_view(one.view(), size_)
+        np.testing.assert_allclose(one.project(some)[0], two.project(some)[0], atol=1e-9)
+        np.testing.assert_allclose(one.project(view["look"])[0][0], np.array(size_)/2, atol=1e-9)
+        edge = np.array(two.view()["up"]) * np.linalg.norm(np.subtract(view["look"], view["at"])) * np.tan(np.radians(57/2))
+        np.testing.assert_allclose(one.project(edge + view["look"])[0][0], [size_[0]/2, 0], atol=1e-9)
+for bad in ({"at": view["look"]}, {"fov": 182}, {"up": [0, 0, 0]}):
+    try: photos.Camera.from_view({**view, **bad}, (640, 480))
+    except ValueError: continue
+    raise AssertionError("Invalid view accepted")
 way = real["left"].sight(real["left"].project(some)[0])
 ideal = some - real["left"].place
 assert ((way * ideal).sum(1) / np.linalg.norm(ideal, axis=1)).min() > 1 - 1e-10, "sight undoes project"

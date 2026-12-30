@@ -19,6 +19,22 @@ import bar
 from tools.finish import dress, views
 from tools.finish.land import CODE, FINISH, Land
 
+def traced_windows():
+    trace = {"from": [1, 2], "to": [8, 2], "cells": [["balcony", 7.0]],
+             "bands": [{"palette": "balcony", "floors": 1, "cells": [["pane", 7.0]]}, {"floors": 2}]}
+    walls = {"named": {"second": {"style": "flat", "traces": [trace]}, "first": "flat"},
+             "kinds": {"balcony": {"deep": 1.5}, "pane": {}}, "styles": {"flat": {"zones": []}},
+             "dress": {"flat": {"washing": .37, "shut": .27}}}
+    fitted = dress.suited(walls)
+    actual, = fitted["named"]["second"]["traces"]
+    assert fitted["named"]["first"] == "flat" and trace["cells"][0][0] == "balcony"
+    assert actual["cells"] == [["balcony of flat", 7.0]] and actual["bands"][0]["palette"] == "balcony"
+    assert fitted["kinds"]["balcony of flat"]["washing"] == .37 and actual["bands"][1] == {"floors": 2}
+    assert actual["bands"][0]["cells"] == [["pane of flat", 7.0]]
+    assert fitted["kinds"]["pane of flat"]["shut"] == .27 and "washing" not in fitted["kinds"]["pane of flat"]
+
+
+traced_windows()
 work = Path(sys.argv[1])
 
 
