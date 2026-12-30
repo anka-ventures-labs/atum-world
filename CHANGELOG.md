@@ -2171,3 +2171,14 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - All ten have it. One picture of 1 MB in place of ten of 57 together. 28,000 to 100,000 triangles a head: about as many as before, fewer for `cass` and half for `imogen`, more for `bea`.
 - Without `fine` no hair changes: `grant` and `cass`, grown again before they had it, were the same to the last number.
 - Into Atum World: all of it, with tests on the sheet, on the colours and on what the game tells a material. In the private library: ten heads of hair.
+
+## People: hair as high on top as in the picture · 30 December 2026
+
+- Four of ten were flat on top: `mina` by 20 mm, `imogen` and `vera` by 17, `lucia` by 12. The solved outside of their hair was right to 3 mm, but for `lucia`; it was lost when locks were grown.
+- `groom.py`: locks begin in the closed layer and not on the skull (`seated`), which lies no further than `groove` under the outside. A hairline that three heads had on their crown is gone. The
+  crown is evened in millimetres. `higher` lifts what was solved too low, and lowers
+  what stands too high. `grant` and `cass` were right and keep their roots on the skull (`seated` 0).
+- `proof.py`: hair lower on top than in the picture, from the front, and higher, from the side; 10 mm at most each. On the hair as it was the first finds those four and nobody else.
+- `mina`: neutral black, and hair that falls past the temples on both sides as in her front picture. Her other two pictures have one ear free: they disagree, and the front was followed.
+- Into Atum World: all of it, with a test on made-up heads. The private library gets the new heads of hair once the owner has looked at them.
+

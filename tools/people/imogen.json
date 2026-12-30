@@ -100,7 +100,7 @@
   "lower": 0.03,
   "beside": 1.2,
   "before": 1.0,
-  "rise": 0.009,
+  "rise": 0.004,
   "fore": [
    0,
    0.9
@@ -116,10 +116,11 @@
   ],
   "contrast": 1.0,
   "fine": 1,
-  "tousle": 0.008,
+  "tousle": 0.004,
   "tufts": 0.22,
   "under": 0.4,
-  "groove": 0.005
+  "groove": 0.001,
+  "higher": -0.002
  },
  "teeth": {
   "show": 2.3,

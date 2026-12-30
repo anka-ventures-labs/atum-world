@@ -87,8 +87,7 @@ renderer and in a desktop's simple one, and measures it: see "Seen close" below.
   For the next one: `"fine": 1`, then the quick preview (`quick.py NAME`) until the shape is right, and only then the engine, because the preview shows hair lighter and glossier than it is. What
   went wrong before it went right: `rows` made fewer breaks waves (`locks bend at their joints` says so; hanging waves want 80); locks 14 mm broad look painted, 8 to 10 mm and twice as many do
   not; a bob wants `blunt` .3 or .45, and curls that grew out next to none.
-  Still off, and older than this: `rory` has bare skin at one temple behind her fringe, `imogen` and `nell` a square hairline, `grant` no lock that falls over his forehead, `mina` front
-  pieces that end at the temple and a brown tone where her picture is blue-black, `lead` a hard front hairline, `lucia` and `vera` too little height. On all of them the large shape of tufts is missing.
+  Still off, and older than this: `rory` has bare skin at one temple behind her fringe, `imogen` and `nell` a square hairline, `grant` no lock that falls over his forehead, `lead` a hard front hairline. On all of them the large shape of tufts is missing.
 - **Under the chin** the head's picture has what no camera saw: a dark line along the jaw, a paler plate below it and crescents of stretched skin, each a few hundredths of the
   tone, where `skin()` in `picture.py` takes skin that it sees at a slant, evens the neck with `one_light` and keeps what is narrower than 1.6 mm as "pores". Seen as a step of
   4 % a centimetre under the chin. Not mended.
