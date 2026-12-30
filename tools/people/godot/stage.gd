@@ -7,6 +7,9 @@ extends SceneTree
 ## light: "sun" (as is), "shade" (sky alone), "room" (one lamp, dim walls) or "studio" (white walls all
 ## round and a wide lamp before the face, as portraits are taken: for laying beside a photograph. So bright
 ## that skin comes out as light as its own picture).
+## shadows: false leaves the lamps' shadows out. The simple renderer on a desktop adds a lamp that casts one to the picture as a
+## screen shows colours, and everything it shines on comes out too light and too pale; a page mends that for the sun
+## (tools/play/web/renderer.js), and without the shadow a desktop adds as a page does. See tiers.py.
 ## With `film` it is a film, made with godot --fixed-fps 30: a list of
 ## [second, method of the actor, arguments ...] for `seconds`. "@Chair" stands for
 ## the prop of that name, `things` puts props down, `follow` keeps the camera with
@@ -18,6 +21,13 @@ extends SceneTree
 
 const People := preload("res://addons/anka_world/people/people.gd")
 const Props := preload("res://addons/anka_world/people/props.gd")
+## The open sky of "sun" and "shade", and how wide Godot draws the sun into it.
+const SKY := {"sky_top_color": Color(0.30, 0.47, 0.74), "sky_horizon_color": Color(0.72, 0.79, 0.86), "ground_horizon_color": Color(0.62, 0.60, 0.57), "ground_bottom_color": Color(0.36, 0.33, 0.30)}
+const SUN_IN_THE_SKY := 30.0
+## Frames that a sky is given after it has changed, before a picture is taken in its light. With 4 a face in "shade" behind a
+## "studio" sheet was nearly twice as light as alone, 135 against 71 of 255; with 60 the same.
+const SETTLE := 24
+var _lit := ""
 var stage: SubViewport
 var camera: Camera3D
 var people: RefCounted
@@ -39,6 +49,7 @@ func run() -> void:
 		if sheets[name].has("film") or sheets[name].has("people"): await film(sheets[name], args[3].path_join(name))
 		else: await sheet(sheets[name], args[3].path_join(name + ".png"))
 		print(name)
+	print("STAGE DONE")
 	quit()
 
 
@@ -53,10 +64,7 @@ func light() -> void:
 	air = env
 	var sky := Sky.new()
 	var dome := ProceduralSkyMaterial.new()
-	dome.sky_top_color = Color(0.30, 0.47, 0.74)
-	dome.sky_horizon_color = Color(0.72, 0.79, 0.86)
-	dome.ground_horizon_color = Color(0.62, 0.60, 0.57)
-	dome.ground_bottom_color = Color(0.36, 0.33, 0.30)
+	for part in SKY: dome.set(part, SKY[part])
 	sky.sky_material = dome
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
@@ -106,9 +114,10 @@ func set_light(kind: String) -> void:
 	sun.light_angular_distance = 25.0 if kind == "studio" else 0.0
 	sun.look_at_from_position(Vector3(0.15, 0.75, 1.0) if kind == "studio" else Vector3(0.6, 0.8, 0.9), Vector3.ZERO)
 	var dome: ProceduralSkyMaterial = air.sky.sky_material
-	if kind == "studio":
-		for part in ["sky_top_color", "sky_horizon_color", "ground_horizon_color", "ground_bottom_color"]: dome.set(part, Color(0.70, 0.705, 0.71))
-		dome.sun_angle_max = 0.0
+	# Every sheet gets the sky of its own light. A studio's grey walls stayed up for whatever came after it in the same run, and a
+	# face in "shade" was twice as light behind a studio sheet as alone.
+	for part in SKY: dome.set(part, Color(0.70, 0.705, 0.71) if kind == "studio" else SKY[part])
+	dome.sun_angle_max = 0.0 if kind == "studio" else SUN_IN_THE_SKY
 	lamp.visible = kind == "room"
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if kind == "room" else Environment.AMBIENT_SOURCE_SKY
 	air.ambient_light_color = Color(1.0, 0.88, 0.74)
@@ -118,6 +127,14 @@ func set_light(kind: String) -> void:
 
 func sheet(s: Dictionary, path: String) -> void:
 	set_light(s.get("light", "sun"))
+	# The light of a sky follows a change of that sky over many frames. The first sky of a run is there at once.
+	if _lit != "" and _lit != s.get("light", "sun"):
+		for i in SETTLE:
+			await process_frame
+			RenderingServer.force_draw(false)
+	_lit = s.get("light", "sun")
+	sun.shadow_enabled = bool(s.get("shadows", true))
+	lamp.shadow_enabled = sun.shadow_enabled
 	var size := Vector2i(s.get("size", [480, 800])[0], s.get("size", [480, 800])[1])
 	stage.size = size
 	camera.fov = s.get("fov", 30.0)
@@ -161,7 +178,9 @@ func sheet(s: Dictionary, path: String) -> void:
 	var rows := ceili(frames.size() / float(cols))
 	var out := Image.create(size.x * cols, size.y * rows, false, frames[0].get_format())
 	for i in frames.size(): out.blit_rect(frames[i], Rect2i(Vector2i.ZERO, size), Vector2i((i % cols) * size.x, (i / cols) * size.y))
-	out.save_png(path)
+	# A page has no folder to write to: it is handed the picture, and tools/people/page.py takes it from there.
+	if OS.has_feature("web"): JavaScriptBridge.download_buffer(out.save_png_to_buffer(), path.get_file(), "image/png")
+	else: out.save_png(path)
 	set_up.free()
 	who.free()
 

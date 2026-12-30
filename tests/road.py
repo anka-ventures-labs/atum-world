@@ -94,6 +94,9 @@ def cut(road):
     for name in ("tops", "far", "far_ground", "far_photo"): (road.at / f"sources/stretches/two/{name}.json").write_text("{}")
     onward.onward(plan, road.at / "sources/stretches", ask=lambda kind, box: [] if kind.endswith("dsm") else ask(kind, box))
     assert not (road.at / "sources/stretches/two/tops.json").exists(), "the surface of an earlier run is taken for that of the new survey"
+    mixed = onward.onward({**plan, "lengths": {"three": 640}}, road.at / "mixed", ask=ask)
+    k = road.along
+    assert [m["own"][k + 2] - m["own"][k] for m in mixed[1:]] == [LONG, 640]
     made = onward.onward(plan, road.at / "sources/stretches", ask=ask)
     assert [m["id"] for m in made] == ["one", "two", "three"]
     side = 3 if road.along else 2
@@ -511,12 +514,18 @@ def bends():
     """A road that goes over the end of its first stretch, comes back and goes on, one that has nowhere to go on, and one that wanders off."""
     plane = Plane(41.0, -7.0)
     degrees = lambda p: (plane.lon + p[0] / plane.east, plane.lat - p[1] / plane.north)
-    def cut(spots, names=["two"], east=256, **more):
+    def cut(spots, names=["two"], east=256, span=LONG, lengths=None, **more):
         spots = np.array(spots, float)
         s = np.r_[0, np.cumsum(np.hypot(*np.diff(spots, axis=0).T))]
         way = np.column_stack([np.interp(np.arange(0, s[-1], 10), s, spots[:, k]) for k in (0, 1)])
         box = [plane.lat - 960 / plane.north, plane.lon - 320 / plane.east, plane.lat + 960 / plane.north, plane.lon + 320 / plane.east]
-        return onward.cut([degrees(p) for p in way], {"id": "one", "box": box, "own": [-192, -512, east, 256]}, LONG, [192, 256], names, more, OVER)[0]
+        return onward.cut([degrees(p) for p in way], {"id": "one", "box": box, "own": [-192, -512, east, 256]}, span, [192, 256], names, more, OVER, lengths)[0]
+    # No room for a longer last stretch. A proposed extension may not move
+    # the outgoing target of the last stretch that the survey could cover.
+    back = [(0, -900), (0, 1190), (115, 1190), (115, 805), (165, 805), (165, 1850)]
+    intact = cut(back, span=640)
+    missing = cut(back, ["two", "three"], span=640, lengths={"three": 1280})
+    assert len(intact) == 2 and intact == missing, "an uncut extension moved the previous target"
     made = cut([(0, -900), (0, 420), (100, 420), (100, 100), (200, 100), (200, 2400)])
     assert [m["id"] for m in made] == ["one", "two"] and made[0]["on"][0][1] == 756 and abs(made[0]["on"][0][0] - 200) < 1, ("whoever goes on is sent back", made[0])
     x, z = (a + b for a, b in zip(made[1]["on"][0], made[1]["at"]))
@@ -542,6 +551,16 @@ def bends():
     try: onward.onward({**line, "more": {"tow": {"west": 64}}}, None, 0)
     except SystemExit as said: assert "tow" in str(said)
     else: raise AssertionError("a slip of the pen goes unnoticed")
+    # One smaller stretch on a surveyed road. The first join is fixed, and the next stretch resumes the normal length.
+    lengths = {"three": 512}
+    base = (line["line"], line["first"], 640, line["beside"], ["two", "three", "four"])
+    plain = onward.cut(*base)[0]
+    short = onward.cut(*base, lengths=lengths)[0]
+    assert short[:2] == plain[:2] and [edges(m)[3] - edges(m)[1] for m in short[1:]] == [640, 512, 640]
+    for wrong in ({"three": 0}, {"three": 301}, {"tree": 384}):
+        try: onward.onward({**line, "lengths": wrong}, None, 0)
+        except SystemExit: pass
+        else: raise AssertionError(f"accepted {wrong}")
     # South, east and with ground added in the north once more over that of the first.
     turn = [(0, -900), (0, 700), (2400, 700)]
     made = cut(turn, ["two", "three"], 768)

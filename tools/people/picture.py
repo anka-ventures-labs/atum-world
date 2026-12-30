@@ -252,6 +252,37 @@ def carried(marks, seen, other, X, F, top, far):
     reach = np.where(h['primID'] >= 0, h['tfar'], np.median(h['tfar'][h['primID'] >= 0])); p = eye+d*reach[:, None]; return onto(p, other, top, far)
 
 
+class Guide:
+    """The shape of a face that gnm_head.py found, for our own mesh to go by. Marks of the front picture say which place is which, the surface says the rest. Not the skull, whose shape under hair nobody has seen, not the lids, which whole() lays on the
+    eyeballs, not the ears, which find_ear has measured, and not what lies further than a centimetre from it."""
+    def __init__(self, path, F, hd, base, soft):
+        Z = np.load(path); self.px, self.deep, self.G, self.F = Z['px'], Z['depth'], Z['F'].astype(np.int64), F; at = base[hd].mean(0); caps = np.load('data/mhr_eyes.npz'); eyes = [base[caps['loop_'+s]].mean(0) for s in 'lr']
+        ear = (np.abs(base[:, 0]) > .05) & (np.hypot((base[:, 2]-at[2]+.0716)/.017, (base[:, 1]-at[1]+.0123)/.026) < 2.); lid = np.min([np.linalg.norm(base-e, axis=1) for e in eyes], 0) < .021
+        smooth_ = lambda v: (lambda t: t*t*(3-2*t))(np.clip(v, 0, 1)); from_ear = np.hypot((base[:, 2]-at[2]+.0716)/.017, (base[:, 1]-at[1]+.0123)/.026)-2.; from_lid = np.min([np.linalg.norm(base-e, axis=1) for e in eyes], 0)-.021          # it lets go over a centimetre or two: where it ended at once there was a ridge
+        self.share = smooth_(soft)*smooth_((eyes[0][1]+.044-base[:, 1])/.030)*np.where(np.abs(base[:, 0]) > .05, smooth_(from_ear/1.2), 1.)*smooth_(from_lid/.008); self.use = np.where(hd & (self.share > .02) & ~ear & ~lid)[0]; self.near, self.marks, self.left, self.ears, self.G_ = None, None, float('nan'), Z['ears'], None
+
+    def meet(self, q, t, s, far, marks, tri, w):
+        """Which place of it each point goes to now. q: our points before the front camera."""
+        import lay; from fit import nearest
+        eye = np.array([0, 0, far]); way = np.stack([(self.px[:, 0]-t[0])/(s*far), -(self.px[:, 1]-t[1])/(s*far), -np.ones(len(self.px))], 1); G = eye+way*self.deep[:, None]; look_ = np.stack([(marks[:, 0]-t[0])/(s*far), -(marks[:, 1]-t[1])/(s*far), -np.ones(len(marks))], 1)
+        hit, P = lay.Head(G, self.G).sight(eye, look_); ours = (q[tri]*w[..., None]).sum(1); free = hit & np.isin(tri, self.use).all(1); k = float(np.median((far-ours[free, 2])/(far-P[free, 2]))); G, P = eye+k*(G-eye), eye+k*(P-eye); self.G_ = G          # how far away it stands a picture does not say
+        n_ = np.cross(G[self.G[:, 1]]-G[self.G[:, 0]], G[self.G[:, 2]]-G[self.G[:, 0]]); n_ /= np.linalg.norm(n_, axis=1, keepdims=True)+1e-12; n_ *= np.sign(np.median(n_[nearest(P[free], G, self.G)[1], 2])); N = normals(q, self.F)[self.use]; d, i, _, c = nearest(q[self.use], G, self.G); good = (d < .012) & ((N*n_[i]).sum(1) > .5)
+        self.marks = (torch.as_tensor(np.where(free)[0]), T(P[free])); self.near = (torch.as_tensor(self.use[good]), T(c[good]), T(n_[i[good]]), T(self.share[self.use[good]]*np.clip((.012-d[good])/.004, 0, 1))); self.left = 1000*float(np.median(d[good])) if good.any() else float('nan')
+
+    def ears_out(self, r, top):
+        """How far from the middle of the head the ears reach, metres."""
+        x = (self.G_[self.ears]@r+top)[:, 0]; return float((np.quantile(x, .995)-np.quantile(x, .005))/2)
+
+    def off(self, q, tri, w):
+        i, P = self.marks; j, c, n, u = self.near; h = torch.nn.functional.huber_loss; a = ((q[tri[i]]*w[i][..., None]).sum(1)-P)*1000; b = ((q[j]-c)*n).sum(1)*1000
+        return .5*h(a, torch.zeros_like(a), reduction='none', delta=3.).sum(1).mean()+4.*(u*h(b, torch.zeros_like(b), reduction='none', delta=3.)).sum()/u.sum()
+
+
+def views(NAME, how):
+    """The three pictures of the face for gnm_head.py, which runs elsewhere."""
+    a, cut, _ = panels(ROOT+f'pictures/{NAME}/face.png'); L = landmarks(a, cut)[0]; eyes = float(np.linalg.norm(L[468]-L[473])); np.savez_compressed(ROOT+NAME+'/gnm_views.npz', a=a, cut=np.array(cut), lens=2.2*eyes/how.get('pupils', .064)); print('lens of %.0f pixels' % (2.2*eyes/how.get('pupils', .064)))
+
+
 def head(NAME, how):
     import scipy.sparse as sp
     W = dict(np.load(ROOT+NAME+'/person.npz', allow_pickle=True)); F, part = W['F'].astype(np.int64), W['part']; m = MHR.from_files(folder='mhr/assets', device=torch.device('cpu'), lod=1); a, cut, masks = panels(ROOT+f'pictures/{NAME}/face.png'); L2 = landmarks(a, cut); print('faces found:', [x is not None for x in L2])
@@ -260,6 +291,9 @@ def head(NAME, how):
     weight = np.ones(len(ok)); weight[np.isin(ok, OVAL)] = .15; weight[np.isin(ok, LIDS)] = how.get('lids', 8.); keep = part[F[f][:, 0]] == 'head'; weight = T(weight*keep); idc0 = T(W['idc']); idc = idc0.clone().requires_grad_(True); P = T(W['pose']); hd = np.isin(part, ['head']); top = T(W['rest'][hd].mean(0)); body_ = torch.arange(45) < 20
     # the profile, from under the hair to the neck: the side of the outline that looks ahead
     l, n = outline(masks[2], 1); prof = L2[2] if L2[2] is not None else None; eye_y = np.mean([x[[33, 263], 1].mean() for x in L2[:2] if x is not None]); chin_y = np.mean([x[152, 1] for x in L2[:2] if x is not None]); tall = chin_y-eye_y; ahead = l[:, 0] > l[(l[:, 1] > eye_y) & (l[:, 1] < chin_y)][:, 0].max()-tall*1.0; c = ahead & (l[:, 1] > eye_y-tall*how.get('brow', -.02)) & (l[:, 1] < chin_y+tall*.30); line, way = l[c][::2], n[c][::2]
+    import lay; bare_ = lay.bare(a, cut); below_ = line          # and the forehead, as far up as it is bare: held by nothing it grew out over the brows
+    in_ = (l-n*9).round().astype(int); up_ = ahead & (l[:, 1] <= eye_y-tall*how.get('brow', -.02)) & (l[:, 1] > eye_y-tall*.75) & (l[:, 0] > below_[:, 0].max()-tall*.45) & bare_[in_[:, 1].clip(0, a.shape[0]-1), in_[:, 0].clip(0, a.shape[1]-1)]; print('forehead in the profile: %d points of its outline' % up_.sum())
+    if up_.sum() > 15: line, way = np.vstack([line, l[up_][::2]]), np.vstack([way, n[up_][::2]])
     l1, n1 = outline(masks[1], 1); e1, c1 = (np.mean(L2[1][[33, 263], 1]), L2[1][152, 1]) if L2[1] is not None else (0, 0); far_cheek = (l1[:, 0] > np.median(l1[:, 0])) & (n1[:, 0]*np.sign(n1[l1[:, 0].argmax(), 0]) > .2) & (l1[:, 1] > e1) & (l1[:, 1] < c1-.10*(c1-e1)); far_cheek &= ~hair_beside(a, cut, 1, l1, masks[1], L2[1], np.linalg.norm(L2[0][468]-L2[0][473])/.063) if L2[0] is not None and L2[1] is not None else False; cheek, cway = l1[far_cheek][::2], n1[far_cheek][::2]; print('far cheek: %d points of its outline' % len(cheek))          # from three quarters, the far side of the face against the ground
     eyes_ = float(np.linalg.norm(L2[0][468]-L2[0][473])); px = eyes_/how['pupils'] if how.get('pupils') else face_scale(NAME, W, L2[0]) or eyes_/.0640; print('one metre is %.0f pixels here, his pupils are %.1f mm apart' % (px, 1000*eyes_/px)); r = torch.tensor([[0, 0, 0], [0, .6, 0], [0, 1.5708, 0]], dtype=torch.float32, requires_grad=True); mid = [np.mean(x[[33, 263], 0]) if x is not None else line[:, 0].max()-.09*px for x in L2]; t = torch.tensor([[x, eye_y+.02*px] for x in mid], dtype=torch.float32, requires_grad=True); size = torch.tensor([px]*3, dtype=torch.float32, requires_grad=True); far = 2.2
     # `head`: how much larger the head is than the body model makes it for this body. It grows about the joint it turns on, and the neck goes over into it
@@ -276,7 +310,7 @@ def head(NAME, how):
     def look(p, i): q = (p-top)@rodrigues(r[i]).T; k = far/(far-q[:, 2]); return torch.stack([t[i, 0]+q[:, 0]*k*size[i], t[i, 1]-q[:, 1]*k*size[i]], 1), q
     under_ = np.where(hd & (base[:, 2] > base[hd][:, 2].max()-.090) & (base[:, 1] < base[hd][:, 1].min()+.075) & (np.abs(base[:, 0]) < .045))[0]          # the chin and what is under it, as far as the throat
     beside_ = np.where(hd & (base[:, 2] > base[hd][:, 2].max()-.105) & (np.abs(base[:, 0]) < .074) & (base[:, 1] < base[hd][:, 1].min()+.11))[0]          # cheeks and jaw, without the ears
-    def errors(p, out=.2):
+    def errors(p, out=.2, marks=1.):          # `marks`: how much the finder's marks and the far cheek count beside the profile, which is an edge that anybody can see
         e, seen_ = 0, []
         for i in range(2):
             if L2[i] is None: continue
@@ -288,13 +322,13 @@ def head(NAME, how):
                 qb, _ = look(p[torch.as_tensor(beside_)], 0); short = reaching(qb, L2[0][[361, 288, 397, 365, 379, 136, 172, 58, 132, 150]], L2[0][152, 0], size[0].item()*.0016)/size[0]*1000; e = e+how.get('jaw_out', 1.)*out*torch.nn.functional.huber_loss(short, torch.zeros_like(short), reduction='none', delta=4.).mean(); seen_.append(float(short.detach().abs().mean()))
             if i == 1: nose = T(p.detach().numpy()[F[f]].mean(1)-top.numpy()); g = g*T((nose[:, 0] < .012).float() if False else (np.asarray(nose[:, 0]) < .02)*1.)*T((~np.isin(ok, OVAL))*1.)          # what lies beyond the nose is guessed by the finder
             e = e+(g*torch.nn.functional.huber_loss(d, torch.zeros_like(d), reduction='none', delta=4.).sum(1)).sum()/weight.gt(0).sum(); seen_.append(float((d.detach().norm(dim=1)*g).sum()/g.sum()))
-        idx = np.where(hd | (part == 'neck'))[0]; q, z = look(p[torch.as_tensor(idx)], 2); v = q.detach().numpy(); s = v[:, 0]; o = np.lexsort((-s, (v[:, 1]/2).round())); _, u = np.unique((v[o, 1]/2).round(), return_index=True); u = o[u]; u = u[(v[u, 1] > line[:, 1].min()-6) & (v[u, 1] < line[:, 1].max()+6)]; d, j = cKDTree(np.c_[v[u]]).query(line); g = T(np.clip(2-d/25, 0, 1)); x = ((q[torch.as_tensor(u[j])]-T(line))*T(way)).sum(1)/size[2]*1000
-        y = (q[torch.as_tensor(u[j])]-T(line))[:, 1]/size[2]*1000; seen_.append(float((x.detach().abs()*g).sum()/g.sum())); e = e+2.*(g*torch.nn.functional.huber_loss(x, torch.zeros_like(x), reduction='none', delta=4.)).mean()
+        e = e*marks; idx = np.where(hd | (part == 'neck'))[0]; q, z = look(p[torch.as_tensor(idx)], 2); v = q.detach().numpy(); s = v[:, 0]; o = np.lexsort((-s, (v[:, 1]/2).round())); _, u = np.unique((v[o, 1]/2).round(), return_index=True); u = o[u]; u = u[(v[u, 1] > line[:, 1].min()-6) & (v[u, 1] < line[:, 1].max()+6)]; d, j = cKDTree(np.c_[v[u]]).query(line); g = T(np.clip(2-d/25, 0, 1)); x = ((q[torch.as_tensor(u[j])]-T(line))*T(way)).sum(1)/size[2]*1000
+        y = (q[torch.as_tensor(u[j])]-T(line))[:, 1]/size[2]*1000; seen_.append(float((x.detach().abs()*g).sum()/g.sum())); e = e+(2. if marks == 1. else 5.)*(g*torch.nn.functional.huber_loss(x, torch.zeros_like(x), reduction='none', delta=4.)).mean()
         if len(cheek) > 20:
-            q1, _ = look(p[torch.as_tensor(idx)], 1); v1 = q1.detach().numpy(); o1 = np.lexsort((-v1[:, 0], (v1[:, 1]/3).round())); _, u1 = np.unique((v1[o1, 1]/3).round(), return_index=True); u1 = o1[u1]; u1 = u1[(v1[u1, 1] > cheek[:, 1].min()-6) & (v1[u1, 1] < cheek[:, 1].max()+6)]; d1, j1 = cKDTree(v1[u1]).query(cheek); x1 = ((q1[torch.as_tensor(u1[j1])]-T(cheek))*T(cway)).sum(1)/size[1]*1000; seen_.append(float(x1.detach().abs().mean())); e = e+1.5*torch.nn.functional.huber_loss(x1, torch.zeros_like(x1), delta=4.)
-        nose_tip = q[torch.as_tensor(int(s.argmax()))] if True else None; tip = line[line[:, 1] < eye_y+tall*.75]; tip = tip[tip[:, 0].argmax()]; near = np.where((v[:, 1] < v[:, 1].max()) & (np.abs(p.detach().numpy()[idx, 0]) < .004) & (v[:, 0] > s.max()-8))[0]; hi = near[v[near, 0].argmax()]; e = e+.6*(((q[int(hi)]-T(tip))/size[2]*1000)**2).sum()/4
+            q1, _ = look(p[torch.as_tensor(idx)], 1); v1 = q1.detach().numpy(); o1 = np.lexsort((-v1[:, 0], (v1[:, 1]/3).round())); _, u1 = np.unique((v1[o1, 1]/3).round(), return_index=True); u1 = o1[u1]; u1 = u1[(v1[u1, 1] > cheek[:, 1].min()-6) & (v1[u1, 1] < cheek[:, 1].max()+6)]; d1, j1 = cKDTree(v1[u1]).query(cheek); x1 = ((q1[torch.as_tensor(u1[j1])]-T(cheek))*T(cway)).sum(1)/size[1]*1000; seen_.append(float(x1.detach().abs().mean())); e = e+1.5*marks*torch.nn.functional.huber_loss(x1, torch.zeros_like(x1), delta=4.)
+        nose_tip = q[torch.as_tensor(int(s.argmax()))] if True else None; tip = below_[below_[:, 1] < eye_y+tall*.75]; tip = tip[tip[:, 0].argmax()]; near = np.where((v[:, 1] < v[:, 1].max()) & (np.abs(p.detach().numpy()[idx, 0]) < .004) & (v[:, 0] > s.max()-8))[0]; hi = near[v[near, 0].argmax()]; e = e+.6*(((q[int(hi)]-T(tip))/size[2]*1000)**2).sum()/4
         return e, seen_
-    chin_at = chin_of(line, *((float(L2[0][[33, 263], 1].mean()), float(L2[0][152, 1])) if L2[0] is not None else (eye_y, chin_y))); chin_at = None if chin_at is None else T(chin_at); chin_row = np.flatnonzero(ok == 199)
+    chin_at = chin_of(below_, *((float(L2[0][[33, 263], 1].mean()), float(L2[0][152, 1])) if L2[0] is not None else (eye_y, chin_y))); chin_at = None if chin_at is None else T(chin_at); chin_row = np.flatnonzero(ok == 199)
     def chin_off(p):          # what stands out furthest of a chin in profile is the front of the chin and no other skin: matched by any point the mesh slid two centimetres under it, and speech would have moved the wrong place
         if chin_at is None or not len(chin_row): return torch.zeros(())
         q, _ = look((p[tri[chin_row]]*w[chin_row][..., None]).sum(1), 2); d = (q-chin_at)/size[2]*1000; return how.get('chin', 1.)*torch.nn.functional.huber_loss(d, torch.zeros_like(d), reduction='none', delta=4.).sum()/4
@@ -314,9 +348,30 @@ def head(NAME, how):
         d = moved(); e, s = errors(p0+d, 2.);          # how far a jaw reaches is a matter of the jaw: asked of the few numbers of a head it bent the nape and the chin
         e = e+chin_off(p0+d)+side(r)+3000*(torch.log(size[:2]/px)**2).sum()+300*(torch.log(size[2]/px)**2)+how.get('smooth', 4e4)*(torch.sparse.mm(Lt, d)**2).sum()+how.get('near', 100.)*(d**2).sum(); o.zero_grad(); e.backward(); o.step()
         if k % 200 == 0 or k == 599: print('points', k, 'off by mm: '+', '.join('%.2f' % x for x in s), 'moved up to %.1f mm' % float(d.norm(dim=1).max()*1000), flush=True)
-    with torch.no_grad(): X = (p0+moved()).numpy().astype(float); cams = [dict(r=rodrigues(r[i]).numpy(), t=t[i].numpy(), s=float(size[i])) for i in range(3)]
+    # where the second and third picture were taken is read off the skin (lay.py) and held: free to turn, a camera hid cheeks that were 5 mm too broad. Then the points once more, with GNM's shape to go by where there is one
+    solid_ = F[np.isin(part, ['head', 'neck'])[F].all(1)]; guide = Guide(ROOT+NAME+'/gnm.npz', F, hd, base, soft.numpy()[:, 0]) if how.get('gnm', 1) and os.path.exists(ROOT+NAME+'/gnm.npz') else None
+    def stood():
+        with torch.no_grad(): X_ = (p0+moved()).numpy().astype(float); c_ = [dict(r=rodrigues(r[i]).numpy().astype(float), t=t[i].numpy().astype(float), s=float(size[i])) for i in range(3)]
+        H_ = lay.Head(X_, solid_); return H_, [c_[0], *(lay.angle(H_, a, bare_, cut, c_, i, top.numpy(), far, line=(line, way) if i == 2 else None) for i in (1, 2))], c_
+    for turn_ in range(how.get('turns', 3)):
+        H_, cams, were = stood(); print('the cameras are turned by %.1f and %.1f degrees; the first picture then lies %s mm off the second and third' % (*(lay.degrees(were[i], cams[i]) for i in (1, 2)), ' and '.join('%.2f' % lay.off(H_, a, bare_, cut, cams, i, top.numpy(), far)[0] for i in (1, 2))), flush=True)
+        with torch.no_grad():
+            for i in (1, 2): r[i] = T(cv2.Rodrigues(cams[i]['r'])[0].ravel()); t[i] = T(cams[i]['t']); size[i] = cams[i]['s']
+        held = [q.detach().clone() for q in (r, t, size)]; o = torch.optim.Adam([{'params': [D], 'lr': .0002}, {'params': [r], 'lr': .001}, {'params': [t, size], 'lr': .2}])
+        for k in range(300):
+            d = moved(); p = p0+d; e, s = errors(p, .2 if guide else 2., .25 if guide else 1.); e = e+chin_off(p)+side(r)          # marks and outlines of old pull at a jaw that the better shape has right: together they fold it
+            e = e+3000*(torch.log(size[:2]/px)**2).sum()+how.get('smooth', 4e4)*(3. if guide else 1.)*(torch.sparse.mm(Lt, d)**2).sum()+how.get('near', 100.)*(.1 if guide else 1.)*(d**2).sum()
+            if guide:
+                q0, z0 = look(p, 0)
+                if k % 50 == 0: guide.meet(z0.detach().numpy().astype(float), t[0].detach().numpy(), float(size[0]), far, L2[0][ok], F[f], w.numpy())
+                e = e+how.get('gnm', 1)*guide.off(z0, tri, w)
+            o.zero_grad(); e.backward(); o.step()
+            with torch.no_grad(): r[1:], t[1:], size[1:] = held[0][1:], held[1][1:], held[2][1:]
+        print('points, cameras held', 'off by mm: '+', '.join('%.2f' % x for x in s), 'moved up to %.1f mm' % float(d.norm(dim=1).max()*1000), 'off the shape to go by %.2f mm' % guide.left if guide else '', flush=True)
+    H_, cams, _ = stood(); print('the first picture lies %s mm off the second and third' % ' and '.join('%.2f' % lay.off(H_, a, bare_, cut, cams, i, top.numpy(), far)[0] for i in (1, 2)))
+    with torch.no_grad(): X = (p0+moved()).numpy().astype(float)
     L2 = [x if x is not None else carried(L2[0], cams[0], cams[i], X, F, top.numpy(), far) for i, x in enumerate(L2)]
-    np.savez(ROOT+NAME+'/face_fit.npz', marks=np.stack([x if x is not None else np.full((478, 2), np.nan) for x in L2]), X=X, top=top.numpy(), far=far, idc=torch.where(body_, idc0, idc).detach().numpy(), **{f'{k}{i}': v for i, c in enumerate(cams) for k, v in c.items()})
+    np.savez(ROOT+NAME+'/face_fit.npz', marks=np.stack([x if x is not None else np.full((478, 2), np.nan) for x in L2]), X=X, top=top.numpy(), far=far, idc=torch.where(body_, idc0, idc).detach().numpy(), **{f'{k}{i}': v for i, c in enumerate(cams) for k, v in c.items()}, **({'ears_out': guide.ears_out(cams[0]['r'], top.numpy())} if guide else {}))
     show = []
     N = normals(X, F)
     for i in range(3):
@@ -390,6 +445,17 @@ def fit(NAME, how, rounds=3, necks=2):
     import subprocess; subprocess.run([sys.executable, '-W', 'ignore', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bearing.py'), NAME], check=True)
 
 
+def again(NAME, how):
+    """The head once more on the body that they have, whose figure, clothes and stance stay: for a better way of finding faces, where fit() would make the body anew too. Then make.py NAME from skin."""
+    if 'ear' not in how: how.update({k: v for k, v in (('ear', find_ear(NAME)),) if v})
+    R, W = ROOT+NAME+'/rest.npz', ROOT+NAME+'/wrap.npz'; old, form = dict(np.load(R, allow_pickle=True)), ROOT+NAME+'/figure.npz'; keep = open(form, 'rb').read() if os.path.exists(form) else None
+    true, B = old.pop('X_true', old['X']).astype(float), old.pop('B_true', old['B'])          # without what supple.py did to the points at rest: it has to run again
+    head(NAME, how); whole(NAME, how); new, w_ = dict(np.load(R, allow_pickle=True)), dict(np.load(W, allow_pickle=True)); X = joined(true, new['X'].astype(float), old['part'], old['F'].astype(np.int64)); eyes = [NAMES.index(n) for n in ('LeftEye', 'RightEye')]; J = old['J'].copy(); J[eyes] = new['J'][eyes]
+    np.savez_compressed(R, **{**old, 'X': X, 'B': B, 'J': J, **{k: new[k] for k in new if k.startswith('eye_')}}); np.savez(W, **{**w_, 'X': X})
+    if keep is not None: open(form, 'wb').write(keep)
+    print('the head is new, moved by up to %.1f mm; below the neck nothing moved' % (1000*np.linalg.norm(X-true, axis=1).max()))
+
+
 def ears(X, part, box, Z):
     """Both ears moved and sized until the near one fills its box in the profile (left, top, right, bottom, read off the picture)."""
     base = np.load('mhr/assets/lod1.npz')['base_shape']/100.; hd = part == 'head'; at = base[hd].mean(0); y, z = base[:, 1]-at[1], base[:, 2]-at[2]          # where the ear lies on the shared mesh: 34 by 52 mm, read off a picture of it
@@ -400,6 +466,7 @@ def ears(X, part, box, Z):
         q = cam(Y[near]); lo, hi = q.min(0), q.max(0); k = (want[2:]-want[:2])/(hi-lo); by = ((want[:2]+want[2:])/2-(lo+hi)/2)/Z['s2']
         if not turn: print('ear: %.0f by %.0f mm, was %.0f by %.0f, moved %.0f mm back and %.0f up' % (*(1000*(want[2:]-want[:2])/Z['s2']), *(1000*(hi-lo)/Z['s2']), -1000*by[0], -1000*by[1]))
         Y = slid(Y, hd, base, away, w, near, -by[1], by[0], k[::-1])
+    if 'ears_out' in Z: Y, was = closer(Y, w, float(Z['ears_out'])); print('ears reach %.0f mm from the middle, were %.0f' % (1000*float(Z['ears_out']), 1000*was))          # a profile does not say how far an ear stands off
     return Y
 
 
@@ -458,7 +525,8 @@ def eyeball(NAME, how):
     """The picture on the eyeballs: colour and size of the irises from the front picture. `iris` under "picture" for a colour set by hand."""
     import iris; Z = np.load(ROOT+NAME+'/face_fit.npz'); a, cut, _ = panels(ROOT+f'pictures/{NAME}/face.png'); lum = a.astype(np.float32)@np.array([.11, .59, .3], np.float32); O = ROOT+NAME+'/out/'
     c = Z['marks'][0][468]; rad = np.linalg.norm(Z['marks'][0][469:473]-c, axis=1).mean(); y_, x_ = np.mgrid[0:a.shape[0], 0:a.shape[1]]; d = np.hypot(x_-c[0], y_-c[1])/rad; at = (d > .45) & (d < .80) & (y_ > c[1]-.15*rad); at &= lum < np.quantile(lum[at], .88); tone = np.median(a[at], 0)[::-1];          # below the shadow of the lid, without the glint: a pale iris is bright all over
-    tone = np.array(how.get('iris', tone*1.05)); wide_ = iris_radius(Z); print('iris', tone.round(), 'radius %.2f mm' % (1000*wide_)); Image.fromarray(iris.picture(tone.tolist(), wide_)).save(O+'eye_albedo.png')
+    white = float(json.load(open(ROOT+NAME+'/whites.json'))) if os.path.exists(ROOT+NAME+'/whites.json') else 1.          # make.py, face
+    tone = np.array(how.get('iris', tone*1.05)); wide_ = iris_radius(Z); print('iris', tone.round(), 'radius %.2f mm' % (1000*wide_), 'white %.2f' % white); Image.fromarray(iris.picture(tone.tolist(), wide_, white)).save(O+'eye_albedo.png')
 
 
 def skin(NAME, how):
@@ -479,6 +547,7 @@ def skin(NAME, how):
         if 'ear' in how: less[int(b_[1]):int(b_[3]), int(b_[0]):int(b_[2])] = False
         stray |= less
     a = cv2.inpaint(a, cv2.dilate(stray.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))), 7, cv2.INPAINT_TELEA)
+    painted = painted_over(cv2.imread(ROOT+f'pictures/{NAME}/face.png'), cv2.imread(ROOT+NAME+'/face_skin.png')) if clear else np.zeros(a.shape[:2], bool)          # where a ring was painted out of an ear another picture knows better: as skin like any other it stayed on the neck as the ghost of a ring
     for i in range(3):
         r, t, s = Z[f'r{i}'].astype(np.float32), Z[f't{i}'].astype(np.float32), float(Z[f's{i}']); z = (P-top)@r.T; k = far/(far-z[..., 2]); px = np.stack([t[0]+z[..., 0]*k*s, t[1]-z[..., 1]*k*s], 2).astype(np.float32); eye = (top+np.array([0, 0, far], np.float32)@r).astype(np.float32); to = eye-P; to /= np.linalg.norm(to, axis=2, keepdims=True); face = (to*N).sum(2).astype(np.float32); on = m & (face > .12); hit = np.zeros(m.shape, bool); hit[on] = scene.run((P[on]+N[on]*.0012).astype(np.float32), to[on].astype(np.float32)) >= 0; see = on & ~hit
         # hair: dark, and hanging together with the crown
@@ -493,6 +562,7 @@ def skin(NAME, how):
                 end = outer-6 if y >= level-long*.10 else M[8, 0] if y > min(M[105, 1], M[334, 1])-long*.06 else inner-6; x = np.where(thin[y, cut[i]:cut[i+1]] | (hair[y, cut[i]:cut[i+1]] > 0))[0]+cut[i]; x = x[x < end] if left else x[x > 2*M[1, 0]-end]
                 if len(x): top_ = y > min(M[105, 1], M[334, 1])-long*.06 and y < level-long*.10; bad_[y, cut[i]:int(min(x.max()+14, M[8, 0] if top_ else 1e9))] = left; bad_[y, int(max(x.min()-14, M[8, 0] if top_ else 0)):cut[i+1]] |= not left          # beside the brows no further than the middle: the other brow begins there
         if i == 2: bad_ |= y_ < level+long*.04
+        bad_ |= painted & (y_ > level+long*.42) & (np.abs(x_-M[1, 0]) > long*.42 if i < 2 else x_ < M[152, 0]-long*.45)
         if i == 2 and 'ear' in how: b = how['ear']; bad_[int(b[1])-4:int(b[3])+6, int(b[0])-6:int(b[2])+8] = False; bad[int(b[1]):int(b[3])+4, int(b[0])-2:int(b[2])+4] &= hair[int(b[1]):int(b[3])+4, int(b[0])-2:int(b[2])+4] > 0
         bad |= cv2.dilate(worn, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))) > 0          # on an ear too
         shirt = np.zeros(a.shape[:2], np.uint8); shirt[:, cut[i]:cut[i+1]] = hairmask.classes(a[:, cut[i]:cut[i+1], ::-1].astype(np.float32))[..., hairmask.CLOTH] > .4; shirt[:int(M[152, 1])] = 0; row = np.where(shirt[:, cut[i]:cut[i+1]].sum(1) > 15)[0]; bad_ |= y_ > (row.min()-10 if len(row) else 1e9)

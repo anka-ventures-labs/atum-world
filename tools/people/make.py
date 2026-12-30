@@ -13,7 +13,7 @@ measures at the end what came out against the pictures. Nothing in between is as
   report    NAME/report.png and report.json: the pictures beside the person, every measure, and what to look at
 
 Environment: ATUM_HUMANS; GODOT, a Godot 4 binary, and STAGE, a project with addons/anka_world, for pack and draw; PATTERNS, the Python that
-has GarmentCode, and GARMENTCODE for sew. What is missing is said at the start and those steps are left out. 25 minutes on four cores.
+has GarmentCode, and GARMENTCODE for sew; GNM, the Python that has Google's GNM, for a better shape of the face (gnm_head.py), and the face is fitted without it where it is not set. What is missing is said at the start and those steps are left out. 25 minutes on four cores.
 """
 import glob
 import json
@@ -63,7 +63,13 @@ class Person:
         if not os.path.exists(os.path.join(HERE, s.name+'.json')): raise Failed('there is no '+s.name+'.json: give the pack')
     def style(s): s.run('style.py', s.name, keep=s.name+' has')
     def worn(s): s.run('unworn.py', s.name, keep='worn|lay|nothing')
+    def guide(s):
+        """The shape of the face by GNM's head, for picture.head() to go by. Once for each picture; no fault where there is no GNM."""
+        f, pic = s.at+'gnm.npz', ROOT+f'pictures/{s.name}/face.png'
+        if not s.env.get('GNM') or os.path.exists(f) and os.path.getmtime(f) > os.path.getmtime(pic): return
+        s.run('picture.py', s.name, 'views', made=[s.at+'gnm_views.npz'], keep='lens'); s.run('gnm_head.py', s.name, made=[f], keep='shape found', need=8, python=s.env['GNM'])
     def fit(s):
+        s.guide()
         out = s.run('picture.py', s.name, 'fit', made=[s.at+'rest.npz', s.at+'face_fit.npz'], keep='eyes|off the outline', say=False); print('   ', [l for l in out.split('\n') if l.startswith('eyes')][-1]); print('   ', '; '.join(l for l in out.split('\n') if 'off the outline' in l)[:170])
     def styled(s):
         """Nobody's hair is grown without a style: whoever starts in the middle gets theirs now."""
@@ -103,6 +109,9 @@ class Person:
         with open(ROOT+'work/pack.lock', 'w') as only:          # the lists of the library are everybody's: one at a time
             fcntl.flock(only, fcntl.LOCK_EX)
             s.run('library.py', 'only', ','.join(p.split('.')[1] for p in s.parts()[1:]), *what); s.godot('pack.gd', ROOT+'library', 'game', *s.parts())
+            # Pictures that a game has packed are packed again with every new picture. One that is older than its picture is only a warning
+            # where the picture lies beside it, and the old skin wherever a game brings the packed ones alone: a page, an app.
+            if 'textures' in what and glob.glob(ROOT+f'library/game/texture.{s.name}_*.res'): s.godot('pack.gd', ROOT+'library', 'game', f'texture.{s.name}_')
     def stands(s):
         """Where every joint of them is in the engine, in the mean of the clip in which they stand."""
         q = subprocess.run([os.environ['GODOT'], '--headless', '--path', os.environ['STAGE'], '--fixed-fps', '60', '--script', os.path.join(HERE, 'godot', 'stance.gd'), '--', ROOT+'library', 'game', s.name, ROOT, 'Idle'], env=s.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout; l = [l for l in q.split('\n') if l.startswith('STANCE ')]
@@ -137,6 +146,13 @@ class Person:
             s.run('features.py', s.name, made=[s.at+'features.json'], keep='LOOK'); a, b = json.load(open(s.at+'features.json'))['eyes, open']; was = json.load(open(f)) if os.path.exists(f) else 0.; now = features.lids(was, a, b)
             if k or abs(now-was) < .03: break
             json.dump(now, open(f, 'w')); print('    lids rest %.2f of the way down' % now); s.pack_(('bodies',)); s.draw()
+        # The white of the eyes is as light beside the cheek as in the picture: painted lighter or darker, drawn again, at most twice.
+        f = s.at+'whites.json'
+        for k in range(3):
+            a, b = json.load(open(s.at+'features.json'))[features.WHITE]; was = float(json.load(open(f))) if os.path.exists(f) else 1.; now = features.whites(was, a, b)
+            if k == 2 or not np.isfinite(now) or abs(b-a) <= features.WHITE_FINE/2 or abs(now/was-1) < .03: break
+            json.dump(now, open(f, 'w')); print('    the white of the eyes is painted %.2f as light' % now); s.run('picture.py', s.name, 'eyeball', made=[s.at+'out/eye_albedo.png']); s.pack_(('textures',))
+            s.draw(); s.run('features.py', s.name, made=[s.at+'features.json'], keep='LOOK')
     def report(s): s.run('report.py', s.name, made=[s.at+'report.json', s.at+'report.png'], keep='fine|LOOK')
 
     def proof(s):

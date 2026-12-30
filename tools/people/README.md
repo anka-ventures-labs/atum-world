@@ -42,6 +42,8 @@ several down.
 3. **Look at every motion from the front and from behind.** Hands, hair and feet show mistakes first.
 
 4. **Who sits** wants `"seat": 0.46` in the recipe, the height of the seat they are to have. The recorded actors sat on one of 0.54 m. The hips come down, the knees bend, the feet stay.
+5. **Who walks** wants `walk` in the recipe: the names of three motions, `{"start": ..., "on": ..., "stop": ...}`, which follow on from each other and carry their way in them (Rocketbox's `motextr_xy`). The sheet then holds how far each frame goes, and
+   `people/walking.gd` moves the body by just that, so that a foot on the ground stays there. A walk on the spot, pushed along at an even speed, slides.
 
 | File | Is |
 | --- | --- |
@@ -233,10 +235,12 @@ What `NAME.json` says already is never changed, so a value set by hand stays; `l
 | `hairmask.py` | Where hair is in a picture, of any colour and curl. A small model says roughly where, colours say exactly |
 | `targets.py NAME ID` | A tape measure for any body of the shared mesh against a sheet |
 | `beside.py NAME drawn.png` | Colour of hair and skin in a drawn head beside its pictures, and the factor that is missing |
+| `tiers.py NAME` | A face as the full renderer, a page in a browser and a desktop's simple renderer draw it, beside its picture, eyes at one place and one size (`NAME/tiers.png`), and for each: skin as a difference in CIE Lab, the white of an eye beside the cheek, light against shade, and how much of the picture's fine detail the skin has. Its head says what each column is worth |
+| `page.py SHEETS.json OUT` | Sheets of `godot/stage.gd` drawn in a page: the stage packed for the web with today's pictures of whoever is on the sheets, Godot's own player for the web, `tools/play/web/renderer.js`, and a Chromium that nobody sees. Needs Godot's `web_nothreads_release.zip` and `node` with playwright. A quarter of an hour for three views without a graphics card |
 | `groom.same_view` | Where a close picture lies in another of the same view, by skin, ears, brows and eyes alone |
 
 What a style is, stands under `groom`: `long`, `wave` (how far locks swing in metres, over which length, and 0 for a flat wave to 1 for a corkscrew), `hangs` for long hair (its locks run from the root over the head to the cut, as many at the bottom as over the top, and are laid beside the face as the pictures from the front and from three quarters show; `hanging`, `layered`, `before`, `forward`, `thick`), `streaks` for how much of its own hue each place keeps, `triangles`, `rows` of points along a lock (at
-least four to a wave), `locks`, `line`, `single`, `fringe`, `broad`, `rise`, `fill`, `warm`. Tight curls are made another way: `ringlets` many short ones with some `turns` each, off a layer that is thick right behind the hairline (`ramp`). `parting` is two points where hair parts, front and crown. Under `picture`: `sheet`, `like` a person to start from, `hair` how high it stands,
+least four to a wave), `locks`, `line`, `single`, `fringe`, `broad`, `rise`, `fill`, `warm`, and `tips`: how a hair of a lock thins toward its end, 0.6 for one that stays thick and ends bluntly, 1.3 for one that ends in a point. Tight curls are made another way: `ringlets` many short ones with some `turns` each, off a layer that is thick right behind the hairline (`ramp`). `parting` is two points where hair parts, front and crown. Under `picture`: `sheet`, `like` a person to start from, `hair` how high it stands,
 `pupils`, `head`, `neck`, `crown` and `aim` are what `fit` found, `apart` names views in which the hair is worn differently, such as a nape with the hair pinned up: they serve the hairline only. `freckles` keeps the picture's own spots. `ear` and `scar` are boxes in `face`, `fringe` the side it falls to ("none" where no hair hangs over the brow, or the brow there is cut away with it), `reach` and `off` how far down and out long hair goes.
 
 Limits: the pictures are not quite the same person each time, so no view fits perfectly. Pictures of a whole body drew the head a tenth too small: trust the picture of the face and the sheet. Pores are made up,
@@ -303,6 +307,10 @@ A body whose girths are right can still lean and have a belly: the lines from th
 | `make.py` | A pack in, a dressed person and a report out |
 | `style.py`, `dress.py`, `report.py` | What it decides about hair and clothes, and what it says at the end |
 | `neutral.py` | The body everybody begins from: the open body model with its mean shape, standing as our own people do on average. Needed once, before the first `fit` |
+| `hairs.py` | One sheet of drawn hair for everybody, `strands_albedo.webp`: 16 locks of hairs 0.08 mm thick in 2048 by 2048, tufts of strands of hairs, so that it still is hair from two metres. 1 MB for all heads where each had 3 to 8 of its own. Used by whoever has `fine` under "groom"; `library.py` writes it. Ten seconds |
+| `lay.py NAME` | Where the second and third picture of a face were taken from, read off the skin: the front picture is laid on the head and must come to lie on the others. `picture.head()` holds the cameras to it, `proof.py` measures it, and by itself it says how far off somebody is. Five seconds a picture. A profile needs its outline beside it: by the cheek alone it found turns of 17 and 29 degrees that cannot be |
+| `gnm_head.py NAME` | The shape of a face by Google's GNM head, a guide for our mesh. Runs in an environment of its own (`GNM`, the head of the file says how), four minutes, 7 GB. Without it everything works and the face is a little less theirs. Only for the shape: bodies, points, joints and clips stay MHR's |
+| `picture.py NAME again` | The head once more on the body that somebody has: nothing below the neck moves, clothes stay. Then `make.py NAME from shell` |
 | `bearing.py` | How somebody holds themselves, off the picture of their whole body. `fit` ends with it. Where no face is found in that picture, how far a neck leans is half a guess |
 | `seen.py` | What is read off a picture or a skin with numbers alone. Kept apart from `picture.py`, which needs PyTorch, so that it is tested everywhere |
 | `proof.py`, `godot/stance.gd` | What has to hold of everybody who is finished, measured on the body, on the drawing and, for how they hold themselves, in the engine after every correction. `make.py` ends with it and stops when a rule is broken or could not be measured. `debts.json` holds faults that are known and accepted by hand (`python proof.py NAME accept`): they may not get worse. `LEDGER` names each fault that was ever found and what guards it. These are checks of the people that were made, not a proof about those to come |

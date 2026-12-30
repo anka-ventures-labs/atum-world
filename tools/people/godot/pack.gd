@@ -119,6 +119,7 @@ func solid(raw: Dictionary) -> Resource:
 		arrays[Mesh.ARRAY_NORMAL] = raw[id + "/N"]
 		arrays[Mesh.ARRAY_TANGENT] = raw[id + "/tangent"]
 		arrays[Mesh.ARRAY_TEX_UV] = raw[id + "/uv"]
+		if raw.has(id + "/uv2"): arrays[Mesh.ARRAY_TEX_UV2] = raw[id + "/uv2"]
 		arrays[Mesh.ARRAY_INDEX] = raw[id + "/index"]
 		if raw.has(id + "/bones"):
 			arrays[Mesh.ARRAY_BONES] = raw[id + "/bones"]

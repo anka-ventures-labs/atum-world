@@ -7,7 +7,7 @@ another module. Whoever is handed a thing and asks it something, as `audio/car_s
 A new module gets its row here, `| [name](name/README.md) | What it is |`. Which layer? One that serves whatever stands there, with light, weather, sound, picture, finish, measure, keys or feet, is a basic. One that
 is about things of one kind, or of several that have nothing to do with each other, is a thing. One that joins several kinds and keeps them going is a system. What knows a name, a coordinate or a story belongs to the place.
 
-What lies loose beside this page is no module, needs none, and is there for all: `origin.gdshaderinc` for patterns in a world that moves, `pictures.gd` for pictures from files, `threads.gd` for work on other threads, `matter.gd` with
+What lies loose beside this page is no module, needs none, and is there for all: `origin.gdshaderinc` for patterns in a world that moves, `smaller.gdshaderinc` for how small a picture is drawn, in every renderer, `pictures.gd` for pictures from files, `pictures_pack.gd` which packs those for the graphics card, `threads.gd` for work on other threads, `matter.gd` with
 `matter.json` for what things are made of, `underfoot.gd`, which says what may be asked of the ground, and `blow.gd`, which says what a blow is and how whatever is hit answers.
 
 ## Basics
@@ -23,6 +23,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | [environment](environment/README.md) | How much sky each spot sees, bounced light and lamps in rooms and under roofs, an eye that adapts, scanned surfaces |
 | [interface](interface/README.md) | Keys and their hints, marks, saves, photographs |
 | [interior](interior/README.md) | Light that comes in through glass, and furnished rooms out of a file |
+| [journey](journey/README.md) | Needs, scaled clock, wallet, range, rest, notices, and a data-driven line of stops, steps, and contextual lessons |
 | lab | Records of a camera, a picture, the time and the memory that a frame takes |
 | [lighting](lighting/README.md) | Sun, sky, air and exposure from one model |
 | [measuring](measuring/README.md) | What a finger points at, a tape between two points, and whether furniture fits |
@@ -39,14 +40,16 @@ What stands, grows, moves or is met, each for itself.
 | [architecture](architecture/README.md) | Frames, panes, walls and lit windows for buildings whose shape is known |
 | [breaking](breaking/README.md) | Panes, crates and walls that come apart where they are hit |
 | [fronts](fronts/README.md) | Fronts and roofs for every building of a town |
+| [gestures](gestures/README.md) | What hands do beside driving, walking and sitting: a window, an arm on the sill |
 | [handling](handling/README.md) | Doors, curtains, taps, seats and small things to pick up |
+| [kerbside](kerbside/README.md) | Poles, wires, lamps, signs, bins and bridges beside the streets of a town, and its pavement |
 | [landscape](landscape/README.md) | Ground from a grid of heights, as far as one sees |
 | [outlook](outlook/README.md) | The view out of a window high up |
 | [people](people/README.md) | Skin, hair and clothes, and those who stand, sit and lie about |
 | [planting](planting/README.md) | Trees, shrubs and lawn known by place and kind |
 | [props](props/README.md) | Benches, lamps, boats, cables and beach things from their dimensions |
 | [reacting](reacting/README.md) | People who feel it when they are hit |
-| roadside | What stands along a street. Only its lamplight so far |
+| [roadside](roadside/README.md) | Street lamps, bins, fences and signs that can break loose |
 | [shore](shore/README.md) | Sand that was walked on, and what the tide left |
 | [stones](stones/README.md) | Scanned stones laid where a place has them |
 | [vegetation](vegetation/README.md) | Wild plants and litter near the eye, from a map of cover |

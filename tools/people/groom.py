@@ -19,6 +19,14 @@ often each turns, `ramp` over how many metres from its line hair gets thick, `fi
 fills the hair, `triangles` how many a game draws close up (24,000 unless said; loose hair that hangs has no more than these), `streaks` how much of its own hue each place of the picture keeps (0 all of one
 hue, for black hair with skin shining through; more for highlights), `broad` how wide locks are, `ends` between which shares of a hanging lock its hairs end and `taper` over which share they thin out (a blunt cut: [0.97, 1] and 0.05), `together` over how far they swing as one, `contrast` how much further than in the pictures' average dark and light hair lie apart (1), `warm` a factor for red, green and blue, set with stage.gd's light "studio" beside the photograph.
 
+`fine` 1 cuts the locks from the one sheet of drawn hair that all heads share (hairs.py) and gives each its own colour in its corners: hairs of a hair's width. Whoever does not have it is grown as before, to the
+last digit. With it come `pointed` which share of the outer locks ends in a point, `tousle` how many metres tips lift off what lies under them, all of one tuft to one side, `tuft` how broad a tuft is, `under` how dark a lock is
+where it comes out from under the next, `tufts` how unlike in lightness neighbours are, and `triangles` spends its rows where locks bend, so `rows` may be 26 and more. For a fringe that parts, `curtain_out` how far it sweeps to
+the side and `curtain_ragged` how unlike its ends are, in metres. `blunt` which share of the picture of a hanging lock is left off at its end, for hair that was cut along a line: .3 and more for a bob, 0 for all that grew
+out; `parts` over how many metres a hanging lock comes to its whole breadth. `seated` 1 lets locks begin in the
+closed layer and not on the skull below it, and 1 is what `fine` hair has; `groove` how many metres that layer lies under the outside at most, which is how deep a parting may be: .004 for sleek hair, .010 for tousled;
+`higher` lifts the outside of the hair over the top of the head by so many metres, for one whose hair was solved too low: proof.py says by how much. `traced` lays locks between two edges that were traced in a picture of the face, a list of them: combed.traced says how.
+
 combed.py has more: `parted` and `tucked` for sleek hair that falls from a parting and goes behind the ears, `tail` for hair tied at the back.
 tress.py lays the locks of loose hair that hangs; `tips` is how its ends turn in: how far, over how much, and how broad a tuft.
 
@@ -127,7 +135,7 @@ def hairline(NAME):
         print('%s: laid over the known picture, alike by %.2f, one metre is %.0f pixels' % (n, like, cams[n]['s']))
     E, A, D, big = grid(V); body = EmbreeScene(); TriangleMesh(body, X[F].astype(np.float32)); skull = big(V['skull'])
     ear = ears()[F].any(1); without = EmbreeScene(); TriangleMesh(without, X[F[~ear]].astype(np.float32))          # the skull goes on behind an ear
-    ray = without.run((V['mid']+D*.4).reshape(-1, 3).astype(np.float32), (-D).reshape(-1, 3).astype(np.float32), output=True); r = np.where(ray['primID'] >= 0, .4-ray['tfar'], skull.ravel()).reshape(skull.shape); r = np.where((np.abs(r-skull) < .02) | (D[..., 1] < np.sin(V['el'][0])), r, skull); r = cv2.GaussianBlur(np.hstack([r, r, r]), (0, 0), 2)[:, r.shape[1]:2*r.shape[1]]
+    ray = without.run((V['mid']+D*.4).reshape(-1, 3).astype(np.float32), (-D).reshape(-1, 3).astype(np.float32), output=True); r = np.where(ray['primID'] >= 0, .4-ray['tfar'], skull.ravel()).reshape(skull.shape); r = np.where(((np.abs(r-skull) < .02) | (D[..., 1] < np.sin(V['el'][0]))) & (r > .02), r, skull); r = cv2.GaussianBlur(np.hstack([r, r, r]), (0, 0), 2)[:, r.shape[1]:2*r.shape[1]]
     both = body.run((V['mid']+D*.4).reshape(-1, 3).astype(np.float32), (-D).reshape(-1, 3).astype(np.float32), output=True); behind = (ear[np.maximum(both['primID'], 0)] & (both['primID'] >= 0)).reshape(r.shape); behind = cv2.dilate(behind.astype(np.uint8), np.ones((13, 13))) > 0; w3 = np.hstack([behind]*3); r3 = np.hstack([r]*3); fill_ = r3.copy(); near_ = nd.distance_transform_edt(w3, return_distances=False, return_indices=True); fill_ = r3[tuple(near_)]
     for _ in range(300): fill_ = np.where(w3, cv2.blur(fill_.astype(np.float32), (5, 5)), r3)
     r = fill_[:, r.shape[1]:2*r.shape[1]]
@@ -172,6 +180,10 @@ class Head:
         y = (np.arcsin(np.clip(u[..., 1], -1, 1))-k.E[0])/(k.E[1]-k.E[0]); x = (np.arctan2(u[..., 0], u[..., 2])+np.pi)/(2*np.pi)*len(k.A); f = np.concatenate([field[:, -2:], field, field[:, :3]], 1).astype(np.float32); sh = y.shape; y, x = y.reshape(-1, 1).astype(np.float32), (x+2).reshape(-1, 1).astype(np.float32)
         out = np.concatenate([cv2.remap(f, x[i:i+30000], y[i:i+30000], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).reshape(len(x[i:i+30000]), *f.shape[2:]) for i in range(0, max(len(x), 1), 30000)]) if len(x) else np.zeros((0, *f.shape[2:]), np.float32)
         return out.reshape(*sh, *f.shape[2:])
+
+    def rooted(k, u):
+        """How high over the skull locks begin there: `seat`, once grow() has said so, and until then on the skull."""
+        return k.at(k.seat, u) if hasattr(k, 'seat') else np.zeros(u.shape[:-1])
 
     def even(k, field, metres):
         """Evened out over that length on the skull, across the seam."""
@@ -250,7 +262,7 @@ def curtain(k, rng, way, how, NAME, eyes, over=()):
         if not len(on): continue
         stop = on[0]
         while stop+1 < 41 and grown[i, stop+1]: stop += 1
-        stop = max(on[0], int(stop*rng.uniform(.75, 1.))); w_ = up[i, :stop+1][::-1]; x = np.linspace(0, 1, len(w_)); f = (.55+.45*layer[i])*(1-np.exp(-x*len(w_)*.0065/how.get('rise', .014))); head_ = k.mid+w_*(k.at(k.skull, w_)+.001+np.maximum(k.at(k.hair, w_)-k.at(k.skull, w_)-.003, 0)*f)[:, None]
+        stop = max(on[0], int(stop*rng.uniform(.75, 1.))); w_ = up[i, :stop+1][::-1]; x = np.linspace(0, 1, len(w_)); f = (.55+.45*layer[i])*(1-np.exp(-x*len(w_)*.0065/how.get('rise', .014))); f = seated(f, k.rooted(w_), k.at(k.hair, w_)-k.at(k.skull, w_)); head_ = k.mid+w_*(k.at(k.skull, w_)+.001+np.maximum(k.at(k.hair, w_)-k.at(k.skull, w_)-.003, 0)*f)[:, None]
         p = [head_[-1]]; th, y = t[i], head_[-1][1]; drift = float(rng.normal(0, .10))          # down: straight, a little aside, never across the face
         while y > end[i]:
             y -= .008; near_ = look(has, np.array([th]), np.array([y]))[0]
@@ -312,9 +324,15 @@ def swing(k, rng, how):
     return f
 
 
+def hairline_points(k):
+    """Where hair begins and ends, as points on the skull. Not what a ray found that was sent up from below the neck and came out inside the crown: its way out from the middle is
+    negative. Mina, Rory and Nell had a hairline on top of their heads by that, and their hair lay flat there. The closed layer leaves them out too: folded into its crown they stood on it as teeth."""
+    return k.P[(cv2.morphologyEx((k.M > .5).astype(np.uint8), cv2.MORPH_GRADIENT, np.ones((3, 3))) > 0) & (k.skull > .02)]
+
+
 def locks(k, rng, way, cover, how, eyes):
     """Every lock from its root: directions, height between skull (0) and outside (1), width, and how it looks."""
-    edge = k.P[cv2.morphologyEx((k.M > .5).astype(np.uint8), cv2.MORPH_GRADIENT, np.ones((3, 3))) > 0]; depth = cKDTree(edge).query(k.P, workers=-1)[0]*np.where(k.M > .5, 1, -1); depth = depth.astype(np.float32); inward = k.even(depth, .006); g = np.stack(np.gradient(inward), -1); du = unit(np.gradient(k.D, axis=1)); dv = unit(np.gradient(k.D, axis=0)); cs = np.maximum(np.cos(k.E), .05)[:, None]; inward = flat(dv*g[..., :1]+du*(g[..., 1]/cs)[..., None], k.D)
+    edge = hairline_points(k); depth = cKDTree(edge).query(k.P, workers=-1)[0]*np.where(k.M > .5, 1, -1); depth = depth.astype(np.float32); inward = k.even(depth, .006); g = np.stack(np.gradient(inward), -1); du = unit(np.gradient(k.D, axis=1)); dv = unit(np.gradient(k.D, axis=0)); cs = np.maximum(np.cos(k.E), .05)[:, None]; inward = flat(dv*g[..., :1]+du*(g[..., 1]/cs)[..., None], k.D)
     top = k.P[..., 1].max(); front = k.P[..., 2].max(); brow = (ease((k.P[..., 1]-eyes-.030)/.020)*ease((k.P[..., 2]-front+.085)/.03)).astype(np.float32); high = ease((k.P[..., 1]-top+.10)/.06).astype(np.float32); long = how.get('long', 1.); rows = how.get('rows', 15); sets = []
     fringe = cover & ((k.P[..., 1] > eyes-.012) & (k.P[..., 2] > front-.075) | bool(how.get('hangs', 0))) & (how.get('fringe', 9.) > 0);          # `hangs`: long hair, which hangs free all round cover = (k.M > .5) & cover | fringe | (depth > -.007) & (k.M <= .5)          # past its line hair hangs over the brow; elsewhere only its tips do
     over_brow = ((k.P[..., 1] > eyes-.030) & (k.P[..., 2] > front-.075)).astype(np.float32); cover_far = cv2.dilate(cover.astype(np.uint8), np.ones((17, 17))).astype(np.float32)          # the tips of some go past where the hair as a whole ends
@@ -352,14 +370,72 @@ def locks(k, rng, way, cover, how, eyes):
     return out, depth, brow, high
 
 
-def threads(rng, wide, tall, count, ends, thick, heads=3, root=.0, uneven=.0, taper=.40):
-    """Hairs side by side that draw together and end one by one. How dense they are, and how light each one is along all its length."""
+def threads(rng, wide, tall, count, ends, thick, heads=3, root=.0, uneven=.0, taper=.40, tips=.6):
+    """Hairs side by side that draw together and end one by one. How dense they are, and how light each one is along all its length.
+    `tips`: how a hair thins over the last `taper` of its length. Below 1 it stays thick and ends bluntly, a comb seen close; above 1 it thins
+    all the way and ends in a point that the soft pass of the shader draws."""
     y = np.linspace(0, 1, tall); x = np.arange(wide)[None]+.5; a = np.zeros((tall, wide), np.float32); tone = np.full((tall, wide), 1-uneven, np.float32); to = rng.uniform(.25, .75, heads)*wide; all_ = np.interp(y, np.linspace(0, 1, 5), rng.normal(0, wide*.030, 5))
     for i in rng.permutation(count):
         x0 = (.06+.88*(i+rng.uniform(.1, .9))/count)*wide; end = rng.uniform(*ends)*(1-.25*abs(2*x0/wide-1)**1.5); goal = to[np.abs(to-x0).argmin()]+rng.normal(0, wide*.05); pull = np.clip((y-.25)/.75, 0, 1)**1.4*rng.uniform(.5, .95); wave = all_+np.interp(y, np.linspace(0, 1, 4), rng.normal(0, wide*.020, 4))
-        c = np.clip(x0+(goal-x0)*pull+wave, 1.5, wide-1.5); w = thick*rng.uniform(.7, 1.3)*np.clip((end-y)/taper, 0, 1)**.6*np.clip((y-rng.uniform(0, 1)*root)/.06+(root == 0), 0, 1); on = np.clip(w[:, None]/2+.5-np.abs(x-c[:, None]), 0, 1)*np.minimum(1, w/.6)[:, None]
+        c = np.clip(x0+(goal-x0)*pull+wave, 1.5, wide-1.5); w = thick*rng.uniform(.7, 1.3)*np.clip((end-y)/taper, 0, 1)**tips*np.clip((y-rng.uniform(0, 1)*root)/.06+(root == 0), 0, 1); on = np.clip(w[:, None]/2+.5-np.abs(x-c[:, None]), 0, 1)*np.minimum(1, w/.6)[:, None]
         own = np.exp(rng.normal(0, uneven))*(1+.35*uneven*np.sin(6.28*(y*rng.uniform(.6, 1.6)+rng.random()))); tone = tone*(1-on)+own[:, None]*on; a = np.maximum(a, on)
     return a, tone
+
+
+def corners(rgb, x):
+    """The colour of a lock at both edges of each of its rows, in linear light: left ones first. `rgb`: its colours on the screen, root at the top, without the light and dark of single hairs."""
+    h, w = rgb.shape[:2]; q = (cv2.blur(rgb.astype(np.float32), (w//2, max(h//12, 1)))/255.).clip(0, 1)**2.2; r = (x*(h-1)).round().astype(int); return np.vstack([q[r, w//4], q[r, w-1-w//4]])
+
+
+def placed(hairs, i, x, turned, blunt=0.):
+    """Where a lock lies on the sheet of hairs.py: the two edges and its rows, roots at the top, as texture coordinates that count upwards. `turned`: the picture mirrored, which makes two of each. `blunt`: which share
+    of the picture is left off at its end, where hairs run out one by one: hair that was cut along a line stops while it is still dense."""
+    l, t, r, b = hairs.corner(i); return np.array([r, l] if turned else [l, r]), 1-(t+x*(1-blunt)*(b-t))
+
+
+def even_crown(k, field, metres=.008):
+    """A field evened out over that length on top of the head, seen from above on a flat map. even() counts in columns, and where all columns meet it evens nothing: the outside of the hair
+    went up and down by 7 mm round the crown, and whatever was laid on it stood there as teeth."""
+    n = 257; far = np.radians(60); g = np.linspace(-far, far, n); y, x = np.meshgrid(g, g, indexing='ij'); d = np.hypot(x, y); u = np.stack([np.sin(d)*x/np.maximum(d, 1e-9), np.cos(d), np.sin(d)*y/np.maximum(d, 1e-9)], -1)
+    m = cv2.GaussianBlur(k.at(field, u).astype(np.float32), (0, 0), metres/.10/(g[1]-g[0])); down = np.arccos(k.D[..., 1].clip(-1, 1)); flat_ = np.maximum(np.hypot(k.D[..., 0], k.D[..., 2]), 1e-9); at = lambda q: ((q/flat_*down+far)/(g[1]-g[0])).astype(np.float32)
+    w = ease((np.radians(48)-down)/np.radians(18)); return (field*(1-w)+w*cv2.remap(m, at(k.D[..., 0]), at(k.D[..., 2]), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)).astype(np.float32)
+
+
+def higher(k, much):
+    """The outside of the hair, `much` metres further out over the top of the head and no further at its sides: for one whose hair was solved too low. tests of the outline say by how much."""
+    return (k.hair+much*ease((k.D[..., 1]-.35)/.45)).astype(np.float32) if much else k.hair
+
+
+def lying(gap, depth, how):
+    """How far up between skull and outside of the hair the closed layer lies, 0 to 1, by the way in from the hairline: a share of the way, `fill`, and with `groove` never more than so many
+    metres under the outside. A quarter of 36 mm of hair is a groove of 9 along a parting."""
+    most = how.get('fill', .74); most = np.maximum(most, 1-how['groove']/np.maximum(gap, 1e-3)) if how.get('groove') else most; return most*ease(depth/how.get('ramp', .030))**.8
+
+
+def seat(gap, depth, how):
+    """How high over the skull locks begin, in metres: out of the closed layer, and not from the skull below it. From the skull they climb for two or three centimetres, and along a
+    parting, where nothing comes from the other side to cover that, the top of the head was a valley 20 mm deep. `gap`: from the skull to the outside of the hair."""
+    return (np.maximum(np.maximum(gap-.002, 0)*lying(gap, depth, how)-.002, 0)*how.get('seated', 1. if how.get('fine', 0) else 0.)).astype(np.float32)          # 2 mm inside it, or their beginnings stand on the crown as teeth
+
+
+def seated(f, up, room):
+    """The height `f` of a lock, 0 on the skull and 1 on the outside, begun `up` metres over the skull where there are `room` metres to the outside."""
+    b = np.clip(up/np.maximum(room, 1e-3), 0, .95); return b+(1-b)*f
+
+
+def rising(wide, s, over):
+    """A long lock comes out of the parting as a point and not as the end of a board: how broad it is, `s` metres along, with its whole breadth after `over`."""
+    return wide*np.interp(s, [0, over], [.25, 1])
+
+
+def wispy(how, layer, c):
+    """How often a lock is a wisp that ends in a point: on the outside, always over a forehead, and never where hair was cut along a line."""
+    return 0. if how.get('blunt', 0.) and c['kind'] == 5 else .9 if c.get('fringe') else how.get('pointed', .30)*layer
+
+
+def tint_middle(made):
+    """The colour of all locks together, on the screen, by how much of each there is."""
+    w = np.concatenate([np.full(len(c['T']), c['weight']/len(c['T'])) for c in made if c['weight'] < 50]); T = np.vstack([c['T'] for c in made if c['weight'] < 50]); return 255*((T*w[:, None]).sum(0)/w.sum())**(1/2.2)
 
 
 def grow(NAME):
@@ -368,11 +444,13 @@ def grow(NAME):
     if how.get('tail', 0): k.M = combed.without_strands(k)
     balls = np.load(R+'rest.npz', allow_pickle=True); balls = [balls['J'][[str(n) for n in balls['names']].index(n)] for n in ('LeftEye', 'RightEye')]; k.M = k.M*combed.beside_eyes(k.P, balls)
     if how.get('tail', 0): k.M = k.M*combed.at_the_nape(k.P, balls[0][1], k.mid)
-    way, cover = flow(k, NAME); tail = None if not how.get('tail', 0) else combed.Braid(how['braid'], k, W['X'].astype(float), W['F'].astype(np.int64), eyes) if how.get('braid') else combed.Tail(NAME, mk['picture'].get('tie'), k.mid, how.get('wide', 1.1)); way = combed.to_the_tie(k, tail) if tail else way; gap = k.hair-k.skull; warm = np.array(how.get('warm', [1, 1, 1]), np.float32)
+    way, cover = flow(k, NAME); tail = None if not how.get('tail', 0) else combed.Braid(how['braid'], k, W['X'].astype(float), W['F'].astype(np.int64), eyes) if how.get('braid') else combed.Tail(NAME, mk['picture'].get('tie'), k.mid, how.get('wide', 1.1)); way = combed.to_the_tie(k, tail) if tail else way; k.hair = even_crown(k, k.hair) if how.get('fine', 0) else k.hair; k.hair = higher(k, how.get('higher', 0.)); gap = k.hair-k.skull; warm = np.array(how.get('warm', [1, 1, 1]), np.float32)
     hangs = bool(how.get('hangs', 0)) and not how.get('parted', 0) and not tail;          # loose hair: tress.py. What is combed or tied goes by combed.py
     near_ears = W['X'][(np.abs(W['X'][:, 0]) > .074) & (np.abs(W['X'][:, 1]-eyes) < .045) & (W['part'] == 'head')]; over = ()
     if hangs: import tress; skin_ = tress.Skin(W['X'], W['F']); frame = framed(NAME, eyes, k.mid, how.get('forward', .05)); over = tuple(x for x in (-1, 1) if frame.hidden(near_ears[near_ears[:, 0]*x > 0])); under_ = [near_ears[near_ears[:, 0]*x > 0] for x in over]; near_ears = near_ears[~np.isin(np.sign(near_ears[:, 0]), over)]; print('hair over the ear on', over)
-    cards, depth, brow, high = locks(k, rng, way, cover, how, eyes); cards += combed.tailed(k, rng, how, tail, W['X'].astype(float), W['F'].astype(np.int64), eyes) if tail else combed.parted(k, rng, how, np.array(mk['parting'], float), cut_line(NAME), W['X'].astype(float), W['F'].astype(np.int64), eyes, np.isin(W['part'], ['trunk', 'neck']) if how.get('shoulders', 0) else None) if how.get('parted', 0) else curtain(k, rng, way, how, NAME, eyes, over) if hangs else []; crown_ = float(k.P[..., 1].max()); print('fringe: %d locks' % sum((k.at(k.M, c['u'][-3:]) < .3).any() and c['kind'] in (0, 3) for c in cards)); print('locks %d, of them %d in the hairline' % (len(cards), sum(c['kind'] == 1 for c in cards)))
+    cards, depth, brow, high = locks(k, rng, way, cover, how, eyes); k.seat = seat(gap, depth, how); cards += combed.tailed(k, rng, how, tail, W['X'].astype(float), W['F'].astype(np.int64), eyes) if tail else combed.parted(k, rng, how, np.array(mk['parting'], float), cut_line(NAME), W['X'].astype(float), W['F'].astype(np.int64), eyes, np.isin(W['part'], ['trunk', 'neck']) if how.get('shoulders', 0) else None) if how.get('parted', 0) else curtain(k, rng, way, how, NAME, eyes, over) if hangs else []
+    for spec in how.get('traced', []): cards += combed.traced(k, rng, spec, V, depth, W['X'].astype(float), W['F'].astype(np.int64), eyes, how.get('rows', 26))
+    crown_ = float(k.P[..., 1].max()); print('fringe: %d locks' % sum((k.at(k.M, c['u'][-3:]) < .3).any() and c['kind'] in (0, 3) for c in cards)); print('locks %d, of them %d in the hairline' % (len(cards), sum(c['kind'] == 1 for c in cards)))
     # what was photographed, as a field: picture.py keeps it by direction already
     pic = np.asarray(Image.open(R+mk['stem']+'_u0_v0_diffuse.png').convert('RGB')).astype(np.float32); pic = pic[:len(pic)//2][::-1]; h, w_ = pic.shape[:2]; el = V['el']
     def photo(u): y = (np.arcsin(np.clip(u[..., 1], -1, 1))-el[0])/(el[-1]-el[0])*(h-1); x = (np.arctan2(u[..., 0], u[..., 2])+np.pi)/(2*np.pi)*(w_-1); return cv2.remap(pic, x.astype(np.float32), y.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -380,11 +458,14 @@ def grow(NAME):
     S = k.even(k.mid+k.D*k.hair[..., None], .010); Ns = np.cross(np.gradient(S, axis=1), np.gradient(S, axis=0)); Ns = unit(Ns)*np.sign((Ns*k.D).sum(-1, keepdims=True)); Ns = unit(k.even(Ns.astype(np.float32), .006)); lay = ease(depth/.028); Ns = unit(Ns*lay[..., None]+k.N*(1-lay[..., None])).astype(np.float32); Ns[-3:] = [0, 1, 0]
     own_ = how.get('streaks', .25); free_calm = .2 if tail else 1.; waves = swing(k, rng, how)
     if not hangs: frame = framed(NAME, eyes, k.mid, how.get('forward', .05)) if how.get('hangs', 0) else None; frame = combed.above(frame, float(W['X'][np.isin(W['part'], ['trunk']) & (np.abs(np.abs(W['X'][:, 0])-.10) < .015), 1].max())+.01, k.mid) if frame and how.get('shoulders', 0) else frame; frame = combed.tucked(combed.from_the_sides(NAME, how['tucked']), k.mid, eyes, frame, (W['X'].astype(float), W['F'][np.ptp(W['X'][W['F']][..., 1], axis=1)+np.abs(W['X'][W['F']][..., 1].mean(1)-eyes+.16) < .15].astype(np.int64))) if how.get('tucked', 0) else frame          # combed.py: hair that is combed and put behind the ears
+    tousle = how.get('tousle', 0.); stray = k.even(np.random.default_rng(12).normal(size=(*k.shape, 2)).astype(np.float32), how.get('tuft', .010)); stray = (stray/stray.std()).astype(np.float32)
     # pictures of the locks
-    SIDE, WIDE, TALL = (4096, 64, 256) if hangs else (4096, 48, 320); across = SIDE//WIDE; atlas = np.zeros((SIDE, SIDE, 4), np.float32); near_ears = near_ears if hangs else W['X'][ears() if how.get('tucked', 0) else (np.abs(W['X'][:, 0]) > .074) & (np.abs(W['X'][:, 1]-eyes) < .045) & (W['part'] == 'head')]; near_ear = cKDTree(near_ears) if len(near_ears) else None; made = []; order = rng.permutation(len(cards))[:across*(SIDE//TALL)]
+    SIDE, WIDE, TALL = (4096, 64, 256) if hangs else (4096, 48, 320); across = SIDE//WIDE; atlas = np.zeros((SIDE, SIDE, 4), np.float32); near_ears = near_ears if hangs else W['X'][ears() if how.get('tucked', 0) else (np.abs(W['X'][:, 0]) > .074) & (np.abs(W['X'][:, 1]-eyes) < .045) & (W['part'] == 'head')]; near_ear = cKDTree(near_ears) if len(near_ears) else None; made = []; fine = bool(how.get('fine', 0)); order = rng.permutation(len(cards))[:None if fine else across*(SIDE//TALL)]; import hairs; of_kind = {q: [i for i, n in enumerate(hairs.names()) if n == q] for q in hairs.KINDS}
+    if fine: atlas = np.zeros((TALL, WIDE, 4), np.float32)
     for a, i in enumerate(order):
-        c = cards[i]; u = c['u']; m = len(u); x = np.linspace(0, 1, m); l = c['layer']; line_ = c['kind'] == 1; curl = c['kind'] == 4; loose = c['kind'] == 2; L = c['s'][-1]; r0 = k.at(k.skull, u); r1 = k.at(k.hair, u); f = l*(1-np.exp(-c['s']/how.get('rise', .014))) if line_ else (np.full(m, .70+.34*l)+.25*np.exp(-np.maximum(k.at(depth, u[:1])[0], 0)/.006) if curl else (.45+.55*l)*(1-np.exp(-c['s']/how.get('rise', .014)*1.2))); off_ = rng.uniform(.002, .011)*np.sin(np.pi*x*rng.uniform(.55, 1.))**1.5 if loose else 0.
+        a = 0 if fine else a; c = cards[i]; u = c['u']; m = len(u); x = np.linspace(0, 1, m); l = c['layer']; line_ = c['kind'] == 1; curl = c['kind'] == 4; loose = c['kind'] == 2; L = c['s'][-1]; r0 = k.at(k.skull, u); r1 = k.at(k.hair, u); f = l*(1-np.exp(-c['s']/how.get('rise', .014))) if line_ else (np.full(m, .70+.34*l)+.25*np.exp(-np.maximum(k.at(depth, u[:1])[0], 0)/.006) if curl else (.45+.55*l)*(1-np.exp(-c['s']/how.get('rise', .014)*1.2))); off_ = rng.uniform(.002, .011)*np.sin(np.pi*x*rng.uniform(.55, 1.))**1.5 if loose else 0.
         f = 1-(1-f)*np.minimum(1, how.get('thick', .035)/np.maximum(r1-r0, 1e-3)) if how.get('hangs', 0) and not line_ else f          # hair on shoulders is a curtain as thick as `thick`, not a block down to the neck
+        if not line_ and not curl: f = seated(f, k.rooted(u), r1-r0)
         swing_ = L/.09; n = k.at(Ns, u); lift = (.0004+.0050*l*swing_*(.4+.6*c['up']))*np.sin(np.pi*np.clip(x*1.04, 0, 1))+rng.normal(.0006, .0018)*swing_*x**3; p = k.mid+u*(r0+.0006+np.maximum(r1-r0-.0012, 0)*f+lift*(.25+.75*f)+off_)[:, None]
         if 'p' in c: p = c['p'].copy(); n = c['n'] if 'n' in c else unit(np.where((p[:, 1] < eyes)[:, None], unit((p-k.mid)*[1, .15, 1]), n))
         free_ = ease((eyes+.045-p[:, 1])/.07) if how.get('hangs', 0) else 1.          # combed flat over the head, waves begin where hair hangs
@@ -392,9 +473,10 @@ def grow(NAME):
         if curl:
             size, pitch, _ = how.get('wave', [.0045, .013, 1.]); size, pitch, t = size*rng.uniform(.75, 1.3), pitch*rng.uniform(.8, 1.25), rng.random()*2*np.pi; t = t+rng.choice([-1, 1])*2*np.pi*c['s']/pitch; axis = unit(fw+n*rng.normal(.25, .35)+side*rng.normal(0, .5)); a_ = unit(np.cross(axis, n+1e-3)); b__ = np.cross(axis, a_); out_ = a_*np.cos(t)[:, None]+b__*np.sin(t)[:, None]; p = p[:1]+axis*(c['s']*.45)[:, None]+out_*(size*(1-.45*x**2))[:, None]
         elif c.get('calm', free_calm) > 0: p = p+c.get('calm', free_calm)*waves(c.get('kin', u), c['s'], side, n, .35+.65*c['up'] if how.get('sides_flat', 1) else 1., rng.normal(0, .5))*np.reshape(.15+.85*free_ if how.get('hangs', 0) else 1., (-1, 1))+side*c.get('calm', free_calm)*(rng.normal(0, .0016)*swing_*np.sin(np.pi*(x*rng.uniform(1., 1.9)+rng.random()))*np.clip(x*3, 0, 1))[:, None]
+        if tousle and (c['kind'] in (0, 3) or 'combed' in c): away_, beside_ = k.at(stray, u[:1])[0]; p = p+(n*(.35+abs(away_))[..., None]+side*beside_*.9)*tousle*(.35+.65*l)*(.30+.70*c['up'])*(np.sin(np.pi*x)**1.5 if 'combed' in c else x**2.0)[:, None]          # tips of a tuft lift off what lies under them, all to one side
         for _ in range(0 if curl or c['kind'] == 5 else 2): p[1:-1] = .5*p[1:-1]+.25*(p[2:]+p[:-2])
         if how.get('hangs', 0) and not loose: d_ = p-k.mid; l_ = np.linalg.norm(d_, axis=1); most = k.at(k.hair, d_/l_[:, None])+.002; p = np.where(((l_ > most) & (p[:, 1] > eyes-.02))[:, None], k.mid+d_/l_[:, None]*most[:, None], p)          # waves stay inside the outline of the head
-        if hangs and not line_:
+        if hangs and not line_ and 'traced' not in c:
             before = ease((p[:, 2]-k.mid[2])/.02)*ease((eyes+.075-p[:, 1])/.035)*ease((p[:, 1]-eyes+.09)/.04); least_ = .0008+(.003+.009*l)*ease((eyes+.035-p[:, 1])/.03)
             for e_ in under_: p = tress.spanned(p, e_, .002+.010*l)
             for _ in range(0 if loose else 3): p = tress.steady(p, skin_.laid(p+tress.steady(p, frame(p)-p, .020), least_, .005+.009*l+.035*(1-ease((p[:, 2]-k.mid[2]-.015)/.045)), before), .007)
@@ -402,28 +484,35 @@ def grow(NAME):
             if c['kind'] == 5:          # the ends turn in, neighbours in one tuft
                 size, over, tuft = how.get('tips', [.007, .06, .024]); t = np.arctan2(p[-1, 0]-k.mid[0], p[-1, 2]-k.mid[2]); R_ = np.hypot(p[-1, 0]-k.mid[0], p[-1, 2]-k.mid[2]); j = round(t*R_/tuft); to = (j+.35*np.sin(j*12.9898))*tuft-t*R_
                 p = skin_.laid(p+tress.ends(tress.along(p), side, unit(n*[1, .1, 1]), size*rng.uniform(.6, 1.4), over, np.sin(j*78.233)+rng.normal(0, .3), .55*to), least_); p, cut_ = tress.landed(p, skin_, eyes-.13, .006); n = n[cut_]; u = u[cut_]; f = f[cut_]; r1 = r1[cut_]
-        elif not hangs and frame is not None and not line_ and not loose: p = frame(frame(p))
+        elif not hangs and frame is not None and not line_ and not loose and 'traced' not in c: p = frame(frame(p))
         if near_ear is not None and near_ear.query(p)[0].min() < .0035 and 'solid' not in c: continue
         if np.abs(p-k.mid).max() > .9 or np.linalg.norm(np.diff(p, axis=0), axis=1).max() > .06: continue          # one that has run away
         if 'solid' not in c and combed.over_the_throat(p-[k.mid[0], 0, 0], eyes, k.mid[2]): continue
         n = unit(out_*.75+n*.5) if curl else n; fw = unit(np.gradient(p, axis=0)); side = unit(np.cross(n, fw)); roll = rng.normal(0, .25)*np.interp(x, [0, .4, 1], [.2, 1, 1]); s2 = side*np.cos(roll)[:, None]+n*np.sin(roll)[:, None]; tilt = unit(n+side*rng.normal(0, .26)); wide = (rng.uniform(.0050, .0085) if line_ or loose else rng.uniform(.0040, .0068)*how.get('broad', 1.) if curl else how.get('broad', 1.)*rng.uniform(.85, 1.3)*(.0105+.004*(c['up'] > .3)))*np.interp(x, [0, .15, .7, 1], [.35 if hangs else .8, 1, .95, .45] if not curl and c['kind'] != 5 else ([.4, 1, 1, .8] if hangs else [.8, 1, 1, .8]) if not curl else [.35, 1, .8, .15])/2; wide = wide*c.get('slim', 1.)*(np.interp(c['s'], [0, c['fine']], [.3, 1]) if c.get('fine', 0) else 1.)          # combed back from the hairline a lock begins as a few hairs, not as a flap
+        if fine and how.get('hangs', 0) and not curl and not line_ and 'solid' not in c and 'drawn' not in c: wide = rising(wide, c['s'][:m], how.get('parts', .035))
         if 'solid' in c: side = s2 = c['side']; tilt = n; wide = np.full(m, c['broad'])
         t = np.linspace(0, 1, TALL); look_ = c.get('look', u); uu = unit(np.stack([np.interp(t, x, look_[:, j]) for j in range(3)], 1)); across_ = np.stack([np.interp(t, x, side[:, j]*wide/r1) for j in range(3)], 1); C = cv2.GaussianBlur(photo(unit(uu[:, None]+across_[:, None]*np.linspace(-1, 1, WIDE)[None, :, None])).astype(np.float32) if 'paint' not in c else c['paint'](np.stack([np.interp(t, x, p[:, j]) for j in range(3)], 1)[:, None]+np.stack([np.interp(t, x, side[:, j]*wide) for j in range(3)], 1)[:, None]*np.linspace(-1, 1, WIDE)[None, :, None]).astype(np.float32), (0, 0), sigmaX=2.5, sigmaY=9);          # streaks of the picture run through a lock, not only from lock to lock
         Y = C@LUM; Y = light*np.clip(Y/light, least, 3.4)**vivid*np.exp(rng.normal(0, .16*(.5+.5*shade)))
         if hangs: C = .5*cv2.GaussianBlur(C, (0, 0), sigmaX=2, sigmaY=TALL*.07)+.5*cv2.GaussianBlur(C, (0, 0), sigmaX=6, sigmaY=TALL*.28); Y = light*np.clip(C@LUM/light, least*.7, 2.1)**(vivid*1.3)*np.exp(rng.normal(0, .16*(.5+.5*shade)))          # a lighter lock is lighter for a long way
         if 'even' in c: Y = evened(Y, light, c['even'])
         keep_ = c.get('streaks', own_); C = C*keep_*(Y/np.maximum(C@LUM, 1))[..., None]+Y[..., None]*(mean/light)*(1-keep_)
-        al, tone = tress.strands(rng, WIDE, TALL, 44, 1.8, root=.16, last=.30 if c['kind'] == 5 else .45, tufts=rng.integers(2, 5)) if hangs and c['kind'] in (0, 3, 5) else threads(rng, WIDE, TALL, 13 if line_ or curl else 5 if loose else int(23*max(how.get('broad', 1.), 1)), c.get('ends', how.get('ends', (.86, 1.))) if c['kind'] == 5 else (.6, 1.) if line_ or curl else (.4, .97) if loose else (.62, 1.), 1.9 if line_ else 2.2/max(how.get('broad', 1.), 1)**.8, heads=rng.integers(1, 4), root=c.get('root', .16 if line_ else .10), uneven=.14+.16*shade, taper=c.get('taper', how.get('taper', .40)) if c['kind'] == 5 else .40); C, al, tone = (C*0+np.array(c['solid'], np.float32)/warm, al*0+1, tone*0+1) if 'solid' in c else (C*c.get('light', 1.), al, tone); x0, y0 = a % across*WIDE, a//across*TALL; atlas[y0:y0+TALL, x0:x0+WIDE, :3] = (contrasted(C*warm, how.get('contrast', 1.) if 'even' not in c else 1., light*float(np.dot(np.broadcast_to(warm, 3), LUM))) if 'solid' not in c and 'paint' not in c else C*warm)*tone[..., None]; atlas[y0:y0+TALL, x0:x0+WIDE, 3] = al*255
-        e = np.array([x0+1, x0+WIDE-1])/SIDE; v = 1-(y0+1+x*(TALL-2))/SIDE; dark = 1-shade*(1-np.clip(.38+.62*f/np.maximum(l, .3), 0, 1)*(.55+.45*l)) if 'shade' not in c else np.full(m, 1-shade*(1-c['shade']))
+        al, tone = tress.strands(rng, WIDE, TALL, 44, 1.8, root=.16, last=.30 if c['kind'] == 5 else .45, tufts=rng.integers(2, 5)) if hangs and c['kind'] in (0, 3, 5) else threads(rng, WIDE, TALL, 13 if line_ or curl else 5 if loose else int(23*max(how.get('broad', 1.), 1)), c.get('ends', how.get('ends', (.86, 1.))) if c['kind'] == 5 else (.6, 1.) if line_ or curl else (.4, .97) if loose else (.62, 1.), 1.9 if line_ else 2.2/max(how.get('broad', 1.), 1)**.8, heads=rng.integers(1, 4), root=c.get('root', .16 if line_ else .10), uneven=.14+.16*shade, taper=c.get('taper', how.get('taper', .40)) if c['kind'] == 5 else .40, tips=how.get('tips', .6)); C, al, tone = (C*0+np.array(c['solid'], np.float32)/warm, al*0+1, tone*0+1) if 'solid' in c else (C*c.get('light', 1.), al, tone); x0, y0 = a % across*WIDE, a//across*TALL; atlas[y0:y0+TALL, x0:x0+WIDE, :3] = (contrasted(C*warm, how.get('contrast', 1.) if 'even' not in c else 1., light*float(np.dot(np.broadcast_to(warm, 3), LUM))) if 'solid' not in c and 'paint' not in c else C*warm)*tone[..., None]; atlas[y0:y0+TALL, x0:x0+WIDE, 3] = al*255
+        if fine and 'solid' not in c: tint, (e, v) = corners(atlas[..., :3]/np.maximum(tone[..., None], 1e-3), x), placed(hairs, rng.choice(of_kind[c['drawn'] if 'drawn' in c else 'line' if line_ else 'single' if loose else 'wisp' if curl or rng.random() < wispy(how, l, c) else 'open' if rng.random() < .25+.35*l else 'lock']), x, rng.random() < .5, how.get('blunt', 0.) if c['kind'] == 5 else 0.)
+        elif fine: at_ = hairs.covered(); tint = np.tile((np.array(c['solid'], np.float32)/255)**2.2/at_[2], (2*m, 1)); e = np.array([at_[0]]*2); v = np.full(m, 1-at_[1])          # a band is no hair
+        else: tint = np.ones((2*m, 3), np.float32); e = np.array([x0+1, x0+WIDE-1])/SIDE; v = 1-(y0+1+x*(TALL-2))/SIDE
+        dark = 1-shade*(1-np.clip(.38+.62*f/np.maximum(l, .3), 0, 1)*(.55+.45*l)) if 'shade' not in c else np.full(m, 1-shade*(1-c['shade']))
+        if fine and (c['kind'] in (0, 3) or 'combed' in c or 'shaded' in c) and 'solid' not in c: dark = np.minimum(dark*(1-how.get('under', .55)*(1-ease(x/.42))*(.5 if 'combed' in c else 1.))*np.exp(how.get('tufts', .22)*((rng.normal() if 'shaded' in c else float(k.at(stray, u[m//2:m//2+1])[0, 0]))-.5)), 1.)          # a tuft comes out from under the one before it: dark at its root, and lighter or darker as a whole than its neighbours
         edge_ = np.vstack([p-s2*wide[:, None], p+s2*wide[:, None]])
         if hangs and not loose: d_ = edge_-k.mid; l_ = np.linalg.norm(d_, axis=1); most = k.at(k.hair, d_/l_[:, None])+.003; edge_ = np.where(((l_ > most) & (edge_[:, 1] > eyes+.03))[:, None], k.mid+d_/l_[:, None]*most[:, None], edge_)          # a ribbon does not stick out sideways over a parting
-        made.append(dict(V=edge_, N=np.vstack([unit(tilt-s2*.38), unit(tilt+s2*.38)]), D=np.vstack([flat(fw, tilt)]*2), uv=np.vstack([np.c_[np.full(m, e[0]), v], np.c_[np.full(m, e[1]), v]]), C=np.tile(dark, 2), trail=np.tile(c.get('trail', np.zeros(m)), 2), rows=m, seen=.5 if line_ or loose else .5+.5*l, weight=float(L*(.6+l)*rng.uniform(.7, 1.3)*(1.6 if line_ else .45 if loose else 1)*(99 if 'solid' in c else 1))))
-    if hangs:          # the rows where locks bend
-        kept = tress.thinned([(c['V'][:c['rows']]+c['V'][c['rows']:])/2 for c in made], how.get('triangles', 46000), [c['seen'] for c in made])
-        for c, i in zip(made, kept): both_ = np.r_[i, c['rows']+i]; c.update({q: c[q][both_] for q in ('V', 'N', 'D', 'uv', 'C', 'trail')}, rows=len(i))
+        made.append(dict(T=tint, V=edge_, N=np.vstack([unit(tilt-s2*.38), unit(tilt+s2*.38)]), D=np.vstack([flat(fw, tilt)]*2), uv=np.vstack([np.c_[np.full(m, e[0]), v], np.c_[np.full(m, e[1]), v]]), C=np.tile(dark, 2), trail=np.tile(c.get('trail', np.zeros(m)), 2), rows=m, seen=.5 if line_ or loose else .5+.5*l, weight=float(L*(.6+l)*rng.uniform(.7, 1.3)*(1.6 if line_ else .45 if loose else 1)*(99 if 'solid' in c else 1))))
+    if hangs or fine:          # the rows where locks bend
+        import tress
+        kept = tress.thinned([(c['V'][:c['rows']]+c['V'][c['rows']:])/2 for c in made], how.get('triangles', 46000), [c['seen'] for c in made], **({'bends': how.get('straight', 3.)} if fine else {}))
+        for c, i in zip(made, kept): both_ = np.r_[i, c['rows']+i]; c.update({q: c[q][both_] for q in ('V', 'N', 'D', 'uv', 'C', 'trail', 'T')}, rows=len(i))
+    if fine: atlas = np.zeros((8, 8, 4), np.float32); atlas[..., :3] = tint_middle(made); atlas[..., 3] = 255          # the picture is everybody's; what is left of his own is how light his hair is on the whole
     made.sort(key=lambda c: -c['weight']); a_ = atlas[..., 3]; lin = lambda c: (c/255.)**2.2@np.array([.2126, .7152, .0722]); ref = float((lin(atlas[..., :3])*a_).sum()/a_.sum())
     # the closed layer: the skull lifted into the hair, down on the skin at the hairline
-    g = how.get('fill', .74)*ease(depth/how.get('ramp', .030))**.8;ground = k.mid+k.D*(k.skull+.0009+np.maximum(gap-.002, 0)*g)[..., None]; st = 4; rows_ = np.arange(0, k.shape[0], st); cols = np.arange(0, k.shape[1], st); on = depth[np.ix_(rows_, cols)] > -.004; Q = ground[np.ix_(rows_, cols)]; nr, nc = len(rows_), len(cols); q = np.arange(nr*nc).reshape(nr, nc); q2 = np.roll(q, -1, 1); F = np.vstack([np.c_[q[:-1].ravel(), q2[:-1].ravel(), q[1:].ravel()], np.c_[q2[:-1].ravel(), q2[1:].ravel(), q[1:].ravel()]]); F = F[on.ravel()[F].all(1)]; from cloth import largest; Vc, Fc = largest(Q.reshape(-1, 3), F); v, f = fs.simplify(Vc.astype(np.float32), Fc.astype(np.int32), target_count=how.get('cap', 4200), agg=3); Vc, Fc = largest(v.astype(float), f.astype(np.int64))
+    g = lying(gap, depth, how); ground = k.mid+k.D*(k.skull+.0009+np.maximum(gap-.002, 0)*g)[..., None]; st = 4; rows_ = np.arange(0, k.shape[0], st); cols = np.arange(0, k.shape[1], st); on = (depth[np.ix_(rows_, cols)] > -.004) & (k.skull[np.ix_(rows_, cols)] > .02); Q = ground[np.ix_(rows_, cols)]; nr, nc = len(rows_), len(cols); q = np.arange(nr*nc).reshape(nr, nc); q2 = np.roll(q, -1, 1); F = np.vstack([np.c_[q[:-1].ravel(), q2[:-1].ravel(), q[1:].ravel()], np.c_[q2[:-1].ravel(), q2[1:].ravel(), q[1:].ravel()]]); F = F[on.ravel()[F].all(1)]; from cloth import largest; Vc, Fc = largest(Q.reshape(-1, 3), F); v, f = fs.simplify(Vc.astype(np.float32), Fc.astype(np.int32), target_count=how.get('cap', 4200), agg=3); Vc, Fc = largest(v.astype(float), f.astype(np.int64))
     u = unit(Vc-k.mid); tx = (np.arctan2(u[:, 0], u[:, 2])+np.pi)/(2*np.pi); ty = (np.arcsin(u[:, 1].clip(-1, 1))-k.E[0])/(k.E[-1]-k.E[0]); tri = tx[Fc]; seam = np.ptp(tri, axis=1) > .5; again = np.unique(Fc[seam][tri[seam] < .5]); new = np.full(len(Vc), -1); new[again] = len(Vc)+np.arange(len(again)); Fs = Fc[seam]; Fc[seam] = np.where(tri[seam] < .5, new[Fs], Fs); Vc = np.vstack([Vc, Vc[again]]); tx = np.r_[tx, tx[again]+1]; ty = np.r_[ty, ty[again]]; u = unit(Vc-k.mid); nv = unit(k.at(Ns, u)); if_ = (np.cross(Vc[Fc[:, 1]]-Vc[Fc[:, 0]], Vc[Fc[:, 2]]-Vc[Fc[:, 0]])*nv[Fc[:, 0]]).sum(1).mean() < 0; Fc = Fc[:, ::-1] if if_ else Fc
     Hc, Wc = 1024, 2048; e, a = np.meshgrid(np.linspace(k.E[-1], k.E[0], Hc), np.linspace(-np.pi, np.pi, Wc), indexing='ij'); U = np.stack([np.sin(a)*np.cos(e), np.sin(e), np.cos(a)*np.cos(e)], -1); C = photo(U); Y = C@LUM; wideY = cv2.GaussianBlur(Y, (0, 0), 40); Y2 = np.clip(Y*(light/np.maximum(wideY, 4))**.35, 0, 2.2*light); C = C*.3*(Y2/np.maximum(Y, 1))[..., None]+Y2[..., None]*(mean/light)*.7; deep = k.at(depth, U); Mu = k.at(k.M, U)
     fw = flat(k.at(way, U), U); b_ = np.stack([np.cos(a), 0*a, -np.sin(a)], -1); up_ = np.cross(U, b_); ax, ay = (fw*b_).sum(-1)/np.maximum(np.cos(e), .1), -(fw*up_).sum(-1)*(1 if (up_[Hc//2, Wc//2, 1] > 0) else -1); q = np.hypot(ax, ay)+1e-6; ax, ay = ax/q, ay/q; yy, xx = np.mgrid[0:Hc, 0:Wc].astype(np.float32); lic = rng.normal(size=(Hc, Wc)).astype(np.float32)
@@ -444,7 +533,7 @@ def grow(NAME):
         if tail and not how.get('braid'): w[:] = 0; w[:, names.index('c_head')] = 1          # all of it goes with the head, and trails
         if how.get('braid'): t = ease((q['V'][:, 1]-y0+.12)/(y1-y0+.13)); low_ = np.interp(q['V'][:, 1], [y0-.24, y0-.10], [.5, 0]); w[:] = 0; w[:, names.index('c_head')] = t; w[:, names.index('c_neck')] = (1-t)*.25; w[:, names.index('c_spine3')] = (1-t)*.75*(1-low_); w[:, names.index('c_spine2')] = (1-t)*.75*low_          # a plait lies on the chest
         w = w@FOLD; V_, inv = unpose(q['V'], w, rest['M']); fin.update({n+'/V': V_, n+'/N': turned(q['N'], inv), n+'/D': turned(q['D'], inv), n+'/W': w, n+'/F': q['F'], n+'/uv': q['uv'], n+'/C': q['C']})
-    fin['rows'] = np.array([c['rows'] for c in made]); fin.update({'hair/trail': J_('trail')} if tail else {}); np.savez_compressed(R+'hair_rest.npz', **fin); print('triangles: closed layer', len(Fc), 'locks', len(parts['hair']['F']))
+    fin['rows'] = np.array([c['rows'] for c in made]); fin.update({'hair/trail': J_('trail')} if tail else {}); fin.update({'hair/T': J_('T').astype(np.float32), 'light': np.float32(ref)} if fine else {}); np.savez_compressed(R+'hair_rest.npz', **fin); print('triangles: closed layer', len(Fc), 'locks', len(parts['hair']['F']))
 
 
 if __name__ == '__main__':

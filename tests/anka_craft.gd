@@ -8,6 +8,8 @@ const Carry := preload("res://addons/anka_world/props/carry.gd")
 const Shapes := preload("res://addons/anka_world/props/shapes.gd")
 const Hull := preload("res://addons/anka_world/water/float.gd")
 const Boom := preload("res://addons/anka_world/camera/boom.gd")
+const Sight := preload("res://addons/anka_world/camera/sight.gd")
+const Ground := preload("res://addons/anka_world/walking/ground.gd")
 const Lens := preload("res://addons/anka_world/vehicles/lens.gd")
 const Refine := preload("res://addons/anka_world/people/refine.gd")
 const Legend := preload("res://addons/anka_world/interface/legend.gd")
@@ -31,6 +33,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	carried()
+	on_the_table()
 	lamps()
 	hulls()
 	boom()
@@ -140,6 +143,18 @@ func boom() -> void:
 	check(still.place(corridor, Vector3(0, 1.5, 0), Vector3.BACK, 0.0, Vector3.RIGHT, 0.0, 1.0 / 60.0).is_finite(), "An arm of no length")
 	near(Boom.reach(func(p): return p.z < 1.3, Vector3.ZERO, Vector3.BACK, 3.0), 1.3, 0.01, "Reach finds the wall")
 	near(Boom.reach(func(_p): return true, Vector3.ZERO, Vector3.BACK, 3.0), 3.0, 1e-5, "Open air")
+	# The same out of a house's boxes: a wall on a bearing, one that the eye looks over, a ceiling, and a wall in one's back.
+	var house := Ground.new()
+	house.floors = [{"min_x": -3.0, "max_x": 3.0, "min_z": -3.0, "max_z": 3.0, "y": 0.0}]
+	house.blocks = {"wall": {"at": Vector3(0, 1.2, 2.0), "size": Vector3(4, 2.4, 0.1), "rotation": 0.5}, "low": {"at": Vector3(-2.0, 0.4, 0), "size": Vector3(0.1, 0.8, 4)}}
+	var sight = Sight.about(house, Vector3.UP * 1.2, 4.0)
+	near(sight.reach(Vector3(0, 1.2, 0), Vector3.BACK, 3.3), 2.0 - 0.2 / cos(0.5), 1e-3, "The wall, whichever way it stands")
+	near(sight.reach(Vector3(0, 1.2, 0), Vector3.LEFT, 3.3), 3.3, 1e-5, "Over the low one")
+	near(sight.reach(Vector3(0, 0.6, 0), Vector3.LEFT, 3.3), 1.8, 1e-4, "Not through it")
+	near(sight.reach(Vector3(0, 1.2, 0), Vector3.UP, 3.3), 1.15, 1e-4, "Under the ceiling")
+	check(sight.reach(Vector3(-1.84, 0.6, 0), Vector3.LEFT, 1.0) == 0.0 and sight.reach(Vector3(-1.84, 0.6, 0), Vector3.RIGHT, 1.0) == 1.0, "Whoever leans on it looks away from it, not through")
+	check(sight.fits(Vector3(0, 1.2, 1.0)) and not sight.fits(Vector3(0, 1.2, 2.05)) and not sight.fits(Vector3(0, 2.6, 0)) and sight.fits(Vector3(4, 2.6, 0)), "Room for the eye")
+	check(Sight.about(house, Vector3.UP, 4.0, sight, 0.05) == sight and Sight.about(house, Vector3.UP, 4.0, sight, 0.2) != sight, "It looks round again")
 
 
 func lenses() -> void:
@@ -241,6 +256,21 @@ func legend() -> void:
 	check(box.size.y < tall.y and box.size.x < tall.x, "The panel shrinks again")
 	box.show_rows([])
 	check(not box.visible, "Nothing to say, nothing drawn")
+	# A fourth group can arrive after the key chart was first laid out.
+	box.columns = PackedFloat32Array([80., 52., 92.])
+	var quick := [["N", "On"], ["W", "Walk through the snow"], ["R", "Back"], ["7", "Picture"]]
+	var more := [["Ctrl + S", "Save"], ["", ""]]
+	box.show_rows([quick, more])
+	var room := box.size.x - 2. * box.pad.x
+	var need := box._item(more[0]) + box._item(quick[1]) + box._item(quick[2]) + box._item(quick[3])
+	check(room >= need + box.gap * 3., "A new group of keys extends beyond its plate")
+	var large := box.size.x
+	box.show_rows([[["", "5"], ["", "4"], ["", "3"]]])
+	check(box.size.x < large and box.size.x == 80. + 52. + 92. + box.pad.x * 2.,
+			"A short score table should still use the specified widths")
+	box.columns = PackedFloat32Array()
+	box.show_rows([quick])
+	check(is_equal_approx(box.size.x, box._row(quick) + 2. * box.pad.x), "The unaligned row stays centred")
 	var stage := SubViewport.new()
 	stage.size = Vector2i(400, 300)
 	root.add_child(stage)
@@ -253,3 +283,41 @@ func legend() -> void:
 	check(Marks.place(camera, Vector3(50, 0, -5), Vector2(400, 300)) == null, "No mark off the screen")
 	box.queue_free()
 	stage.queue_free()
+
+
+func on_the_table() -> void:
+	var props = load("res://addons/anka_world/props/carry.gd")
+	if not props.has_method("cup") or not props.has_method("sandwich"):
+		check(false, "Serving needs a lidded cup and a bun")
+		return
+	for tint in [Color("2b5845"), Color("9f4224")]:
+		var cup: ArrayMesh = props.cup(tint)
+		var box := cup.get_aabb()
+		near(box.position.y, -0.076, 0.001, "Cup stands on its foot")
+		near(box.size.x, 0.096, 0.002, "Cup lid width")
+		near(box.end.y, 0.092, 0.002, "Drinking lip height")
+		check(cup.get_surface_count() == 1, "One surface for sleeve, lid and rim")
+		var parts := cup.surface_get_arrays(0)
+		var slot := Vector3.ZERO
+		var count := 0
+		for i in parts[Mesh.ARRAY_VERTEX].size():
+			var vertex: Vector3 = parts[Mesh.ARRAY_VERTEX][i]
+			var ink: Color = parts[Mesh.ARRAY_COLOR][i]
+			if vertex.y > 0.09 and ink.v < 0.01:
+				slot += vertex
+				count += 1
+		var lip: Vector3 = preload("res://addons/anka_world/gestures/serving.gd").LIP
+		check(count > 0 and (slot / count - lip).slide(Vector3.UP).length() < 0.003, "The mouth meets the drinking opening")
+	var before := 1.0
+	for amount in [1.0, 0.666, 0.333]:
+		var bun: ArrayMesh = props.sandwich(amount)
+		var box := bun.get_aabb()
+		near(box.position.y, -0.046, 0.001, "Heel touches the plate")
+		near(box.end.y, 0.060, 0.003, "Toasted cap")
+		check(box.size.z < before and box.end.z >= 0.052 and bun.get_surface_count() == 1, "Turn the bite away and keep the next edge in reach")
+		before = box.size.z
+		var points: PackedVector3Array = bun.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var distance := 1.0
+		for point in points:
+			distance = minf(distance, point.distance_to(Vector3(0.0, 0.05, 0.042)))
+		check(distance < 0.006, "Fresh edge meets the mouth within 6 mm")

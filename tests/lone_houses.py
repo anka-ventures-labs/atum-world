@@ -278,7 +278,32 @@ def bent(work, dice):
         assert found == windows, (fewer, long, found)
 
 
+def in_a_town(work):
+    """A town whose ground is a coarse grid, on a slope to the east, and one that is level: its blocks lie a kerb over the street. And yards that hang together are not one box of points."""
+    for name, slope, wanted in (("slope", dict(cell=8.0, x=-16.0, z=-8.0, columns=5, rows=3, y=[2.0 + 0.5 * k for _ in range(3) for k in range(5)]), 2.0 + 0.5 * 2.5 + 0.13), ("level", None, 0.13)):
+        folder = work / ("town-" + name)
+        folder.mkdir(parents=True)
+        (folder / "town.json").write_text(json.dumps({"kerb": 0.13, **({"slope": slope} if slope else {})}))
+        assert abs(float(scattered.Ground(folder)([4.0], [0.0])[0]) - wanted) < 1e-6, name
+    ring = Polygon([(0, 0), (900, 0), (900, 900), (0, 900)], [[(20, 20), (880, 20), (880, 880), (20, 880)]])
+    boxes = scattered.cells(ring)
+    area = sum((c - a) * (d - b) for a, b, c, d in boxes)
+    assert ring.area <= area + 1e-6 < 1.2 * ring.area and scattered.cells(Polygon([(0, 0), (20, 0), (20, 10), (0, 10)])) == [(0, 0, 20, 10)], (area, ring.area)
+    assert unary_union([Polygon([(a, b), (c, b), (c, d), (a, d)]) for a, b, c, d in boxes]).buffer(1e-6).contains(ring)
+
+
+def between():
+    """A garden wall stands on its own ground with a level top, on a hill as on the flat."""
+    wall = {"from": [2, 0], "to": [8, 0], "high": 1.5}
+    for climbs, x in ((0.0, 0), (0.1, 0), (-0.2, 40)):
+        said = scattered.bordered({"edges": [{**wall, "from": [2 + x, 0], "to": [8 + x, 0]}], "hedges": [{"line": []}]}, lambda x, z: 5 + climbs * np.asarray(x))
+        (one,), rise = said["edges"], abs(climbs) * 6
+        low = 5 + min(climbs * (2 + x), climbs * (8 + x))
+        assert abs(one["base"] - low) < 0.011 and abs(one["high"] - 1.5 - rise / 2) < 0.011 and said["hedges"] == [{"line": []}], (climbs, one)
+
+
 def main(work):
+    in_a_town(work)
     dice = np.random.default_rng(11)
     # The ground climbs to the north, where z is negative. The road runs along z = 0.
     high = lambda x, z: 60 - np.asarray(z, float) * 0.25 + 0 * np.asarray(x, float)
@@ -293,6 +318,12 @@ def main(work):
     by = {h["id"]: h for h in said["houses"]}
     assert [by[f"way/{i}"]["seen"] for i in range(1, 6)] == [True, True, True, False, False], [(h["id"], h["seen"], h["off"]) for h in said["houses"]]
     for one in row[:2]: close(one, by[f"way/{one['id']}"], dice)
+    # Where the map has measured a house, what is seen far above that is a tree over it.
+    listed = work / "hill" / plan["town"] / "buildings.json"
+    kept = listed.read_text()
+    listed.write_text(json.dumps([{**r, "known": "height", "height": 1.0 if r["id"] == "way/1" else 5.0} for r in json.loads(kept)]))
+    assert [h["seen"] for h in scattered.make({**plan, "known": 1.6}, work / "hill")["houses"]][:2] == [False, True]
+    listed.write_text(kept)
     for h in said["houses"]:
         grounded(h, high)
         assert max(p["eave"] + p["rise"] for p in h["parts"]) < 8, ("a tree became a house", h)
@@ -422,6 +453,9 @@ def main(work):
     assert abs(town.area("way/2").area - 144) < 2, "a house drawn anew has its old outline"
     scattered.main(work / "plain/plan.json", work / "houses-plain")
     (work / "houses-plain.json").write_text(json.dumps(said))
+    # One part of a town for itself: what it names, just as it stands in the whole.
+    all_, some = scattered.make(plan, work / "plain")["houses"], scattered.make({**plan, "only": ["way/2"]}, work / "plain")["houses"]
+    assert len(all_) > 1 and some == [h for h in all_ if h["id"].startswith("way/2")], [h["id"] for h in some]
     for wrong, words in (({"shift": {"way/9": [1, 1]}}, "way/9"), ({"outlines": {"way/9": ring}}, "way/9")):
         try: scattered.Map(work / "plain/map/map.osm", wrong).place([AT[0] - 0.002, AT[1] - 0.002, AT[0] + 0.002, AT[1] + 0.002])
         except SystemExit as no: assert words in str(no)
@@ -434,6 +468,7 @@ def main(work):
     else: raise AssertionError("a house without a place is taken")
     towers(work, dice)
     bent(work, dice)
+    between()
     print("PASS houses that stand alone, round ones too, on a hill and on a plain")
 
 

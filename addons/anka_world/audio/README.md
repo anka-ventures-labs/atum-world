@@ -1,7 +1,8 @@
 # Audio
 
 Real recordings, played where and when the thing happens. The game supplies
-the recordings, the recipe and the events. Nothing here is synthesised.
+the recordings, the recipe and the events. The optional [impact kit](impact_kit/)
+uses synthesized stand-ins for collisions, breaking materials and blasts.
 
 | File | Does |
 | --- | --- |
@@ -13,6 +14,7 @@ the recordings, the recipe and the events. Nothing here is synthesised.
 | `outdoors.gd` | One bus for everything outside, with a low-pass that closes behind glass and walls |
 | `car_sound.gd` | Everything a car sounds like, inside and beside it: tyres dry and wet, wind, motor, rain on the roof, doors, windows, wipers, indicators, knocks. It watches a `vehicles/car.gd` |
 | `air_sound.gd` | Wind, rain, leaves and crickets, as loud as it blows and rains |
+| `place_sound.gd` | What is heard in one place, from a list beside its data: things that hum, and things that happen now and then at one of several spots. Quieter with distance, gone beyond its reach, duller through walls |
 | `coast_sound.gd` | The sea along its real shore: louder with higher waves by a measured law, muffled behind a cliff's edge, single breakers as often as waves of that length fall. The shore comes from `tools/landscape/shore.py` |
 | `fall_sound.gd` | Waterfalls, as loud as their water has power: a millionth of it becomes sound, reckoned from two published measurements and good to some 5 dB. An edge in the way muffles them as it does the sea. With `assets/sounds/falling_water` and the falls of `tools/landscape/falls.py` |
 | `calls.gd` | Birds that each live in one patch of ground, sit where their kind sits, sing a few songs and move on |
@@ -66,6 +68,8 @@ calls.sync(delta, ear, {"day": rig.day, "rain": rain, "loss": loss})
 and weighted them with A, and it goes through the four sums within half a decibel. That the waves broke 30 m away is assumed, and above 1.5 m it is guessed. What an edge takes is Maekawa's
 rule with the 20 dB at most of ISO 9613-2, for 500 Hz and 4 kHz. At Bixby Creek, with 659 pieces of shore, that is within 0.4 dB of looking at every metre of ground; 0.2 ms a frame, a round of the shore in 2.5 s, and 26 ms once
 after a jump.
+
+Each row in `shore.shore` is `[x, z, metres, exposure]` in the current frame. Length is positive. Exposure runs from 0 for a sheltered breaking line to 1 for a fully exposed one. For a long coast on triangulated ground, set `shore.incremental` to true. The first `sync` and the first after a jump then start a round on the usual ground budget. A ray finishes before the budget is checked. The level becomes audible when that first round finishes. An explicit `listen(ear)` still completes the whole round at once. Passing an empty shoreline to `carry_over` stops the previous beds and breakers.
 
 Limits: no echo from walls, no occlusion by buildings, and one listener. Breakers fall as often as the waves do, but not when a drawn one does.
 `passes.gd` handles cars that go by, not one keeping pace with the listener.

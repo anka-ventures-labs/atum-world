@@ -21,7 +21,8 @@ The people live in a private data folder, `$ATUM_HUMANS`, and never in this repo
 | Hair | Straight, waved, long, ringlets, parted bob, swept, a tail and a plait with a fringe |
 | Motion | 174 recorded clips for each of two sets, 138 of Rocketbox and 36 of CMU, and driving, boarding, sitting, carrying, sipping, reaching, gaze, moods |
 
-Everything was judged on a software renderer (lavapipe), in stills.
+Everything was judged on a software renderer (lavapipe), in stills. Since 29 December 2026 `tiers.py` lays a face beside its picture through one camera, in the full
+renderer and in a desktop's simple one, and measures it: see "Seen close" below.
 
 ## What the owner has decided
 
@@ -52,6 +53,101 @@ Everything was judged on a software renderer (lavapipe), in stills.
    used, `library.py fit` (clothes of donors), `lend.py` and `again.py` (a second capture of a garment) serve scans alone as well, and the
    README still describes the settings of garments cut out of a scan.
 9. Smaller: noses and lips a little soft; a small gap in the back of Lead's collar; hands are empty in mimed clips; no swimming, cycling or hugging.
+
+## Seen close
+
+`tiers.py lead`, 29 December 2026, studio light, software drivers, against the picture (in brackets). Front, three quarters.
+
+| | Full renderer | A page in a browser | Simple renderer of a desktop, sun without its shadow |
+| --- | --- | --- | --- |
+| Skin, off the picture's in CIE Lab | 3.7, 5.8 | 5.9, 5.0 | 3.4, 5.0 |
+| White of an eye beside the cheek | 1.09 (0.84), 1.03 (0.92) | 1.13, 1.03 | 1.10, 1.04 |
+| Light against shade across the face | 0.59 (0.58), 0.74 (0.73) | 0.64, 0.84 | 0.62, 0.81 |
+| Fine detail of the skin, of the picture's | 0.48, 0.28 | 0.54, 0.37 | 0.43, 0.28 |
+
+- **In a page Lead is the Lead of the full renderer**, a little harder in his shadows, which a browser does not soften. `page.py` draws the stage in a Chromium with
+  `tools/play/web/renderer.js`; it mended 41 shaders there and knew every one. A desktop's simple renderer is no stand-in for that: with the sun's shadow on it draws skin 12 off its picture.
+- **Lead's packed pictures were older than his pictures.** `library/game/texture.lead_*.res` had been packed before his skin was painted the last time. Where the pictures lie beside
+  them `people.gd` warns and takes the picture, so nobody saw it; a page, or any game that brings the packed ones alone, showed his old skin, a third darker on the neck and stained. They
+  are packed anew, `make.py` now packs them again with every new picture, and `page.py` packs its own from the pictures of the day. **The other nine have none packed**: a game loads
+  theirs from the loose pictures and halves them at the start, which takes seconds a person. `godot/pack.gd LIBRARY game texture.` packs all.
+- **`library/looks.json` still names the scanned people**: `man` is `theo`, who is in no library. `people.person({like = "man"})` cannot work. Point 7 above.
+- **The people could not be drawn in the simple renderer at all** before main was merged into this line: their shader asked a question that renderer has no answer to
+  (`textureQueryLod`), and main had put that right in `smaller.gdshaderinc` weeks before. This line was 283 changes behind. It is merged here.
+- **Skin has a third to a half of the detail of its picture**, and the picture's face is 330 pixels wide. No shader gives back what the picture never had: ask for larger ones (below).
+- **Eyes.** A drawn white is grey and, on fair skin, too light. Beside the cheek, from the front, drawn and in the picture: Lead 1.09 and 0.84, Nell 1.06 and 0.92, Bea 1.13 and 1.17.
+  Red to blue it was 1.11 on all three where their pictures have 1.19 to 1.33. The shader's white is warmer now, 1.16, and no darker: a white made darker for Lead and Nell made Bea's,
+  which was right, wrong. How light a white is belongs to each person: the `face` step of `make.py` now paints it from their picture (`whites.json`), as it sets the lids.
+  All ten went through it on 29 December: nine are within 0.03 of their pictures. Cass's picture has whites a quarter lighter than her cheek, and painted as light as paper hers
+  come to 1.13 where the picture has 1.25: that stands in `debts.json`, and may not get worse.
+- **Hair seen close was a comb**, 23 hairs of half a millimetre to a lock where a hair has 0.07. All ten have `fine` hair since 30 December: locks from one sheet that all heads share
+  (`hairs.py`), coloured in their corners. 1 MB of picture for everybody where ten heads had 57. Triangles before and now: `lead` 25,000 and 28,000, `lucia` 46,000 and 48,000, `grant` 49,000 and
+  49,000, `bea` 32,000 and 46,000, `nell` 46,000 and 52,000, `cass` 73,000 and 50,000, `mina` 33,000 and 40,000, `vera` 38,000 and 40,000, `imogen` 210,000 and 100,000, `rory` 80,000 and 80,000.
+  Close up it is hair now. `lead`, `lucia`, `bea`, `nell`, `rory` and `mina` were drawn in a page. From two metres the step is smaller: plain on `bea`, `nell`, `rory`, `cass` and `lucia`, small on `mina` and `vera`.
+  For the next one: `"fine": 1`, then the quick preview (`quick.py NAME`) until the shape is right, and only then the engine, because the preview shows hair lighter and glossier than it is. What
+  went wrong before it went right: `rows` made fewer breaks waves (`locks bend at their joints` says so; hanging waves want 80); locks 14 mm broad look painted, 8 to 10 mm and twice as many do
+  not; a bob wants `blunt` .3 or .45, and curls that grew out next to none.
+  **Where a picture shows a sweep, a parted front or a single lock, trace it** (`traced`, combed.py) and do not look for a setting: `imogen`, `lucia`, `grant` and `rory` have it since the same day, two to
+  four pairs of lines each, read off `face.png` with a grid laid over it, a quarter of an hour a person. The other six have none and would gain by it, `nell` most: her front is a square hairline still.
+  Still off: `lead` a hard front hairline; `lucia` a fringe that is denser than hers, whose skin shows through; `imogen`'s profile, where the sweep of the other side stands out before the brow.
+- **Under the chin** the head's picture has what no camera saw: a dark line along the jaw, a paler plate below it and crescents of stretched skin, each a few hundredths of the
+  tone, where `skin()` in `picture.py` takes skin that it sees at a slant, evens the neck with `one_light` and keeps what is narrower than 1.6 mm as "pores". Seen as a step of
+  4 % a centimetre under the chin. Not mended.
+- **Cheeks** are 6 mm broader than Lead's picture (153.6 against 147.6), which `features.py` says and no rule of `proof.py` holds. The fit follows 478 marks and three outlines.
+  Mended on him on 30 December: 1.3 mm. `head()` in `picture.py` had turned the camera until the outline fitted, and so hid it.
+- **The angles of the second and third picture were wrong, and the skin is laid on by them.** On all ten. The front picture put on the finished head and seen from the other two should lie on
+  them; middle of the skin that both see, mm (three quarters, profile): `lead` 1.4, 4.5; `grant` 1.5, 4.9; `nell` 1.3, 2.5; `bea` 1.6, 3.6; `mina` 1.4, 6.1; `imogen` 1.4, 6.3;
+  `cass` 1.6, 3.1; `rory` 2.3, 2.7; `vera` 2.0, 4.9; `lucia` 2.8, 4.8. `lay.py` finds the angles, `head()` holds the cameras to them, `proof.py` has two rules for it (1 and 2 mm).
+  **All ten were made again on 30 December.** Finished heads, before and now, mm:
+
+  | | three quarters | profile | cheeks too broad |
+  | --- | --- | --- | --- |
+  | `lead` | 1.4, 0.7 | 4.5, 1.5 | 6.0, 1.4 |
+  | `grant` | 1.5, under 1 | 4.9, under 2 | 8.2, 0.9 |
+  | `bea` | 1.6, under 1 | 3.6, under 2 | 6.4, 3.0 |
+  | `nell` | 1.3, under 1 | 2.5, under 2 | 6.4, 4.7 |
+  | `cass` | 1.6, 1.02 | 3.1, under 2 | -0.8, -0.1 |
+  | `mina` | 1.4, 1.00 | 6.1, 2.3 | 7.7, 3.7 |
+  | `imogen` | 1.4, 1.1 | 6.3, 2.4 | 7.7, -0.4 |
+  | `rory` | 2.3, 1.6 | 2.7, under 2 | 5.6, 1.0 |
+  | `vera` | 2.0, 1.5 | 4.9, 2.04 | 12.2, 4.4 |
+  | `lucia` | 2.8, 2.2 | 4.8, 3.0 | 2.9, 2.1 |
+
+  "Under" is what `proof.py` lets through. What is over it stands in `debts.json`. `rory` and `lucia` smile in their second picture and in no other: their skin cannot lie on itself.
+- **Two of the ten did not come out of `make.py NAME from shell` as they are.** `rory`: with the hair traced anew a lock floated on her forehead and dark roots lay on a temple, so she has
+  her old `scan`, `views`, `guides`, `roots`, `labels` and `fine` files and only `grow` was run on the new head. Her locks bend 28.3 degrees where 28 is the most. `lead`: made a second
+  time his fringe was worse and his eyes 1.2 mm too far apart, so he is the first new one with his ears laid nearer by `seen.closer`. Run from `shell` again, both have to be looked at.
+- **Look at everybody.** The proof passed over a floating fleck, the ghost of an ear ring and a wrong fringe. `nell` got a truer nose and jaw and a face 2 mm too long, and paler freckles; her
+  features as a whole are further off than before (.56 of what is fine, .38 before). `lucia` is hardly better. `bea` has a faint smudge under the ear where her ring was.
+- **One at a time.** `hair.py` and `skin` take 7 GB each, GNM as much: beside each other on 16 GB one was killed.
+- **Still off on the new Lead:** the crease under the chin. Nobody of the ten was drawn again in a page, nor moving.
+- **`tiers.py`, detail from three quarters, is not to be trusted.** Strands and the wall behind the far cheek were counted as skin; without them the number still jumps from one way of measuring
+  to the next (.36 to .55 for one and the same drawing). From the front it holds: .52 before, .50 now, so the new shape brought no finer skin.
+- **GNM, Google's head model, tried on those three** (Apache 2.0, weights too; v4, 30 December 2026). As a body: no. A preview of 21 December, twice our points, no learned
+  correction of bent joints, and clothes, clips, hair and skins all lie on MHR. As a finder of shapes: yes. Its 729 marks and its fitter, one face for three pictures, each head at its
+  best angle, skin off in mm (ours, GNM, and GNM's shape carried onto our mesh):
+
+  | | three quarters | profile |
+  | --- | --- | --- |
+  | `lead` | 0.83, 0.58, 0.64 | 1.48, 1.26, 1.42 |
+  | `bea` | 1.18, 0.78, 0.81 | 1.02, 0.86, 0.98 |
+  | `grant` | 1.20, 0.74, 0.69 | 1.36, 0.93, 1.04 |
+
+  Outlines are mixed: at that angle Lead's far cheek goes from 2.6 to 0.6 mm, Grant's from 1.2 to 1.5. **Give it the real lens** (`far` times `s0` pixels): with the one it
+  guesses, Lead's cheek was 5 mm off, worse than ours. Its numbers went to 7.6 where 3 is usual. Four minutes a person without a graphics card, 3.4 GB of weights.
+  Now `gnm_head.py`, and `Guide` in `picture.py` draws our mesh towards it: lids, ears and everything below the neck stay ours. Its pull and the older marks and outlines together folded the jaw,
+  so those count a quarter where there is a guide. The first trial's scripts are in the private repository, `history/gnm-trial/`. Its teeth, tongue and expressions were not tried.
+- **The catch-light** of a portrait is a lamp a hand wide. A shader is told a lamp's direction and not its size, the sun's glint on an eye is smaller than a pixel here, and the
+  sky's is a sheen that the lid's shade takes most of. Nothing was changed.
+- **To look at:** Bea from three quarters is 15.7 off her skin and far harder than her picture (light against shade 0.74 where the picture has 0.49). Nell from three quarters has
+  1.3 times her picture's detail, which a face cannot have: hair across the cheek, or noise.
+- **The stage** let a studio's grey sky stand for every sheet after it in the same run, and a sky that changes needs some twenty frames before its light has followed. Both are mended in
+  `godot/stage.gd`; drawings of "shade" or "sun" that came after a studio sheet before 29 December are too light.
+- Nobody has looked at any of this on a graphics card, in motion, or in a game.
+
+**Larger pictures of a face, to ask of whoever makes the packs.** One picture for each view, 4096 pixels on its long side, the face filling seven tenths of the height: front, both three
+quarters, both sides. The same person and the same calm face in all, even light from the front with no hard shadow, hair held off forehead and ears, eyes open and on the camera, mouth shut.
+One more from the front with the eyes shut, and one that shows the teeth. Nothing reads such pictures yet: `picture.py` takes `face.png`, three views in 1774 by 887.
 
 ## Clips
 

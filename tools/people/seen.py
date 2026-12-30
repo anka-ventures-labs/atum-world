@@ -67,3 +67,21 @@ def on_the_nape(P, cloth, neck, wide=.0016, below=.028, beside=.062):
     """1 where cloth lies on the nape, above the collar of any shirt, and a little round it: from `below` the joint of the neck upwards and `beside` it, metres. The rest of what is worn stays:
     nobody is bare under their clothes."""
     near = (np.abs(P[..., 0]-neck[0]) < beside) & (P[..., 1] > neck[1]-below) & (P[..., 2] < neck[2]+.01); return cv2.dilate((cloth & near).astype(np.uint8), np.ones((15, 15), np.uint8))*near
+
+
+def joined(old, new, part, F):
+    """`new` head on the `old` body: nothing below the neck moves, and the neck goes over from the one into the other as softly as it can."""
+    import scipy.sparse as sp, scipy.sparse.linalg as sl; from trimath import adjacency
+    d = np.where((part == 'head')[:, None], new-old, 0.); free = part == 'neck'
+    if not free.any(): return old+d
+    A = adjacency(F, len(part)); L = (sp.diags(np.asarray(A.sum(1)).ravel())-A).tocsr(); L = L@L; d[free] = sl.splu(L[free][:, free].tocsc()).solve(-(L[free][:, ~free]@d[~free])); return old+d
+
+
+def closer(X, share, out):
+    """Ears that reach `out` metres from the middle of the head, x = 0: laid nearer to the skull or further off, about where they grow from it. `share`: 1 on an ear, 0 off it. Gives how far they reached, too."""
+    ear = share > .9; x = np.abs(X[:, 0]); was, root = float(np.quantile(x[ear], .99)), float(np.quantile(x[ear], .05)); k = float(np.clip((out-root)/max(was-root, 1e-4), .45, 1.3)); Y = X.copy(); Y[:, 0] = np.sign(X[:, 0])*np.where(x > root, root+(x-root)*(1+(k-1)*share), x); return Y, was
+
+
+def painted_over(taken, mended, least=14, beside=9):
+    """Where a picture was painted over by hand or tool, and a few pixels round it: `taken` as it was, `mended` as it is used."""
+    return cv2.dilate((np.abs(taken.astype(int)-mended.astype(int)).max(2) > least).astype(np.uint8), np.ones((beside, beside), np.uint8)) > 0

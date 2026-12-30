@@ -14,7 +14,7 @@ import sys
 HERE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'people')
 # What the tools import from outside this folder. A new package goes in here; a name that is neither here, nor a
 # tool, nor in the standard library is a tool that was taken out or never written.
-OUTSIDE = {'PIL', 'assets', 'bpy', 'cv2', 'embreex', 'fast_simplification', 'igl', 'mediapipe', 'mhr', 'moderngl', 'numpy', 'people', 'pyarrow',
+OUTSIDE = {'PIL', 'assets', 'bpy', 'cv2', 'embreex', 'fast_simplification', 'gnm', 'igl', 'mediapipe', 'mhr', 'moderngl', 'numpy', 'people', 'pyarrow',
            'pygarment', 'pymeshlab', 'requests', 'scipy', 'tools', 'torch', 'vehicles', 'warp', 'xatlas', 'yaml'}
 
 tools = {f[:-3] for f in os.listdir(HERE) if f.endswith('.py')}

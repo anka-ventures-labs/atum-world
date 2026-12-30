@@ -110,7 +110,7 @@ F.update({
  'in-white':inside('#d9d7d1',.46,'hide',.30,1.0,.35),'in-perf':inside('#d6d4ce',.50,'hide',.30,1.0,.35,punched=.0042),
  'in-dash':inside('#3a3a3c',.62,'hide',.20,.9,.25),'in-low':inside('#333335',.66,'hide',.16,.9,.25),'in-hub':inside('#363638',.60,'hide',.14,.9,.2),'in-leather':inside('#343436',.50,'hide',.26,1.1,.35),'in-rimhide':inside('#323234',.52,'hide',.20,1.0,.3),
  'in-fabric':inside('#a9a59d',.92,'linen',.16,1.5,1.0),'in-cloth':inside('#b9b6af',.95,'melange',.20,1.2,.8),'in-mesh':inside('#2e2e30',.86,'linen',.10,1.4,.8),'in-suede':inside('#353537',.95,'suede',.20,1.2,.7),'in-carpet':inside('#2f2f31',1.,'carpet',.22,1.8,1.4),'in-mat':inside('#333335',1.,'carpet',.14,1.6,1.3),
- 'in-satin':inside('#b9babd',.30,metal=1.),'in-satin2':inside('#8b8c90',.36,metal=1.),'in-grey':inside('#5d5e62',.42,metal=.6),'in-gloss':inside('#060607',.09),'in-dark':inside('#050506',.6),'in-liner':inside('#29292b',.8),'in-thread':inside('#b4b2ac',.75),'in-icon':inside('#c9cacb',.6),'in-red':inside('#b0170f',.4),'in-webbing':inside('#2a2a2c',.8,'linen',.05,1.4,.6),'in-rubber':inside('#262627',.8),
+ 'in-satin':inside('#b9babd',.30,metal=1.),'in-satin2':inside('#8b8c90',.36,metal=1.),'in-grey':inside('#5d5e62',.42,metal=.6),'in-gloss':inside('#060607',.09),'in-dark':inside('#2c2c2f',.6),'in-liner':inside('#29292b',.8),'in-thread':inside('#b4b2ac',.75),'in-icon':inside('#c9cacb',.6),'in-red':inside('#b0170f',.4),'in-webbing':inside('#2a2a2c',.8,'linen',.05,1.4,.6),'in-rubber':inside('#262627',.8),
  'in-strip':dict(kind='lamp'),'in-lamp':dict(kind='lamp')})
 need={m for _,m in G}; print('missing',[m for m in need if m not in F])
 json.dump(sm,open(os.environ['ASSET']+'/sheet.json','w'),indent=1)

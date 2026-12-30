@@ -16,6 +16,7 @@
 // Eye    The cornea stands proud of the eyeball, so its highlight is sharper
 //        and moves differently from a ball's.
 #include "res://addons/anka_world/environment/field.gdshaderinc"
+#include "res://addons/anka_world/smaller.gdshaderinc"
 #include "res://addons/anka_world/environment/bounce.gdshaderinc"
 #include "res://addons/anka_world/interior/windows.gdshaderinc"
 
@@ -37,6 +38,10 @@ uniform float dye_from = 0.2;
 // texture_surface is the root of the lightness round about, which a dye
 // evens out, as dyed grey hair is evened out.
 uniform bool grown = false;
+// Locks cut from the one sheet of drawn hair that all heads share (tools/people/hairs.py).
+// The sheet says how light a hair is beside its lock, 0.5 for as light. The colour is the
+// lock's: UV2.x its green in linear light, UV2.y red to green, COLOR.g blue to green over 1.25.
+uniform bool strands = false;
 // How unruly the hair is. Straight hair shines in one band; short or curly
 // hair turns every way and scatters the band into threads.
 uniform float loose = 0.0;
@@ -82,7 +87,10 @@ void fragment() {
 #endif
 	vec3 smooth_normal = normalize(NORMAL);
 	float gloss = grown ? 0.0 : surface.r;
-	if (grown) {
+	float thread_tone = base.r;
+	if (grown && strands) {
+		base.rgb = vec3(UV2.y, 1.0, COLOR.g * 1.25) * (UV2.x * 2.0 * thread_tone);
+	} else if (grown) {
 		base.rgb *= COLOR.g * 2.5;
 	}
 	float eye = grown ? 0.0 : smoothstep(0.4, 0.6, COLOR.b);
@@ -91,7 +99,7 @@ void fragment() {
 	float skin = 0.0;
 	float hair = 1.0;
 	// Averaging thins strands with distance. Give back what the mips take.
-	float a = clamp(base.a * (1.0 + 0.12 * max(textureQueryLod(texture_albedo, UV).x, 0.0)), 0.0, 1.0);
+	float a = clamp(base.a * (1.0 + 0.12 * max(ANKA_SMALLER(texture_albedo, UV), 0.0)), 0.0, 1.0);
 #ifdef ANKA_HAIR_CARD
 	ALPHA = a;
 	ALPHA_SCISSOR_THRESHOLD = cut;
@@ -109,7 +117,7 @@ void fragment() {
 	float cloth = clamp(1.0 - skin - hair - eye, 0.0, 1.0);
 	ALBEDO = base.rgb;
 	if (dye.a > 0.0) {
-		float tone = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)) / (grown ? max(surface.r * surface.r, 0.01) : dye_from);
+		float tone = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)) / (grown && !strands ? max(surface.r * surface.r, 0.01) : max(dye_from, 0.001));
 		ALBEDO = mix(ALBEDO, min(dye.rgb * tone, vec3(0.92)), dye.a * clamp(cloth + hair, 0.0, 1.0));
 	}
 
@@ -137,7 +145,10 @@ void fragment() {
 		float white = smoothstep(iris.w * 0.9, iris.w * 1.1, r);
 		float under = smoothstep(-0.1, 1.0, -off.y / iris.w);
 		float corner = smoothstep(0.95, 2.1, abs(off.x) / iris.w);
-		ALBEDO *= mix(vec3(1.0), vec3(0.62, 0.57, 0.55), white) * mix(1.0, 0.36, under) * mix(1.0, 0.55, corner * white);
+		// No lighter or darker than 0.62, 0.57, 0.55 made it, and warmer: in three people's pictures the white of an eye is 1.2 to 1.3
+		// times as red as blue, and drawn with those it came to 1.11; with these to 1.16 (tools/people/tiers.py). How light it is
+		// beside the cheek differs from one person to the next by more than a number here can follow: that belongs to each person.
+		ALBEDO *= mix(vec3(1.0), vec3(0.67, 0.56, 0.52), white) * mix(1.0, 0.36, under) * mix(1.0, 0.55, corner * white);
 		lid = 1.0 - 0.75 * under;
 	}
 
@@ -147,8 +158,8 @@ void fragment() {
 	along = turn.x < -0.98 ? vec2(0.0, 1.0) : along;
 	anka_strand = normalize(TANGENT * along.x - BINORMAL * along.y + 1e-5);
 	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-	float strand = dot(base.rgb, luma);
-	float lock = dot(textureLod(texture_albedo, UV, textureQueryLod(texture_albedo, UV).x + 3.5).rgb, luma);
+	float strand = strands ? thread_tone : dot(base.rgb, luma);
+	float lock = dot(textureLod(texture_albedo, UV, ANKA_SMALLER(texture_albedo, UV) + 3.5).rgb, luma);
 	strand = clamp((sqrt(strand) - sqrt(lock)) / max(sqrt(lock), 0.05), -1.0, 1.0);
 	anka_misc = vec3(COLOR.r, texture(texture_flow, UV).b, strand);
 	anka_smooth = smooth_normal;
@@ -180,7 +191,7 @@ void fragment() {
 	if (!grown) SPECULAR *= smoothstep(0.0, 0.25, COLOR.r);
 	// Hair seen from inside, as behind a neck: the light of its outer side does not
 	// reach the eye, and a surface turned away would mirror the sky as grey as at its rim.
-	float inside = grown ? smoothstep(0.05, -0.45, dot(smooth_normal, VIEW)) : 0.0;
+	float inside = grown ? 1.0 - smoothstep(-0.45, 0.05, dot(smooth_normal, VIEW)) : 0.0;
 	SPECULAR *= 1.0 - inside;
 	if (eye >= 0.5) SPECULAR *= lid;
 	ROUGHNESS = mix(0.62, 0.36, smoothstep(0.02, 0.4, gloss)) * skin + (grown ? mix(0.48, 0.58, loose) : 0.6) * hair + 0.07 * eye + mix(0.9, 0.42, smoothstep(0.08, 0.6, gloss)) * cloth;

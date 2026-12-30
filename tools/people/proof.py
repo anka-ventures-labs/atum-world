@@ -12,22 +12,25 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 # rule: (how far off at most, unit, what it was)
 RULES = {
+    'front picture, off the three quarters': (1., 'mm', 'the face laid on by a camera that never stood there: cheeks too broad, skin painted beside itself'), 'front picture, off the profile': (2., 'mm', 'the same from the side'),
     'head before the shoulders': (1.5, 'cm', 'a neck craned forward'), 'eyes over the shoulders': (1.8, 'cm', 'a neck too short, or shoulders drawn up'), 'neck leans': (6., 'degrees', 'a neck craned forward'),
     'line of the back': (1., 'cm', 'a round back, seen on the skin and not on the joints'), 'tilted in their portrait': (7., 'degrees', 'a face solved as looking down, with a short chin'), 'head tilts': (2.5, 'degrees', 'the tilt of whoever was recorded'), 'shoulders before the hips': (1.8, 'cm', 'a slouch, or a back that falls behind'), 'back leans': (5., 'degrees', 'a round back'), 'shoulders level': (.6, 'cm', 'one shoulder higher'),
     'face in the picture of the body': (8., 'mm', 'a body fitted without its head'), 'marks off the own profile': (4., 'mm', 'one point of a chin laid on another, or a chin that is no chin'), 'arms off the outline': (3., 'mm', "a man's shoulder muscle on a woman"), 'trunk off the outline': (2.5, 'mm', 'a figure that is flattened'), 'steps in the outline of the legs': (1.2, 'cm', 'a hand taken for hip: a pinch across the thighs'),
     'ridges down the front, too many': (.5, '', 'a chest that is a crease'), 'shoulders': (1.2, 'cm', 'too broad'), 'arms': (1.2, 'cm', 'too thin or thick'), 'waist': (1.2, 'cm', ''), 'seat': (1.5, 'cm', ''), 'deep at the chest': (1.5, 'cm', 'flat'), 'deep at the waist': (1.5, 'cm', ''), 'hips to waist': (.05, '', 'flattened'), 'height': (1., 'cm', ''), 'neck': (1.2, 'cm', 'too thick or thin'),
     'chin, hangs below the jaw': (4., 'mm', 'a long face'), 'eyes apart': (1., 'mm', ''), 'hair, light': (9., 'of 255', 'hair of another colour'), 'hair, brown': (.25, 'of its middle', 'dark hair that is grey and not brown'), 'skin': (9., 'of 255', 'pale skin'),
-    'eyes, open': (.8, 'mm', 'a stare'), 'jaw, broad': (4., 'mm', 'a narrow jaw'), 'face, long': (3., 'mm', ''), 'nose, broad': (2., 'mm', ''), 'nose, long': (2., 'mm', ''), 'mouth, broad': (2.5, 'mm', ''), 'brows, over the eyes': (2., 'mm', ''), 'upper lip': (1.5, 'mm', ''), 'lower lip': (1.2, 'mm', ''),
-    'shade left on the neck': (9., '% of its tone', 'the shadow of a jaw painted into the skin'), 'undersuit to be seen': (1.5, 'points', 'what is worn below shows behind a collar'), 'cloth longer than cut': (45., '%', 'trousers torn open at the back'), 'locks bend at their joints': (28., 'degrees', 'waves drawn with too few points: stacked ribbons'), 'hair stands before the brow': (3.2, 'cm', 'a fringe like the peak of a cap'), 'strands painted on the skin': (.6, '% of the forehead', 'a fringe left on the forehead')}
-ONLY_OVER = {'undersuit to be seen', 'cloth longer than cut', 'locks bend at their joints', 'marks off the own profile', 'line of the back', 'hair stands before the brow', 'shade left on the neck', 'strands painted on the skin', 'steps in the outline of the legs', 'face in the picture of the body', 'arms off the outline', 'trunk off the outline', 'ridges down the front, too many', 'chin, hangs below the jaw'}
+    'eyes, open': (.8, 'mm', 'a stare'), 'eyes, white beside the cheek': (.08, 'of the cheek', 'eyes that glow in a dark face or are dull in a fair one'), 'jaw, broad': (4., 'mm', 'a narrow jaw'), 'face, long': (3., 'mm', ''), 'nose, broad': (2., 'mm', ''), 'nose, long': (2., 'mm', ''), 'mouth, broad': (2.5, 'mm', ''), 'brows, over the eyes': (2., 'mm', ''), 'upper lip': (1.5, 'mm', ''), 'lower lip': (1.2, 'mm', ''),
+    'shade left on the neck': (9., '% of its tone', 'the shadow of a jaw painted into the skin'), 'undersuit to be seen': (1.5, 'points', 'what is worn below shows behind a collar'), 'cloth longer than cut': (45., '%', 'trousers torn open at the back'), 'locks bend at their joints': (28., 'degrees', 'waves drawn with too few points: stacked ribbons'), 'hair lower on top than in the picture': (10., 'mm', 'a flat head: hair grown from the skull up along a parting, a hairline found on the crown, or a skull that is too low'), 'hair higher on top than in the picture': (10., 'mm', 'a flat head mended too well: seen from the side, where no parting hides it'), 'hair stands before the brow': (3.2, 'cm', 'a fringe like the peak of a cap'), 'strands painted on the skin': (.6, '% of the forehead', 'a fringe left on the forehead')}
+ONLY_OVER = {'hair lower on top than in the picture', 'hair higher on top than in the picture', 'undersuit to be seen', 'cloth longer than cut', 'locks bend at their joints', 'marks off the own profile', 'line of the back', 'hair stands before the brow', 'shade left on the neck', 'strands painted on the skin', 'steps in the outline of the legs', 'face in the picture of the body', 'arms off the outline', 'trunk off the outline', 'ridges down the front, too many', 'chin, hangs below the jaw'}
 MARGIN = .15          # of a rule: how much worse a known fault may get before it counts as a new one
 # fault: rules of this file, or functions of tests/people_tools.py, that would find it again
 LEDGER = {
+    'flat on top': ['hair lower on top than in the picture', 'flat_hair'], 'too much on top': ['hair higher on top than in the picture', 'flat_hair'],
+    'a camera turned until a wrong face looked right': ['front picture, off the three quarters', 'front picture, off the profile', 'where_a_camera_stood'], 'the body made anew for a new face': ['a_new_head_on_the_old_body'],
     'neck craned forward, shoulders drawn up': ['head before the shoulders', 'eyes over the shoulders', 'neck leans', 'finished_people', 'own_bearing'], 'head left out of the fit of a body': ['face in the picture of the body', 'a_profile'], 'fitted with one face and finished with another': ['face in the picture of the body', 'a_nodding_head', 'one_point_of_a_chin', 'marks off the own profile'], 'a clip brings its owner\'s back along': ['shoulders before the hips', 'back leans', 'line of the back', 'own_bearing'],
     'a bone between two was passed over: a stoop and one shoulder up': ['shoulders level', 'back leans', 'anka_actor.gd'],
     'a clip brings its owner\'s tilt of the head along': ['head tilts', 'own_bearing', 'anka_actor.gd'],
     'a chest that is a crease': ['ridges down the front, too many', 'one_ridge'], 'figures flattened': ['trunk off the outline', 'hips to waist'], 'shoulder muscle of a man': ['arms off the outline', 'shoulders', 'arms_and_hands'], 'an elbow taken for the back': ['trunk off the outline', 'arms_and_hands'], 'a hand taken for hip': ['steps in the outline of the legs', 'arms_and_hands'],
-    'chin hangs': ['chin, hangs below the jaw', 'one_ridge'], 'another camera than that of the picture': ['light_and_dark_hair', 'face, long'], 'a short chin from a face that was solved tilted': ['tilted in their portrait', 'face, long'], 'narrow jaw': ['jaw, broad', 'a_jaw'], 'eyes that stare': ['eyes, open', 'features_of_a_face'], 'mouth runs on into the cheek': ['corners_of_a_mouth'], 'strands left on the skin': ['strands painted on the skin', 'a_forehead'], 'pale skin': ['skin'], 'shadow of the jaw and loose hair as stains on the neck': ['shade left on the neck', 'one_light_on_a_neck'],
+    'chin hangs': ['chin, hangs below the jaw', 'one_ridge'], 'another camera than that of the picture': ['light_and_dark_hair', 'face, long'], 'a short chin from a face that was solved tilted': ['tilted in their portrait', 'face, long'], 'narrow jaw': ['jaw, broad', 'a_jaw'], 'eyes that stare': ['eyes, open', 'features_of_a_face'], 'one white of the eye for every skin': ['eyes, white beside the cheek', 'a_face_beside_its_picture'], 'a picture packed before it was painted again: the old skin wherever a game brings packed ones alone': ['a_page'], 'mouth runs on into the cheek': ['corners_of_a_mouth'], 'strands left on the skin': ['strands painted on the skin', 'a_forehead'], 'pale skin': ['skin'], 'shadow of the jaw and loose hair as stains on the neck': ['shade left on the neck', 'one_light_on_a_neck'],
     'hair like a cap': ['hair stands before the brow', 'finished_people'], 'locks over bare skin': ['rules_of_hair'], 'trousers torn open': ['cloth longer than cut', 'torn_cloth'], 'the undersuit shows behind a collar': ['undersuit to be seen', 'a_nape'], 'hair that got worse with every try': ['hair, light'], 'waves like stacked ribbons': ['locks bend at their joints', 'finished_people'], 'hair like paint': ['light_and_dark_hair'], 'orange stripes in a plait': ['light_and_dark_hair'], 'hair of an old colour': ['hair, light'], 'dark hair without its brown': ['hair, brown', 'light_and_dark_hair'], 'holes in a patch of skin': ['patches'], 'scans creep back in': ['only_our_own'], 'trousers do not go over a calf': ['a_forehead'], 'looks at their feet on a stair': ['a_gaze']}
 
 
@@ -93,11 +96,37 @@ def missing(off, dark=('neck',)):
     return [k for k in RULES if k not in dark and (off.get(k) is None or not np.isfinite(off[k]))]
 
 
+def lower(seen_, drawn, middle, metre, bands=(-.02, 0., .02)):
+    """How many millimetres drawn hair ends below the hair of the picture over the middle of the head. `seen_`, `drawn`: where there is hair, the second with as many rows more above the first as it
+    is taller by. `middle`: the column of the middle of the head, `metre`: pixels. Where the picture is cut off by its own edge nobody knows, and nan is said when that is so everywhere."""
+    up = drawn.shape[0]-seen_.shape[0]; out = []
+    for b in bands:
+        at = [x for x in range(int(middle+(b-.008)*metre), int(middle+(b+.008)*metre)) if 0 <= x < seen_.shape[1] and seen_[:, x].any() and drawn[:, x].any()]
+        if len(at) < 4: continue
+        a = np.median([np.argmax(seen_[:, x]) for x in at])
+        if a >= 2: out.append(1000*(np.median([np.argmax(drawn[:, x]) for x in at])-up-a)/metre)
+    return float(np.mean(out)) if out else float('nan')
+
+
+def flat_on_top(NAME, H, views=('front', 'turned', 'right')):
+    """The same for a person, through the camera of the first of these pictures that shows the top of the head: one strip beside a cut edge is not enough. The locks alone count: the closed layer
+    under them had teeth on the crown, and with those a flat head passed."""
+    import cv2, groom, hairmask; from picture import panels; from scan import ROOT
+    V = np.load(ROOT+NAME+'/views.npz'); a, cut, _ = panels(ROOT+f'pictures/{NAME}/face.png'); up = 300
+    for n in views:
+        i = ('front', 'turned', 'right').index(n); seen_ = hairmask.hair(a[:, cut[i]:cut[i+1], ::-1].astype(np.float32)) > .5; cam = dict(r=V['r_'+n], t=V['t_'+n], s=float(V['s_'+n])); far = float(V['far']); drawn = np.zeros((seen_.shape[0]+up, seen_.shape[1]), np.uint8); x0 = cut[i] if V['t_'+n][0] > cut[i] else 0
+        q = groom.seen(H['hair/V'].astype(float), cam, V['top'], far)-[x0, -up]; cv2.fillPoly(drawn, list(q[H['hair/F']].round().astype(np.int32)), 1); middle = groom.seen(np.array([[0, V['top'][1], V['mid'][2]]]), cam, V['top'], far)[0, 0]-x0
+        got = [lower(seen_, drawn > 0, middle, cam['s'], (b,)) for b in (-.02, 0., .02)]; got = [v for v in got if np.isfinite(v)]
+        if len(got) > 1: return float(np.mean(got))
+    return float('nan')
+
+
 def measured(NAME):
     from outfit import Scene, ROOT, NAMES
     from bearing import carried
     R = ROOT+NAME+'/'; J = lambda f: json.load(open(R+f)); off = dict(J('report.json')['off']); f = J('features.json'); off.update({k: f[k][1]-f[k][0] for k in f if k in RULES}); fit = J('fitted.json'); off.update({k: fit[k] for k in fit if k in RULES}); at, moved = (J('stance.json')[k] for k in ('at', 'skin'))
     s = Scene(NAME, 'suit'); r = np.load(R+'rest.npz', allow_pickle=True); X, part, Jr = r['X'].astype(float), r['part'], r['J']; own, eng = held({k: carried(s.X, s.P, Jr[NAMES.index(k)]) for k in at}), held(at); off.update({k: eng[k]-own[k] for k in own}); v = np.array(moved['Head']).reshape(3, 4)[:, 2]; o = J('bearing.json')['Head']; off['head tilts'] = float(np.degrees(np.arctan2(v[1], v[2])-np.arctan2(o[1], o[2]))); off['tilted in their portrait'] = float(np.degrees(np.arctan2(o[1], o[2]))); off['line of the back'] = back_line(s.P, carried_along(X, r['B'].astype(float), NAMES, moved), part == 'trunk', at['Spine'][1], at['Neck'][1]); off['shoulders level'] = 100*(at['LeftUpperArm'][1]-at['RightUpperArm'][1])
+    import lay; h_ = lay.finished(NAME); off.update({'front picture, off the '+n: lay.off(*h_[:5], i, *h_[5:])[0] for i, n in ((1, 'three quarters'), (2, 'profile'))})
     f = s.face_off(); off['face in the picture of the body'] = 10*max(float(np.linalg.norm(q, axis=1).mean()) for q in f) if f else float('nan')          # the finished face, not the one it was fitted with: they are two
     j = lambda n: Jr[NAMES.index(n)]; off['steps in the outline of the legs'] = leg_steps(X, part, j('LeftLowerLeg')[1]+.05, j('Spine')[1]); Z = np.load(R+'face_fit.npz'); low = Z['X'][:, 1].min()-X[:, 1].min(); brow = float(Z['top'][1]-(Z['marks'][0][[105, 334], 1].mean()-Z['t0'][1])/Z['s0'])-low; hd = X[(part == 'head') & (np.abs(X[:, 0]) < .03) & (np.abs(X[:, 1]-brow-.02) < .01)]
     from picture import marks_on; t_, w_ = marks_on(np.load(R+'person.npz', allow_pickle=True)['F'].astype(int), [33, 152, 4, 199]); q_ = (X[t_]*w_[..., None]).sum(1); off['marks off the own profile'] = off_profile(X[(part == 'head') & (np.abs(X[:, 0]) < .02)], q_[0, 1], q_[1, 1], q_[2], q_[3])
@@ -105,7 +134,7 @@ def measured(NAME):
     img = np.asarray(Image.open(R+'out/body_albedo.png').convert('RGB')).astype(int); hw = np.array(img.shape[:2]); px = img[((1-at_uv[:, 1])*(hw[0]-1)).round().astype(int).clip(0, hw[0]-1), (at_uv[:, 0]*(hw[1]-1)).round().astype(int).clip(0, hw[1]-1)]; suit = (px[:, 2] > px[:, 0]+8) & np.isin(part, ['trunk', 'neck']) & (X[:, 1] > j('Chest')[1])
     worn = [np.load(R+f, allow_pickle=True) for k in ('under', 'top') if k in look for f in (f'worn_{t}_{look[k]}.npz' for t in ('sewn', 'hung')) if os.path.exists(R+f)]; off['undersuit to be seen'] = uncovered(X, suit, np.vstack([w['V' if 'V' in w.files else 'X'] for w in worn])) if worn else float('nan'); fit_ = J('fitted.json'); hung = [g for g in look.values() if isinstance(g, str) and os.path.exists(R+f'worn_hung_{g}.npz')]; off['cloth longer than cut'] = max([fit_.get(f'stretch of {g}'.replace('_', ' '), float('nan')) for g in hung], default=0.)
     H = np.load(R+'hair_rest.npz', allow_pickle=True); from scan import settings; off['locks bend at their joints'] = 0. if settings(NAME).get('groom', {}).get('ringlets') else bends(H['hair/V'].astype(float), H['rows'])          # a ringlet turns that far within millimetres
-    off['hair stands before the brow'] = before_brow(H['hair/V'].astype(float), brow, float(hd[:, 2].max())); return off
+    off['hair lower on top than in the picture'] = flat_on_top(NAME, H); off['hair higher on top than in the picture'] = -flat_on_top(NAME, H, ('right', 'turned')); off['hair stands before the brow'] = before_brow(H['hair/V'].astype(float), brow, float(hd[:, 2].max())); return off
 
 
 if __name__ == '__main__':

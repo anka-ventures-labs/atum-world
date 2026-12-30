@@ -622,5 +622,171 @@ def only_our_own():
     print('PASS everybody, their clothes and their movements are from the sources that were chosen')
 
 
+# --- what a page is packed from: tools/people/page.py ---
+def a_page():
+    """Of a library a page gets the parts of whoever its sheets show, both sets of clips, and their pictures as they are today: never one that was packed before."""
+    import page, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        for f in ('body.lead', 'body.nell', 'hair.swept.lead', 'hair.lob.nell', 'hair.lob.lead', 'garment.button_down.lead', 'garment.crew.lead', 'garment.crew.nell', 'piece.watch.lead', 'piece.cap.lead', 'clips.m', 'clips.f', 'texture.lead_head_albedo', 'texture.swept_cap_albedo'):
+            os.makedirs(d+'/game', exist_ok=True); open(d+'/game/'+f+'.res', 'w').close()
+        for f in ('lead_head_albedo', 'lead_body_normal', 'nell_head_albedo', 'swept_cap_albedo', 'lob_cap_albedo', 'button_down_albedo', 'button_down_plain_albedo', 'crew_albedo', 'lashes_albedo', 'watch_albedo', 'leader_albedo', 'strands_albedo'):
+            os.makedirs(d+'/textures', exist_ok=True); open(d+'/textures/'+f+'.webp', 'w').close()
+        lead = {'body': 'lead', 'hair': 'swept', 'top': 'button_down', 'wear': ['watch']}
+        parts, pictures = page.needed(d, {'one': {'who': lead}})
+        assert parts == ['body.lead.res', 'clips.f.res', 'clips.m.res', 'garment.button_down.lead.res', 'hair.swept.lead.res', 'piece.watch.lead.res'], parts
+        assert pictures == ['button_down_albedo.webp', 'button_down_plain_albedo.webp', 'lashes_albedo.webp', 'lead_body_normal.webp', 'lead_head_albedo.webp', 'strands_albedo.webp', 'swept_cap_albedo.webp', 'watch_albedo.webp'], pictures
+        both = page.needed(d, {'two': {'people': [{'who': lead}, {'who': {'body': 'nell', 'hair': 'lob', 'under': 'crew'}}]}})
+        assert 'body.nell.res' in both[0] and 'garment.crew.nell.res' in both[0] and 'garment.crew.lead.res' not in both[0] and 'hair.lob.lead.res' not in both[0] and 'nell_head_albedo.webp' in both[1] and 'crew_albedo.webp' in both[1], both
+        assert not any(f.startswith('texture.') for f in both[0]), 'a page was given a picture that was packed before'
+    print('PASS a page gets the parts and today\'s pictures of whoever is on its sheets, and nobody else\'s')
+
+
+# --- a face beside its picture: tools/people/tiers.py, on a face made of an oval, two almonds and two discs ---
+import tiers
+def a_face_beside_its_picture():
+    import cv2
+    def made_face(white, skin=(180, 125, 100), grain=6.):
+        """A picture and its 478 marks. Eyes 120 pixels apart, level; whites of the colour `white`."""
+        r_ = np.random.default_rng(5); img = np.clip(np.array(skin, float)+r_.normal(0, grain, (460, 400, 1)), 0, 255).astype(np.uint8); m = np.zeros((478, 2))
+        for k, (cx, lids, iris) in enumerate(zip((140., 260.), tiers.LIDS, tiers.IRIS)):
+            ring = np.array([(cx+26*np.cos(a), 150-9*np.sin(a)) for a in np.linspace(0, 2*np.pi, len(lids), endpoint=False)]); m[list(lids)] = ring
+            cv2.fillPoly(img, [ring.round().astype(np.int32)], white); cv2.circle(img, (int(cx), 150), 9, (60, 40, 30), -1)
+            m[iris[0]] = (cx, 150); m[list(iris[1:])] = [(cx+9*np.cos(a), 150+9*np.sin(a)) for a in (0, 1.57, 3.14, 4.71)]
+        m[list(tiers.OVAL)] = [(200+120*np.sin(a), 215-175*np.cos(a)) for a in np.linspace(0, 2*np.pi, len(tiers.OVAL), endpoint=False)]; m[list(tiers.SKIN)] = [(200, 85), (130, 235), (270, 235)]
+        return img, m
+    read = lambda *a, **k: tiers.measured(*tiers.level(*made_face(*a, **k)))
+    assert np.abs(tiers.lab([255, 255, 255])-[100, 0, 0]).max() < .5 and np.abs(tiers.lab([[0, 0, 0]])).max() < 1e-6, tiers.lab([255, 255, 255])
+    pale, warm_ = read((235, 232, 230)), read((150, 120, 105)); same = tiers.beside(pale, pale)
+    img_, m_ = made_face((235, 232, 230)); m_[280] = (322, 235); yy_, xx_ = np.mgrid[0:460, 0:400]; img_[((xx_-200)/122.)**2+((yy_-215)/177.)**2 > 1] = 235; edge_ = tiers.measured(*tiers.level(img_, m_)); assert np.abs(np.array(edge_['skin'])-pale['skin']).max() < 4 and edge_['detail'] < 1.15*pale['detail'], ('the wall behind a cheek was taken for skin', edge_['skin'], pale['skin'], edge_['detail'])
+    img_, m_ = made_face((235, 232, 230)); bare_ = tiers.measured(*tiers.level(img_, m_)); [cv2.line(img_, (170+k, 60), (185+k, 120), (28, 22, 20), 2) for k in (0, 14, 30)]; hairy = tiers.measured(*tiers.level(img_, m_))
+    assert abs(hairy['detail']/bare_['detail']-1) < .12, ('strands of hair were taken for detail of the skin', bare_['detail'], hairy['detail'])
+    assert same['skin'] < 1e-9 and abs(same['detail']-1) < 1e-9, same
+    # the white of an eye as light as paper is lighter than the cheek and no redder than blue; a shaded, warm one is neither
+    assert pale['whites'] > 1.2 and abs(pale['warmth']-1.02) < .03, pale
+    assert .55 < warm_['whites'] < .95 and warm_['warmth'] > 1.3, warm_
+    # a lash across the white, which is most of what a small picture shows there, does not make the white itself darker
+    lashed, m_ = made_face((235, 232, 230)); cv2.line(lashed, (114, 147), (166, 147), (40, 30, 25), 5); cv2.line(lashed, (234, 147), (286, 147), (40, 30, 25), 5); l_ = tiers.measured(*tiers.level(lashed, m_))
+    assert abs(l_['whites']-pale['whites']) < .08, (l_['whites'], pale['whites'])
+    # another skin is seen as such, by about what the eye makes of it, and skin as smooth as wax has less to show
+    other, wax = read((235, 232, 230), skin=(205, 150, 125)), read((235, 232, 230), grain=1.5)
+    assert 8 < tiers.beside(other, pale)['skin'] < 16, tiers.beside(other, pale)['skin']
+    assert tiers.beside(wax, pale)['detail'] < .4 and tiers.beside(wax, pale)['skin'] < 1., tiers.beside(wax, pale)
+    # a face that leans in its picture is laid level before it is measured
+    tilted, m_ = made_face((150, 120, 105)); T_ = cv2.getRotationMatrix2D((200, 200), 12, .8); t_ = tiers.measured(*tiers.level(cv2.warpAffine(tilted, T_, (400, 460), borderValue=(180, 125, 100)), m_@T_[:, :2].T+T_[:, 2]))
+    assert abs(t_['whites']-warm_['whites']) < .06 and np.abs(np.array(t_['skin'])-warm_['skin']).max() < 3, (t_, warm_)
+    print('PASS a face beside its picture: skin, the white of an eye past its lashes, wax, and a head that leans')
+    # the white that a face step would paint next: darker for a white that glows, lighter for one that is dull, right as it is when it is right, and never past paper
+    import features
+    again = lambda white, level=1.: tiers.measured(*tiers.level(*made_face(tuple(int(min(v*level, 255)) for v in white))))['whites']
+    glow = (214, 206, 200); want = warm_['whites']; some = (190, 183, 178); k1 = features.whites(1., 1.1, again(some)); assert .7 < k1 < .9 and abs(again(some, k1)-1.1) < .03, (k1, again(some), again(some, k1))
+    assert features.whites(.7, .9, .9) == .7 and features.whites(1., 1.5, .5) == 1.18 and features.whites(1., .2, 1.2) == .45
+    both = tiers.whites(made_face((150, 120, 105))[0], [made_face((150, 120, 105))[1], None], made_face(glow)[0], [made_face(glow)[1], None]); assert abs(both[0]-want) < 1e-6 and both[1] > 1.1, both
+    assert not np.isfinite(tiers.whites(made_face(glow)[0], [None, None], made_face(glow)[0], [None, None])[0])
+    import iris
+    pale_, dark_ = iris.picture([80, 51, 34]), iris.picture([80, 51, 34], white=.6); ring_ = np.hypot(*(np.mgrid[0:1024, 0:1024]-511.5)) > 330; ring_ &= np.hypot(*(np.mgrid[0:1024, 0:1024]-511.5)) < 420
+    assert abs(dark_[ring_].mean()/pale_[ring_].mean()-.6) < .03 and np.abs(dark_[480:540, 480:540].astype(int)-pale_[480:540, 480:540]).max() == 0, 'a darker white changed the iris, or did not change the white'
+
+
+def a_new_head_on_the_old_body():
+    """A column whose head has grown and shifted: the trunk stays to the last digit, the head is the new one, and the neck goes over without a step."""
+    from seen import joined
+    h_, n_ = 60, 24; y, a_ = np.meshgrid(np.linspace(0, .6, h_), np.linspace(0, 2*np.pi, n_, endpoint=False), indexing='ij'); X = np.stack([.06*np.cos(a_), y, .06*np.sin(a_)], -1).reshape(-1, 3); g = np.arange(h_*n_).reshape(h_, n_); r_ = np.roll(g, -1, 1); F = np.vstack([np.c_[g[:-1].ravel(), r_[:-1].ravel(), g[1:].ravel()], np.c_[r_[:-1].ravel(), r_[1:].ravel(), g[1:].ravel()]])
+    part = np.where(X[:, 1] < .25, 'trunk', np.where(X[:, 1] < .4, 'neck', 'head')); new = X*[1.1, 1, 1.1]+[0, 0, .01]; out = joined(X, new, part, F); moved = np.linalg.norm(out-X, axis=1).reshape(h_, n_)
+    assert np.abs(out[part == 'trunk']-X[part == 'trunk']).max() == 0 and np.abs(out[part == 'head']-new[part == 'head']).max() < 1e-12, 'the body moved, or the head is not the new one'
+    assert np.abs(np.diff(moved, axis=0)).max() < .25*moved.max(), 'there is a step in the neck'
+
+
+def ears_that_stand_off():
+    """An ear that reaches 95 mm from the middle where 88 are asked for is laid nearer; the skull beside it stays, and nothing turns inside out."""
+    from seen import closer
+    r_ = np.random.default_rng(4); x = r_.uniform(.070, .095, 400); X = np.c_[np.where(np.arange(400) % 2, x, -x), r_.normal(0, .02, 400), r_.normal(0, .01, 400)]; skull = np.c_[np.full(100, .072), r_.normal(0, .05, (100, 2))]; Y, was = closer(np.vstack([X, skull]), np.r_[np.ones(400), np.zeros(100)], .088)
+    assert abs(was-.095) < .001 and abs(np.abs(Y[:400, 0]).max()-.088) < .001 and np.abs(Y[400:]-skull).max() == 0, (was, np.abs(Y[:400, 0]).max())
+    o_ = np.argsort(np.abs(X[:, 0])); assert (np.diff(np.abs(Y[:400, 0])[o_]) > -1e-12).all() and (np.sign(Y[:400, 0]) == np.sign(X[:, 0])).all()
+
+
+def a_ring_painted_out():
+    """What was painted over in a picture is known, with its rim; grain that a file loses is none of it."""
+    from seen import painted_over
+    a_ = np.full((60, 80, 3), 120, np.uint8); b_ = a_+np.random.default_rng(1).integers(0, 9, a_.shape).astype(np.uint8); b_[20:30, 40:50] = 200; m_ = painted_over(a_, b_); assert m_[20:30, 40:50].all() and m_[17, 45] and not m_[:12].any() and m_.sum() < 400, m_.sum()
+
+
+def hair_for_everybody():
+    """The one sheet of drawn hair: hairs of their own width, dense at the root and gone at the end, nothing at a border, told apart also three mips further down; and a lock's colour carried in its corners."""
+    import hairs, cv2, ast
+    a = hairs.picture().astype(np.float32)/255; n_ = hairs.names(); assert a.shape == (hairs.SIDE, hairs.SIDE, 4) and len(n_) == 16 and len(n_)*hairs.WIDE*hairs.TALL == hairs.SIDE**2
+    for i, k in enumerate(n_):
+        x, y = i % 8*hairs.WIDE, i//8*hairs.TALL; t = a[y:y+hairs.TALL, x:x+hairs.WIDE]; c = t[..., 3]; assert max(c[:, 0].max(), c[:, -1].max(), c[-1].max(), c[0].max()) < .05, ('hair runs over the border of a picture', i, k)
+        assert c[100:400].mean() > 2.2*c[-200:].mean(), ('a lock does not thin out', i, k)
+        l, t_, r, b = hairs.corner(i); assert x < l*hairs.SIDE < r*hairs.SIDE < x+hairs.WIDE and y < t_*hairs.SIDE < b*hairs.SIDE < y+hairs.TALL
+    lock = a[:hairs.TALL, :hairs.WIDE]; row = lock[150] if lock[150, :, 3].mean() > .3 else lock[200]; assert lock[100:400, :, 3].mean() > .6, 'a dense lock is thin'
+    single = a[hairs.TALL:, 4*hairs.WIDE:5*hairs.WIDE, 3][300:600] > .5; runs = [len(q) for l_ in single for q in ''.join('x' if v else ' ' for v in l_).split()]; mm = np.median(runs)*hairs.KINDS['single'][1]/hairs.WIDE*1000; assert .03 < mm < .16, ('a hair is not as thick as a hair, mm', mm)
+    far = cv2.resize(lock[100:420], (hairs.WIDE//8, 40), interpolation=cv2.INTER_AREA); far = far[..., 0]/max(far[..., 0].mean(), 1e-6); assert far.std() > .07, ('from afar a lock is one flat tone', far.std())
+    u, v, tone = hairs.covered(); assert a[int(v*hairs.SIDE), int(u*hairs.SIDE), 3] > .98 and tone > .1
+    f = ast.parse(open(os.path.join(os.path.dirname(hairs.__file__), 'groom.py')).read()); f = [q for q in f.body if isinstance(q, ast.FunctionDef) and q.name in ('corners', 'placed', 'wispy', 'rising')]; own = {'np': np, 'cv2': cv2}; exec(compile(ast.Module(f, []), 'groom.py', 'exec'), own)
+    rgb = np.zeros((40, 16, 3)); rgb[:, :8] = (200, 100, 50); rgb[:, 8:] = (20, 40, 80); c = own['corners'](rgb, np.linspace(0, 1, 5)); assert c.shape == (10, 3) and np.abs(c[2]-(np.array([200, 100, 50])/255)**2.2).max() < .12 and c[7, 2] > c[7, 0], c
+    e, v = own['placed'](hairs, 9, np.linspace(0, 1, 5), True); l, t_, r, b = hairs.corner(9); assert e[0] == r and e[1] == l and abs(v[0]-(1-t_)) < 1e-9 and v[0] > v[-1]
+    cut = own['placed'](hairs, 9, np.linspace(0, 1, 5), True, .4)[1]; assert cut[0] == v[0] and abs((cut[0]-cut[-1])/(v[0]-v[-1])-.6) < 1e-6, 'hair that was cut runs out like hair that grew'
+    ends = [a[int(q*hairs.TALL), :hairs.WIDE, 3].mean() for q in (.6, .97)]; assert ends[0] > 2*ends[1], ('a cut end is no denser than a grown one', ends)
+    assert own['wispy']({'blunt': .4, 'pointed': 1.}, 1., {'kind': 5}) == 0 and own['wispy']({'blunt': .4, 'pointed': 1.}, 1., {'kind': 0}) == 1 and own['wispy']({'pointed': .5}, 1., {'kind': 5}) == .5 and own['wispy']({}, 1., {'kind': 3, 'fringe': 1}) == .9
+    w = own['rising'](np.full(4, .01), np.array([0, .0175, .035, .2]), .035); assert w[0] < .003 and .005 < w[1] < .008 and w[2] == w[3] == .01, ('a long lock begins as the end of a board', w)
+
+
+def flat_hair():
+    """Hair as high as in the picture: a flat top is found and a picture cut off above says nothing; a hairline is no hairline that a ray from below found on the crown; and locks begin in the layer under them, so that a parting is a groove and no valley."""
+    import proof, ast, types, cv2
+    y, x = np.mgrid[0:300, 0:300]; head = (np.hypot(x-150, y-150) < 100); taller = np.vstack([np.zeros((50, 300), bool), head]); flat_ = taller.copy(); flat_[:50+50+20] = False; m = 1000.
+    assert abs(proof.lower(head, taller, 150, m)) < .6 and 17 < proof.lower(head, flat_, 150, m) < 21 and not np.isfinite(proof.lower(np.roll(head, -60, 0), taller, 150, m)), 'a flat head goes unseen'
+    f = ast.parse(open(os.path.join(os.path.dirname(proof.__file__), 'groom.py')).read()); names = ('hairline_points', 'lying', 'seat', 'seated', 'higher', 'even_crown'); f = [q for q in f.body if isinstance(q, ast.FunctionDef) and q.name in names]; own = {'np': np, 'cv2': cv2, 'ease': lambda v: (lambda c: c*c*(3-2*c))(np.clip(v, 0, 1))}; exec(compile(ast.Module(f, []), 'groom.py', 'exec'), own)
+    E = np.linspace(-np.pi/2, np.pi/2, 60); A = np.linspace(-np.pi, np.pi, 120, endpoint=False); e, a = np.meshgrid(E, A, indexing='ij'); D = np.stack([np.sin(a)*np.cos(e), np.sin(e), np.cos(a)*np.cos(e)], -1); skull = np.where(e < -1.0, -.09, .09); M = np.where((e > .3) | ((e < -1.2) & (np.abs(a) < 1)), 1., 0.)
+    k = types.SimpleNamespace(M=M, skull=skull, P=D*skull[..., None], D=D, hair=skull+.036); got = own['hairline_points'](k); assert len(got) and got[:, 1].max() < .06, ('a hairline on top of the head', got[:, 1].max())
+    gap, deep = np.full(3, .036), np.array([0., .015, .06]); how = {'fine': 1, 'groove': .004}; up = own['seat'](gap, deep, how); assert up[0] == 0 and 0 < up[1] < up[2] and .028 < up[2] < .034, up
+    assert not own['seat'](gap, deep, {}).any() and .036-own['seat'](gap, deep, {'fine': 1})[2] > .010, 'hair that was not asked has changed'
+    s = np.linspace(0, .06, 30); climb = 1-np.exp(-s/.014); assert (1-climb[2])*36 > 20 and ((1-own['seated'](climb, up[2], .036))*36).max() < 8 and np.array_equal(own['seated'](climb, 0., .036), climb), 'a parting is a valley'
+    h = own['higher'](k, .014); assert abs((h-k.hair)[-1]-.014).max() < 1e-5 and abs(h-k.hair)[e < 0].max() < 1e-6 and own['higher'](k, 0.) is k.hair
+    def at(field, u): y_ = (np.arcsin(np.clip(u[..., 1], -1, 1))-E[0])/(E[1]-E[0]); x_ = (np.arctan2(u[..., 0], u[..., 2])+np.pi)/(2*np.pi)*len(A); f_ = np.concatenate([field, field[:, :2]], 1).astype(np.float32); return cv2.remap(f_, x_.astype(np.float32), y_.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    k.at = at; rough = .1+.004*np.sin(A*9)[None]*np.ones_like(e); r = own['even_crown'](k, rough); assert np.ptp(rough[-3]) > .007 and np.ptp(r[-3]) < .0015 and np.array_equal(r[e < .6], rough[e < .6].astype(np.float32)), ('the crown has teeth', np.ptp(r[-3])); r = own['even_crown'](k, .1+.02*D[..., 0]); assert abs(r-(.1+.02*D[..., 0])).max() < .0006, 'a slope was evened away'
+
+
+def traced_locks():
+    """Locks between two lines that were drawn in a picture lie there again, seen through its camera: on the outside of the hair, and just before the skin of a forehead; ragged at their ends, and none across the other."""
+    import combed, groom, igl
+    rng = np.random.default_rng(4); n = 40; el, az = np.meshgrid(np.linspace(-1.5, 1.5, n), np.linspace(-np.pi, np.pi, 2*n, endpoint=False), indexing='ij'); d_ = np.stack([np.sin(az)*np.cos(el), np.sin(el), np.cos(az)*np.cos(el)], -1).reshape(-1, 3); mid = np.array([0, 1.6, 0]); X = mid+.09*d_
+    g = np.arange(2*n*n).reshape(n, 2*n); r = np.roll(g, -1, 1); F = np.vstack([np.c_[g[:-1].ravel(), r[:-1].ravel(), g[1:].ravel()], np.c_[r[:-1].ravel(), r[1:].ravel(), g[1:].ravel()]])
+    k = groom.Head.__new__(groom.Head); k.E = np.linspace(-np.pi/2, np.pi/2, 181); k.A = np.linspace(-np.pi, np.pi, 360, endpoint=False); e, a = np.meshgrid(k.E, k.A, indexing='ij'); k.D = np.stack([np.sin(a)*np.cos(e), np.sin(e), np.cos(a)*np.cos(e)], -1); k.mid = mid; k.shape = e.shape; k.skull = np.full(e.shape, .09, np.float32); depth = ((e-.6)*.09).astype(np.float32); k.M = (depth > 0).astype(np.float32); k.hair = (k.skull+.02*k.M).astype(np.float32); k.P = k.mid+k.D*k.skull[..., None]
+    top = np.array([0, 1.7, .1]); V = dict(top=top, far=2.2, r_front=np.eye(3), t_front=np.array([300., 60.]), s_front=2000.); line = lambda x: [[x, 45], [x+10*np.sign(x-300), 140], [x+25*np.sign(x-300), 235]]; spec = {'from': line(290), 'to': line(230), 'locks': 24, 'off': .006, 'ragged': .3}
+    L = combed.traced(k, rng, spec, V, depth, X, F, 1.55, 20); assert len(L) == 24
+    q = [groom.seen(c['p'], dict(r=V['r_front'], t=V['t_front'], s=2000.), top, 2.2) for c in L]; assert all(p[:, 0].max() < 300 and p[:, 0].min() > 190 for p in q), 'a lock lies outside its edges'
+    out = lambda y: np.interp(y, [45, 140, 235], [0, 10, 25]); aside = max(abs(p[12, 0]-(290-60*(i+.5)/24-out(p[12, 1]))) for i, p in enumerate(q)); assert aside < 9, ('locks are not beside each other from one edge to the other', aside); ends = np.array([p[-1, 1] for p in q]); assert np.ptp(ends) > 12 and ends.max() < 244, ('a fringe cut with a ruler', np.ptp(ends))
+    far = np.concatenate([np.linalg.norm(c['p']-mid, axis=1)-.09 for c in L]); bare = np.concatenate([k.at(depth, c['u']) for c in L]) < -.01; assert .001 < far[bare].min() and far[bare].max() < .014 and np.median(far[~bare & (np.concatenate([k.at(depth, c['u']) for c in L]) > .02)]) > .014, 'locks in the skin, or off it'
+
+
+def where_a_camera_stood():
+    """A made-up head with spots on it, seen from three places. A camera that was believed to stand 6 degrees further round is found again by the skin, also on a head whose cheeks are a little wrong."""
+    import lay, cv2
+    n = 90; el, az = np.meshgrid(np.linspace(-1.45, 1.45, n), np.linspace(-np.pi, np.pi, 2*n, endpoint=False), indexing='ij'); d_ = np.stack([np.sin(az)*np.cos(el), np.sin(el), np.cos(az)*np.cos(el)], -1).reshape(-1, 3)
+    nose = np.exp(-((d_[:, 0]/.16)**2+((d_[:, 1]+.05)/.25)**2))*(d_[:, 2] > 0); X = d_*[.075, .115, .095]+np.c_[0*nose, 0*nose, .022*nose]; g = np.arange(2*n*n).reshape(n, 2*n); r = np.roll(g, -1, 1); F = np.vstack([np.c_[g[:-1].ravel(), r[:-1].ravel(), g[1:].ravel()], np.c_[r[:-1].ravel(), r[1:].ravel(), g[1:].ravel()]])
+    top, far, H = np.zeros(3), 2.2, lay.Head(X, F); yaw = lambda a: cv2.Rodrigues(np.array([0, np.radians(a), 0]))[0]; rng = np.random.default_rng(3); size = (300, 260); cuts = [0, 260, 520, 780]
+    spots = d_[rng.integers(0, len(d_), 900)]*[.075, .115, .095]; tone = rng.uniform(-70, 70, 900)
+    true = [dict(r=yaw(a), t=np.array([130.+260*i, 150.]), s=1000.) for i, a in enumerate((0, 35, 70))]; img = np.full((300, 780, 3), 120, np.uint8); skin = np.zeros((300, 780), bool)
+    for i, c in enumerate(true):
+        on, P = H.seen(c, top, far, size, cuts[i]); q = P[on]; v = sum(t_*np.exp(-((q*[1, 1, 1]-s_)**2).sum(1)/(2*.0032**2)) for t_, s_ in zip(tone, spots)); img[:, cuts[i]:cuts[i+1]][on] = np.clip(150+v, 0, 255)[:, None]; skin[:, cuts[i]:cuts[i+1]] = on
+    wrong = [true[0], dict(true[1], r=yaw(41), t=true[1]['t']+[3, -2]), dict(true[2], r=yaw(64))]
+    for i in (1, 2):
+        c = lay.angle(H, img, skin, cuts, wrong, i, top, far); assert lay.degrees(wrong[i], true[i]) > 5.9 and lay.degrees(c, true[i]) < .5, ('the camera was not found', i, lay.degrees(c, true[i]))
+        before, after = lay.off(H, img, skin, cuts, wrong, i, top, far)[0], lay.off(H, img, skin, cuts, [true[0], c, c], i, top, far)[0]; assert before > 2. and after < .35, ('the skin does not lie on itself', i, before, after)
+    broad = lay.Head(X*[1.04, 1, 1], F); c = lay.angle(broad, img, skin, cuts, wrong, 1, top, far); assert lay.degrees(c, true[1]) < 2.5, lay.degrees(c, true[1])
+    assert lay.off(broad, img, skin, cuts, [true[0], c, c], 1, top, far)[0] > 1.2*lay.off(H, img, skin, cuts, true, 1, top, far)[0], 'a head that is too broad fits as well as the right one'
+    nothing = lay.angle(H, img, np.zeros_like(skin), cuts, wrong, 1, top, far); assert lay.degrees(nothing, wrong[1]) < 1e-6 or np.allclose(nothing['r'], wrong[1]['r']), 'a camera was turned by nothing at all'
+
+
+a_face_beside_its_picture()
+traced_locks()
+flat_hair()
+hair_for_everybody()
+ears_that_stand_off()
+a_ring_painted_out()
+a_new_head_on_the_old_body()
+where_a_camera_stood()
+a_page()
 one_command(); rules_of_hair(); patches(); own_bearing(); a_profile(); one_point_of_a_chin(); a_nape(); torn_cloth(); a_nodding_head(); finished_people(); one_ridge(); corners_of_a_mouth(); a_jaw(); arms_and_hands(); a_forehead(); features_of_a_face(); light_and_dark_hair(); one_light_on_a_neck(); a_gaze(); only_our_own(); print('PASS the kind of hair, the cut of trousers, the steps and the verdicts of a person made in one go')
 print('PEOPLE TOOLS OK')

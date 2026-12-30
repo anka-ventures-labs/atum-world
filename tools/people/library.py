@@ -304,7 +304,7 @@ def hair():
         d = dict(np.load(ROOT+owner+'/hair_rest.npz')); a = np.load(ROOT+owner+'/rest.npz', allow_pickle=True); rows = d['rows']; tri = np.cumsum(2*(rows-1)); ver = np.cumsum(2*rows); most, steps = CARDS.get(name, GROWN); most = settings(owner).get('groom', {}).get('triangles', most)
         swings = name in SWINGS or bool(settings(owner).get('groom', {}).get('hangs'))
         first = lambda n: min(int(np.searchsorted(tri, n, 'right')), len(rows))          # whole cards within n triangles
-        k = first(most); trails = 'hair/trail' in d; cards = {q: d['hair/'+q] for q in ('V', 'F', 'N', 'uv', 'W', 'C', 'D')+(('trail',) if trails else ())}; swings = swings or trails; few = {q: v[:tri[k-1]] if q == 'F' else v[:ver[k-1]] for q, v in cards.items()}
+        k = first(most); trails = 'hair/trail' in d; cards = {q: d['hair/'+q] for q in ('V', 'F', 'N', 'uv', 'W', 'C', 'D')+(('trail',) if trails else ())+(('T',) if 'hair/T' in d else ())}; swings = swings or trails; few = {q: v[:tri[k-1]] if q == 'F' else v[:ver[k-1]] for q, v in cards.items()}
         levels = {id: [[e, int(tri[max(first(n*x), 1)-1])] for e, x in steps] for id, n in (('ribbons', tri[-1]), ('few', tri[k-1]))}
         for body, key in whom(LIST['bodies']).items():
             b = bod[body]; arrays = {}; hd = np.isin(a['part'], ['head', 'neck', 'trunk'])
@@ -315,15 +315,29 @@ def hair():
                     V = follow(V, a['B'][hd], W, a['X'][hd], b['X'][hd]); f, i, w, c = nearest(V, b['X'], b['F']); n = (normals(b['X'], b['F'])[b['F'][i]]*w[..., None]).sum(1); up = ((V-c)*n).sum(1); y = b['J'][NAMES.index('Neck')][1]; low = V[:, 1] < (y if own else b['J'][NAMES.index('Head')][1]); room = lambda under, over: np.where(low, under, -.01) if own else np.interp(V[:, 1], [y-.02, y+.06], [under, over])
                     if id == 'cap': keep = buried(V, F, up, low); print('  under the shoulders, faces dropped', int((~keep).sum())); F = F[keep]; used = np.unique(F); V, _ = clear(V, F, b['X'], b['F'], room(.012, .0024)); V = over(V, F, b['X'], b['F'], b['X'][:, 1].max()-.09); left = -min(0, height(V[used], b['X'], b['F'])[0].min()); print(name, '->', body, 'cap left inside mm %.1f' % (left*1000))
                     else: V = eased(V, n*np.maximum(room(.014, .0020)-up, 0)[:, None]*(f < .05)[:, None], rows[:np.searchsorted(ver, len(V))+1])
-                swing = np.clip((b['J'][NAMES.index('Head')][1]-.01-V[:, 1])/.34, 0, 1)**1.5 if swings and not trails else q.get('trail', C[:, 0]*0); s, src, _ = surface(V, F, N, U, F, W, np.stack([C[:, 0], C[:, 1], swing, C[:, 0]*0], 1)); t = D[src]-N[src]*(D[src]*N[src]).sum(1, keepdims=True)
+                T = q.get('T'); C = C if T is None else np.c_[C[:, 0], np.clip(T[:, 2]/np.maximum(T[:, 1], 1e-5)/1.25, 0, 1)]; swing = np.clip((b['J'][NAMES.index('Head')][1]-.01-V[:, 1])/.34, 0, 1)**1.5 if swings and not trails else q.get('trail', C[:, 0]*0); s, src, _ = surface(V, F, N, U, F, W, np.stack([C[:, 0], C[:, 1], swing, C[:, 0]*0], 1)); t = D[src]-N[src]*(D[src]*N[src]).sum(1, keepdims=True)
+                if T is not None: s['uv2'] = np.c_[T[src, 1], T[src, 0]/np.maximum(T[src, 1], 1e-5)].astype(np.float32)          # its own colour, corner by corner: how light, red to green, and blue to green in the colour
                 s['tangent'] = np.c_[t/(np.linalg.norm(t, axis=1, keepdims=True)+1e-9), np.ones(len(t))].astype(np.float32); arrays.update({f'{id}/{k_}': v for k_, v in s.items()})
-            write(f'hair.{name}.{body}', dict(kind='hair', name=name, body=body, surfaces=['cap', 'ribbons'], levels=levels, swings=swings, loose=.15 if name == 'long' else 1., textures={'cap': name+'_cap', 'ribbons': name+'_ribbons'}), arrays)
+            write(f'hair.{name}.{body}', dict(kind='hair', name=name, body=body, surfaces=['cap', 'ribbons'], levels=levels, swings=swings, loose=.15 if name == 'long' else 1., textures={'cap': name+'_cap', 'ribbons': 'strands' if 'hair/T' in d else name+'_ribbons'}, **({'strands': True, 'light': float(d['light'])} if 'hair/T' in d else {})), arrays)
 
 
 def hair_textures():
+    some_fine = False
     for name, key in LIST['hair'].items():
-        R = ROOT+key+'/out/'; picture(R+'hair_albedo.png', name+'_ribbons_albedo', quality=95); picture(R+'hairbase_albedo.png', name+'_cap_albedo', quality=95); picture(R+'hairbase_normal.png', name+'_cap_normal', quality=95); picture(R+'hairbase_surface.png', name+'_cap_surface', quality=100); picture(R+'hair_surface.png', name+'_ribbons_surface', quality=100)
-        for q in ('cap', 'ribbons'): picture(R+'hair_flow.png', f'{name}_{q}_flow', quality=100)
+        R = ROOT+key+'/out/'; fine = 'hair/T' in np.load(ROOT+key+'/hair_rest.npz').files; some_fine |= fine
+        if fine: [os.remove(OUT+f'textures/{name}_ribbons_{q}.webp') for q in ('albedo', 'surface', 'flow') if os.path.exists(OUT+f'textures/{name}_ribbons_{q}.webp')]          # everybody's sheet instead
+        else: picture(R+'hair_albedo.png', name+'_ribbons_albedo', quality=95); picture(R+'hair_surface.png', name+'_ribbons_surface', quality=100)
+        picture(R+'hairbase_albedo.png', name+'_cap_albedo', quality=95); picture(R+'hairbase_normal.png', name+'_cap_normal', quality=95); picture(R+'hairbase_surface.png', name+'_cap_surface', quality=100)
+        for q in ('cap',) if fine else ('cap', 'ribbons'): picture(R+'hair_flow.png', f'{name}_{q}_flow', quality=100)
+    f = OUT+'textures/strands_albedo.webp'; import hairs
+    if some_fine and not (os.path.exists(f) and os.path.getmtime(f) > os.path.getmtime(hairs.__file__)): strand_textures()
+
+
+def strand_textures():
+    """The sheet of drawn hair that all heads share (hairs.py)."""
+    import hairs
+    os.makedirs(OUT+'textures', exist_ok=True); Image.fromarray(hairs.picture()).save(OUT+'textures/strands_albedo.webp', quality=92, method=4, exact=True)
+    for n, c in (('flow', (255, 128, 255)), ('surface', (128, 0, 255))): Image.fromarray(np.full((8, 8, 3), c, np.uint8)).save(OUT+f'textures/strands_{n}.webp', lossless=True)
 
 
 def lash_texture():

@@ -80,15 +80,15 @@
   "hangs": 1,
   "sides_flat": 0,
   "together": 0.024,
-  "triangles": 46000,
+  "triangles": 40000,
   "long": 1.0,
   "locks": 0,
   "rows": 36,
   "single": 0,
   "line": 150,
-  "broad": 1.35,
+  "broad": 0.7,
   "thick": 0.03,
-  "hanging": 460,
+  "hanging": 800,
   "layered": 0.06,
   "streaks": 0.1,
   "parted": 1,
@@ -111,10 +111,17 @@
   ],
   "contrast": 1.0,
   "warm": [
-   1.15,
-   1.149,
-   1.119
-  ]
+   1.089,
+   1.088,
+   1.06
+  ],
+  "fine": 1,
+  "tufts": 0.12,
+  "under": 0.3,
+  "pointed": 0.6,
+  "blunt": 0.45,
+  "groove": 0.004,
+  "higher": 0.004
  },
  "parting": [
   [
