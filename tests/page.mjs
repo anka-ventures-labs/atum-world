@@ -1004,6 +1004,7 @@ for (const parallel of [true, false]) {
   const masked = makeStatefulEnv({ generic })
   masked.canvas.getContext('webgl2').inputs = [...vgl.inputs, { name: 'axis', location: 8, size: 1, type: 0x8B55 },
     { name: 'basis', location: 9, size: 1, type: 0x8B5A }]
+  masked.ctx.atumAhead.bootBudgetMs = 60000  // this case is about types and not about time: a stall of the machine ended it one draw early
   masked.ctx.atumAhead.begin(masked.canvas, JSON.stringify(typedPlan))
   await masked.ctx.atumAhead.ready
   assert.equal(masked.draws.length, 4)
