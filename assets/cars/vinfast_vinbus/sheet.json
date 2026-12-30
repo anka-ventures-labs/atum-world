@@ -475,5 +475,7 @@
   -3.5
  ],
  "chairs": 0,
- "credit": "\"VinFast city bus of VinBus, 2021\" by Atum World, github.com/anka-ventures-labs/atum-world, measured from photographs. The names and the shape are VinFast's and VinBus's"
+ "credit": "\"VinFast city bus of VinBus, 2021\" by Atum World, github.com/anka-ventures-labs/atum-world, measured from photographs. The names and the shape are VinFast's and VinBus's",
+ "built_in_wheel": true,
+ "bump_travel": 0.035
 }
