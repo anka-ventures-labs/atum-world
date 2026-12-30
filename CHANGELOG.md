@@ -2180,5 +2180,5 @@ The country suite exposed two offline scan fixtures that still implemented the o
   what stands too high. `grant` and `cass` were right and keep their roots on the skull (`seated` 0).
 - `proof.py`: hair lower on top than in the picture, from the front, and higher, from the side; 10 mm at most each. On the hair as it was the first finds those four and nobody else.
 - `mina`: neutral black, and hair that falls past the temples on both sides as in her front picture. Her other two pictures have one ear free: they disagree, and the front was followed.
-- Into Atum World: all of it, with a test on made-up heads. The private library gets the new heads of hair once the owner has looked at them.
+- Into Atum World: all of it, with a test on made-up heads. In the private library: ten heads of hair grown again.
 
