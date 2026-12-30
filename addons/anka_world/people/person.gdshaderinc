@@ -38,6 +38,10 @@ uniform float dye_from = 0.2;
 // texture_surface is the root of the lightness round about, which a dye
 // evens out, as dyed grey hair is evened out.
 uniform bool grown = false;
+// Locks cut from the one sheet of drawn hair that all heads share (tools/people/hairs.py).
+// The sheet says how light a hair is beside its lock, 0.5 for as light. The colour is the
+// lock's: UV2.x its green in linear light, UV2.y red to green, COLOR.g blue to green over 1.25.
+uniform bool strands = false;
 // How unruly the hair is. Straight hair shines in one band; short or curly
 // hair turns every way and scatters the band into threads.
 uniform float loose = 0.0;
@@ -83,7 +87,10 @@ void fragment() {
 #endif
 	vec3 smooth_normal = normalize(NORMAL);
 	float gloss = grown ? 0.0 : surface.r;
-	if (grown) {
+	float thread_tone = base.r;
+	if (grown && strands) {
+		base.rgb = vec3(UV2.y, 1.0, COLOR.g * 1.25) * (UV2.x * 2.0 * thread_tone);
+	} else if (grown) {
 		base.rgb *= COLOR.g * 2.5;
 	}
 	float eye = grown ? 0.0 : smoothstep(0.4, 0.6, COLOR.b);
@@ -110,7 +117,7 @@ void fragment() {
 	float cloth = clamp(1.0 - skin - hair - eye, 0.0, 1.0);
 	ALBEDO = base.rgb;
 	if (dye.a > 0.0) {
-		float tone = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)) / (grown ? max(surface.r * surface.r, 0.01) : dye_from);
+		float tone = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722)) / (grown && !strands ? max(surface.r * surface.r, 0.01) : max(dye_from, 0.001));
 		ALBEDO = mix(ALBEDO, min(dye.rgb * tone, vec3(0.92)), dye.a * clamp(cloth + hair, 0.0, 1.0));
 	}
 
@@ -151,7 +158,7 @@ void fragment() {
 	along = turn.x < -0.98 ? vec2(0.0, 1.0) : along;
 	anka_strand = normalize(TANGENT * along.x - BINORMAL * along.y + 1e-5);
 	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-	float strand = dot(base.rgb, luma);
+	float strand = strands ? thread_tone : dot(base.rgb, luma);
 	float lock = dot(textureLod(texture_albedo, UV, ANKA_SMALLER(texture_albedo, UV) + 3.5).rgb, luma);
 	strand = clamp((sqrt(strand) - sqrt(lock)) / max(sqrt(lock), 0.05), -1.0, 1.0);
 	anka_misc = vec3(COLOR.r, texture(texture_flow, UV).b, strand);

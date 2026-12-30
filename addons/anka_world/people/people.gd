@@ -209,7 +209,7 @@ func _picture(name: String) -> Texture2D:
 	elif FileAccess.file_exists(path):
 		var image := Image.load_from_file(path)
 		# Single hairs do not survive being halved: the strands of a lock keep their size.
-		var most := 4096 if name.contains("_ribbons") else size
+		var most := 4096 if name.contains("_ribbons") else 2048 if name.begins_with("strands") else size
 		if image.get_width() > most: image.resize(most, most, Image.INTERPOLATE_LANCZOS)
 		image.generate_mipmaps(name.ends_with("_normal"))
 		out = ImageTexture.create_from_image(image)
@@ -359,8 +359,12 @@ func style(out: Node3D, rig: Skeleton3D, skin: Skin, hair: Resource, look: Dicti
 		for layer in [material, material.next_pass]:
 			layer.set_shader_parameter("grown", true)
 			layer.set_shader_parameter("loose", hair.about.get("loose", 0.0))
+			# Locks from the sheet of hair that everybody shares bring their own colour.
+			layer.set_shader_parameter("strands", name == "strands")
+			# Only where hairs lie close are they cut out hard; between them the soft pass draws, in every renderer.
+			if name == "strands": layer.set_shader_parameter("cut", 0.66)
 			strands.append(layer)
-		if look.has("hair_color"): _dye(material, look.hair_color, _tones.get(name, 0.05))
+		if look.has("hair_color"): _dye(material, look.hair_color, hair.about.light if name == "strands" else _tones.get(name, 0.05))
 		var under := _pressed(hair.surfaces[id], look)
 		_add(out, rig, skin, id, under[0], material, under[1])
 	if hair.about.get("swings", false):

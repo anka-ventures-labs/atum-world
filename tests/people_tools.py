@@ -629,12 +629,12 @@ def a_page():
     with tempfile.TemporaryDirectory() as d:
         for f in ('body.lead', 'body.nell', 'hair.swept.lead', 'hair.lob.nell', 'hair.lob.lead', 'garment.button_down.lead', 'garment.crew.lead', 'garment.crew.nell', 'piece.watch.lead', 'piece.cap.lead', 'clips.m', 'clips.f', 'texture.lead_head_albedo', 'texture.swept_cap_albedo'):
             os.makedirs(d+'/game', exist_ok=True); open(d+'/game/'+f+'.res', 'w').close()
-        for f in ('lead_head_albedo', 'lead_body_normal', 'nell_head_albedo', 'swept_cap_albedo', 'lob_cap_albedo', 'button_down_albedo', 'button_down_plain_albedo', 'crew_albedo', 'lashes_albedo', 'watch_albedo', 'leader_albedo'):
+        for f in ('lead_head_albedo', 'lead_body_normal', 'nell_head_albedo', 'swept_cap_albedo', 'lob_cap_albedo', 'button_down_albedo', 'button_down_plain_albedo', 'crew_albedo', 'lashes_albedo', 'watch_albedo', 'leader_albedo', 'strands_albedo'):
             os.makedirs(d+'/textures', exist_ok=True); open(d+'/textures/'+f+'.webp', 'w').close()
         lead = {'body': 'lead', 'hair': 'swept', 'top': 'button_down', 'wear': ['watch']}
         parts, pictures = page.needed(d, {'one': {'who': lead}})
         assert parts == ['body.lead.res', 'clips.f.res', 'clips.m.res', 'garment.button_down.lead.res', 'hair.swept.lead.res', 'piece.watch.lead.res'], parts
-        assert pictures == ['button_down_albedo.webp', 'button_down_plain_albedo.webp', 'lashes_albedo.webp', 'lead_body_normal.webp', 'lead_head_albedo.webp', 'swept_cap_albedo.webp', 'watch_albedo.webp'], pictures
+        assert pictures == ['button_down_albedo.webp', 'button_down_plain_albedo.webp', 'lashes_albedo.webp', 'lead_body_normal.webp', 'lead_head_albedo.webp', 'strands_albedo.webp', 'swept_cap_albedo.webp', 'watch_albedo.webp'], pictures
         both = page.needed(d, {'two': {'people': [{'who': lead}, {'who': {'body': 'nell', 'hair': 'lob', 'under': 'crew'}}]}})
         assert 'body.nell.res' in both[0] and 'garment.crew.nell.res' in both[0] and 'garment.crew.lead.res' not in both[0] and 'hair.lob.lead.res' not in both[0] and 'nell_head_albedo.webp' in both[1] and 'crew_albedo.webp' in both[1], both
         assert not any(f.startswith('texture.') for f in both[0]), 'a page was given a picture that was packed before'
@@ -710,6 +710,23 @@ def a_ring_painted_out():
     a_ = np.full((60, 80, 3), 120, np.uint8); b_ = a_+np.random.default_rng(1).integers(0, 9, a_.shape).astype(np.uint8); b_[20:30, 40:50] = 200; m_ = painted_over(a_, b_); assert m_[20:30, 40:50].all() and m_[17, 45] and not m_[:12].any() and m_.sum() < 400, m_.sum()
 
 
+def hair_for_everybody():
+    """The one sheet of drawn hair: hairs of their own width, dense at the root and gone at the end, nothing at a border, told apart also three mips further down; and a lock's colour carried in its corners."""
+    import hairs, cv2, ast
+    a = hairs.picture().astype(np.float32)/255; n_ = hairs.names(); assert a.shape == (hairs.SIDE, hairs.SIDE, 4) and len(n_) == 16 and len(n_)*hairs.WIDE*hairs.TALL == hairs.SIDE**2
+    for i, k in enumerate(n_):
+        x, y = i % 8*hairs.WIDE, i//8*hairs.TALL; t = a[y:y+hairs.TALL, x:x+hairs.WIDE]; c = t[..., 3]; assert max(c[:, 0].max(), c[:, -1].max(), c[-1].max(), c[0].max()) < .05, ('hair runs over the border of a picture', i, k)
+        assert c[100:400].mean() > 2.2*c[-200:].mean(), ('a lock does not thin out', i, k)
+        l, t_, r, b = hairs.corner(i); assert x < l*hairs.SIDE < r*hairs.SIDE < x+hairs.WIDE and y < t_*hairs.SIDE < b*hairs.SIDE < y+hairs.TALL
+    lock = a[:hairs.TALL, :hairs.WIDE]; row = lock[150] if lock[150, :, 3].mean() > .3 else lock[200]; assert lock[100:400, :, 3].mean() > .6, 'a dense lock is thin'
+    single = a[hairs.TALL:, 4*hairs.WIDE:5*hairs.WIDE, 3][300:600] > .5; runs = [len(q) for l_ in single for q in ''.join('x' if v else ' ' for v in l_).split()]; mm = np.median(runs)*hairs.KINDS['single'][1]/hairs.WIDE*1000; assert .03 < mm < .16, ('a hair is not as thick as a hair, mm', mm)
+    far = cv2.resize(lock[100:420], (hairs.WIDE//8, 40), interpolation=cv2.INTER_AREA); far = far[..., 0]/max(far[..., 0].mean(), 1e-6); assert far.std() > .07, ('from afar a lock is one flat tone', far.std())
+    u, v, tone = hairs.covered(); assert a[int(v*hairs.SIDE), int(u*hairs.SIDE), 3] > .98 and tone > .1
+    f = ast.parse(open(os.path.join(os.path.dirname(hairs.__file__), 'groom.py')).read()); f = [q for q in f.body if isinstance(q, ast.FunctionDef) and q.name in ('corners', 'placed')]; own = {'np': np, 'cv2': cv2}; exec(compile(ast.Module(f, []), 'groom.py', 'exec'), own)
+    rgb = np.zeros((40, 16, 3)); rgb[:, :8] = (200, 100, 50); rgb[:, 8:] = (20, 40, 80); c = own['corners'](rgb, np.linspace(0, 1, 5)); assert c.shape == (10, 3) and np.abs(c[2]-(np.array([200, 100, 50])/255)**2.2).max() < .12 and c[7, 2] > c[7, 0], c
+    e, v = own['placed'](hairs, 9, np.linspace(0, 1, 5), True); l, t_, r, b = hairs.corner(9); assert e[0] == r and e[1] == l and abs(v[0]-(1-t_)) < 1e-9 and v[0] > v[-1]
+
+
 def where_a_camera_stood():
     """A made-up head with spots on it, seen from three places. A camera that was believed to stand 6 degrees further round is found again by the skin, also on a head whose cheeks are a little wrong."""
     import lay, cv2
@@ -730,6 +747,7 @@ def where_a_camera_stood():
 
 
 a_face_beside_its_picture()
+hair_for_everybody()
 ears_that_stand_off()
 a_ring_painted_out()
 a_new_head_on_the_old_body()

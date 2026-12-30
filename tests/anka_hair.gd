@@ -211,4 +211,19 @@ func worn() -> void:
 			rig.add_child(Lifts.new())
 			for i in 4: await process_frame
 			check(absf(who.get_node("Hair")._head.y - 0.3) < 0.001, "The hair follows a head that is not where it is drawn")
+		# Locks from the sheet that all heads share bring their own colour, and are cut out hard only where they are dense.
+		hair.about.textures = {"cap": "x_cap", "ribbons": "strands"}
+		hair.about.light = 0.031
+		var second := Skeleton3D.new()
+		second.add_bone("Head")
+		var other := Node3D.new()
+		other.add_child(second)
+		root.add_child(other)
+		people.style(other, second, Skin.new(), hair, {"hair_color": Color(0.2, 0.1, 0.05), "swing": false})
+		for id in ["Cap", "Ribbons"]:
+			var paint: ShaderMaterial = second.get_node(id).get_active_material(0)
+			for layer in [paint, paint.next_pass]:
+				check(layer.get_shader_parameter("strands") == (id == "Ribbons"), "%s was not told whose picture it is" % id)
+				if id == "Ribbons": check(is_equal_approx(layer.get_shader_parameter("cut"), 0.66) and is_equal_approx(layer.get_shader_parameter("dye_from"), 0.031), "Shared strands are cut or dyed as a lock's own picture")
+		other.free()
 		who.free()

@@ -9,7 +9,7 @@ assets are included.
 | Part | Model |
 | --- | --- |
 | Skin | Light wraps round a curve by free path over radius, further for red than for blue (Jensen et al. 2001, skin1: 3.67, 1.37, 0.68 mm). The wrap keeps energy. Two gloss lobes, F0 0.028. |
-| Hair | Three fibre lobes after Marschner et al. 2003 in Karis's 2016 fit, along strand directions read from the texture. Cards are cut by alpha with a blended edge, and lit as the scalp under them from either side. |
+| Hair | Three fibre lobes after Marschner et al. 2003 in Karis's 2016 fit, along strand directions read from the texture. Cards are cut by alpha with a blended edge, and lit as the scalp under them from either side. With `strands` a lock is cut from the sheet of drawn hair that all heads share and brings its colour in UV2 and COLOR.g (`tools/people/hairs.py`): 5 MB in memory for everybody where each head had 21. |
 | Eyes | A cornea of 7.8 mm on a ball of 12 mm for the highlight, and lids that shade the white. |
 | Mouth | Teeth, gums and tongue behind the lips, one more draw call. The lower set goes with `jaw`. Light fades towards the throat, given by COLOR.r. |
 | Painted cloth | Lambert with GGX, gloss from the source. |

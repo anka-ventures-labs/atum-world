@@ -71,7 +71,7 @@ def needed(library, sheets):
     parts, pictures = [], []
     for sheet in sheets.values():
         for look in [sheet['who']] if 'who' in sheet else [one['who'] for one in sheet.get('people', [])]:
-            name = look['body']; words = [name, 'lashes', look.get('hair', ''), *(look[k] for k in ('under', 'top', 'over', 'legs', 'feet', 'bag') if k in look), *look.get('wear', [])]
+            name = look['body']; words = [name, 'lashes', 'strands', look.get('hair', ''), *(look[k] for k in ('under', 'top', 'over', 'legs', 'feet', 'bag') if k in look), *look.get('wear', [])]
             parts += [f for f in os.listdir(os.path.join(library, 'game')) if f.startswith('clips.') or f.split('.')[-2] == name and (f.startswith('body.') or f.split('.')[1] in words)]
             pictures += [f for f in os.listdir(os.path.join(library, 'textures')) if f.endswith('.webp') and any(f.startswith(w+'_') for w in words if w)]
     return sorted(set(parts)), sorted(set(pictures))
