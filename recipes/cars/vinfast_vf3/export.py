@@ -1,6 +1,7 @@
 """Finished meshes into the files the game reads: body.glb.bin and sheet.json. The roof is white in the sheet, and `also` in a paint makes it the body's colour.
 export.py [kept] [fast]: kept reuses the traced shade, fast leaves it out."""
 from kit import *
+from shut import join_wings
 import pickle, shutil
 from vehicles import pack, shapes
 from vehicles.common_cars import sill_return
@@ -42,9 +43,14 @@ if __name__ == "__main__":
         windscreen=dict(error=.000032, turn=.40, keep_slivers=True),
         tint=dict(error=.00015, turn=.20, keep_slivers=True),
     )
+    # Keep both sides of the roll and its backing together as the
+    # bonnet turns down towards the grille.
+    formed = join_wings(H)
+    held = keep_paint.held(H, wing=wing)
+    held["paint"] = np.vstack([held["paint"], formed["paint"]])
+    held["black"] = formed["black"]
     # The black rim turns sharply into the rising painted fin. Keep its
     # rolled edge so its normals cannot spread into the flat surround.
-    held = keep_paint.held(H, wing=wing)
     fin = (.54, 1.095, 1.335, .925, 1.275)
     held["gloss"] = np.vstack([v[side_samples(v, fin)] for v, *_ in H["body", "gloss"]])
     # The flat rear strip used to inherit the directions of its rolled
@@ -57,7 +63,7 @@ if __name__ == "__main__":
         ( .62, .7345, .2325, .749, .261),
     ]))
     H["body", "within"].append(returns)
-    held["within"] = returns[0]
+    held["within"] = np.vstack([returns[0], formed["within"]])
     turn = dict.fromkeys(("paint", "roof", "gloss", "tint", "windscreen", "black", "face"), .02)
     turn["chrome"] = .08
     count = pack.write(H, str(WORK / "body.glb"), held=held, mirrors=mirrors, error=tol, turn=turn, tone=dict(paint=.003, roof=.003, black=.0015, trim=.001), rounded=CURVED,

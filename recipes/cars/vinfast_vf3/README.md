@@ -32,6 +32,14 @@ their fitted normals through reduction. The diagonal pressing tapers to the shee
 rows on either side follow the fold through its steepest part. The last reduction keeps the
 samples above each front wheel, where the bright band rounds over the square wing.
 
+`shut.py` reads the two uncut surfaces along the measured bonnet edge. It fairs
+their difference over 8 mm and brings the wing up to the lip during export.
+The underlying cabin shell remains unchanged. The seal and folded shelf below the
+leading edge are estimates. In the unlit exterior check the visible gap ranged
+from 1.8 to 4.4 mm on each side. The test in `tests/vf_series.py` projects the
+gap along the rising bonnet and checks for support through it. Verify the same
+limits on the lit output before installing it.
+
 The chrome strip on the tail has a polished face and rolled edges. Preserve the outward
 face and fit the normals again at the surviving corners of the roll. Before this treatment
 the bright edge broke into triangular glints. In `tests/vf_series.py`, `rear_chrome` samples

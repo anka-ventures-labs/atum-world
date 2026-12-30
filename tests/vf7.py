@@ -10,6 +10,7 @@ sys.path.insert(0, str(root / "tools"))
 from vehicles import far, inspection, wheels
 from vehicles.visibility import depth, reflected
 from vehicles.common_cars import plate_fit
+from vehicles.vf_series_mirror import driver_view
 
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "assets/cars/vinfast_vf7"
 sheet = json.loads((folder / "sheet.json").read_text())
@@ -18,6 +19,16 @@ transmission = [sheet["finishes"][name]["passes"] for name in panes]
 assert [row[0] for row in sheet["cabin"]["openings"]] == transmission, "Cabin light differs from glass"
 body, rubber = {}, {}
 rows = list(far.rows(folder / "body.glb.bin"))
+# Measure from the seat with the door covers and the cabin in place.
+# A mirror can have the correct plane and still be inside its housing.
+panels = rows + list(far.rows(folder / "cabin.glb.bin"))
+panels = [row for row in panels if not row[0].startswith(("wheel", "hub", "seat"))]
+transparent = [k for k, v in sheet["finishes"].items() if v["kind"] == "glass"]
+for side in (-1, 1):
+    share, blocked = driver_view(panels, sheet["driver"], side, transparent)
+    print(f"VF 7 mirror from driver {side:+d}: {share:.2%}")
+    assert share > .95, (side, share, blocked)
+
 recipe = root / "recipes/cars/vinfast_vf7"
 measurement = inspection.axles(sheet, rows, json.loads((recipe / "recipe.json").read_text()),
                                json.loads((recipe / "layout.json").read_text()))
