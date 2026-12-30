@@ -1424,6 +1424,17 @@ and 21 lacked close support in one or more formats. These counts overlap. Nine v
 21 unintended lamp finishes on the middle-distance tyres. The reducer now ignores absent votes.
 The audit checks for an unexpected wheel light even if the actual lamp is still present.
 
-The shared recipe helpers
-also replace a bus builder's import of another car. The comparison produced identical body and sheet
+On 30 December all 33 installed models passed the same audit. The 118 tyres had
+a maximum rolling radius error of 1.067 mm. Contact moved by at most 1.463 mm
+at middle distance and 1.367 mm at far distance, with no stray lamps on wheels.
+All 26 four-wheel models cleared the 179 sampled poses. The smallest margin
+was 1.956 mm on the VW T1. Packed meshes including cabins increased from
+174,093,268 to 189,957,676 bytes across the fleet. The middle and far copies
+together fell from 22,281,332 to 21,856,068 bytes.
+
+Check the VF 6 outer brake lights separately from the centre lamp. Inspect
+the Defender roof rack at far distance and the narrow edge difference on
+the Porsche 930. The contact and clearance tests do not judge these details.
+
+The shared recipe helpers also replace a bus builder's import of another car. The comparison produced identical body and sheet
 bytes before adjusting the bus itself.
