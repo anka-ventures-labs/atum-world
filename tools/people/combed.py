@@ -183,6 +183,30 @@ class Braid:
         return made
 
 
+def met(px, cam, top, far, k, high):
+    """Where the lines of sight through these pixels of a picture first meet a surface `high` metres over the skull, a field; and where they pass closest to it, if they go by."""
+    eye = top+np.array([0, 0, far])@cam['r']; q = np.stack([(px[:, 0]-cam['t'][0])/cam['s'], -(px[:, 1]-cam['t'][1])/cam['s'], 0*px[:, 0]], 1); d = top+q@cam['r']-eye; long = np.linalg.norm(d, axis=1, keepdims=True); d = d/long
+    s = long+np.linspace(-.20, .10, 301)[None]; p = eye+d[:, None]*s[..., None]; v = p-k.mid; l = np.linalg.norm(v, axis=-1); u = v/l[..., None]; over = l-k.at(k.skull, u)-k.at(high, u); inside = over <= 0; i = np.where(inside.any(1), inside.argmax(1), over.argmin(1)); return p[np.arange(len(px)), i]
+
+
+def traced(k, rng, spec, V, depth, X, F, eyes, rows):
+    """Locks between two edges that were traced in a picture of the face. `spec`: `from` and `to`, each a line of pixels of face.png from the root to the end, `locks` how many lie between them,
+    `view` which picture (front, turned or right), `off` how many metres they stand off the skin at most, `ragged` how much of its length a lock may lack, `slim` between which shares of the usual breadth,
+    `drawn` which pictures of hairs. Over hair they lie on its outside, over skin just before it, no lighter or darker than the hair
+    as a whole but for `even`: at a hairline the picture is half skin and half shadow. What a parting or a comb cannot say, such as the one lock on a forehead."""
+    from groom import ease
+    n_ = spec.get('view', 'front'); cam = dict(r=V['r_'+n_], t=V['t_'+n_], s=float(V['s_'+n_])); top, far = V['top'], float(V['far']); made = []; along = np.linspace(0, 1, 40); edge = lambda l: (lambda l: np.stack([PchipInterpolator(np.linspace(0, 1, len(l)), l[:, j])(along) for j in (0, 1)], 1))(np.array(spec[l], float)); from scipy.interpolate import PchipInterpolator; a, b = edge('from'), edge('to')
+    grown = ease((depth+.002)/.022); off = spec.get('off', .008); high = (np.maximum(k.hair-k.skull, .002)*grown+.0035*(1-grown)).astype(np.float32); n = spec.get('locks', 30); kinds = spec.get('drawn', ['wisp', 'open', 'wisp'])
+    for i in range(n):
+        w = (i+rng.random())/n; wave = rng.normal(0, .035)*np.sin(np.pi*along*rng.uniform(.6, 1.4)); t = (w+wave)[:, None]; p = met(a*(1-t)+b*t, cam, top, far, k, high); q = p.copy()
+        for _ in range(4): q[1:-1] = .5*q[1:-1]+.25*(q[2:]+q[:-2])
+        u = unit(q-k.mid); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; layer = rng.random(); bare = 1-k.at(grown.astype(np.float32), u); up = k.rooted(u[:1])[0]-k.at(high, u[:1])[0]
+        q = q+u*((off*bare*np.sin(np.pi*np.clip(s/s[-1]*1.1, 0, 1))+.0025*layer)*1.+min(up, 0)*np.exp(-s/.010))[:, None]; keep = s <= s[-1]*(1-spec.get('ragged', .2)*rng.random()**1.5); q, x = evenly(q[keep], rows); q = outside(q[None], X, F, np.array([.0022]), top[1]+.02)[0]; u = unit(q-k.mid)
+        d = k.at(depth, u); on = np.flatnonzero(d > .012); look = u[on[np.abs(np.arange(rows)[:, None]-on[None]).argmin(1)]] if len(on) else np.tile(unit(np.array([np.sign(u[0, 0]+1e-6)*.5, .8, .1])), (rows, 1))
+        made.append(dict(p=q, u=u, s=x, layer=.75+.25*layer, up=1., kind=5, traced=1, even=spec.get('even', 1.15), shade=spec.get('shade', .92), calm=spec.get('calm', .3), drawn=kinds[i % len(kinds)], slim=rng.uniform(*spec.get('slim', (.45, .9))), fine=.02, light=spec.get('light', 1.)*np.exp(rng.normal(0, .16)), look=look, trail=.3*np.clip(x/.10, 0, 1)**1.5))
+    return made
+
+
 def to_the_tie(k, tail):
     """For each direction of the head the way along the skull to the band."""
     from groom import flat

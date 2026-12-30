@@ -25,7 +25,7 @@ where it comes out from under the next, `tufts` how unlike in lightness neighbou
 the side and `curtain_ragged` how unlike its ends are, in metres. `blunt` which share of the picture of a hanging lock is left off at its end, for hair that was cut along a line: .3 and more for a bob, 0 for all that grew
 out; `parts` over how many metres a hanging lock comes to its whole breadth. `seated` 1 lets locks begin in the
 closed layer and not on the skull below it, and 1 is what `fine` hair has; `groove` how many metres that layer lies under the outside at most, which is how deep a parting may be: .004 for sleek hair, .010 for tousled;
-`higher` lifts the outside of the hair over the top of the head by so many metres, for one whose hair was solved too low: proof.py says by how much.
+`higher` lifts the outside of the hair over the top of the head by so many metres, for one whose hair was solved too low: proof.py says by how much. `traced` lays locks between two edges that were traced in a picture of the face, a list of them: combed.traced says how.
 
 combed.py has more: `parted` and `tucked` for sleek hair that falls from a parting and goes behind the ears, `tail` for hair tied at the back.
 tress.py lays the locks of loose hair that hangs; `tips` is how its ends turn in: how far, over how much, and how broad a tuft.
@@ -448,7 +448,9 @@ def grow(NAME):
     hangs = bool(how.get('hangs', 0)) and not how.get('parted', 0) and not tail;          # loose hair: tress.py. What is combed or tied goes by combed.py
     near_ears = W['X'][(np.abs(W['X'][:, 0]) > .074) & (np.abs(W['X'][:, 1]-eyes) < .045) & (W['part'] == 'head')]; over = ()
     if hangs: import tress; skin_ = tress.Skin(W['X'], W['F']); frame = framed(NAME, eyes, k.mid, how.get('forward', .05)); over = tuple(x for x in (-1, 1) if frame.hidden(near_ears[near_ears[:, 0]*x > 0])); under_ = [near_ears[near_ears[:, 0]*x > 0] for x in over]; near_ears = near_ears[~np.isin(np.sign(near_ears[:, 0]), over)]; print('hair over the ear on', over)
-    cards, depth, brow, high = locks(k, rng, way, cover, how, eyes); k.seat = seat(gap, depth, how); cards += combed.tailed(k, rng, how, tail, W['X'].astype(float), W['F'].astype(np.int64), eyes) if tail else combed.parted(k, rng, how, np.array(mk['parting'], float), cut_line(NAME), W['X'].astype(float), W['F'].astype(np.int64), eyes, np.isin(W['part'], ['trunk', 'neck']) if how.get('shoulders', 0) else None) if how.get('parted', 0) else curtain(k, rng, way, how, NAME, eyes, over) if hangs else []; crown_ = float(k.P[..., 1].max()); print('fringe: %d locks' % sum((k.at(k.M, c['u'][-3:]) < .3).any() and c['kind'] in (0, 3) for c in cards)); print('locks %d, of them %d in the hairline' % (len(cards), sum(c['kind'] == 1 for c in cards)))
+    cards, depth, brow, high = locks(k, rng, way, cover, how, eyes); k.seat = seat(gap, depth, how); cards += combed.tailed(k, rng, how, tail, W['X'].astype(float), W['F'].astype(np.int64), eyes) if tail else combed.parted(k, rng, how, np.array(mk['parting'], float), cut_line(NAME), W['X'].astype(float), W['F'].astype(np.int64), eyes, np.isin(W['part'], ['trunk', 'neck']) if how.get('shoulders', 0) else None) if how.get('parted', 0) else curtain(k, rng, way, how, NAME, eyes, over) if hangs else []
+    for spec in how.get('traced', []): cards += combed.traced(k, rng, spec, V, depth, W['X'].astype(float), W['F'].astype(np.int64), eyes, how.get('rows', 26))
+    crown_ = float(k.P[..., 1].max()); print('fringe: %d locks' % sum((k.at(k.M, c['u'][-3:]) < .3).any() and c['kind'] in (0, 3) for c in cards)); print('locks %d, of them %d in the hairline' % (len(cards), sum(c['kind'] == 1 for c in cards)))
     # what was photographed, as a field: picture.py keeps it by direction already
     pic = np.asarray(Image.open(R+mk['stem']+'_u0_v0_diffuse.png').convert('RGB')).astype(np.float32); pic = pic[:len(pic)//2][::-1]; h, w_ = pic.shape[:2]; el = V['el']
     def photo(u): y = (np.arcsin(np.clip(u[..., 1], -1, 1))-el[0])/(el[-1]-el[0])*(h-1); x = (np.arctan2(u[..., 0], u[..., 2])+np.pi)/(2*np.pi)*(w_-1); return cv2.remap(pic, x.astype(np.float32), y.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -474,7 +476,7 @@ def grow(NAME):
         if tousle and (c['kind'] in (0, 3) or 'combed' in c): away_, beside_ = k.at(stray, u[:1])[0]; p = p+(n*(.35+abs(away_))[..., None]+side*beside_*.9)*tousle*(.35+.65*l)*(.30+.70*c['up'])*(np.sin(np.pi*x)**1.5 if 'combed' in c else x**2.0)[:, None]          # tips of a tuft lift off what lies under them, all to one side
         for _ in range(0 if curl or c['kind'] == 5 else 2): p[1:-1] = .5*p[1:-1]+.25*(p[2:]+p[:-2])
         if how.get('hangs', 0) and not loose: d_ = p-k.mid; l_ = np.linalg.norm(d_, axis=1); most = k.at(k.hair, d_/l_[:, None])+.002; p = np.where(((l_ > most) & (p[:, 1] > eyes-.02))[:, None], k.mid+d_/l_[:, None]*most[:, None], p)          # waves stay inside the outline of the head
-        if hangs and not line_:
+        if hangs and not line_ and 'traced' not in c:
             before = ease((p[:, 2]-k.mid[2])/.02)*ease((eyes+.075-p[:, 1])/.035)*ease((p[:, 1]-eyes+.09)/.04); least_ = .0008+(.003+.009*l)*ease((eyes+.035-p[:, 1])/.03)
             for e_ in under_: p = tress.spanned(p, e_, .002+.010*l)
             for _ in range(0 if loose else 3): p = tress.steady(p, skin_.laid(p+tress.steady(p, frame(p)-p, .020), least_, .005+.009*l+.035*(1-ease((p[:, 2]-k.mid[2]-.015)/.045)), before), .007)
@@ -482,7 +484,7 @@ def grow(NAME):
             if c['kind'] == 5:          # the ends turn in, neighbours in one tuft
                 size, over, tuft = how.get('tips', [.007, .06, .024]); t = np.arctan2(p[-1, 0]-k.mid[0], p[-1, 2]-k.mid[2]); R_ = np.hypot(p[-1, 0]-k.mid[0], p[-1, 2]-k.mid[2]); j = round(t*R_/tuft); to = (j+.35*np.sin(j*12.9898))*tuft-t*R_
                 p = skin_.laid(p+tress.ends(tress.along(p), side, unit(n*[1, .1, 1]), size*rng.uniform(.6, 1.4), over, np.sin(j*78.233)+rng.normal(0, .3), .55*to), least_); p, cut_ = tress.landed(p, skin_, eyes-.13, .006); n = n[cut_]; u = u[cut_]; f = f[cut_]; r1 = r1[cut_]
-        elif not hangs and frame is not None and not line_ and not loose: p = frame(frame(p))
+        elif not hangs and frame is not None and not line_ and not loose and 'traced' not in c: p = frame(frame(p))
         if near_ear is not None and near_ear.query(p)[0].min() < .0035 and 'solid' not in c: continue
         if np.abs(p-k.mid).max() > .9 or np.linalg.norm(np.diff(p, axis=0), axis=1).max() > .06: continue          # one that has run away
         if 'solid' not in c and combed.over_the_throat(p-[k.mid[0], 0, 0], eyes, k.mid[2]): continue

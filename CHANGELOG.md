@@ -2182,3 +2182,11 @@ The country suite exposed two offline scan fixtures that still implemented the o
 - `mina`: neutral black, and hair that falls past the temples on both sides as in her front picture. Her other two pictures have one ear free: they disagree, and the front was followed.
 - Into Atum World: all of it, with a test on made-up heads. In the private library: ten heads of hair grown again.
 
+## People: hair traced from the picture · 30 December 2026
+
+- `combed.traced` lays locks between two edges that were traced in a picture of the face, seen through its camera: on the outside of the hair, and just before the skin of a forehead. `traced` under
+  "groom" is a list of them.
+- `imogen` has the sweep over one side of her forehead (42 of 80 cm2 of hair were missing there, 10 now), `lucia` her parted fringe, `grant` a front that rises, parts and drops one lock on his
+  brow, `rory` hair where bare skin showed behind her fringe. Nobody else changes: `nell` and `mina`, grown again, are the same to the last number.
+- Into Atum World: the tool, with a test on a made-up head. The private library gets these four once the owner has looked at them.
+

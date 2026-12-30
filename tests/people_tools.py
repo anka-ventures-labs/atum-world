@@ -747,6 +747,19 @@ def flat_hair():
     k.at = at; rough = .1+.004*np.sin(A*9)[None]*np.ones_like(e); r = own['even_crown'](k, rough); assert np.ptp(rough[-3]) > .007 and np.ptp(r[-3]) < .0015 and np.array_equal(r[e < .6], rough[e < .6].astype(np.float32)), ('the crown has teeth', np.ptp(r[-3])); r = own['even_crown'](k, .1+.02*D[..., 0]); assert abs(r-(.1+.02*D[..., 0])).max() < .0006, 'a slope was evened away'
 
 
+def traced_locks():
+    """Locks between two lines that were drawn in a picture lie there again, seen through its camera: on the outside of the hair, and just before the skin of a forehead; ragged at their ends, and none across the other."""
+    import combed, groom, igl
+    rng = np.random.default_rng(4); n = 40; el, az = np.meshgrid(np.linspace(-1.5, 1.5, n), np.linspace(-np.pi, np.pi, 2*n, endpoint=False), indexing='ij'); d_ = np.stack([np.sin(az)*np.cos(el), np.sin(el), np.cos(az)*np.cos(el)], -1).reshape(-1, 3); mid = np.array([0, 1.6, 0]); X = mid+.09*d_
+    g = np.arange(2*n*n).reshape(n, 2*n); r = np.roll(g, -1, 1); F = np.vstack([np.c_[g[:-1].ravel(), r[:-1].ravel(), g[1:].ravel()], np.c_[r[:-1].ravel(), r[1:].ravel(), g[1:].ravel()]])
+    k = groom.Head.__new__(groom.Head); k.E = np.linspace(-np.pi/2, np.pi/2, 181); k.A = np.linspace(-np.pi, np.pi, 360, endpoint=False); e, a = np.meshgrid(k.E, k.A, indexing='ij'); k.D = np.stack([np.sin(a)*np.cos(e), np.sin(e), np.cos(a)*np.cos(e)], -1); k.mid = mid; k.shape = e.shape; k.skull = np.full(e.shape, .09, np.float32); depth = ((e-.6)*.09).astype(np.float32); k.M = (depth > 0).astype(np.float32); k.hair = (k.skull+.02*k.M).astype(np.float32); k.P = k.mid+k.D*k.skull[..., None]
+    top = np.array([0, 1.7, .1]); V = dict(top=top, far=2.2, r_front=np.eye(3), t_front=np.array([300., 60.]), s_front=2000.); line = lambda x: [[x, 45], [x+10*np.sign(x-300), 140], [x+25*np.sign(x-300), 235]]; spec = {'from': line(290), 'to': line(230), 'locks': 24, 'off': .006, 'ragged': .3}
+    L = combed.traced(k, rng, spec, V, depth, X, F, 1.55, 20); assert len(L) == 24
+    q = [groom.seen(c['p'], dict(r=V['r_front'], t=V['t_front'], s=2000.), top, 2.2) for c in L]; assert all(p[:, 0].max() < 300 and p[:, 0].min() > 190 for p in q), 'a lock lies outside its edges'
+    out = lambda y: np.interp(y, [45, 140, 235], [0, 10, 25]); aside = max(abs(p[12, 0]-(290-60*(i+.5)/24-out(p[12, 1]))) for i, p in enumerate(q)); assert aside < 9, ('locks are not beside each other from one edge to the other', aside); ends = np.array([p[-1, 1] for p in q]); assert np.ptp(ends) > 12 and ends.max() < 244, ('a fringe cut with a ruler', np.ptp(ends))
+    far = np.concatenate([np.linalg.norm(c['p']-mid, axis=1)-.09 for c in L]); bare = np.concatenate([k.at(depth, c['u']) for c in L]) < -.01; assert .001 < far[bare].min() and far[bare].max() < .014 and np.median(far[~bare & (np.concatenate([k.at(depth, c['u']) for c in L]) > .02)]) > .014, 'locks in the skin, or off it'
+
+
 def where_a_camera_stood():
     """A made-up head with spots on it, seen from three places. A camera that was believed to stand 6 degrees further round is found again by the skin, also on a head whose cheeks are a little wrong."""
     import lay, cv2
@@ -767,6 +780,7 @@ def where_a_camera_stood():
 
 
 a_face_beside_its_picture()
+traced_locks()
 flat_hair()
 hair_for_everybody()
 ears_that_stand_off()
