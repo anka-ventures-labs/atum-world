@@ -696,6 +696,14 @@ def a_new_head_on_the_old_body():
     assert np.abs(np.diff(moved, axis=0)).max() < .25*moved.max(), 'there is a step in the neck'
 
 
+def ears_that_stand_off():
+    """An ear that reaches 95 mm from the middle where 88 are asked for is laid nearer; the skull beside it stays, and nothing turns inside out."""
+    from seen import closer
+    r_ = np.random.default_rng(4); x = r_.uniform(.070, .095, 400); X = np.c_[np.where(np.arange(400) % 2, x, -x), r_.normal(0, .02, 400), r_.normal(0, .01, 400)]; skull = np.c_[np.full(100, .072), r_.normal(0, .05, (100, 2))]; Y, was = closer(np.vstack([X, skull]), np.r_[np.ones(400), np.zeros(100)], .088)
+    assert abs(was-.095) < .001 and abs(np.abs(Y[:400, 0]).max()-.088) < .001 and np.abs(Y[400:]-skull).max() == 0, (was, np.abs(Y[:400, 0]).max())
+    o_ = np.argsort(np.abs(X[:, 0])); assert (np.diff(np.abs(Y[:400, 0])[o_]) > -1e-12).all() and (np.sign(Y[:400, 0]) == np.sign(X[:, 0])).all()
+
+
 def where_a_camera_stood():
     """A made-up head with spots on it, seen from three places. A camera that was believed to stand 6 degrees further round is found again by the skin, also on a head whose cheeks are a little wrong."""
     import lay, cv2
@@ -716,6 +724,7 @@ def where_a_camera_stood():
 
 
 a_face_beside_its_picture()
+ears_that_stand_off()
 a_new_head_on_the_old_body()
 where_a_camera_stood()
 a_page()

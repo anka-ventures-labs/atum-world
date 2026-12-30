@@ -258,19 +258,24 @@ class Guide:
     def __init__(self, path, F, hd, base, soft):
         Z = np.load(path); self.px, self.deep, self.G, self.F = Z['px'], Z['depth'], Z['F'].astype(np.int64), F; at = base[hd].mean(0); caps = np.load('data/mhr_eyes.npz'); eyes = [base[caps['loop_'+s]].mean(0) for s in 'lr']
         ear = (np.abs(base[:, 0]) > .05) & (np.hypot((base[:, 2]-at[2]+.0716)/.017, (base[:, 1]-at[1]+.0123)/.026) < 2.); lid = np.min([np.linalg.norm(base-e, axis=1) for e in eyes], 0) < .021
-        self.use = np.where(hd & (soft > .3) & ~ear & ~lid)[0]; self.near, self.marks, self.left = None, None, float('nan')
+        smooth_ = lambda v: (lambda t: t*t*(3-2*t))(np.clip(v, 0, 1)); from_ear = np.hypot((base[:, 2]-at[2]+.0716)/.017, (base[:, 1]-at[1]+.0123)/.026)-2.; from_lid = np.min([np.linalg.norm(base-e, axis=1) for e in eyes], 0)-.021          # it lets go over a centimetre or two: where it ended at once there was a ridge
+        self.share = smooth_(soft)*np.where(np.abs(base[:, 0]) > .05, smooth_(from_ear/1.2), 1.)*smooth_(from_lid/.008); self.use = np.where(hd & (self.share > .02) & ~ear & ~lid)[0]; self.near, self.marks, self.left, self.ears, self.G_ = None, None, float('nan'), Z['ears'], None
 
     def meet(self, q, t, s, far, marks, tri, w):
         """Which place of it each point goes to now. q: our points before the front camera."""
         import lay; from fit import nearest
         eye = np.array([0, 0, far]); way = np.stack([(self.px[:, 0]-t[0])/(s*far), -(self.px[:, 1]-t[1])/(s*far), -np.ones(len(self.px))], 1); G = eye+way*self.deep[:, None]; look_ = np.stack([(marks[:, 0]-t[0])/(s*far), -(marks[:, 1]-t[1])/(s*far), -np.ones(len(marks))], 1)
-        hit, P = lay.Head(G, self.G).sight(eye, look_); ours = (q[tri]*w[..., None]).sum(1); free = hit & np.isin(tri, self.use).all(1); k = float(np.median((far-ours[free, 2])/(far-P[free, 2]))); G, P = eye+k*(G-eye), eye+k*(P-eye)          # how far away it stands a picture does not say
+        hit, P = lay.Head(G, self.G).sight(eye, look_); ours = (q[tri]*w[..., None]).sum(1); free = hit & np.isin(tri, self.use).all(1); k = float(np.median((far-ours[free, 2])/(far-P[free, 2]))); G, P = eye+k*(G-eye), eye+k*(P-eye); self.G_ = G          # how far away it stands a picture does not say
         n_ = np.cross(G[self.G[:, 1]]-G[self.G[:, 0]], G[self.G[:, 2]]-G[self.G[:, 0]]); n_ /= np.linalg.norm(n_, axis=1, keepdims=True)+1e-12; n_ *= np.sign(np.median(n_[nearest(P[free], G, self.G)[1], 2])); N = normals(q, self.F)[self.use]; d, i, _, c = nearest(q[self.use], G, self.G); good = (d < .012) & ((N*n_[i]).sum(1) > .5)
-        self.marks = (torch.as_tensor(np.where(free)[0]), T(P[free])); self.near = (torch.as_tensor(self.use[good]), T(c[good]), T(n_[i[good]])); self.left = 1000*float(np.median(d[good])) if good.any() else float('nan')
+        self.marks = (torch.as_tensor(np.where(free)[0]), T(P[free])); self.near = (torch.as_tensor(self.use[good]), T(c[good]), T(n_[i[good]]), T(self.share[self.use[good]]*np.clip((.012-d[good])/.004, 0, 1))); self.left = 1000*float(np.median(d[good])) if good.any() else float('nan')
+
+    def ears_out(self, r, top):
+        """How far from the middle of the head the ears reach, metres."""
+        x = (self.G_[self.ears]@r+top)[:, 0]; return float((np.quantile(x, .995)-np.quantile(x, .005))/2)
 
     def off(self, q, tri, w):
-        i, P = self.marks; j, c, n = self.near; h = torch.nn.functional.huber_loss; a = ((q[tri[i]]*w[i][..., None]).sum(1)-P)*1000; b = ((q[j]-c)*n).sum(1)*1000
-        return .5*h(a, torch.zeros_like(a), reduction='none', delta=3.).sum(1).mean()+4.*h(b, torch.zeros_like(b), delta=3.)
+        i, P = self.marks; j, c, n, u = self.near; h = torch.nn.functional.huber_loss; a = ((q[tri[i]]*w[i][..., None]).sum(1)-P)*1000; b = ((q[j]-c)*n).sum(1)*1000
+        return .5*h(a, torch.zeros_like(a), reduction='none', delta=3.).sum(1).mean()+4.*(u*h(b, torch.zeros_like(b), reduction='none', delta=3.)).sum()/u.sum()
 
 
 def views(NAME, how):
@@ -302,7 +307,7 @@ def head(NAME, how):
     def look(p, i): q = (p-top)@rodrigues(r[i]).T; k = far/(far-q[:, 2]); return torch.stack([t[i, 0]+q[:, 0]*k*size[i], t[i, 1]-q[:, 1]*k*size[i]], 1), q
     under_ = np.where(hd & (base[:, 2] > base[hd][:, 2].max()-.090) & (base[:, 1] < base[hd][:, 1].min()+.075) & (np.abs(base[:, 0]) < .045))[0]          # the chin and what is under it, as far as the throat
     beside_ = np.where(hd & (base[:, 2] > base[hd][:, 2].max()-.105) & (np.abs(base[:, 0]) < .074) & (base[:, 1] < base[hd][:, 1].min()+.11))[0]          # cheeks and jaw, without the ears
-    def errors(p, out=.2):
+    def errors(p, out=.2, marks=1.):          # `marks`: how much the finder's marks and the far cheek count beside the profile, which is an edge that anybody can see
         e, seen_ = 0, []
         for i in range(2):
             if L2[i] is None: continue
@@ -314,10 +319,10 @@ def head(NAME, how):
                 qb, _ = look(p[torch.as_tensor(beside_)], 0); short = reaching(qb, L2[0][[361, 288, 397, 365, 379, 136, 172, 58, 132, 150]], L2[0][152, 0], size[0].item()*.0016)/size[0]*1000; e = e+how.get('jaw_out', 1.)*out*torch.nn.functional.huber_loss(short, torch.zeros_like(short), reduction='none', delta=4.).mean(); seen_.append(float(short.detach().abs().mean()))
             if i == 1: nose = T(p.detach().numpy()[F[f]].mean(1)-top.numpy()); g = g*T((nose[:, 0] < .012).float() if False else (np.asarray(nose[:, 0]) < .02)*1.)*T((~np.isin(ok, OVAL))*1.)          # what lies beyond the nose is guessed by the finder
             e = e+(g*torch.nn.functional.huber_loss(d, torch.zeros_like(d), reduction='none', delta=4.).sum(1)).sum()/weight.gt(0).sum(); seen_.append(float((d.detach().norm(dim=1)*g).sum()/g.sum()))
-        idx = np.where(hd | (part == 'neck'))[0]; q, z = look(p[torch.as_tensor(idx)], 2); v = q.detach().numpy(); s = v[:, 0]; o = np.lexsort((-s, (v[:, 1]/2).round())); _, u = np.unique((v[o, 1]/2).round(), return_index=True); u = o[u]; u = u[(v[u, 1] > line[:, 1].min()-6) & (v[u, 1] < line[:, 1].max()+6)]; d, j = cKDTree(np.c_[v[u]]).query(line); g = T(np.clip(2-d/25, 0, 1)); x = ((q[torch.as_tensor(u[j])]-T(line))*T(way)).sum(1)/size[2]*1000
-        y = (q[torch.as_tensor(u[j])]-T(line))[:, 1]/size[2]*1000; seen_.append(float((x.detach().abs()*g).sum()/g.sum())); e = e+2.*(g*torch.nn.functional.huber_loss(x, torch.zeros_like(x), reduction='none', delta=4.)).mean()
+        e = e*marks; idx = np.where(hd | (part == 'neck'))[0]; q, z = look(p[torch.as_tensor(idx)], 2); v = q.detach().numpy(); s = v[:, 0]; o = np.lexsort((-s, (v[:, 1]/2).round())); _, u = np.unique((v[o, 1]/2).round(), return_index=True); u = o[u]; u = u[(v[u, 1] > line[:, 1].min()-6) & (v[u, 1] < line[:, 1].max()+6)]; d, j = cKDTree(np.c_[v[u]]).query(line); g = T(np.clip(2-d/25, 0, 1)); x = ((q[torch.as_tensor(u[j])]-T(line))*T(way)).sum(1)/size[2]*1000
+        y = (q[torch.as_tensor(u[j])]-T(line))[:, 1]/size[2]*1000; seen_.append(float((x.detach().abs()*g).sum()/g.sum())); e = e+(2. if marks == 1. else 5.)*(g*torch.nn.functional.huber_loss(x, torch.zeros_like(x), reduction='none', delta=4.)).mean()
         if len(cheek) > 20:
-            q1, _ = look(p[torch.as_tensor(idx)], 1); v1 = q1.detach().numpy(); o1 = np.lexsort((-v1[:, 0], (v1[:, 1]/3).round())); _, u1 = np.unique((v1[o1, 1]/3).round(), return_index=True); u1 = o1[u1]; u1 = u1[(v1[u1, 1] > cheek[:, 1].min()-6) & (v1[u1, 1] < cheek[:, 1].max()+6)]; d1, j1 = cKDTree(v1[u1]).query(cheek); x1 = ((q1[torch.as_tensor(u1[j1])]-T(cheek))*T(cway)).sum(1)/size[1]*1000; seen_.append(float(x1.detach().abs().mean())); e = e+1.5*torch.nn.functional.huber_loss(x1, torch.zeros_like(x1), delta=4.)
+            q1, _ = look(p[torch.as_tensor(idx)], 1); v1 = q1.detach().numpy(); o1 = np.lexsort((-v1[:, 0], (v1[:, 1]/3).round())); _, u1 = np.unique((v1[o1, 1]/3).round(), return_index=True); u1 = o1[u1]; u1 = u1[(v1[u1, 1] > cheek[:, 1].min()-6) & (v1[u1, 1] < cheek[:, 1].max()+6)]; d1, j1 = cKDTree(v1[u1]).query(cheek); x1 = ((q1[torch.as_tensor(u1[j1])]-T(cheek))*T(cway)).sum(1)/size[1]*1000; seen_.append(float(x1.detach().abs().mean())); e = e+1.5*marks*torch.nn.functional.huber_loss(x1, torch.zeros_like(x1), delta=4.)
         nose_tip = q[torch.as_tensor(int(s.argmax()))] if True else None; tip = line[line[:, 1] < eye_y+tall*.75]; tip = tip[tip[:, 0].argmax()]; near = np.where((v[:, 1] < v[:, 1].max()) & (np.abs(p.detach().numpy()[idx, 0]) < .004) & (v[:, 0] > s.max()-8))[0]; hi = near[v[near, 0].argmax()]; e = e+.6*(((q[int(hi)]-T(tip))/size[2]*1000)**2).sum()/4
         return e, seen_
     chin_at = chin_of(line, *((float(L2[0][[33, 263], 1].mean()), float(L2[0][152, 1])) if L2[0] is not None else (eye_y, chin_y))); chin_at = None if chin_at is None else T(chin_at); chin_row = np.flatnonzero(ok == 199)
@@ -351,8 +356,8 @@ def head(NAME, how):
             for i in (1, 2): r[i] = T(cv2.Rodrigues(cams[i]['r'])[0].ravel()); t[i] = T(cams[i]['t']); size[i] = cams[i]['s']
         held = [q.detach().clone() for q in (r, t, size)]; o = torch.optim.Adam([{'params': [D], 'lr': .0002}, {'params': [r], 'lr': .001}, {'params': [t, size], 'lr': .2}])
         for k in range(300):
-            d = moved(); p = p0+d; e, s = errors(p, .2 if guide else 2.); e = e*(.25 if guide else 1.)+chin_off(p)+side(r)          # marks and outlines of old pull at a jaw that the better shape has right: together they fold it
-            e = e+3000*(torch.log(size[:2]/px)**2).sum()+how.get('smooth', 4e4)*(torch.sparse.mm(Lt, d)**2).sum()+how.get('near', 100.)*(.1 if guide else 1.)*(d**2).sum()
+            d = moved(); p = p0+d; e, s = errors(p, .2 if guide else 2., .25 if guide else 1.); e = e+chin_off(p)+side(r)          # marks and outlines of old pull at a jaw that the better shape has right: together they fold it
+            e = e+3000*(torch.log(size[:2]/px)**2).sum()+how.get('smooth', 4e4)*(3. if guide else 1.)*(torch.sparse.mm(Lt, d)**2).sum()+how.get('near', 100.)*(.1 if guide else 1.)*(d**2).sum()
             if guide:
                 q0, z0 = look(p, 0)
                 if k % 50 == 0: guide.meet(z0.detach().numpy().astype(float), t[0].detach().numpy(), float(size[0]), far, L2[0][ok], F[f], w.numpy())
@@ -363,7 +368,7 @@ def head(NAME, how):
     H_, cams, _ = stood(); print('the first picture lies %s mm off the second and third' % ' and '.join('%.2f' % lay.off(H_, a, bare_, cut, cams, i, top.numpy(), far)[0] for i in (1, 2)))
     with torch.no_grad(): X = (p0+moved()).numpy().astype(float)
     L2 = [x if x is not None else carried(L2[0], cams[0], cams[i], X, F, top.numpy(), far) for i, x in enumerate(L2)]
-    np.savez(ROOT+NAME+'/face_fit.npz', marks=np.stack([x if x is not None else np.full((478, 2), np.nan) for x in L2]), X=X, top=top.numpy(), far=far, idc=torch.where(body_, idc0, idc).detach().numpy(), **{f'{k}{i}': v for i, c in enumerate(cams) for k, v in c.items()})
+    np.savez(ROOT+NAME+'/face_fit.npz', marks=np.stack([x if x is not None else np.full((478, 2), np.nan) for x in L2]), X=X, top=top.numpy(), far=far, idc=torch.where(body_, idc0, idc).detach().numpy(), **{f'{k}{i}': v for i, c in enumerate(cams) for k, v in c.items()}, **({'ears_out': guide.ears_out(cams[0]['r'], top.numpy())} if guide else {}))
     show = []
     N = normals(X, F)
     for i in range(3):
@@ -458,6 +463,7 @@ def ears(X, part, box, Z):
         q = cam(Y[near]); lo, hi = q.min(0), q.max(0); k = (want[2:]-want[:2])/(hi-lo); by = ((want[:2]+want[2:])/2-(lo+hi)/2)/Z['s2']
         if not turn: print('ear: %.0f by %.0f mm, was %.0f by %.0f, moved %.0f mm back and %.0f up' % (*(1000*(want[2:]-want[:2])/Z['s2']), *(1000*(hi-lo)/Z['s2']), -1000*by[0], -1000*by[1]))
         Y = slid(Y, hd, base, away, w, near, -by[1], by[0], k[::-1])
+    if 'ears_out' in Z: Y, was = closer(Y, w, float(Z['ears_out'])); print('ears reach %.0f mm from the middle, were %.0f' % (1000*float(Z['ears_out']), 1000*was))          # a profile does not say how far an ear stands off
     return Y
 
 

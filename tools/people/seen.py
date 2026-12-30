@@ -75,3 +75,8 @@ def joined(old, new, part, F):
     d = np.where((part == 'head')[:, None], new-old, 0.); free = part == 'neck'
     if not free.any(): return old+d
     A = adjacency(F, len(part)); L = (sp.diags(np.asarray(A.sum(1)).ravel())-A).tocsr(); L = L@L; d[free] = sl.splu(L[free][:, free].tocsc()).solve(-(L[free][:, ~free]@d[~free])); return old+d
+
+
+def closer(X, share, out):
+    """Ears that reach `out` metres from the middle of the head, x = 0: laid nearer to the skull or further off, about where they grow from it. `share`: 1 on an ear, 0 off it. Gives how far they reached, too."""
+    ear = share > .9; x = np.abs(X[:, 0]); was, root = float(np.quantile(x[ear], .99)), float(np.quantile(x[ear], .05)); k = float(np.clip((out-root)/max(was-root, 1e-4), .45, 1.3)); Y = X.copy(); Y[:, 0] = np.sign(X[:, 0])*np.where(x > root, root+(x-root)*(1+(k-1)*share), x); return Y, was
