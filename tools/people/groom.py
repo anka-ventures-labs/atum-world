@@ -22,7 +22,8 @@ hue, for black hair with skin shining through; more for highlights), `broad` how
 `fine` 1 cuts the locks from the one sheet of drawn hair that all heads share (hairs.py) and gives each its own colour in its corners: hairs of a hair's width. Whoever does not have it is grown as before, to the
 last digit. With it come `pointed` which share of the outer locks ends in a point, `tousle` how many metres tips lift off what lies under them, all of one tuft to one side, `tuft` how broad a tuft is, `under` how dark a lock is
 where it comes out from under the next, `tufts` how unlike in lightness neighbours are, and `triangles` spends its rows where locks bend, so `rows` may be 26 and more. For a fringe that parts, `curtain_out` how far it sweeps to
-the side and `curtain_ragged` how unlike its ends are, in metres.
+the side and `curtain_ragged` how unlike its ends are, in metres. `blunt` which share of the picture of a hanging lock is left off at its end, for hair that was cut along a line: .3 and more for a bob, 0 for all that grew
+out; `parts` over how many metres a hanging lock comes to its whole breadth.
 
 combed.py has more: `parted` and `tucked` for sleek hair that falls from a parting and goes behind the ears, `tail` for hair tied at the back.
 tress.py lays the locks of loose hair that hangs; `tips` is how its ends turn in: how far, over how much, and how broad a tuft.
@@ -374,14 +375,20 @@ def corners(rgb, x):
     h, w = rgb.shape[:2]; q = (cv2.blur(rgb.astype(np.float32), (w//2, max(h//12, 1)))/255.).clip(0, 1)**2.2; r = (x*(h-1)).round().astype(int); return np.vstack([q[r, w//4], q[r, w-1-w//4]])
 
 
-def placed(hairs, i, x, turned):
-    """Where a lock lies on the sheet of hairs.py: the two edges and its rows, roots at the top, as texture coordinates that count upwards. `turned`: the picture mirrored, which makes two of each."""
-    l, t, r, b = hairs.corner(i); return np.array([r, l] if turned else [l, r]), 1-(t+x*(b-t))
+def placed(hairs, i, x, turned, blunt=0.):
+    """Where a lock lies on the sheet of hairs.py: the two edges and its rows, roots at the top, as texture coordinates that count upwards. `turned`: the picture mirrored, which makes two of each. `blunt`: which share
+    of the picture is left off at its end, where hairs run out one by one: hair that was cut along a line stops while it is still dense."""
+    l, t, r, b = hairs.corner(i); return np.array([r, l] if turned else [l, r]), 1-(t+x*(1-blunt)*(b-t))
+
+
+def rising(wide, s, over):
+    """A long lock comes out of the parting as a point and not as the end of a board: how broad it is, `s` metres along, with its whole breadth after `over`."""
+    return wide*np.interp(s, [0, over], [.25, 1])
 
 
 def wispy(how, layer, c):
-    """How often a lock is a wisp that ends in a point: on the outside, and always over a forehead."""
-    return .9 if c.get('fringe') else how.get('pointed', .30)*layer
+    """How often a lock is a wisp that ends in a point: on the outside, always over a forehead, and never where hair was cut along a line."""
+    return 0. if how.get('blunt', 0.) and c['kind'] == 5 else .9 if c.get('fringe') else how.get('pointed', .30)*layer
 
 
 def tint_middle(made):
@@ -437,6 +444,7 @@ def grow(NAME):
         if np.abs(p-k.mid).max() > .9 or np.linalg.norm(np.diff(p, axis=0), axis=1).max() > .06: continue          # one that has run away
         if 'solid' not in c and combed.over_the_throat(p-[k.mid[0], 0, 0], eyes, k.mid[2]): continue
         n = unit(out_*.75+n*.5) if curl else n; fw = unit(np.gradient(p, axis=0)); side = unit(np.cross(n, fw)); roll = rng.normal(0, .25)*np.interp(x, [0, .4, 1], [.2, 1, 1]); s2 = side*np.cos(roll)[:, None]+n*np.sin(roll)[:, None]; tilt = unit(n+side*rng.normal(0, .26)); wide = (rng.uniform(.0050, .0085) if line_ or loose else rng.uniform(.0040, .0068)*how.get('broad', 1.) if curl else how.get('broad', 1.)*rng.uniform(.85, 1.3)*(.0105+.004*(c['up'] > .3)))*np.interp(x, [0, .15, .7, 1], [.35 if hangs else .8, 1, .95, .45] if not curl and c['kind'] != 5 else ([.4, 1, 1, .8] if hangs else [.8, 1, 1, .8]) if not curl else [.35, 1, .8, .15])/2; wide = wide*c.get('slim', 1.)*(np.interp(c['s'], [0, c['fine']], [.3, 1]) if c.get('fine', 0) else 1.)          # combed back from the hairline a lock begins as a few hairs, not as a flap
+        if fine and how.get('hangs', 0) and not curl and not line_ and 'solid' not in c and 'drawn' not in c: wide = rising(wide, c['s'][:m], how.get('parts', .035))
         if 'solid' in c: side = s2 = c['side']; tilt = n; wide = np.full(m, c['broad'])
         t = np.linspace(0, 1, TALL); look_ = c.get('look', u); uu = unit(np.stack([np.interp(t, x, look_[:, j]) for j in range(3)], 1)); across_ = np.stack([np.interp(t, x, side[:, j]*wide/r1) for j in range(3)], 1); C = cv2.GaussianBlur(photo(unit(uu[:, None]+across_[:, None]*np.linspace(-1, 1, WIDE)[None, :, None])).astype(np.float32) if 'paint' not in c else c['paint'](np.stack([np.interp(t, x, p[:, j]) for j in range(3)], 1)[:, None]+np.stack([np.interp(t, x, side[:, j]*wide) for j in range(3)], 1)[:, None]*np.linspace(-1, 1, WIDE)[None, :, None]).astype(np.float32), (0, 0), sigmaX=2.5, sigmaY=9);          # streaks of the picture run through a lock, not only from lock to lock
         Y = C@LUM; Y = light*np.clip(Y/light, least, 3.4)**vivid*np.exp(rng.normal(0, .16*(.5+.5*shade)))
@@ -444,7 +452,7 @@ def grow(NAME):
         if 'even' in c: Y = evened(Y, light, c['even'])
         keep_ = c.get('streaks', own_); C = C*keep_*(Y/np.maximum(C@LUM, 1))[..., None]+Y[..., None]*(mean/light)*(1-keep_)
         al, tone = tress.strands(rng, WIDE, TALL, 44, 1.8, root=.16, last=.30 if c['kind'] == 5 else .45, tufts=rng.integers(2, 5)) if hangs and c['kind'] in (0, 3, 5) else threads(rng, WIDE, TALL, 13 if line_ or curl else 5 if loose else int(23*max(how.get('broad', 1.), 1)), c.get('ends', how.get('ends', (.86, 1.))) if c['kind'] == 5 else (.6, 1.) if line_ or curl else (.4, .97) if loose else (.62, 1.), 1.9 if line_ else 2.2/max(how.get('broad', 1.), 1)**.8, heads=rng.integers(1, 4), root=c.get('root', .16 if line_ else .10), uneven=.14+.16*shade, taper=c.get('taper', how.get('taper', .40)) if c['kind'] == 5 else .40, tips=how.get('tips', .6)); C, al, tone = (C*0+np.array(c['solid'], np.float32)/warm, al*0+1, tone*0+1) if 'solid' in c else (C*c.get('light', 1.), al, tone); x0, y0 = a % across*WIDE, a//across*TALL; atlas[y0:y0+TALL, x0:x0+WIDE, :3] = (contrasted(C*warm, how.get('contrast', 1.) if 'even' not in c else 1., light*float(np.dot(np.broadcast_to(warm, 3), LUM))) if 'solid' not in c and 'paint' not in c else C*warm)*tone[..., None]; atlas[y0:y0+TALL, x0:x0+WIDE, 3] = al*255
-        if fine and 'solid' not in c: tint, (e, v) = corners(atlas[..., :3]/np.maximum(tone[..., None], 1e-3), x), placed(hairs, rng.choice(of_kind[c['drawn'] if 'drawn' in c else 'line' if line_ else 'single' if loose else 'wisp' if rng.random() < wispy(how, l, c) else 'open' if rng.random() < .25+.35*l else 'lock']), x, rng.random() < .5)
+        if fine and 'solid' not in c: tint, (e, v) = corners(atlas[..., :3]/np.maximum(tone[..., None], 1e-3), x), placed(hairs, rng.choice(of_kind[c['drawn'] if 'drawn' in c else 'line' if line_ else 'single' if loose else 'wisp' if curl or rng.random() < wispy(how, l, c) else 'open' if rng.random() < .25+.35*l else 'lock']), x, rng.random() < .5, how.get('blunt', 0.) if c['kind'] == 5 else 0.)
         elif fine: at_ = hairs.covered(); tint = np.tile((np.array(c['solid'], np.float32)/255)**2.2/at_[2], (2*m, 1)); e = np.array([at_[0]]*2); v = np.full(m, 1-at_[1])          # a band is no hair
         else: tint = np.ones((2*m, 3), np.float32); e = np.array([x0+1, x0+WIDE-1])/SIDE; v = 1-(y0+1+x*(TALL-2))/SIDE
         dark = 1-shade*(1-np.clip(.38+.62*f/np.maximum(l, .3), 0, 1)*(.55+.45*l)) if 'shade' not in c else np.full(m, 1-shade*(1-c['shade']))

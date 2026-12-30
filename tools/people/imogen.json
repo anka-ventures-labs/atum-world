@@ -77,19 +77,19 @@
   "long": 1.4,
   "locks": 0,
   "wave": [
-   0.0095,
-   0.095,
-   0.1
+   0.0105,
+   0.085,
+   0.3
   ],
   "hangs": 1,
   "rows": 110,
   "single": 45,
   "line": 230,
-  "broad": 1.1,
-  "together": 0.024,
+  "broad": 0.72,
+  "together": 0.028,
   "sides_flat": 0,
   "thick": 0.05,
-  "hanging": 760,
+  "hanging": 1000,
   "layered": 0.6,
   "triangles": 100000,
   "streaks": 0.5,
@@ -114,7 +114,11 @@
    1.518,
    1.458
   ],
-  "contrast": 1.0
+  "contrast": 1.0,
+  "fine": 1,
+  "tousle": 0.008,
+  "tufts": 0.22,
+  "under": 0.4
  },
  "teeth": {
   "show": 2.3,

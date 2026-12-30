@@ -87,15 +87,15 @@
  ],
  "groom": {
   "long": 1.3,
-  "locks": 700,
+  "locks": 1050,
   "wave": [
-   0.008,
-   0.052,
+   0.0075,
+   0.058,
    0.35
   ],
   "rows": 26,
-  "together": 0.02,
-  "broad": 1.1,
+  "together": 0.028,
+  "broad": 0.74,
   "sides_flat": 0,
   "contrast": 1.0,
   "warm": [
@@ -103,7 +103,17 @@
    1.161,
    1.152
   ],
-  "tips": 1.3
+  "tips": 1.3,
+  "fine": 1,
+  "line": 200,
+  "single": 120,
+  "pointed": 0.45,
+  "tousle": 0.01,
+  "under": 0.55,
+  "tufts": 0.4,
+  "triangles": 48900,
+  "fill": 0.5,
+  "streaks": 0.5
  },
  "teeth": {
   "show": 2.3,

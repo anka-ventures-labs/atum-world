@@ -722,9 +722,13 @@ def hair_for_everybody():
     single = a[hairs.TALL:, 4*hairs.WIDE:5*hairs.WIDE, 3][300:600] > .5; runs = [len(q) for l_ in single for q in ''.join('x' if v else ' ' for v in l_).split()]; mm = np.median(runs)*hairs.KINDS['single'][1]/hairs.WIDE*1000; assert .03 < mm < .16, ('a hair is not as thick as a hair, mm', mm)
     far = cv2.resize(lock[100:420], (hairs.WIDE//8, 40), interpolation=cv2.INTER_AREA); far = far[..., 0]/max(far[..., 0].mean(), 1e-6); assert far.std() > .07, ('from afar a lock is one flat tone', far.std())
     u, v, tone = hairs.covered(); assert a[int(v*hairs.SIDE), int(u*hairs.SIDE), 3] > .98 and tone > .1
-    f = ast.parse(open(os.path.join(os.path.dirname(hairs.__file__), 'groom.py')).read()); f = [q for q in f.body if isinstance(q, ast.FunctionDef) and q.name in ('corners', 'placed')]; own = {'np': np, 'cv2': cv2}; exec(compile(ast.Module(f, []), 'groom.py', 'exec'), own)
+    f = ast.parse(open(os.path.join(os.path.dirname(hairs.__file__), 'groom.py')).read()); f = [q for q in f.body if isinstance(q, ast.FunctionDef) and q.name in ('corners', 'placed', 'wispy', 'rising')]; own = {'np': np, 'cv2': cv2}; exec(compile(ast.Module(f, []), 'groom.py', 'exec'), own)
     rgb = np.zeros((40, 16, 3)); rgb[:, :8] = (200, 100, 50); rgb[:, 8:] = (20, 40, 80); c = own['corners'](rgb, np.linspace(0, 1, 5)); assert c.shape == (10, 3) and np.abs(c[2]-(np.array([200, 100, 50])/255)**2.2).max() < .12 and c[7, 2] > c[7, 0], c
     e, v = own['placed'](hairs, 9, np.linspace(0, 1, 5), True); l, t_, r, b = hairs.corner(9); assert e[0] == r and e[1] == l and abs(v[0]-(1-t_)) < 1e-9 and v[0] > v[-1]
+    cut = own['placed'](hairs, 9, np.linspace(0, 1, 5), True, .4)[1]; assert cut[0] == v[0] and abs((cut[0]-cut[-1])/(v[0]-v[-1])-.6) < 1e-6, 'hair that was cut runs out like hair that grew'
+    ends = [a[int(q*hairs.TALL), :hairs.WIDE, 3].mean() for q in (.6, .97)]; assert ends[0] > 2*ends[1], ('a cut end is no denser than a grown one', ends)
+    assert own['wispy']({'blunt': .4, 'pointed': 1.}, 1., {'kind': 5}) == 0 and own['wispy']({'blunt': .4, 'pointed': 1.}, 1., {'kind': 0}) == 1 and own['wispy']({'pointed': .5}, 1., {'kind': 5}) == .5 and own['wispy']({}, 1., {'kind': 3, 'fringe': 1}) == .9
+    w = own['rising'](np.full(4, .01), np.array([0, .0175, .035, .2]), .035); assert w[0] < .003 and .005 < w[1] < .008 and w[2] == w[3] == .01, ('a long lock begins as the end of a board', w)
 
 
 def where_a_camera_stood():

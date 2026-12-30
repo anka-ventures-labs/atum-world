@@ -65,9 +65,9 @@
  ],
  "groom": {
   "warm": [
-   1.519,
-   1.369,
-   1.243
+   1.45,
+   1.455,
+   1.432
   ],
   "wave": [
    0.0052,
@@ -75,12 +75,13 @@
    1.0
   ],
   "rows": 17,
-  "ringlets": 1250,
+  "ringlets": 1500,
   "turns": 2.1,
   "fill": 0.9,
   "ramp": 0.012,
-  "broad": 1.0,
-  "contrast": 1.0
+  "broad": 1.35,
+  "contrast": 1.0,
+  "fine": 1
  },
  "teeth": {
   "show": 2.3,

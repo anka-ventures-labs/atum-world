@@ -105,14 +105,14 @@
   "rows": 40,
   "single": 40,
   "line": 260,
-  "broad": 1.2,
+  "broad": 0.9,
   "together": 0.03,
   "sides_flat": 0,
   "hanging": 300,
-  "triangles": 46000,
+  "triangles": 50000,
   "streaks": 0.7,
   "tail": 1,
-  "combed": 460,
+  "combed": 640,
   "wide": 1.0,
   "rise": 0.02,
   "framing": 44,
@@ -123,7 +123,12 @@
    1.215,
    1.17
   ],
-  "contrast": 1.61
+  "contrast": 1.35,
+  "fine": 1,
+  "tufts": 0.2,
+  "under": 0.25,
+  "tousle": 0.004,
+  "straight": 2
  },
  "teeth": {
   "show": 2.3,
