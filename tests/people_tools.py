@@ -731,6 +731,22 @@ def hair_for_everybody():
     w = own['rising'](np.full(4, .01), np.array([0, .0175, .035, .2]), .035); assert w[0] < .003 and .005 < w[1] < .008 and w[2] == w[3] == .01, ('a long lock begins as the end of a board', w)
 
 
+def flat_hair():
+    """Hair as high as in the picture: a flat top is found and a picture cut off above says nothing; a hairline is no hairline that a ray from below found on the crown; and locks begin in the layer under them, so that a parting is a groove and no valley."""
+    import proof, ast, types, cv2
+    y, x = np.mgrid[0:300, 0:300]; head = (np.hypot(x-150, y-150) < 100); taller = np.vstack([np.zeros((50, 300), bool), head]); flat_ = taller.copy(); flat_[:50+50+20] = False; m = 1000.
+    assert abs(proof.lower(head, taller, 150, m)) < .6 and 17 < proof.lower(head, flat_, 150, m) < 21 and not np.isfinite(proof.lower(np.roll(head, -60, 0), taller, 150, m)), 'a flat head goes unseen'
+    f = ast.parse(open(os.path.join(os.path.dirname(proof.__file__), 'groom.py')).read()); names = ('hairline_points', 'lying', 'seat', 'seated', 'higher', 'even_crown'); f = [q for q in f.body if isinstance(q, ast.FunctionDef) and q.name in names]; own = {'np': np, 'cv2': cv2, 'ease': lambda v: (lambda c: c*c*(3-2*c))(np.clip(v, 0, 1))}; exec(compile(ast.Module(f, []), 'groom.py', 'exec'), own)
+    E = np.linspace(-np.pi/2, np.pi/2, 60); A = np.linspace(-np.pi, np.pi, 120, endpoint=False); e, a = np.meshgrid(E, A, indexing='ij'); D = np.stack([np.sin(a)*np.cos(e), np.sin(e), np.cos(a)*np.cos(e)], -1); skull = np.where(e < -1.0, -.09, .09); M = np.where((e > .3) | ((e < -1.2) & (np.abs(a) < 1)), 1., 0.)
+    k = types.SimpleNamespace(M=M, skull=skull, P=D*skull[..., None], D=D, hair=skull+.036); got = own['hairline_points'](k); assert len(got) and got[:, 1].max() < .06, ('a hairline on top of the head', got[:, 1].max())
+    gap, deep = np.full(3, .036), np.array([0., .015, .06]); how = {'fine': 1, 'groove': .004}; up = own['seat'](gap, deep, how); assert up[0] == 0 and 0 < up[1] < up[2] and .028 < up[2] < .034, up
+    assert not own['seat'](gap, deep, {}).any() and .036-own['seat'](gap, deep, {'fine': 1})[2] > .010, 'hair that was not asked has changed'
+    s = np.linspace(0, .06, 30); climb = 1-np.exp(-s/.014); assert (1-climb[2])*36 > 20 and ((1-own['seated'](climb, up[2], .036))*36).max() < 8 and np.array_equal(own['seated'](climb, 0., .036), climb), 'a parting is a valley'
+    h = own['higher'](k, .014); assert abs((h-k.hair)[-1]-.014).max() < 1e-5 and abs(h-k.hair)[e < 0].max() < 1e-6 and own['higher'](k, 0.) is k.hair
+    def at(field, u): y_ = (np.arcsin(np.clip(u[..., 1], -1, 1))-E[0])/(E[1]-E[0]); x_ = (np.arctan2(u[..., 0], u[..., 2])+np.pi)/(2*np.pi)*len(A); f_ = np.concatenate([field, field[:, :2]], 1).astype(np.float32); return cv2.remap(f_, x_.astype(np.float32), y_.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    k.at = at; rough = .1+.004*np.sin(A*9)[None]*np.ones_like(e); r = own['even_crown'](k, rough); assert np.ptp(rough[-3]) > .007 and np.ptp(r[-3]) < .0015 and np.array_equal(r[e < .6], rough[e < .6].astype(np.float32)), ('the crown has teeth', np.ptp(r[-3])); r = own['even_crown'](k, .1+.02*D[..., 0]); assert abs(r-(.1+.02*D[..., 0])).max() < .0006, 'a slope was evened away'
+
+
 def where_a_camera_stood():
     """A made-up head with spots on it, seen from three places. A camera that was believed to stand 6 degrees further round is found again by the skin, also on a head whose cheeks are a little wrong."""
     import lay, cv2
@@ -751,6 +767,7 @@ def where_a_camera_stood():
 
 
 a_face_beside_its_picture()
+flat_hair()
 hair_for_everybody()
 ears_that_stand_off()
 a_ring_painted_out()

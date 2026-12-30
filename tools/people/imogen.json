@@ -118,7 +118,8 @@
   "fine": 1,
   "tousle": 0.008,
   "tufts": 0.22,
-  "under": 0.4
+  "under": 0.4,
+  "groove": 0.005
  },
  "teeth": {
   "show": 2.3,

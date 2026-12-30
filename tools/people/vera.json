@@ -119,7 +119,9 @@
   "tufts": 0.12,
   "under": 0.3,
   "pointed": 0.6,
-  "blunt": 0.45
+  "blunt": 0.45,
+  "groove": 0.004,
+  "higher": 0.004
  },
  "parting": [
   [

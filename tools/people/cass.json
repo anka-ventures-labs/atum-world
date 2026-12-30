@@ -128,7 +128,8 @@
   "tufts": 0.2,
   "under": 0.25,
   "tousle": 0.004,
-  "straight": 2
+  "straight": 2,
+  "groove": 0.005
  },
  "teeth": {
   "show": 2.3,

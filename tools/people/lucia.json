@@ -125,7 +125,9 @@
   "tufts": 0.45,
   "tight": 0.06,
   "curtain_ragged": 0.045,
-  "straight": 2.0
+  "straight": 2.0,
+  "groove": 0.005,
+  "higher": 0.014
  },
  "parting": [
   [

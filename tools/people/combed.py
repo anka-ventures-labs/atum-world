@@ -49,6 +49,7 @@ def evenly(q, rows):
 
 def parted(k, rng, how, line, low, X, F, eyes, trunk=None):
     """k: groom.Head. line: the parting from front to crown, metres. low: height of the cut. `trunk`: which points are neck and trunk. With them hair longer than the neck goes before the shoulders or behind them, and lies on chest and back. Returns locks as groom.curtain does."""
+    from groom import seated
     axis = k.mid; hair = (k.mid+k.D*k.hair[..., None]).reshape(-1, 3); far = Round(hair, axis, low, k.P[..., 1].max()); n, rows = how.get('hanging', 420), how.get('rows', 26); ear = eyes-.02; back = .0
     along = unit(np.vstack([line[0]*(1-t)+line[-1]*t for t in np.linspace(0, 1, 60)])-k.mid); on = np.array([k.at(k.M, u[None])[0] > .5 for u in along]); along = along[max(np.argmax(on)-1, 0):] if on.any() else along          # from where hair begins
     # places round the head at the height of the ears, from beside the face to the middle of the back, as many for each centimetre
@@ -58,7 +59,7 @@ def parted(k, rng, how, line, low, X, F, eyes, trunk=None):
     if trunk is not None: tri = np.isin(np.arange(len(X)), np.flatnonzero(trunk))[F].all(1); q_ = X[F[tri]]; w3 = np.array([[a_, b_, 4-a_-b_] for a_ in range(5) for b_ in range(5-a_)])/4.; skin = Round((w3[None, :, :, None]*q_[:, None]).sum(2).reshape(-1, 3), axis, X[trunk, 1].min(), X[trunk, 1].max()); at_ = trunk & (np.abs(np.abs(X[:, 0])-.10) < .015); top_ = X[at_, 1].max()
     for i in range(n):
         s = ease((turn[i]-front)/(2.75-front)); a = along[int(round(s*(len(along)-1)))]; a = unit(a+np.array([side[i]*.012, 0, 0])); th = side[i]*turn[i]; b = unit(far.point(np.array([th]), np.array([ear]))[0]-k.mid)
-        x = np.linspace(first[i], 1, 26); u = unit(slerp(a, b, x)); r0, r1 = k.at(k.skull, u), k.at(k.hair, u); m = x*np.arccos(np.clip(a@b, -1, 1))*.11; f = (1-(1-layer[i])*np.minimum(1, how.get('thick', .035)/np.maximum(r1-r0, 1e-3)))*(1-np.exp(-(m-m[0])/how.get('rise', .014)-.05)); head = k.mid+u*(r0+.001+np.maximum(r1-r0-.002, 0)*f)[:, None]
+        x = np.linspace(first[i], 1, 26); u = unit(slerp(a, b, x)); r0, r1 = k.at(k.skull, u), k.at(k.hair, u); m = x*np.arccos(np.clip(a@b, -1, 1))*.11; f = (1-(1-layer[i])*np.minimum(1, how.get('thick', .035)/np.maximum(r1-r0, 1e-3)))*(1-np.exp(-(m-m[0])/how.get('rise', .014)-.05)); f = seated(f, k.rooted(u), r1-r0); head = k.mid+u*(r0+.001+np.maximum(r1-r0-.002, 0)*f)[:, None]
         y = np.arange(ear-.006, end[i], -.006); y = np.r_[y, end[i]]; ths = np.full(len(y), th)
         if skin is not None:          # nobody's hair lies across the top of a shoulder: it goes before it or behind it on the way down
             t0 = turn[i]; fore = how.get('fore', (.5, .5))[int(side[i] > 0)]; ahead = t0 < (.7+.9*fore+.45*rng.random() if fore > 0 else 0); to = min(t0, .50+.55*rng.random()) if ahead else max(t0, 2.25+.5*rng.random()); ths = side[i]*(t0+(to-t0)*ease((top_+.14-y)/.14))
@@ -216,6 +217,7 @@ def over_the_throat(p, eyes, middle):
 
 def tailed(k, rng, how, tail, X, F, eyes):
     """Every lock of a tail of hair: combed from all round the hairline and from between over the head to the band; from the band out, over and down; a few that slipped out before the ears and in the nape; and the band."""
+    from groom import seated
     rows = how.get('rows', 26); made = []; goal = unit(tail.at-k.mid); reach = np.linalg.norm(tail.at-k.mid)
     # 1. over the head: from the hairline, and from places between that lie lower
     grown = (k.M > .5).astype(np.uint8); rim = (grown > 0) & (cv2.erode(np.hstack([grown]*3), np.ones((3, 3)))[:, k.shape[1]:2*k.shape[1]] == 0) & (k.D[..., 1] > -.93); n = how.get('combed', 330); area = lambda w: (w*np.cos(k.E)[:, None]).ravel(); pick = lambda w, n: k.D.reshape(-1, 3)[np.searchsorted(np.cumsum(area(w)), (np.arange(n)+rng.random(n))/n*area(w).sum()).clip(0, w.size-1)]
@@ -226,7 +228,7 @@ def tailed(k, rng, how, tail, X, F, eyes):
         if far < .25: continue
         layer = rng.uniform(.6, 1.) if outer[i] else rng.uniform(.1, .95); end = goal+rng.normal(0, .10, 3); u = unit(slerp(a, unit(end), np.linspace(0, 1, 30)))
         if over_skin(k.at(k.M, u)): continue          # combed back over a cheek or round a bare neck
-        r0, r1 = k.at(k.skull, u), k.at(k.hair, u); m = np.linspace(0, far, 30)*r0; f = layer*(1-np.exp(-m/how.get('rise', .020))); r = r0+.0018+np.maximum(np.minimum(r1-r0, how.get('tight', .02))-.002, .003)*f; near = ease((m-m[-1]+.045)/.045); r = r*(1-near)+near*(reach+rng.normal(-.002, .003)); q, x = evenly(k.mid+u*r[:, None], rows); look = unit(q-k.mid); look = unit(np.c_[np.where(look[:, 0] < 0, -1, 1)*np.maximum(np.abs(look[:, 0]), how.get('top_from', .5)), look[:, 1:]]); made.append(dict(p=q, u=unit(q-k.mid), s=x, layer=layer, up=.3, kind=5, combed=1, calm=.25, root=.35 if outer[i] else .1, look=look, fine=.022 if outer[i] else 0., trail=np.zeros(rows)))          # nobody took the crown from above: its colours come from beside it
+        r0, r1 = k.at(k.skull, u), k.at(k.hair, u); m = np.linspace(0, far, 30)*r0; room = np.minimum(r1-r0, how.get('tight', .02)); f = seated(layer*(1-np.exp(-m/how.get('rise', .020))), np.minimum(k.rooted(u), room*.8), room); r = r0+.0018+np.maximum(room-.002, .003)*f; near = ease((m-m[-1]+.045)/.045); r = r*(1-near)+near*(reach+rng.normal(-.002, .003)); q, x = evenly(k.mid+u*r[:, None], rows); look = unit(q-k.mid); look = unit(np.c_[np.where(look[:, 0] < 0, -1, 1)*np.maximum(np.abs(look[:, 0]), how.get('top_from', .5)), look[:, 1:]]); made.append(dict(p=q, u=unit(q-k.mid), s=x, layer=layer, up=.3, kind=5, combed=1, calm=.25, root=.35 if outer[i] else .1, look=look, fine=.022 if outer[i] else 0., trail=np.zeros(rows)))          # nobody took the crown from above: its colours come from beside it
     if isinstance(tail, Braid): made += tail.locks(rng, k, rows); n = 0
     else:
         # 2. the tail: every lock has its place in an oval that goes down with it

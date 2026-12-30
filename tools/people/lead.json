@@ -127,7 +127,8 @@
   "tufts": 0.25,
   "rows": 26,
   "triangles": 28000,
-  "fill": 0.5
+  "fill": 0.5,
+  "groove": 0.01
  },
  "shoes": {
   "lace_boots": {

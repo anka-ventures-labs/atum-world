@@ -79,9 +79,9 @@
  "groom": {
   "long": 1.0,
   "warm": [
-   1.49,
-   1.377,
-   1.365
+   1.36,
+   1.36,
+   1.42
   ],
   "locks": 0,
   "wave": [
@@ -102,7 +102,7 @@
   "triangles": 40000,
   "streaks": 0.1,
   "parted": 1,
-  "tucked": 1,
+  "tucked": 0,
   "cut": 0.004,
   "turned": 0.02,
   "ends": [
@@ -110,16 +110,18 @@
    1.0
   ],
   "taper": 0.05,
-  "beside": 0.8,
-  "before": 1.2,
-  "rise": 0.009,
+  "beside": 0.55,
+  "before": 1.4,
+  "rise": 0.02,
   "lower": 0.018,
   "contrast": 1.0,
   "fine": 1,
   "tufts": 0.12,
   "under": 0.35,
   "pointed": 0.8,
-  "blunt": 0.28
+  "blunt": 0.28,
+  "groove": 0.004,
+  "higher": 0.003
  },
  "teeth": {
   "show": 2.3,

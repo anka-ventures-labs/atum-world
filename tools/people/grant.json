@@ -113,7 +113,8 @@
   "tufts": 0.4,
   "triangles": 48900,
   "fill": 0.5,
-  "streaks": 0.5
+  "streaks": 0.5,
+  "groove": 0.01
  },
  "teeth": {
   "show": 2.3,
