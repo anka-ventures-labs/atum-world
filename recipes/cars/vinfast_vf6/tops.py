@@ -2,6 +2,7 @@
 The outline of the roof comes from the side views of two cars without rails, its cross-section from the front view."""
 from kit import *
 from vehicles.sheet import Sheet, resample
+from vehicles.vf_series import fair_windscreen
 
 L = LINES
 # The middle of the car from the foot of the windscreen to the edge of the spoiler: (y, z) of the outline seen from the side.
@@ -51,7 +52,16 @@ def roof():
         # From the joint to the chrome a rounded shoulder: it leaves along the roof and arrives steeply.
         h = np.clip((k - .84) / .16, 0, 1); bend = (j + (q - j) * .5 * (1 - g) + d * n * .72 * g) * (1 - h) + (j + [.047, -.043, .005]) * h      # the fin's round, from the rear view
         out = j * (1 - t) ** 2 + bend * 2 * t * (1 - t) + q * t**2; rows.append(np.vstack([inner, out]))
-    return outward_from(table(rows, np.linspace(0, 1, 19), [0, .18, .36, .5, .6, .68, .75, .82, .88, .94, 1], 300, 130), A([0, .8, .3]))
+    S = table(rows, np.linspace(0, 1, 19), [0, .18, .36, .5, .6, .68, .75, .82, .88, .94, 1], 300, 130)
+    # Square the glass and roof at the spine, keeping their shared
+    # surface. The small angle of the free loft showed as a centre line.
+    net = S.P.reshape(*S.shape, 3)
+    S.fit(np.vstack([net[::2, ::2].reshape(-1, 3), net[:, 0]]), centre=("v0",), rounds=2)
+    # Keep the roof and the shoulders over the doors out of the correction.
+    lift = fair_windscreen(S, "v0", (.51, -1.040, -.445), .011,
+                            controls=(.68, -.195), stiff=.015)
+    print("windscreen correction mm", round(1000 * lift, 2))
+    return outward_from(S, A([0, .8, .3]))
 
 
 def rim(B, n=900):
@@ -67,6 +77,32 @@ def side(top):
     rows = [at(a, z) * (1 - t) + at(b, z) * t + np.outer(np.full(len(z), 4 * t * (1 - t)), [.016, .004, 0]) * np.clip((at(b, z) - at(a, z))[:, 1:2] / .3, 0, 1) for t in np.linspace(0, 1, 9)]
     S = table(rows, np.linspace(0, 1, 6), np.linspace(0, 1, 34), 60, 300)
     return outward_from(S, A([0, 1.2, .3]))
+
+
+def quarter_sheet(side):
+    """Continue the side window crown into the shallower bow below the fin."""
+    rail = edge()
+
+    def sample(u, v):
+        front = side.eval(u, v)
+        lo = side.eval(np.zeros_like(u), v)
+        z = front[:, 2]
+        hi = np.c_[np.interp(z, rail[:, 2], rail[:, 0]),
+                   np.interp(z, rail[:, 2], rail[:, 1]), z]
+        t = u[:, None]
+        bow = np.clip((hi - lo)[:, 1:2] / .3, 0., 1.) * 4 * t * (1 - t)
+        rear = lo * (1 - t) + hi * t + A([.012, .003, 0.]) * bow
+        # Leave the crown alone through the sloping door cut. Join the
+        # measured upper edge before the side disappears under the gate.
+        weight = np.clip((z - 1.24) / (1.51 - 1.24), 0., 1.)
+        weight = weight * weight * (3 - 2 * weight)
+        return front + weight[:, None] * (rear - front)
+
+    knots = np.r_[np.linspace(0., .80, 26, endpoint=False), np.linspace(.80, 1., 34)]
+    skin = Sheet(np.linspace(0., 1., 6), knots, sample, 45, 330)
+    skin.sign = side.sign
+    skin.grid()
+    return skin
 
 
 def tail(top):

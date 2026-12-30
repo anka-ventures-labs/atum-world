@@ -4,12 +4,14 @@ from shape import *
 import shapely, shapely.geometry as sg, shapely.ops as so
 from shapely import affinity
 from scipy.interpolate import PchipInterpolator
-from vehicles import panels, wheels, shapes
+from vehicles import common_cars, outside, panels, vf_series_mirror, wheels, shapes
 from vehicles.shapes import both, ease, even, face, grid, join, lerp, nrm, oval, skin, arc
 
 S = load()
 WB, TYRE, RIM = 2.6108, 0.4572 + 2 * 0.215 * 0.45, 18
 HUB = dict(f=(M["hub_f"][0], TYRE / 2, -WB / 2), r=(M["hub_r"][0], TYRE / 2, WB / 2))
+# The survey marks the badge. The steering centre sits 85 mm inboard.
+PIVOTS = {e: [float(x - .085), float(y), float(z)] for e, (x, y, z) in HUB.items()}
 
 
 class Heap(dict):
@@ -47,7 +49,7 @@ def outward(m):
     return v, n, f
 
 
-def tube(*a, **k): return outward(shapes.tube(*a, **k))
+def tube(*a, **k): return shapes.tube(*a, outward=True, **k)
 
 
 class Skin:
@@ -279,6 +281,9 @@ H.put("body", "trim", face(skin([back_ + [0, .004, .012], lerp(back_, sp, .5) + 
 H.put("body", SILVER, face(skin([sp + [0, .001, .002], sp + [0, 0, -.002], lerp(sp, sb, .5) + [0, .001, -.004], sb + [0, .001, 0], sb + [0, -.002, .001]], [1, 3, 3, 1]), (0, .8, -6)))
 H.put("body", "trim", face(skin([back_ + [0, .004, .012], back_ * [.96, 1, 1] + [0, .010, .085]], [2]), (0, 3, -3)))
 un = [sb + [0, -.002, .001], sb + [0, -.008, .004], np.c_[sb[:, 0] * .985, np.full(len(sb), .262), sb[:, 2] + .035], np.c_[sb[:, 0] * .97, np.full(len(sb), .236), sb[:, 2] + .18]]
+# Keep the measured outside edges. Shorten only their hidden returns
+# at the tyres, leaving the middle of the undertray where it was.
+un[-1][:, 2] -= .041 * np.clip((sb[:, 0] - .56) / .19, 0., 1.)
 H.put("body", "trim", face(skin(un, [1, 3, 3]), (0, -2, -5)))
 corner = np.stack([un[-1][0], un[-1][0] + [.02, 0, .10], [.80, .235, -1.62]])
 
@@ -314,10 +319,28 @@ def turned(c, n, x, y, prof, seg=40):
 H.put("body", "black", face(turned(lc, ln, lx, ly, [(.040, -.050), (.040, -.020), (.037, -.016), (.030, -.016), (.029, -.024)]), lc + ln * 3))
 H.put("body", "beam", face(turned(lc, ln, lx, ly, [(.029, -.024), (.024, -.013), (.014, -.007), (.0005, -.005)]), lc + ln * 3))
 ind = FB([(520, 408), (600, 408), (690, 385), (735, 350), (700, 345), (560, 372)], .003)
-H.put("body", "turn-fr", B.cut(ind, gap=0, inset=.022, cell=.02, step=.01, radius=.001, depth=.004))
-for y in (285, 305, 325, 345):
-    p = FC(A([(500, y + 6), (600, y), (735 if y < 330 else 700, y + 2)]))
-    H.put("body", "chrome", B.cut(sg.LineString(p).buffer(.0022), gap=0, inset=.026, cell=.03, step=.02, radius=.0008, depth=.006))
+# The projected trace and the old 22 mm inset put most of the emitter
+# behind the bumper. Keep its outline and raise it on the flat map.
+# Seat it inside the lens and leave room for the four silver vanes.
+ind = affinity.translate(ind, yoff=.014)
+if not lamp.buffer(-.007).covers(ind):
+    raise ValueError("Indicator reaches beyond the clear headlamp")
+H.put("body", "turn-fr", B.cut(ind, gap=0, inset=.005, cell=.010, step=.006, radius=.001, depth=.003))
+blades = []
+for y, end in ((260, 685), (275, 708), (290, 710), (305, 678)):
+    p = FC(A([(522, y + 6), (600, y), (end, y + 2)]))
+    rib = sg.LineString(p).buffer(.0019)
+    if rib.distance(ind) < .006 or not lamp.buffer(-.010).covers(rib):
+        raise ValueError("Headlamp vane touches the indicator or the rim")
+    blades.append(rib)
+    H.put("body", "chrome", B.cut(rib, gap=0, inset=.010, cell=.009, step=.004,
+                                 radius=.0008, depth=.0024))
+# Seat each carrier at the rear edge of the raised ribbon, then
+# return it into the bowl behind. These depths are fit allowances.
+H.put("body", "smoke",
+      B.cut(ind.buffer(.001), gap=0, inset=.009, radius=.0008, depth=.040, cell=.012, step=.006),
+      B.cut(so.unary_union(blades).convex_hull.buffer(.002), gap=0, inset=.0132,
+            radius=.001, depth=.036, cell=.012, step=.006))
 
 # ------------------------------------------------------------------ claddings of the arches and the sill
 EDGE = dict(gap=.001, radius=.006, depth=.03, inset=-.008, cell=.02, step=.010)
@@ -384,7 +407,8 @@ backing(B, bump, inset=.06)
 q = low_line[np.linspace(0, len(low_line) - 1, 60).astype(int)]
 P, n_ = B.at(q), B.S.frame(*B.F.back(q))[2] * [1, 0, 1]
 P[-1, 0] = n_[-1, 0] = 0
-H.put("body", "trim", face(skin([P, P + [0, -.006, 0] - n_ * .005, P - n_ * .11 + [0, -.022, 0]], [1, 3]), (0, -9, 1.5)))
+turn_in = np.interp(P[:, 0], [.54, .735], [.110, .019])
+H.put("body", "trim", face(skin([P, P + [0, -.006, 0] - n_ * .005, P - n_ * turn_in[:, None] + [0, -.022, 0]], [1, 3]), (0, -9, 1.5)))
 
 # ------------------------------------------------------------------ canopy: pillars, frames, glass, chrome
 yc = lambda y: float(np.interp(y, S["canopy"].gv, C.F.pv))
@@ -449,11 +473,10 @@ he = resample(HD.at(dl[2:]), 140); he[-1, 0] = 0; de = _dt + [0, .0005, .002]
 H.put("body", "paint", facing(skin([he + [0, -.0005, .0005], de], [2]), (0, .5, -1)))
 H.put("body", "within", HD.cut(bon.buffer(-.012), gap=0, inset=.03, cell=.08, step=.05, radius=.001, depth=.002))
 ss, st = WS.line("screen_side", 0, 1, .01), WS.line("screen_top")
-cw = plane_at("S", [(1893, 288)], 0, 0.0)[0]
-wsl = WS.on(resample(A([ss_ := M["wtip"] * [.93, 1, 1] + [0, .012, -.06], [.45, 1.150, -1.165], [0, cw[1], cw[2]]]), 40))
+wsl = WS.on(screen_foot())
 scrn = panels.big(sg.Polygon(np.vstack([ss, st[np.argsort(-st[:, 0])], [(0, st[:, 1].max())], [(0, wsl[-1, 1])], wsl[::-1]])).buffer(0)).intersection(box(0, 0, WS.F.pu[-1], WS.F.pv[-1]))
 panel(WS, "body", "black", scrn.difference(scrn.buffer(-.035).union(box(-1, scrn.bounds[1] + .06, .3, scrn.bounds[3] - .05))), gap=0, radius=.001, depth=.003, inset=.0008, cell=.03, step=.012)
-panel(WS, "body", "tint", scrn, gap=0, radius=.001, depth=.004, cell=.05, step=.02)
+panel(WS, "body", "tint", scrn, gap=0, radius=.001, depth=.004, cell=.031, step=.012)
 # cowl under the wipers
 cb, cf = resample(HD.at(hbk[::-1]), 30), resample(WS.at(wsl)[::-1], 30)
 cb[:, 0], cf[:, 0] = np.minimum(cb[:, 0], .655), np.minimum(cf[:, 0], .665)
@@ -562,25 +585,40 @@ def mirror_():
     # Blunt towards the glass, round ahead.
     pw = lambda v, p: np.sign(v) * np.abs(v) ** (2 / p)
     P = np.stack([np.c_[np.full(44, xx), (b + t) / 2 + (t - b) / 2 * pw(s_, 2.5), np.where(c > 0, (q + 2 * r) / 3 + (r - q) / 3 * pw(c, 6) , (q + 2 * r) / 3 + (r - q) * 2 / 3 * pw(c, 2.1))] for xx, b, t, q, r in zip(x, y0, y1, z0, z1)])
-    P = np.concatenate([[P[0].mean(0) + (P[0] - P[0].mean(0)) * .2], P, [P[-1].mean(0) + (P[-1] - P[-1].mean(0)) * .15]])
-    v, nn, ff = grid(P, closed=True)
-    m = v.mean(0)
-    if ((v - m) * nn).sum() < 0: nn, ff = -nn, ff[:, ::-1]
-    cy = v[ff].mean(1)
     split = plane_at("F", [(60, 234)], 2, -.72)[0, 1]
-    H.put("caps", "black" if TAXI else "paint", (v, nn, ff[cy[:, 1] >= split])); H.put("body", "black", (v, nn, ff[cy[:, 1] < split]))
+    cover, skirt = outside.mirror_panels(P, split)
+    H.put("caps", "black" if TAXI else "paint", cover)
+    H.put("body", "black", skirt)
     # the glass, set into the back
     g = plane_at("R", row(4.634, 0, 50, [(150, 815), (270, 745), (430, 715), (440, 800), (445, 960), (440, 1040), (300, 1010), (195, 960), (150, 880)]), 2, -.66)
     g[:, 0] = np.abs(g[:, 0])
-    gp = panels.rnd(sg.Polygon(g[:, :2]).buffer(0), .012)
-    zb = lambda p: np.interp(p[:, 0], x[np.argsort(x)], z1[np.argsort(x)])
+    # The rear view projects a little beyond the top and bottom of the
+    # measured front silhouette. Keep the aperture inside the cover.
+    outline = sg.Polygon(np.vstack([np.c_[x, y0], np.c_[x, y1][::-1]]))
+    traced = sg.Polygon(g[:, :2]).buffer(0)
+    gp = panels.rnd(traced.intersection(outline.buffer(-0.005)), .012)
+    # Give the planar reflector its measured angle. Keep the face
+    # just proud of the nearest point on the back of the housing.
     q, tr = shapes.fill(gp, .03)
-    V = np.c_[q, zb(q) + .0015]
-    H.put("body", "mirror", face((V, np.tile(nrm(A([-.25, 0, 1.0])), (len(V), 1)), tr), (.6, 1.2, 3)))
+    grade = 0.25
+    inside = (x >= q[:, 0].min()) & (x <= q[:, 0].max())
+    intercept = np.max((z1 - grade * x)[inside]) + 0.0018
+    V = np.c_[q, intercept + grade * q[:, 0]]
+    normal = nrm(A([-grade, 0, 1.0]))
+    pane = face((V, np.tile(normal, (len(V), 1)), tr), (.6, 1.2, 3))
+    H.put("body", "mirror", pane)
+    cup = vf_series_mirror.backing(pane, normal, depth=0.019)
+    H.put("body", "black", cup)
     # foot
     a0, a1 = A([topl[-1, 0] + .015, 1.105, -.755]), A([.755, 1.082, -.80])
     H.put("body", "black", tube(np.stack([lerp(a0, a1, k) for k in np.linspace(0, 1, 6)]), np.stack([oval(lerp(.040, .055, k), lerp(.020, .026, k), 20, 3) for k in np.linspace(0, 1, 6)]), up=(0, 1, 0)))
-    H.put("body", "turn-fr", face(tube(np.c_[x[14:36:3], np.full(8, split - .010), np.interp(x[14:36:3], x[np.argsort(x)], (z0 + .010)[np.argsort(x)])], oval(.004, .004, 8)), (.9, 1.1, -5)) if False else tube(np.c_[x[14:36:3], np.full(8, split - .012), np.interp(x[14:36:3], x[np.argsort(x)], (z0 + .006)[np.argsort(x)])], oval(.008, .0035, 10)))
+    # The front strip wraps around the tip. Follow the cover along
+    # the measured height through the turn and keep the rear of the lens inside.
+    band = x[14:36]
+    line = np.c_[band, np.full(len(band), split - .012), z0[14:36]]
+    axes = line.copy()
+    axes[:, 2] = .5 * (line[:, 2] + z1[14:36])
+    H.put("body", "turn-fr", common_cars.repeater([cover, skirt], axes, line, oval(0.003, .0035, 12)))
 
 
 mirror_()
@@ -663,19 +701,22 @@ m = wheels.caliper(r0=.100, r1=.160, ang=.42, a=-.052, t=.075, mid=0.0)
 H.put("hub-fr", "caliper", (m[0] @ A([[1, 0, 0], [0, 0, 1], [0, 1, 0]]).T + [HUB["f"][0] - .01, TYRE / 2, HUB["f"][2]], m[1] @ A([[1, 0, 0], [0, 0, 1], [0, 1, 0]]).T, m[2][:, ::-1]))
 
 # ------------------------------------------------------------------ wells, floor, wipers, a dark cabin
-for z, r in ((-WB / 2 - .006, .372), (WB / 2 + .010, .374)):
+# Allow 5 mm for the flare across the inner disc.
+front_wall, front_cutout = common_cars.front_well(H, PIVOTS)
+for z, r, wall in ((-WB / 2 - .006, .372, front_wall - .005), (WB / 2 + .010, .374, .55)):
     t = np.linspace(-.22, np.pi + .22, 40)
-    G = np.stack([np.c_[np.full(40, px), .335 + rr * np.sin(t), z + rr * np.cos(t)] for rr, px in ((r + .010, .80), (r + .012, .58), (r - .02, .555), (.08, .55))])
+    G = np.stack([np.c_[np.full(40, px), .335 + rr * np.sin(t), z + rr * np.cos(t)] for rr, px in ((r + .010, .80), (r + .012, wall + .030), (r - .02, wall + .005), (.08, wall))])
     H.put("body", "within", face(grid(G), (.72, .33, z)))
 for P, y in (([(.80, -.95), (.80, .93), (0, .93), (0, -.95)], .195), ([(.55, .92), (.55, 1.80), (.45, 1.90), (0, 1.94), (0, .92)], .30), ([(.55, -.94), (0, -.94), (0, -1.98), (.5, -1.88), (.60, -1.76)], .25)):
-    v, t = shapes.fill(sg.Polygon(P), .3)
+    v, t = shapes.fill(sg.Polygon(P).difference(front_cutout), .3)
     V = np.c_[v[:, 0], np.full(len(v), y), v[:, 1]]
     if np.cross(V[t[0, 1]] - V[t[0, 0]], V[t[0, 2]] - V[t[0, 0]])[1] > 0: t = t[:, ::-1]
     H.put("body", "within", (V, np.tile(A([0, -1., 0]), (len(v), 1)), t))
 def wiper(a, b, S_, lift=.010, part="body"):
     p = resample(A([a, b]), 24); p[:, 1] = S_.at(S_.on(p, n=24))[:, 1] + lift
     H.put(part, "black", tube(p, oval(.007, .006, 8), up=(0, 1, 0)), mirror=False)
-wiper((.60, 1.12, -1.09), (.02, 1.17, -1.155), WS, .012); wiper((-.02, 1.17, -1.150), (-.63, 1.12, -1.08), WS, .012)
+common_cars.wipers(H, WS.S, screen_foot(), ((-.63, -.02), (.02, .60)),
+                   inset=0., finish="black", across_first=True)
 wp = M["wipC"]
 wiper((0, wp[1], wp[2] - .01), (.36, 1.18, 1.93), RG, .022)
 wn = nrm(A([0, .55, 1.0])); H.put("body", "black", face(turned(wp - wn * .004, wn, A([1., 0, 0]), np.cross(wn, [1., 0, 0]), [(.024, -.02), (.022, .012), (.014, .022), (.0005, .024)], 20), wp + wn * 3), mirror=False)
@@ -694,7 +735,7 @@ def plate_at(way, y, half, sunk):
     return float(way * ((B.at(q, -sunk(q))[:, 2] * way).max() + .005))
 
 
-INFO = dict(front=plate_at(-1, .545, .20, lambda q: np.zeros(len(q))), bay=plate_at(1, .575, .20, deep), hub={k: [float(x) for x in v] for k, v in HUB.items()}, tyre=TYRE)
+INFO = dict(front=plate_at(-1, .545, .20, lambda q: np.zeros(len(q))), bay=plate_at(1, .575, .20, deep), hub={k: [float(x) for x in v] for k, v in HUB.items()}, pivots=PIVOTS, tyre=TYRE)
 json.dump(INFO, open(WORK / "body.json", "w"))
 pickle.dump(dict(H), open(WORK / "body.pkl", "wb"))
 pickle.dump(dict(FAR), open(WORK / "far.pkl", "wb"))

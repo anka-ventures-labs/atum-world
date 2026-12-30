@@ -7,7 +7,7 @@ from scipy.interpolate import CubicSpline
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools"), str(HERE / "measure")]
 import firm
-from vehicles import panels, skim, survey
+from vehicles import common_cars, panels, skim, survey
 from vehicles.crease import Creased
 from vehicles.outside import Skin
 from vehicles.panels import Flat
@@ -52,8 +52,8 @@ def press(s):
     """The lines pressed into the hull: a shoulder from the bonnet to the tail, and a long hollow low in the door. Where they run is read in one photograph, how high they stand is judged by eye."""
     far = np.linspace(0, 1, 60); ease = lambda *k: np.interp(far, *k); smooth = lambda p, w: resample(np.c_[panels.smooth(p, w), np.zeros(len(panels.smooth(p, w)))], 60)[:, :2]
     G = lambda *p: (A(p, float) / 1.9 + [850, 130]) @ A([[.7934, .02], [-.02, .7934]]) + [145.9547, 791.4526]; lay = lambda *p: smooth(Skin(s).lay(K["g3"], G(*p)), .05)
-    return Creased(s, [dict(line=lay((1330, 712), (1180, 706), (800, 703), (400, 703), (0, 705), (-270, 715), (-520, 718), (-700, 722)), high=ease([0, .2, .75, 1], [0, .005, .005, 0]), wide=(.12, .12), sharp=.006),
-        dict(line=lay((1110, 1130), (1000, 1147), (700, 1168), (400, 1195), (170, 1222), (80, 1240)), high=ease([0, .15, .85, 1], [0, .008, .008, 0]), wide=(.065, .12), sharp=.007), dict(line=lay((1080, 1222), (900, 1242), (600, 1262), (300, 1277), (160, 1284)), high=ease([0, .15, .85, 1], [0, -.006, -.006, 0]), wide=(.07, .055), sharp=.010)])
+    return Creased(s, [common_cars.ridge(line=lay((1330, 712), (1180, 706), (800, 703), (400, 703), (0, 705), (-270, 715), (-520, 718), (-700, 722)), high=ease([0, .2, .75, 1], [0, .005, .005, 0]), wide=(.12, .12), sharp=.006),
+        common_cars.ridge(line=lay((1110, 1130), (1000, 1147), (700, 1168), (400, 1195), (170, 1222), (80, 1240)), high=ease([0, .15, .85, 1], [0, .008, .008, 0]), wide=(.065, .12), sharp=.007), common_cars.ridge(line=lay((1080, 1222), (900, 1242), (600, 1262), (300, 1277), (160, 1284)), high=ease([0, .15, .85, 1], [0, -.006, -.006, 0]), wide=(.07, .055), sharp=.010)])
 def hull(fit=True):
     s = Relief(round_, np.linspace(0, LONG, 200), np.linspace(.20, 1.58, 136), (0, .8, 0)); s.quiet, s.square = (.40, .12), 2e4; f = Fit()
     if not fit: return s
@@ -98,7 +98,8 @@ def screen(fit=True):
     s = Relief(lambda u, v: (np.c_[v, o[1] + d[1] * u, o[2] + d[2] * u], np.tile(n, (len(u), 1))), np.linspace(-.04, 1.02, 70), np.linspace(0, .70, 60), (0, .8, 0)); s.square = 2e3; f = Fit()
     if not fit: return s
     f.add(put("ws_side"), 2); f.add(put("ws_top", 50), 2); f.add(put("ws_low", 50), 1.5)
-    return f.run("screen", s, stiff=(5e-2, 2e-2), centre=("v0",))
+    f.run("screen", s, stiff=(5e-2, 2e-2), centre=("v0",))
+    return common_cars.screen(s, L["ws_low"], L["ws_top"], L["ws_side"], curvature=.110)
 _z = np.linspace(-.205, 1.268, 200); _t = (_z + .205) / 1.473
 DITCH = np.c_[np.interp(_t, [0, .15, .5, .85, 1], [.516, .505, .490, .455, .424]), np.interp(_t, [0, .12, .3, .5, .75, .9, 1], [1.515, 1.535, 1.553, 1.556, 1.552, 1.544, 1.536]), _z]      # the roof's gap: its ends are measured, what lies between is hidden in every photograph
 DITCH = np.c_[[np.convolve(np.pad(DITCH[:, k], 20, mode="reflect", reflect_type="odd"), np.ones(41) / 41, "valid") for k in range(3)]].T

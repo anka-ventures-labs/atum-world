@@ -7,14 +7,16 @@ import shapely.geometry as sg
 import shapely.ops as so
 from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import gaussian_filter, map_coordinates, spline_filter
+from scipy.spatial import cKDTree
 from shapely import affinity
 from vehicles import panels, shapes, wheels
 from vehicles.crease import Creased
 from vehicles.shapes import face, join
+from vehicles.vf_series import fair_recess
 
 import traces
 from skins import ZE, S1, Wall, band, to_wall, wall
-from tops import CORNER, GAP as GATE_GAP, SPINE, ditch, edge, hood, rim, roof, side, tail
+from tops import CORNER, GAP as GATE_GAP, SPINE, ditch, hood, quarter_sheet, rim, roof, side, tail
 
 FAR = bool(os.environ.get("FAR"))      # the copy for traffic beyond 34 m: the same outlines as bare faces, without rims and small things
 H = Heap()
@@ -74,10 +76,13 @@ class Skin:
     def full(s): return sg.box(s.F.pu[0], s.F.pv[0], *s.size)
 
 
+PRESS_STEP = .003
+
+
 class Pressed(Creased):
     """A sheet with shapes pressed into it: rise(flat places) says how far each place stands out, on a grid of 3 mm."""
 
-    def __init__(s, sheet, rise, step=.003, blur=1.5):
+    def __init__(s, sheet, rise, step=PRESS_STEP, blur=1.5):
         s.base, s.flat0, s.step = sheet, panels.Flat(sheet), step; f = s.flat0; n, m = int(f.pu[-1] / step) + 2, int(f.pv[-1] / step) + 2
         g = np.stack(np.meshgrid(np.arange(n) * step, np.arange(m) * step, indexing="ij"), -1).reshape(-1, 2); s.field = spline_filter(gaussian_filter(rise(g).reshape(n, m), blur, mode="nearest"), order=3); s.grid()
 
@@ -132,7 +137,9 @@ def rise(p):
     k = t & (p[:, 0] < .34); X = yof(p[k]); w = to_wall(X); drop = REACH(w[:, 0], w[:, 1], True) - REACH(w[:, 0], w[:, 1]); d = shapely.distance(q[k], R["bar"]); y = X[:, 1]
     out[k] += drop * soft(.042, .002, d) * soft(1.075, 1.045, y) * soft(.88, .93, y) * soft(.33, .27, p[k, 0])
     k = t & shapely.contains(R["lamp"], q); out[k] -= .004
-    k = t & shapely.contains(R["facet"], q); out[k] -= .016 * soft(0, .06, shapely.distance(q[k], R["facet"].exterior))
+    k = t & shapely.contains(R["facet"], q)
+    dent = .016 * soft(0, .06, shapely.distance(q[k], R["facet"].exterior))
+    out[k] -= fair_recess(p[k], dent, step=PRESS_STEP, stiff=.012)
     k = t & shapely.contains(R["pocket"], q); out[k] -= .004
     k = t & shapely.contains(R["pod"], q); out[k] += .022 * soft(0, .012, shapely.distance(q[k], R["pod"].exterior))
     k = t & shapely.contains(R["slot"], q); out[k] -= .008 * soft(0, .010, shapely.distance(q[k], R["slot"].exterior))
@@ -188,7 +195,11 @@ def one_side(k, left, finish, polys_, **o):
 
 shared = [*cuts, F["blank"].exterior.coords, F["panel"].exterior.coords]
 for left, extra in ((False, F["tow"]), (True, FLAP)):
-    for f in split(painted, [*shared, extra.exterior.coords]): one_side(B, left, "paint", [f], cell=.006 if f.representative_point().x < 1.25 else .008 if f.representative_point().x > U - 1.5 else .010, **GAP)
+    for f in split(painted, [*shared, extra.exterior.coords]):
+        station = f.representative_point().x
+        # A regular grid survives across the doors through final packing.
+        cell = .006 if station < 1.25 else .008 if station > U - 1.5 else .0125
+        one_side(B, left, "paint", [f], cell=cell, **GAP)
 # Trim: arches a little proud of the paint, door trim, sills, bumpers.
 for k, f in flares.items():
     ring = f.difference(OPEN).difference(REAR_LOW if k == "r" else FRONT_LOW).difference(SIDE_LOW.buffer(-.0) if k == "f" else sg.Polygon()).intersection(B0.full())
@@ -279,7 +290,7 @@ gg = T.on(GATE_GAP, .03); mid_ = T.on(A([(0, 1.529, 1.367), (.02, 1.529, 1.367)]
 roofs = split(rest, [np.vstack([hd[-1:], jo[jo[:, 0] < gg[8, 0]], gg[6:7]]), np.vstack([[(mid_, -.1), (mid_, gg[0, 1] * .5)], gg[6:]]), lip])
 fins = lambda f: f.representative_point().x > np.interp(f.representative_point().y, *(gg[np.argsort(gg[:, 1])].T[::-1])) and f.representative_point().y > np.interp(f.representative_point().x, *lip[np.argsort(lip[:, 0])].T)
 for f in roofs: panel(T, "body", "black" if fins(f) else "paint", f, gap=.003, cell=.02)
-flush(T, "body", "windscreen", screen, out=-.003, cell=.03, depth=.006)
+flush(T, "body", "windscreen", screen, out=-.003, cell=.024, depth=.006)
 band_ = screen.difference(screen.buffer(-.045)).intersection(sg.box(-1, -1, 9, 9)); band_ = band_.difference(sg.box(-1, -.1, hd[0, 0] - .055, .04)); flush(T, "body", "black", band_, out=-.0045, cell=.03, depth=.002)
 flush(T, "body", "within", rest.intersection(sg.box(-1, -1, tu * .93, tv * .86)), out=-.03, cell=.08)
 W = Skin(side(RIM)); wu, wv = W.size      # u runs up, v along
@@ -297,15 +308,25 @@ DOORS = {"front": clear.intersection(front_of(fb)), "rear": clear.intersection(b
 sail = DOORS["front"].intersection(front_of(X["sail"])); DOORS["front"] = DOORS["front"].difference(sail)
 for g in DOORS.values(): flush(W, "body", "tint", g, out=-.004, cell=.03)
 quarter = W0.intersection(behind(sa)); chrome = W0.difference(clear).intersection(sg.box(-1, .0015, 9, 9)).intersection(sg.box(.002, -1, wu - .003, 9)).difference(quarter.intersection(sg.box(-1, -1, 9, 9)))
-flush(W, "body", "black", clear.difference(so.unary_union([*DOORS.values()])).difference(behind(sa)), out=-.0015, cell=.03, depth=.006)
+# Two 1 mm rolled edges need room either side of the sloping rear door
+# cut. Each roll projects 0.8 mm past its cut, leaving 2.1 mm between them.
+shut = sg.LineString(sa)
+slot = shut.buffer(.00185, cap_style="square")
+post = clear.difference(so.unary_union([*DOORS.values()])).difference(behind(sa))
+flush(W, "body", "black", post.difference(slot), out=-.0015, cell=.03, depth=.006)
 for g in polys(chrome):
     if g.area > 1e-4: H.put("body", "chrome", panels.cut(W.S, W.F, g, gap=0, inset=-.0065, cell=.010, step=.007, radius=.002, depth=.008))
 # Behind the doors: gloss black, with the chrome's tail along its upper edge.
 vs_ = W.F.to(np.ones(400), vs)[:, 1]; up = hi[hi[:, 1] > vline(sa) - .12]; tip = W.lay("right", traces.RA, [(395, 237)])[0]
 tc = quarter.intersection(sg.Polygon([*up, tip, (9, tip[1]), (9, up[0][1])]).buffer(0)).intersection(sg.box(-1, -1, 9, float(np.interp(1.484, *(lambda z: (z[np.argsort(z)], vs_[np.argsort(z)]))(head[:, 2]))))); H.put("body", "chrome", *[panels.cut(W.S, W.F, g, gap=0, inset=-.003, cell=.012, step=.010, radius=.001, depth=.005) for g in getattr(tc, "geoms", [tc]) if g.area > 1e-4])
-zq = np.linspace(1.03, 1.645, 70); lo3 = np.stack([np.interp(zq, foot[:, 2], foot[:, i]) for i in range(3)], 1); ed = edge(); hi3 = np.stack([np.interp(zq, ed[:, 2], ed[:, i]) for i in range(3)], 1)
-H.put("body", "black", face(shapes.grid(np.stack([lo3 * (1 - t) + hi3 * t + np.clip((hi3 - lo3)[:, 1:2] / .3, 0, 1) * 4 * t * (1 - t) * A([.012, .003, 0]) for t in np.linspace(0, 1, 9)])), (5, 1.4, 1.3)))
-flush(W, "body", "black", quarter.difference(tc).intersection(sg.box(-1, -1, 9, float(np.interp(1.12, foot[:, 2], vs_)))), out=.0005, cell=.03, depth=.008)
+# Use the very same sloping cut as the rear door. Recess both sides by
+# 1.5 mm and let the surround run 2.5 mm under the bright strip.
+surround = quarter_sheet(W.S)
+for g in polys(quarter.difference(tc.buffer(-.0025)).difference(slot)):
+    H.put("body", "black", panels.cut(surround, W.F, g, gap=0., inset=.0015,
+                                       cell=.019, step=.008, radius=.001, depth=.008))
+seal = shut.buffer(.008, cap_style="square").intersection(W0)
+H.put("body", "within", panels.bare(W.S, W.F, seal, cell=.012, step=.004, inset=.0075))
 k = (RIM[:, 2] > 1.38) & (RIM[:, 2] < 1.72) & (RIM[:, 0] > .5); r1 = panels.resample(RIM[k] + [-.006, -.004, 0], 24)[::-1]; r2 = panels.resample(A([(.640, 1.310, 1.38), (.632, 1.300, 1.47), (.622, 1.300, 1.56), (.606, 1.310, 1.63), (.596, 1.320, 1.665)]), 24); H.put("body", "black", face(shapes.skin([r1, r2], [4]), (3, 1.4, 2.4)))      # behind the corner where pillar, fin and wall meet
 # The pillar's foot: paint between the screen's corner and the wing.
 k = (RIM[:, 2] < -.80) & (RIM[:, 2] > -1.13) & (RIM[:, 0] > .6); f1 = panels.resample(RIM[k], 30); f2 = panels.resample(T.at(np.c_[np.full(40, 0.0), np.linspace(tv, tv * .80, 40)]), 30); H.put("body", "paint", face(shapes.skin([f1, f2], [4]), (.8, 3, -1)))
@@ -324,11 +345,33 @@ def mirror():
     from vehicles.shapes import even, oval
     n = np.linspace(0, 1, 30); x = .815 + .217 * n; full = np.clip(1 - np.abs(2 * n - 1) ** 5, 0, 1) ** .5; lo = np.interp(n, [0, .3, .75, 1], [1.140, 1.128, 1.132, 1.150]); hi_ = np.interp(n, [0, .10, .5, 1], [1.226, 1.236, 1.236, 1.205]); z = -.592 + .025 * n
     sec = np.stack([oval(max(.088 * f * (1 - .18 * a), .002), max((h - l) / 2 * f, .002), 44, 3.0) for f, a, l, h in zip(full, n, lo, hi_)]); path = np.c_[x, (lo + hi_) / 2, z]
-    H.put("body", "paint", outward(shapes.tube(path, sec, up=(0, 1, 0))))
-    sec = np.stack([oval(max(.080 * f * (1 - .18 * a), .002), max(.026 * f, .002), 36, 2.6) for f, a in zip(full, n)]); path2 = np.c_[x + .002, lo - .012 + .010 * n, z]; H.put("body", "black", outward(shapes.tube(path2, sec, up=(0, 1, 0))))
-    H.put("body", "black", outward(shapes.tube(even(A([(.755, 1.108, -.70), (.80, 1.112, -.67), (.87, 1.122, -.62)]), 12), oval(.050, .013, 24, 3), up=(0, 1, 0))))
-    g = sg.box(-.066, -.026, .066, .026).buffer(.016); H.put("body", "mirror", shapes.plate(g, lambda p, h: np.c_[.925 - p[:, 0], 1.184 + p[:, 1], np.reshape(-.502 + h, -1) + 0 * p[:, 0]], .012, .002, 2))
-    H.put("body", "turn-fr", outward(shapes.tube(even(A([(.905, 1.147, -.690), (.965, 1.150, -.678), (1.020, 1.158, -.640), (1.034, 1.166, -.595)]), 24), oval(.004, .0055, 12), up=(0, 1, 0))))
+    from vehicles.common_cars import repeater
+    from vehicles.vf_series_mirror import seat, backing
+
+    # Looking back (+Z), preserve both the outline and the optical plane.
+    g = sg.box(-.066, -.026, .066, .026).buffer(.016)
+    glass = shapes.plate(g, lambda p, h: np.c_[.925 + p[:, 0], 1.184 + p[:, 1],
+                                             -.502 + np.reshape(h, -1)], .012, .002, 2)
+    axis = (0., 0., 1.)
+    upper = seat(shapes.tube(path, sec, outward=True), glass, axis)
+    sec = np.stack([oval(max(.080 * f * (1 - .18 * a), .002), max(.026 * f, .002), 36, 2.6)
+                    for f, a in zip(full, n)])
+    path2 = np.c_[x + .002, lo - .012 + .010 * n, z]
+    lower = seat(shapes.tube(path2, sec, outward=True), glass, axis)
+    H.put("body", "paint", upper)
+    H.put("body", "black", lower)
+    H.put("body", "black", backing(glass, axis))
+    H.put("body", "mirror", glass)
+    H.put("body", "black", shapes.tube(even(A([(.755, 1.108, -.70), (.80, 1.112, -.67), (.87, 1.122, -.62)]), 12), oval(.050, .013, 24, 3), up=(0, 1, 0), outward=True))
+
+    # Two mouldings overlap below the glass. Follow the outside surface.
+    # Carry the end 16 mm around the outer shoulder. A 12 mm high lens
+    # stands 5.25 mm proud, with 2.75 mm of its foot inside the casing.
+    line = even(A([(.905, 1.147, -.690), (.965, 1.150, -.678), (1.020, 1.158, -.640),
+                   (1.034, 1.166, -.595), (1.034, 1.168, -.579)]), 30)
+    section = oval(.004, .006, 12) - [.00125, 0.]
+    lens = repeater([upper, lower], (.925, 1.184, -.580), line, section, outermost=True)
+    H.put("body", "turn-fr", lens)
 
 
 mirror()
@@ -337,8 +380,8 @@ top_y = lambda z: np.interp(z, [r[1] for r in SPINE], [r[0] for r in SPINE])
 zz = A([f[0] for f in fin_]); hh = A([f[1] for f in fin_]); tt = np.linspace(0, 1, 9)
 g = np.stack([np.c_[(.008 + .042 * (1 - t) ** 1.7) * np.sin(np.pi * np.clip((zz - 1.115) / .235, 0, 1)) ** .5, top_y(zz) - .003 + hh * t, zz] for t in tt]); H.put("body", "paint", face(shapes.grid(g), (3, 2.2, 1.25)))
 up_ = np.linspace(0, ku, 60); hy = K.at(np.c_[up_, np.zeros(60)])[:, 1]; hu = lambda y: float(np.interp(y, hy, up_)); on_k = lambda x, y, out: K.at([[hu(y), abs(x)]], out)[0] * [np.sign(x) or 1, 1, 1]
-H.put("body", "black", outward(shapes.tube(shapes.even(A([on_k(x, y, .016) for x, y in ((.0, 1.262), (.05, 1.266), (.14, 1.262), (.20, 1.254), (.29, 1.250))]), 24), np.stack([shapes.oval(.009 * k, .012 * k, 14) for k in np.interp(np.linspace(0, 1, 24), [0, .5, .7, 1], [1.7, 1.2, .8, .6])]), up=(0, 1, 0))), mirror=False)
-for a, b in (((-.02, 1.104, -1.155), (-.62, 1.112, -1.02)), ((.42, 1.108, -1.105), (.02, 1.106, -1.150))): H.put("body", "black", outward(shapes.tube(shapes.even(A([a, b]), 12), shapes.oval(.009, .008, 10), up=(0, 1, 0))), mirror=False)
+H.put("body", "black", shapes.tube(shapes.even(A([on_k(x, y, .016) for x, y in ((.0, 1.262), (.05, 1.266), (.14, 1.262), (.20, 1.254), (.29, 1.250))]), 24), np.stack([shapes.oval(.009 * k, .012 * k, 14) for k in np.interp(np.linspace(0, 1, 24), [0, .5, .7, 1], [1.7, 1.2, .8, .6])]), up=(0, 1, 0), outward=True), mirror=False)
+for a, b in (((-.02, 1.104, -1.155), (-.62, 1.112, -1.02)), ((.42, 1.108, -1.105), (.02, 1.106, -1.150))): H.put("body", "black", shapes.tube(shapes.even(A([a, b]), 12), shapes.oval(.009, .008, 10), up=(0, 1, 0), outward=True), mirror=False)
 
 # ------------------------------------------------------------------------------------------------ wheels, wells, floor
 R_RIM, LIP = .2575, .9035                 # face of the rim, and how far out its lip stands
@@ -380,9 +423,37 @@ for e, z in (("f", -AXLE), ("r", AXLE)):
     PIV[e] = [LIP - .106, TYRE / 2, z]
     for s, h in (("r", 1), ("l", -1)): wheel(f"wheel-{e}{s}", h * LIP, z, h)
 m = wheels.caliper(r0=.095, r1=.172, a=-.075, t=.075, mid=np.pi / 2); H.put("hub-fr", "metal", (m[0][:, [0, 1, 2]] + [LIP, TYRE / 2, -AXLE], m[1], m[2]))
-for z, r in ((-1.372, .447), (1.345, .442)):
-    t = np.linspace(-.20, np.pi + .20, 44); ring = np.stack([np.c_[np.full(44, px), .345 + q * np.sin(t), z - .003 + q * np.cos(t)] for q, px in ((r, .872 if z < 0 else .835), (r + .006, .86 if z < 0 else .83), (r + .008, .60), (r - .02, .56), (.05, .555))]); H.put("body", "within", face(shapes.grid(ring), (.80, .33, z)))
-floor = [(0, -2.08), (.45, -2.02), (.66, -1.88), (.555, -1.80), (.555, -.93), (.84, -.93), (.84, .93), (.555, .95), (.555, 1.80), (.66, 1.86), (.45, 1.99), (0, 2.02)]
+def liners(heap, front):
+    """Turn the lining under the arch moulding, including at the bumpers."""
+    v, n, _ = join(*heap["body", "trim"])
+    side = (v[:, 0] > .75) & (n[:, 0] > .58)
+    v, n = v[side], n[side]
+    near = cKDTree(v[:, 1:])
+    t = np.linspace(-.20, np.pi + .20, 44)
+
+    def arc(radius):
+        return np.c_[.345 + radius * np.sin(t), z - .003 + radius * np.cos(t)]
+
+    def outside(radius):
+        # Project the closest outward-facing tangents onto the lip. The
+        # flare narrows considerably as it turns into the front bumper.
+        yz = arc(radius)
+        _, ix = near.query(yz, k=5)
+        slope = np.sum((yz[:, None] - v[ix, 1:]) * n[ix, 1:], axis=2) / n[ix, 0]
+        return np.median(v[ix, 0] - slope, axis=1)
+
+    for z, r, wall, limit in ((-1.372, .447, front, .872), (1.345, .442, .56, .835)):
+        # The wall of the moulding is 30 mm deep. End the lining in it.
+        lip = np.minimum(limit, np.minimum(outside(r), outside(r + .006)) - .014)
+        rows = ((r, lip), (r + .006, lip - .010), (r + .008, .60),
+                (r - .02, wall), (.05, wall - .005))
+        ring = np.stack([np.c_[np.broadcast_to(x, t.shape), arc(q)] for q, x in rows])
+        heap.put("body", "within", face(shapes.grid(ring), (.80, .33, z)))
+
+
+front_wall = wheels.well_wall(PIV["f"], .235, TYRE / 2, AXLE * 2)
+liners(H, front_wall)
+floor = [(0, -2.08), (.45, -2.02), (.66, -1.88), (front_wall - .005, -1.80), (front_wall - .005, -.93), (.84, -.93), (.84, .93), (.555, .95), (.555, 1.80), (.66, 1.86), (.45, 1.99), (0, 2.02)]
 v, t = shapes.fill(sg.Polygon(floor), .3); y = np.interp(np.abs(v[:, 1]), [0, 1.0, 1.8, 2.1], [.200, .205, .245, .262]); H.put("body", "within", face((np.c_[v[:, 0], y, v[:, 1]], np.tile([0, -1.0, 0], (len(v), 1)), t), (0, -300, 0)))
 
 pickle.dump(dict(H), open(WORK / ("far.pkl" if FAR else "body.pkl"), "wb"))

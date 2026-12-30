@@ -16,12 +16,64 @@ Built from published sizes and photographs, with no bought or downloaded model. 
 | `cabin.py` | The inside, then `cabin.glb.bin` and the sheet's `cabin`, by `tools/vehicles/cabin.py`, `seats.py` and `linings.py`. For the VF 5 alone: the Herio takes it over from there |
 | `check.py` | How far the finished car is from the traces, in millimetres, view by view. `see.py` draws sheets over a photograph |
 
+From the repository root, build the Plus before the [Herio](../vinfast_herio). With the saved measurements the
+two commands below require no photographs. Leave `SAMPLES` unset for 96 exterior samples and 48 for the cabin.
+
 ```sh
-export WORK=~/vf5-build ASSET=~/vf5 BLENDER=/path/to/blender     # CAR=vinfast_herio for the other
-mkdir -p $WORK && python marks.py && python lines.py             # only after a change of marks or traces; needs the photographs' names, not the pictures
-python body.py && python export.py && python cabin.py           # export.py draft and cabin.py fast leave the traced shade out, to look at shapes
-python check.py $ASSET && (cd ../../.. && python -m tools.vehicles.far $ASSET)
+export PYTHON=~/car-env/bin/python BLENDER=/path/to/blender
+export BASE=~/vf-build/assets/cars/vinfast_vf5
+ASSET="$BASE" sh recipes/cars/vinfast_vf5/build.sh ~/vf-build/shop/vf5
+ASSET=~/vf-build/assets/cars/vinfast_herio sh recipes/cars/vinfast_herio/build.sh ~/vf-build/shop/herio
 ```
+
+The VF 5 build includes the silhouette check and both traffic meshes. Run `marks.py` and `lines.py` from this
+recipe only when changing the marks or traces. For an early look without lighting, run `body.py`, `export.py draft`
+and `cabin.py fast` with `WORK` and `ASSET` set to absolute paths.
+
+## Reflections, rain and wheels
+
+The bonnet ridge eases into the pressed sheet. Rows follow the ridge, shoulder and lower door scoop through the
+change of slope. The reflections keep the fitted normals there through both reductions. The final reduction
+also keeps the samples above each front wheel, where the shoulder rolls into the wing. As an estimate, the clearcoat
+matches the VF 7. The shader uses the 3.6 mm door cut.
+
+The glass fit keeps its perimeter and changes heights by at most 4.83 mm to remove a reverse bend near the upper
+corners. The rain chart stops 3 mm inside the pillar trim. The blades start higher to stay on the pane even at rest.
+Daylight in the cabin and direct sunlight through its openings both use the visible transmission of each pane.
+
+The mirror shells, stalks and wiper blades have separate end faces. The shared tube builder orients those
+faces independently of the sides. Use it for the cabin fittings too, including the ends of the column stalks.
+
+The upper corner of each front post met an inward-facing part of the rain gutter. Keep the post's
+seven samples and the gutter's four. Bridge them with nine triangles and preserve this join in the
+packed body. `body.py` records the two piece numbers for `export.py` on both the VF 5 and the Herio.
+
+The painted cover and black base used to hide about two thirds of each mirror. Keep the glass
+and the driver's camera in place. Roll both halves of the case behind the plane of the glass,
+using the same deformation on their common edge. The dark backing 2.5 mm behind the glass
+is an estimate. The same cover, backing and door assembly serve the Herio.
+
+`mirror_sight` in `tests/vf_series.py` looks through the assembled cabin from the driver's eye on the
+sheet. `vf_series_mirror.driver_view` measures the clear fraction of each mirror along that line of
+sight, through the side glass. The test checks both cars. A second check looks straight at the
+backing from the mirror's own axis. Both sample the finished mesh at a pitch of 1 mm.
+
+The 17 inch Plus tyre and the 16 inch taxi tyre keep their different bead diameters and tread profiles. Fit both
+radially to the shared 322 mm roll radius before placing the wheels. Cutting the bottom flat made the Plus rise and
+drop when the wheel turned, and the taxi tyre used to stop short of the road.
+
+Both cars share the floor and the lining behind the front wheel. Size these for the wider 205 mm tyre
+turning at the 0.60 radian traffic stop. `wheels.well_wall` allows for the extra angle of the inside wheel
+and for the movement of the body on its springs.
+
+The exterior gets a 4 mm return behind each sill. Its estimated height follows the rise of the sill
+to the rear. Keep all 72 triangles so the narrow return still meets the floor at both wheel wells.
+
+Both cars also share the plate seats. The nose lay about 12 mm behind the middle of the front plate.
+Fit a dark backing here before tracing shade. The plate itself can still be changed in the game, so
+keep the backing narrower and lower than either plate format. Its outline and depth are estimates.
+Protect the paint around the backing before tracing and again when packing. Taking the first set of
+samples away left a few long triangles that carried the dark shadow out into the exposed paint.
 
 ## How true it is
 

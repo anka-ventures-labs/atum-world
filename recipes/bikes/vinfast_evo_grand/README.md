@@ -3,9 +3,28 @@
 Built from published sizes, the four line drawings in VinFast's owner's manual, its advertising pictures, and photographs of the real one. Everything needed to build it again is here, except the pictures.
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/blender sh recipes/bikes/vinfast_evo_grand/build.sh ~/bike-build        # `fast` behind it leaves out the traced shade
-python3 -m tools.vehicles.far assets/bikes/vinfast_evo_grand
+ASSET=~/bike-new PYTHON=~/car-env/bin/python BLENDER=/path/to/blender sh recipes/bikes/vinfast_evo_grand/build.sh ~/bike-build
+~/car-env/bin/python tests/special_fairings.py ~/bike-new --work ~/bike-build
 ```
+
+The full build writes the sheet and all three traffic meshes. Both light copies match the tread height of the full body. It traces 128 samples per vertex unless `SAMPLES`
+is set. Append `fast` to inspect the unlit body without building the distance copies. Use a fresh folder for
+this preview. Without `ASSET` the build updates `assets/bikes/vinfast_evo_grand`.
+
+The build keeps the steering assembly in memory while making the rest of the bike.
+This avoids a second pass over the cowl, grips, fork and front wheel.
+
+The 125.2 mm headlamp is a half ellipsoid with a 28.5 mm rise. Equal angular intervals keep
+the rows close together near the rim. A single vertex closes the centre.
+
+The 3 mm metal plate sits against the backing. Its centre is 3 mm inboard of
+the measured position, leaving 1 mm to the backing. The picture sits 2 mm
+towards the viewer from the plate centre.
+
+`tools/vehicles/special_lamps.py` joins each rolled edge to every sample on its cover.
+The full mesh keeps these rows while thinning the fairings according
+to the change in reflected light. The test compares the packed and fitted surfaces
+and checks the lamp edges for gaps and pinholes. It cannot check the fit to a photograph.
 
 | File | What |
 | --- | --- |
@@ -33,3 +52,18 @@ from the side turned level, and cut as `DRAWN` in `marks.py` says. The build its
 - Corners miss by 2 mm in the middle in every picture. The picture from behind has few that the others share. With its lens axis free it was 15 mm out at the tail; held in the middle it agrees to 4 mm.
 - How round the shield is seen from above follows from the front edge of its lamps, which both drawings show: a parabola, to within a few percent all along the edge.
 - `check.py` compares outlines. It says nothing about the middle of a panel. How far the flank bulges is known to about 5 mm, from two silhouettes.
+
+## Moving clearances
+
+The exporter recovers the two semiaxes of each tyre crown from the curved tread before thinning it. The fleet uses these measurements to place both tyres on the road as the scooter leans and steers. The full body, the stand and both riders share that adjustment. The light copies keep the fork straight.
+
+`tests/special_fairings.py` checks the measured profile between inner and outer bounds for every wheel rotation. Run `godot --headless --script tests/special_contact.gd -- ASSET` from the repository root to check a built folder on a bend, at the kerb and at the changes of detail.
+
+The plate holder rides with the frame. Its lower edge sets the travel limit. The footboard and the box under the seat have dark strips behind their joints to keep daylight out.
+
+The game allows 25 mm of body travel at an axle. This is an estimate for the model, based on the space to the sprung parts and the rolling tread. The fork angle and wheel sizes are unchanged.
+
+The test in `tests/special_fairings.py` samples 13 steering angles through full lock, pitch and heave at their game limits, and the stand at three positions. It checks every triangle against the tyre through a full revolution. A negative gap needs inspection because the envelope fills the tread grooves.
+It also looks for daylight through the joint between the footboard and the seat box from both sides.
+
+Add `--dense` for a release check with 25 steering angles, five stand positions and 15 body poses.

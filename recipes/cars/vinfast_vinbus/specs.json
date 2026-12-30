@@ -33,7 +33,7 @@
  "tyre": {
   "value": null,
   "from": null,
-  "about": "0.93 to 0.96 in diameter measured, which 275/70 R22.5 (0.957) fits. The size is a guess from that"
+  "about": "0.93 to 0.96 in diameter measured, suggesting 275/70 R22.5 (0.957 nominal). The model uses a rolling diameter of 0.932, twice the measured axle height. Both the tyre size and this allowance for load are estimates"
  },
  "turning": {
   "value": null,

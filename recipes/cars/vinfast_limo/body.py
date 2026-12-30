@@ -5,7 +5,7 @@ import numpy as np, shapely, shapely.geometry as sg, shapely.ops as so
 from shapely import affinity
 import shape as Sh
 from shape import A, K, L, WORK, put, resample
-from vehicles import panels, wheels
+from vehicles import common_cars, panels, wheels
 from vehicles.outside import Heap, Skin, block, bowl, cover, each, lamp, outline, outward, panel, past, plate, raised, strip, tidy, tube, word
 from vehicles.shapes import ease, even, face, grid, lerp, nrm, oval, skin
 S = Sh.load(); H = Heap(); AXLE, TYRE = 1.42, .4572 + 2 * .235 * .55
@@ -66,7 +66,7 @@ top = outline(dt, RF.on(put("gate_hi", 20, 0, .16)), sp[::-1], [(sp[0][0], -.02)
 panel(H, RF, "body", "roof", top.intersection(sg.box(-1, -1, lid, 9)), gap=.008, cell=.02, step=.01, depth=.010); panel(H, RF, "body", "roof", top.intersection(sg.box(lid, -1, 99, 9)), gap=.005, cell=.014, step=.008, depth=.014)
 # ---------------------------------------------------------------- glass
 ws = outline(WS.on(L["ws_side"]), WS.on(L["ws_low"]), [(WS.on(L["ws_low"])[-1][0], -.02), (WS.on(L["ws_top"])[-1][0], -.02)], WS.on(L["ws_top"])[::-1]).intersection(WS.box())
-clear = WS.shrunk(ws, .045)
+clear = common_cars.aperture(WS, ws, .045)
 panel(H, WS, "body", "gloss", ws.difference(clear), gap=.004, radius=.001, depth=.006, cell=.03, step=.012, inset=.002, back=0); panel(H, WS, "body", "windscreen", clear.buffer(.001).intersection(WS.box()), gap=0, radius=.0005, depth=.002, cell=.03, step=.012, inset=.0021, back=0)
 wide = lambda a, w: sg.LineString([a[0] + nrm(a[0] - a[1]) * .2, *a, a[-1] + nrm(a[-1] - a[-2]) * .2]).buffer(w, cap_style=2)
 line_ = lambda a, b: px("s1", *[lerp(A(a), A(b), t) for t in np.linspace(-.10, 1.12, 12)])      # straight as seen, which is not straight in the flat map

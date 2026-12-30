@@ -6,7 +6,7 @@ from shapely import affinity
 import shape as Sh
 from shape import A, AXLE, K, L, M, T, WORK, put, resample
 from traces import PIECE
-from vehicles import panels, wheels
+from vehicles import common_cars, panels, wheels
 from vehicles.outside import Heap, Skin, arch, block, bowl, cover, each, lamp, mirror, outline, panel, past, plate, raised, ridged, strip, tidy, tube
 from vehicles.shapes import ease, even, face, grid, lerp, nrm, oval, skin
 S = Sh.load(); H = Heap(); TYRE = .3556 + 2 * .165 * .65
@@ -60,8 +60,10 @@ def handle(piece, bar, bowl_):
 hF = handle("a2", [(735,632),(760,620),(820,611),(880,604),(905,607),(908,620),(885,636),(830,650),(780,656),(755,654),(737,641)], [(731,640),(745,615),(790,595),(840,588),(885,595),(910,615),(900,640),(870,665),(830,682),(790,675),(755,660)])
 hR = handle("a2", [(1355,545),(1375,534),(1430,527),(1490,521),(1503,529),(1500,545),(1480,555),(1430,566),(1385,570),(1365,562)], [(1353,550),(1370,525),(1410,508),(1450,505),(1490,515),(1507,533),(1495,560),(1465,582),(1430,594),(1395,585),(1365,568)])
 for part, door, (bar, cup) in (("door-fr", front, hF), ("door-rr", rear_, hR)):
-    in_ = bowl(cup, .016, .020); panel(H, B, part, "paint", door.difference(cup), **PAINT, **BACK); H.put(part, "paint", B.cut(cup, gap=0, inset=in_, radius=.0004, depth=.001, cell=.005, step=.004)); b = bar.bounds; spine = [(b[0] + .004, (b[1] + b[3]) / 2), (b[2] - .004, (b[1] + b[3]) / 2)]
-    ridged(H, B, part, "chrome", bar, spine, .004, .013, .016, cell=.006, step=.004)
+    in_ = bowl(cup, .016, .020)
+    panel(H, B, part, "paint", door.difference(cup), **PAINT, **BACK)
+    H.put(part, "paint", B.cut(cup, gap=0, inset=in_, radius=.0004, depth=.001, cell=.005, step=.004))
+    H.put(part, "chrome", common_cars.pull(B, bar, in_, rise=.013))
 panel(H, B, "body", "paint", wing, **PAINT, **BACK)
 flap = sg.Point(B.on(A([M["fuel"], M["fuel"] + [0, 1e-4, 0]]), n=2)[0]).buffer(.089, 32)
 panel(H, B, "body", "paint", quarter, mirror=False, **PAINT, **BACK); left = Heap(); panel(left, B, "body", "paint", quarter.difference(flap), mirror=False, **PAINT, **BACK); panel(left, B, "body", "paint", flap, mirror=False, gap=.003, cell=.014, step=.006)
@@ -100,7 +102,7 @@ H.put("body", "paint", *even_(face(skin([back_of(0, -.003), back_of(.08), back_o
 k_ = back_of(0)[:, 0] < .150; q0 = lambda t, d: back_of(t, d)[k_]; e_ = np.clip((.150 - back_of(0)[k_][:, 0]) / .03, 0, 1)[:, None] ** .5
 r0, r1 = (lerp(q0(.55, .0120), q0(t, .0120), e_) for t in (.16, .90)); H.put("body", "brake", face(skin([r0, lerp(r0, r1, .5) + [0, 0, .0015], r1], 2), (0, 1.3, 9)))
 # ---------------------------------------------------------------- windscreen and rear glass, with their black borders
-_t, _l = WS.on(L["ws_top"][L["ws_top"][:, 0] > .001]), WS.on(L["cowl"][:-1]); ws = outline(WS.on(L["ws_side"]), _l, [(_l[-1][0], -.02), (_t[-1][0], -.02)], _t[::-1]).intersection(WS.box()); clear = WS.shrunk(ws, .042)
+_t, _l = WS.on(L["ws_top"][L["ws_top"][:, 0] > .001]), WS.on(L["cowl"][:-1]); ws = outline(WS.on(L["ws_side"]), _l, [(_l[-1][0], -.02), (_t[-1][0], -.02)], _t[::-1]).intersection(WS.box()); clear = common_cars.aperture(WS, ws, .042)
 panel(H, WS, "body", "gloss", ws.difference(clear), gap=.003, radius=.001, depth=.010, cell=.03, step=.012, inset=.002, back=0); panel(H, WS, "body", "windscreen", clear.buffer(.001).intersection(WS.box()), gap=0, radius=.0005, depth=.002, cell=.03, step=.012, inset=.0021, back=0)
 rs = outline(seg("gate", gg, end("gate", -1)), past(ln["glass_lo"], U, V), (lambda q: q + np.c_[0 * q[:, 0], np.clip((q[:, 0] - q[:, 0].min() - .02) * .1, -.004, .008)])(past(ln["glass_up"], U, V)[::-1])).intersection(B.box()); see = B.shrunk(rs, .090).buffer(.03).intersection(B.box())
 panel(H, B, "body", "gloss", rs.difference(see), gap=.003, radius=.001, depth=.010, cell=.03, step=.012, inset=.002, back=0); panel(H, B, "body", "rearscreen", see.buffer(.001).intersection(B.box()), gap=0, radius=.0005, depth=.002, cell=.03, step=.012, inset=.0021, back=0)

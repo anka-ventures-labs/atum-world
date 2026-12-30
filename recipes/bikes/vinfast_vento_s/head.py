@@ -2,6 +2,7 @@
 
 All places are read in the drawings, seen from the side (y, z) and from the front (x, y)."""
 from kit import *
+from vehicles import special_lamps as lamps
 import shapely
 import shapely.geometry as sg
 from scipy.interpolate import PchipInterpolator
@@ -137,8 +138,8 @@ glass_ = sg.Polygon(flat(ring_of(PG))).buffer(-.003).buffer(.003)
 on_face = lambda up: (lambda q, h: FP + q[:, :1] * [1.0, 0, 0] + q[:, 1:2] * up_f + (np.reshape(h, (-1, 1)) + up) * face_n)
 H.put("bar", "rim", plate(frame_.difference(glass_), on_face(.0165), .0205, .0050, 4, .02))
 H.put("bar", "gloss", plate(glass_.buffer(.0010).difference(glass_.buffer(-.0050)), on_face(.0110), .0170, .0010, 1, .02))
-bow = lambda q: .0105 * np.clip(1 - (q[:, 0] / .080) ** 2 - (q[:, 1] / .085) ** 2, 0, 1)
-H.put("bar", "lens", plate(glass_.buffer(-.0045), lambda q, h: on_face(.0080)(q, np.reshape(h, -1) + bow(q)), .0022, .0006, 1, .008))
+bow = lambda q: .0105 * np.logaddexp(0., 12.*(1 - (q[:, 0] / .080) ** 2 - (q[:, 1] / .085) ** 2))/12.
+H.put("bar", "lens", lamps.lens(glass_.buffer(-.0045), lambda q, h: on_face(.0080)(q, np.reshape(h, -1) + bow(q)), .0022, .0006, 1, .008, symmetric=True))
 eye_ = sg.box(-.0215, -.0130, .0215, .0130).buffer(.004)
 proj = lambda q: q + [0, .0010]
 inner_ = glass_.buffer(-.0055).difference(affinity.translate(eye_.buffer(.0040), 0, -.002))
@@ -324,7 +325,7 @@ H.put("wheel-f", "rim", wheel_at(ring_([(.048, .0525), (.048, .034), (.035, .032
 VALVE = AXLE + [0, *(A([-np.cos(np.radians(33)), -np.sin(np.radians(33))]) * .138)]
 H.put("wheel-f", "black", tube([VALVE, VALVE + (AXLE - VALVE) * .19 + [-.012, 0, 0]], [.0045, .0036], 8))
 
-if __name__ == "__main__":
+def write_head():
     import pickle
     pickle.dump(dict(H), open(WORK / "head.pkl", "wb"))
     trail = float(-AXLE[2] + (AT[2] - AT[1] * UP[2] / UP[1])) * -1
@@ -332,3 +333,7 @@ if __name__ == "__main__":
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
     print("axis through", AT.round(4), "rake", round(float(np.degrees(RAKE)), 1), "trail", round(trail, 4))
     for v in asked("d_right", "d_front"): sketch(H, v, WORK / f"h_{v}.jpg", wide=800, crop=dict(CROP, d_right=(3000, 0, 5024, 3280), t03=(560, 60, 1340, 990)).get(v))
+
+
+if __name__ == "__main__":
+    write_head()

@@ -1,8 +1,11 @@
 """The outside of the bus and what is seen through its windows. Every outline is read off a photograph and laid on the one large sheet of skin.py.
 Writes WORK/vinfast_vinbus.pkl. The right side has the doors. The left is its reflection with windows in their place."""
 from skin import *
-import marks  # before kit, whose folder has one too
-from kit import Heap, plate, tube, write_json  # the VF 5's
+import marks
+from vehicles.mirrored import Heap
+from vehicles.cabin import plate
+from vehicles.stages import write_sheet as write_json
+from functools import partial
 import os
 import pickle
 import sys
@@ -11,13 +14,16 @@ import shapely
 import shapely.geometry as sg
 import shapely.ops as so
 from shapely import affinity
-from vehicles import panels, wheels
+from vehicles import panels, shapes, wheels
 from vehicles.shapes import face, fill, grid, lerp, nrm, oval
 
 WORK = Path(os.environ.get("WORK", "."))
 AXLE, STANDS = 2.778, .466
 H = Heap()
-PLAIN = "plain" in sys.argv  # what the far copy is thinned from: no open seams, louvres as lines, so that the triangles go where the outline is
+# Luggage rails, mirror arms and the broad tops of seat backs all have
+# exposed ends. Keep each cap facing out as well as the tube's sides.
+tube = partial(shapes.tube, outward=True)
+PLAIN = "plain" in sys.argv  # optional shape study with simplified louvres and joints
 CAMS = {k: marks.Cam(r["c"], r["size"], r["mid"]) for k, r in json.loads((HERE / "measured/cameras.json").read_text()).items()}
 
 
@@ -197,6 +203,12 @@ entry = sg.box(front_x + .012, sill_y, door_x, s2((1300, 318))[0, 1])
 PANES_EXIT = [quad(s2(*q), .015) for q in ([(122, 350), (245, 350), (245, 590), (120, 590)], [(118, 612), (245, 612), (245, 722), (118, 722)], [(297, 350), (420, 350), (418, 590), (297, 590)], [(297, 612), (415, 612), (415, 722), (297, 722)])]
 PANE_ENTRY = quad(s2((1205, 357), (1358, 357), (1378, 600), (1360, 598), (1205, 490)), .015)
 PANE_LEFT = [quad(join_(s1((1395, 243)), s2((250, 235), (250, 640)), s1((1395, 640)))), quad(s2((270, 235), (445, 238), (468, 606), (270, 640)))]  # where the other side has its doors
+# The opposite side has an entrance instead of the driver's window.
+# Use the left-side view for both pieces, leaving the horizontal rail.
+PANE_LEFT += [
+    quad(P("n", (111, 329), (196, 330), (194, 505), (103, 505), left=True), .018),
+    quad(P("n", (103, 531), (181, 531), (115, 618), (98, 618), left=True), .015),
+]
 screen_side = P("a", (690, 385), (706, 1070))
 screen = panels.rnd(sg.Polygon(join_(P("f", (817, 255), (575, 255), (545, 240)), screen_side, P("f", (450, 634), (817, 634)))).buffer(0), .03)
 screen = screen.union(sg.box(-.02, screen.bounds[1], .10, P("f", (800, 255))[0, 1])).buffer(0)
@@ -212,7 +224,9 @@ def decal(finish, p, out=.0025, side="both", step=.012, part="body"):
         lay_(part, finish, panels.bare(S, F, g, inset=-out, cell=.12 if not PLAIN else .6, step=step if not PLAIN else .13), side)
 
 
-green = lambda p, **k: put("paint", p, **(dict(inset=-.030, radius=.010, depth=.030, gap=.006, back=0) | k))
+# A shallow dark board follows each cap, including the part that swings
+# with the entrance. Without it the side service hatch opens onto the sky.
+green = lambda p, **k: put("paint", p, **(dict(inset=-.030, radius=.010, depth=.030, gap=.006, back=.045) | k))
 GREENS = so.unary_union([fin, box, bumper, stern])
 # roof: with joints where the photographs show them
 joints = [s2((793, 150))[0, 0], s2((101, 150))[0, 0], s1((655, 100))[0, 0], P("a", (812, 190))[0, 0] - .0]
@@ -262,10 +276,23 @@ for q in ((400, 1402), (729, 1380)):
     put("lip", sg.Point(*P("r", q, left=True)[0]).buffer(.016), inset=-.033, gap=0, back=0, cell=.02, step=.01, radius=.001, depth=.002)
 
 # black: what is neither green nor open. Lower down it is dull with dust
-dark = body_.difference(above).difference(GREENS.buffer(.002)).difference(lip.buffer(.002)).difference(wells).difference(BLUE.buffer(.0005)).difference(flare)
+# The blue stripe is a decal on a continuous skin. The raised green caps
+# overlap that skin at the edges, leaving no daylight under the livery.
+dark = body_.difference(above).difference(GREENS.buffer(-.012)).difference(lip.buffer(-.006))
+dark = dark.difference(wells).difference(flare.buffer(-.006))
 if PLAIN:  # behind every seam, so that no light comes through where coarse edges do not meet
     for g in polys(body_.difference(so.unary_union([wells.buffer(.03), screen.buffer(-.03), back_pane.buffer(-.03), exit_, entry]))):
         lay_("body", "gap", panels.bare(S, F, g, inset=.016, cell=.6, step=.35))
+
+
+def pane(shape, inset=.002, cell=.14, edge=.045, margin=.007):
+    """The glass laps under the frame, including the wider moving door frames."""
+    # The openings mark the visible aperture. The rounded frame draws back
+    # from its edge. Stopping the glass there leaves a slit to the sky.
+    glass = shape.buffer(margin, join_style="mitre", mitre_limit=2).intersection(full)
+    return panels.bare(S, F, glass, inset=inset, cell=cell, step=edge)
+
+
 dusty = sg.box(front_x + .1, -9, split_, spot((1.22, .92, 0))[1])
 left_open = so.unary_union([*W_BACK, *W_MID, *PANE_LEFT])
 right_open = so.unary_union([*W_BACK, *W_MID, exit_.buffer(.004), entry.buffer(.004)])
@@ -276,14 +303,14 @@ for side, open_ in (("right", right_open.union(route_side)), ("left", left_open)
     rest = dark.difference(open_).difference(common)
     for a, b in zip(cuts, cuts[1:]):
         g = rest.intersection(sg.box(a, -9, b, 9))
-        put("black", g.difference(dusty), side, gap=.003, back=0)
-        put("skirt", g.intersection(dusty), side, gap=.003, back=0)
+        put("black", g.difference(dusty), side, gap=.003)
+        put("skirt", g.intersection(dusty), side, gap=.003)
         # what is seen of it from inside
         for h in polys(g.union(GREENS.intersection(sg.box(a, -9, b, 9)).difference(open_)).intersection(sg.box(-9, spot((1.2, .40, 0))[1], 9, 9))):
             v, n, f = panels.bare(S, F, h, inset=.05, cell=.4, step=.2)
             lay_("body", "lining", (v, -n, f[:, ::-1]), side)
     for g in ([*W_BACK, *W_MID] if side == "right" else [*W_BACK, *W_MID, *PANE_LEFT]):
-        lay_("body", "tint", panels.bare(S, F, g, inset=.002, cell=.25, step=.1), side)
+        lay_("body", "tint", pane(g), side)
 ENTRY = sg.box(front_x + .004, sill_y, door_x - .002, entry.bounds[3])
 decal("stripe", BLUE, side="left")
 decal("stripe", BLUE.difference(ENTRY), side="right")
@@ -291,11 +318,21 @@ decal("stripe", BLUE.intersection(ENTRY), side="right", part="door-front")
 decal("stripe", lampblue(P("s1", (1440, 823)), P("s2", (445, 826))), .003, "left")  # below the doors of the other side it goes on
 put("skirt", flare, gap=.002, back=0, inset=-.030, cell=.03, radius=.008, depth=.028)
 # In the light copy it counts as one of the windows, which are lit from within by night.
-lay_("body", "tint" if PLAIN else "windscreen", panels.bare(S, F, screen.intersection(full), inset=.002, cell=.12, step=.06))
-lay_("body", "tint", panels.bare(S, F, back_pane.difference(route_rear).intersection(full), inset=.002, cell=.2, step=.08))
+# The outer rows turn into the pillars. Sample that bow before thinning the pane.
+pitch = .12 if PLAIN else .045
+lay_("body", "tint" if PLAIN else "windscreen",
+     pane(screen, cell=pitch, edge=pitch / 2))
+lay_("body", "tint", pane(back_pane.difference(route_rear)))
 put("matrix", display, gap=.002, back=0, inset=.001)
 put("matrix", route_rear, gap=.002, back=0, inset=.001)
 put("matrix", route_side, "right", gap=.002, back=0, inset=.001)
+
+# A fixed rubber lip just outside the inward-opening leaves. Return its
+# edges to the door face to close the view through the jamb at an angle.
+for aperture, inset, recess in ((entry, .006, .012), (exit_, .018, .030)):
+    seal = aperture.buffer(.012, join_style="mitre").difference(aperture.buffer(-.015, join_style="mitre"))
+    put("lip", seal, "right", gap=0, back=0, dark="lip", inset=inset,
+        depth=recess - inset + .002, radius=.002, cell=.08, step=.035)
 
 # the doors, on the right only
 leafs = [exit_.intersection(sg.box(mid_x + .006, -9, 99, 9)), exit_.intersection(sg.box(-9, -9, mid_x - .006, 9))]
@@ -305,11 +342,14 @@ rubber = sg.box(mid_x - .012, exit_.bounds[1], mid_x + .012, exit_.bounds[3])
 for g, name, half in zip(leafs[::-1], LEAVES, (sg.box(-9, -9, mid_x, 99), sg.box(mid_x, -9, 99, 99))):
     put("frame", g.difference(shut), "right", part=name, gap=.008, inset=.030, back=0, depth=.03)
     put("rubber", rubber.intersection(half), "right", part=name, gap=0, inset=.024, back=0)
-door_f = entry.difference(fin.buffer(.004)).difference(PANE_ENTRY).difference(BLUE)
-put("frame", door_f, "right", part="door-front", gap=.008, inset=.012, back=0, depth=.03)
+# Carry the door skin under the raised fin. The clearance around the
+# pane splits the frame into two pieces. Offset first so put() receives
+# both pieces, as cut() takes the largest component of each offset.
+door_f = entry.difference(PANE_ENTRY).buffer(-(.008/2 + .8*.003), join_style="mitre", mitre_limit=3)
+put("frame", door_f, "right", part="door-front", gap=0, inset=.012, back=0, depth=.03)
 for g in [*PANES_EXIT, PANE_ENTRY]:
     name = "door-front" if g is PANE_ENTRY else LEAVES[int(g.centroid.x > mid_x)]
-    lay_(name, "tint", panels.bare(S, F, g, inset=.034 if g is not PANE_ENTRY else .016, cell=.25, step=.1), "right")
+    lay_(name, "tint", pane(g, inset=.034 if g is not PANE_ENTRY else .016, margin=.014), "right")
 for g, name, d in ((leafs[1].difference(shut), LEAVES[0], .062), (leafs[0].difference(shut), LEAVES[1], .062), (entry.difference(PANE_ENTRY), "door-front", .050)):  # seen from inside, and from outside when they stand open
     for h in polys(g.buffer(-.010)):
         v, n, f = panels.bare(S, F, h, inset=d, cell=.4, step=.2)
@@ -457,10 +497,14 @@ for k in range(3):
 H.put("body", "paint", (v, nrm(n), t2), mirror=False)
 
 
+def platform(outline, low, high, r, finish, mirror=False):
+    p = panels.rnd(outline, r)
+    H.put("body", finish, plate(p, lambda q, k: np.c_[q[:, 0], high + np.reshape(k, -1), q[:, 1]], high - low, min(r, .02), 2), mirror=mirror)
+
+
 def block(lo, hi, r=.03, finish="lip", mirror=False):
     lo, hi = A(lo, float), A(hi, float)
-    p = panels.rnd(sg.box(lo[0], lo[2], hi[0], hi[2]), r)
-    H.put("body", finish, plate(p, lambda q, k: np.c_[q[:, 0], hi[1] + np.reshape(k, -1), q[:, 1]], hi[1] - lo[1], min(r, .02), 2), mirror=mirror)
+    platform(sg.box(lo[0], lo[2], hi[0], hi[2]), lo[1], hi[1], r, finish, mirror)
 
 
 block((-.62, 3.05, .95), (.62, 3.16, 2.75), .06, "aircon")  # invented: air conditioning, seen from high windows only
@@ -479,13 +523,28 @@ def head(c, wide, high, deep, yaw):
     n = A([-np.sin(a), 0, np.cos(a)])  # where the glass looks: back
     x = np.cross([0, 1.0, 0], n)
     shape = panels.rnd(sg.box(-wide / 2, -high / 2, wide / 2, high / 2), wide * .30)
-    H.put("body", "lip", plate(shape, lambda q, k: A(c) - deep / 2 * n + q[:, :1] * x + q[:, 1:] * [0, 1.0, 0] - np.reshape(k, (-1, 1)) * n, deep, .04, 4), mirror=False)
+    case = plate(shape, lambda q, k: A(c) - deep / 2 * n + q[:, :1] * x + q[:, 1:] * [0, 1.0, 0] - np.reshape(k, (-1, 1)) * n, deep, .04, 4)
+    # The rear of a plate is open. Join the edges of this convex shell
+    # directly behind the glass to support it at the mouth of the case.
+    centre = A(c) + .5 * deep * n
+    rim = case[0][np.abs((case[0] - centre) @ n) < 1e-6]
+    rim = np.unique(rim, axis=0)
+    local = rim - centre
+    rim = rim[np.argsort(np.arctan2(local[:, 1], local @ x))]
+    support = np.vstack([centre, rim])
+    i = np.arange(1, len(support))
+    triangles = np.column_stack((np.zeros_like(i), i, np.roll(i, -1)))
+    H.put("body", "lip", case, (support, np.tile(n, (len(support), 1)), triangles), mirror=False)
     H.put("body", "mirror", plate(shape.buffer(-.02), lambda q, k: A(c) + (deep / 2 + .003) * n + q[:, :1] * x + q[:, 1:] * [0, 1.0, 0] + np.reshape(k, (-1, 1)) * n, .004, .001, 1), mirror=False)
 
 
 head((1.31, 2.07, -5.17), .235, .54, .15, 24)
-head((-1.355, 2.09, -4.52), .20, .60, .14, -20)
-arm = A([(-1.215, 2.44, -4.16), (-1.29, 2.47, -4.35), (-1.35, 2.43, -4.50)])
+# Keep the glass in view through the upper driver's window. Let the neck
+# enter the top of the housing by 25 mm.
+left_head = A([-1.375, 2.03, -4.49])
+head(left_head, .20, .60, .14, -20)
+arm = A([(-1.215, 2.44, -4.16), (-1.29, 2.47, -4.35),
+         left_head + [.008, .40, .02], left_head + [0, .275, -.015]])
 H.put("body", "lip", tube(panels.even(arm, .05, False), oval(.045, .05, 14, 3), up=(0, 1, 0)), mirror=False)
 for pts, s in (((480, 716), (680, 648)), 1), (((1115, 703), (900, 622)), -1):
     m = A([[(817 * 2 - x) if s < 0 else x, y] for x, y in pts], float)
@@ -513,7 +572,10 @@ def wheel(front):
     rings = np.nonzero(np.r_[True, np.abs(np.diff(a)) > 1e-9])[0]
     r = np.hypot(tyre[:, 1], tyre[:, 2])
     prof = A([(r[i:j].max(), a[i]) for i, j in zip(rings, np.r_[rings[1:], len(a)])])
-    parts = [("rubber", wheels.orient(wheels.lathe(prof, 96), lambda V: np.c_[V[:, 0] * 0, V[:, 1:]]))]
+    # A clipped contact patch would rotate with the wheel. Use the loaded
+    # radius of the rig around the entire tread, keeping the steel bead fixed.
+    rolling = wheels.loaded(wheels.lathe(prof, 96), 22.5 * .0254 / 2, STANDS)
+    parts = [("rubber", wheels.orient(rolling, lambda V: np.c_[V[:, 0] * 0, V[:, 1:]]))]
     parts.append(("steel", wheels.orient(wheels.barrel(RIM, .225), lambda V: -np.c_[V[:, 0] * 0, V[:, 1:]])))
     face_ = sg.Point(0, 0).buffer(.262, 24).difference(so.unary_union([affinity.rotate(affinity.scale(sg.Point(.205, 0).buffer(.024, 6), .75, 1.15), 36 * k + 18, origin=(0, 0)) for k in range(10)]))
     if front:
@@ -536,20 +598,31 @@ for e, z in (("f", -AXLE), ("r", AXLE)):
     PIV[e] = (outer - .111, STANDS, z)
     for finish, (v, n, f) in wheel(e == "f"):
         v = v * [1, 1, 1] + [outer, STANDS, z]
-        v[:, 1] = np.maximum(v[:, 1], 0)
+        if e == "f" and finish == "rubber":
+            # At traffic steering lock leave an estimated 6 mm beyond the
+            # planted tyre. The saloon floor and steps stop at the same wall.
+            steering_wall = wheels.planted_inboard(v, PIV[e], 2 * AXLE, lock=.60) - .006
         H.put(f"wheel-{e}r", finish, (v, n, f))
+well_wall = {-AXLE: steering_wall, AXLE: .80}
 for w, z in ((wellF, -AXLE), (wellR, AXLE)):
     q = panels.even(A(w.exterior.coords)[:-1], .06)
-    q = np.roll(q, -int(np.argmin(q[:, 1])), 0)
     rim = at(q, -.004)
-    G = np.stack([rim, rim * [0, 1, 1] + [.80, 0, 0]])
-    m = face(grid(np.concatenate([G, G[:, :1]], 1)), (1.0, .45, z))
+    # Follow the arch only. Closing the polygon across the lower edge
+    # puts a black plate through the rolling tread.
+    bottom = (rim[:, 1] < STANDS) & (np.abs(rim[:, 2] - z) < .50)
+    order = np.roll(np.arange(len(rim)), -np.flatnonzero(bottom)[0])
+    rim = rim[order[~bottom[order]]]
+    inner = well_wall[z]
+    G = np.stack([rim, rim * [0, 1, 1] + [inner, 0, 0]])
+    m = face(grid(G), (1.0, .45, z))
     H.put("body", "gap", (m[0], m[1], m[2]), (m[0], -m[1], m[2][:, ::-1]))
-    b_ = plate(w.buffer(.02), lambda p, k: np.c_[.80 - np.reshape(k, -1), at(p)[:, 1:]], .01, 0, 1)
+    b_ = plate(w.buffer(.02), lambda p, k: np.c_[inner - np.reshape(k, -1), at(p)[:, 1:]], .01, 0, 1)
     H.put("body", "gap", b_, (b_[0], -b_[1], b_[2][:, ::-1]))
 q = at(np.c_[np.linspace(0, UB, 60), np.interp(np.linspace(0, UB, 60), HEM[np.argsort(HEM[:, 0]), 0], HEM[np.argsort(HEM[:, 0]), 1]) + .03], .03)
 under = sg.Polygon(join_(q[:, [0, 2]], (q[:, [0, 2]] * [-1, 1])[::-1])).buffer(0)
-v2, t2 = fill(under.difference(so.unary_union([sg.box(s * .8 if s > 0 else -1.3, z - .55, 1.3 if s > 0 else -.8, z + .55) for s in (1, -1) for z in (-AXLE, AXLE)])))
+housings = so.unary_union([sg.box(a, z - .55, b, z + .55) for z, inner in well_wall.items()
+                           for a, b in ((inner, 1.30), (-1.30, -inner))])
+v2, t2 = fill(under.difference(housings))
 for y, up in ((.24, -1), (.37, 1)):
     v = np.c_[v2[:, 0], y + (np.clip((v2[:, 1] - 3.3) / 2.0, 0, 1) * .20 if up < 0 else 0 * v2[:, 1]), v2[:, 1]]
     c = np.cross(v[t2[:, 1]] - v[t2[:, 0]], v[t2[:, 2]] - v[t2[:, 0]])[:, 1]
@@ -564,10 +637,15 @@ for x in (-.52, .52):
     v, n, f = plate(sg.box(-.055, -3.0, .055, 4.9), lambda q, k: np.c_[x + q[:, 0], 2.596 - np.reshape(k, -1), q[:, 1]], .012, .004, 1)
     H.put("body", "saloon", (v, n, f), mirror=False)
 raised = 2.05  # behind this the floor is higher, over battery and motor
-block((-1.10, .37, raised), (1.10, .80, 5.15), .02, "floor")
-for z in (-AXLE, AXLE - .0):
-    for s in (1, -1):
-        block((min(s * .70, s * 1.12), .37, z - .55), (max(s * .70, s * 1.12), 1.02 if z < 0 else 1.05, z + .55), .03, "within")
+platform(sg.box(-1.10, raised, 1.10, 5.15).difference(housings), .37, .80, .02, "floor")
+# The saloon steps over the wheels. Build each step from its inboard
+# wall, two ends and a lid. The recess behind the deep rear rim is open.
+for z, high in ((-AXLE, 1.02), (AXLE, 1.05)):
+    inner = well_wall[z]
+    cap = sg.box(inner - .10, z - .55, 1.12, z + .55)
+    walls = cap.difference(sg.box(inner - .01, z - .505, 1.15, z + .505))
+    platform(walls, .37, .98, .012, "within", mirror=True)
+    platform(cap, .98, high, .015, "within", mirror=True)
 
 
 def seat(x, y, z, turn=1):
@@ -579,7 +657,8 @@ def seat(x, y, z, turn=1):
     H.put("body", "seat", tube(path, oval(.205, .022, 14, 4), up=(0, 1, .001)), mirror=False)
     g = A([(-.12, .90), (-.11, 1.0), (-.06, 1.045), (.06, 1.045), (.11, 1.0), (.12, .90)])
     H.put("body", "rail", tube(panels.even(np.c_[x + g[:, 0], y + g[:, 1], np.full(6, z + turn * .285)], .05, False), oval(.013, .013, 6), up=(0, 0, 1)), mirror=False)
-    H.put("body", "within", tube([(x, y, z + .02), (x, y + .42, z + .02)], oval(.05, .10, 8), up=(0, 0, 1)), mirror=False)
+    base = 1.05 if abs(x) > .70 and abs(z + .02 - AXLE) < .55 else y
+    H.put("body", "within", tube([(x, base, z + .02), (x, y + .42, z + .02)], oval(.05, .10, 8), up=(0, 0, 1)), mirror=False)
 
 
 for z in (2.55, 3.35, 4.15):
@@ -598,15 +677,41 @@ for x in (-.42, .42):
     H.put("body", "rail", tube([(x, 2.05, -3.2), (x, 2.05, 4.9)], oval(.016, .016, 8), up=(0, 1, 0)), mirror=False)
     for z in np.arange(-2.9, 2.0, .42):
         H.put("body", "within", tube([(x, 2.05, z), (x, 1.86, z)], oval(.012, .025, 6), up=(0, 0, 1)), mirror=False)
-block((-1.10, .37, -4.25), (-.28, .62, -3.05), .03, "within")  # the driver's step
+platform(sg.box(-1.10, -4.25, -.28, -3.05).difference(housings), .37, .62, .03, "within")  # the driver's step
 block((-1.12, .62, -4.60), (.55, 1.10, -4.18), .06, "within")  # dash
 seat(-.72, .72, -3.45)
 block((-.98, 1.0, -3.22), (-.46, 1.95, -3.10), .05, "seat")
-H.put("body", "lining", plate(panels.rnd(sg.box(-1.12, .62, -.22, 1.35), .04), lambda q, k: np.c_[q, -3.0 + np.reshape(k, -1)], .03, .005, 1), mirror=False)  # the partition behind
-w = A([-.75, 1.40, -4.02])
-tilt = np.radians(28)
-H.put("body", "lip", tube(np.array([w + .23 * A([np.cos(a), np.sin(a) * np.sin(tilt), -np.sin(a) * np.cos(tilt)]) for a in np.linspace(0, 2 * np.pi, 33)[:-1]]), oval(.015, .015, 8), up=(0, 1, .3), closed=True), mirror=False)
-H.put("body", "lip", tube([w, w + [0, -.45, -.18]], oval(.05, .05, 8), up=(0, 0, 1)), mirror=False)
+partition = sg.box(-1.12, .62, -.22, 1.35).difference(sg.box(-1.20, .60, .10 - steering_wall, 1.02))
+H.put("body", "lining", plate(panels.rnd(partition, .04), lambda q, k: np.c_[q, -3.0 + np.reshape(k, -1)], .03, .005, 1), mirror=False)  # the partition behind
+
+
+def steering(recipe):
+    """Fit the rim to the driver's grip, about a fixed seat and column foot."""
+    spec = recipe["steering"]
+    radius = spec["radius"]
+    width, height, reach = spec["grip"]
+    if not 0 < width < radius:
+        raise ValueError("Steering wheel too small for the driver's grip")
+    angle = np.radians(spec["inclination"])
+    across = A([1., 0., 0.])
+    up = A([0., np.sin(angle), -np.cos(angle)])
+    axis = np.cross(across, up)
+    centre = A(recipe["driver"]) + [0., height, reach] - np.sqrt(radius**2 - width**2) * up
+    a = np.linspace(0, 2*np.pi, 48, endpoint=False)
+    path = centre + radius * (np.cos(a)[:, None]*across + np.sin(a)[:, None]*up)
+    yield tube(path, oval(.015, .015, 8), up=axis, closed=True)
+    foot = A(spec["foot"])
+    yield tube([foot, foot + [.01, .22, .065], centre - .115*axis, centre], oval(.046, .046, 10), up=(1, 0, 0))
+    boss = [oval(a, b, 12, 3.) for a, b in ((.043, .039), (.074, .059), (.074, .059), (.069, .054))]
+    yield tube(centre + A([-.049, -.018, .009, .015])[:, None]*axis, boss, up=up)
+    for angle in np.radians((102, -102, 180)):
+        spoke = across*np.sin(angle) + up*np.cos(angle)
+        section = np.stack([oval(a, .011, 8, 3.) for a in (.030, .019, .015)])
+        points = centre + A([.039, .115, radius-.004])[:, None]*spoke - A([.008, .004, 0.])[:, None]*axis
+        yield tube(points, section, up=axis)
+
+
+H.put("body", "lip", *steering(json.loads((HERE / "recipe.json").read_text())), mirror=False)
 
 
 def flat_on(q0, q1):

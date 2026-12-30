@@ -1,5 +1,6 @@
 """Everything else that hangs on the frame: seat, grab rail, rear lamp, engine, exhaust, chain case, pedals, swing arm with the rear wheel, springs, flap, stands and decals."""
 from kit import *
+from vehicles import special_lamps as lamps
 import pickle
 
 import shapely
@@ -70,8 +71,16 @@ for px in ((540, 893), (640, 918)): H.put("body", "black", plate(sg.box(-.0200, 
 # ---------------------------------------------------------------- rear lamp: red glass round the whole tail, a clear signal in each side
 glass = TAIL.over(full(TAIL)).buffer(-.0006)          # shrunk after the halves are joined, else they do not meet and only one is built
 assert glass.bounds[1] < -.1 and glass.bounds[3] > .1
-H.put("body", "cover", TAIL.slab(glass, .0010, .0112, 0, .02, 1))
-H.put("body", "lens", TAIL.slab(glass, .0022, -.0012, .0010, .010, 2))
+# A backing under the reflectors. The shoulder curls through less
+# than a millimetre near the top, so a constant 10 mm normal offset
+# doubles back onto itself. Recess a shallower copy in the housing.
+u0, _, u1, v1 = glass.bounds
+q = np.stack(np.meshgrid(np.linspace(u0, u1, 23), np.linspace(0., v1, 18), indexing="ij"), -1)
+panel = TAIL.at(q.reshape(-1, 2)).reshape(23, 18, 3)
+panel[:, 0, 0] = 0.
+back = (panel-[0., .75, .85])*[.98, .74, 1.08] + [0., .7435, .8270]
+H.put("body", "cover", face(grid(back), (0., .75, 1.10)), mirror=True)
+H.put("body", "lens", lamps.wrap_lamp(TAIL, glass, .0022, -.0012, .0010, .006))
 SIG_PX = ((290, 902), (330, 893), (405, 926), (447, 975), (440, 992), (385, 985), (340, 962), (308, 925))
 sig = panels.rnd(TAIL.loop(TAIL.seen("side", A(SIG_PX, float)), 0), .004)
 under = lambda d: (lambda q, z: TAIL.spread(q, np.reshape(z, (-1, 1)) - d))
@@ -317,7 +326,7 @@ decal("decal", st(.0021, (868, 1078), (922, 1062), (1022, 1066), (1068, 1104), (
 K0 = Q((1300, 1945), x=.100)[0]
 K1 = Q((1062, 2004), x=.112)[0]
 H.put("body", "frame", tube(line(K0, lerp(K0, K1, .8), K1 + [.010, 0, 0], n=10), .0105, 8), bar(np.stack([K1 + [.006, .004, -.016], K1 + [.012, -.002, .022]]), oval(.010, .007, 8, 4), up=(1, 0, 0)), mirror=True)
-H.put("body", "frame", tube([lerp(K0, K1, .35) * [-1, 1, 1], lerp(K0, K1, .35)], .0090, 8), tube([K0 * [-1, 1, 1], K0], .0110, 8), plate(poly(zy((1282, 1905), (1410, 1890), (1412, 1972), (1290, 1978), x=.10), r=.004), lay(.1040), .0050, .001, 1), plate(poly(zy((1282, 1905), (1410, 1890), (1412, 1972), (1290, 1978), x=.10), r=.004), lay(-.0990), .0050, .001, 1))
+H.put("body", "frame", tube([lerp(K0, K1, .25) * [-1, 1, 1], lerp(K0, K1, .25)], .0090, 8), tube([K0 * [-1, 1, 1], K0], .0110, 8), plate(poly(zy((1282, 1905), (1410, 1890), (1412, 1972), (1290, 1978), x=.10), r=.004), lay(.1040), .0050, .001, 1), plate(poly(zy((1282, 1905), (1410, 1890), (1412, 1972), (1290, 1978), x=.10), r=.004), lay(-.0990), .0050, .001, 1))
 H.put("body", "metal", bolt(K0 + [.0040, 0, 0], [1, 0, 0], .0095, .006), spring(Q((1245, 1955), x=.114)[0], Q((1165, 1990), x=.116)[0], 10, .0075, .0016, 8, 4))
 LEAN = 0.17
 P0 = A([-.1250, .1560, .0900])
@@ -348,8 +357,9 @@ for skin, on_, d in ((FLANK, FLANK_ON, .0100),):
     ahead_ = FLANK.on(A([[.12, .60, .200], [.12, .601, .200]]))[0, 0]          # further ahead the flank lies on the cover below and needs none
     m = skin.cut(panels.big(on_.buffer(-.010).intersection(sg.box(-9, -9, ahead_, 9))), gap=0, inset=d, radius=.0005, depth=.001, cell=.05, step=.03)
     H.put("body", "black", (m[0], -m[1], m[2][:, ::-1]), mirror=True)
+# Clearance for the rear tyre as the frame pitches and settles.
 g_a = np.radians(np.linspace(38, 176, 26))
-rad_ = np.interp(np.degrees(g_a), [38, 60, 176], [.312, .318, .305])
+rad_ = np.interp(np.degrees(g_a), [38, 60, 176], [.320, .326, .313])
 G = np.stack([np.stack([A([.0560 * s, HUB[1] + (r - .022 * abs(s) ** 4) * np.sin(t), HUB[2] + (r - .022 * abs(s) ** 4) * -np.cos(t)]) for s in np.linspace(-1, 1, 11)]) for t, r in zip(g_a[g_a < np.radians(94)], rad_)])
 H.put("body", "black", face(grid(G), (0, .9, .2)))
 # Across between the leg shields hangs a dark sheet, else one looks through the bike from the front.
@@ -359,10 +369,16 @@ G = np.stack([A_ + [s * .136, 0, .03 * s * s] for s in np.linspace(-1, 1, 9)], 1
 H.put("body", "black", face(grid(G), (0, 0, -1)))
 H.put("body", "black", plate(poly(zy((1190, 1080), (1480, 1200), (1540, 1290), (1400, 1310), (1150, 1240), (1000, 1100)), r=.004), lambda q, h: np.c_[.0720 + np.reshape(h, -1), q[:, 1], q[:, 0]], .1440, .004, 1, .05))
 
-if __name__ == "__main__":
+def write_rest():
     pickle.dump(dict(H), open(WORK / "rest.pkl", "wb"))
     json.dump(dict(stand=dict(pivot=P0.tolist(), axis=turn_axis.tolist(), angle=turn, foot=toe.tolist(), lean=LEAN), plate=dict(center=(MIDP + back * .003).tolist(), tilt=-float(np.arctan2(back[1], back[2]))), arm=PIV.tolist(), wheel=HUB.tolist()), open(WORK / "rest.json", "w"), indent=1)
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
+    views = asked("side", "t5", "cat")
+    if not views: return
     for name in ("head", "body"):
         for k, v in pickle.load(open(WORK / f"{name}.pkl", "rb")).items(): H.setdefault(k, []).extend(v)
-    for v in asked("side", "t5", "cat"): sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+    for v in views: sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+
+
+if __name__ == "__main__":
+    write_rest()

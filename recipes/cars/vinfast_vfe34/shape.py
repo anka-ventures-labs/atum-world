@@ -6,7 +6,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "measure"), str(HERE.parents[2] / "tools")]
 from scipy.interpolate import PchipInterpolator, CubicSpline
-from vehicles import skim
+from vehicles import common_cars, skim
 from vehicles.sheet import resample
 from relief import Relief
 from space import VIEW, side_of, traces, Mirrored
@@ -227,7 +227,13 @@ def bonnet(side_):
     s.quiet = (.08, .08)
     miss = s.fit(P, W * 4, folds=folds, centre=("u0",), stiff=(.03, .03))
     print("bonnet: points mm", np.percentile(miss * 1000, [50, 80, 95, 100]).round(1), "left out", s.left_out)
-    return s
+    return common_cars.centreline(s, across_first=True)
+
+
+def screen_foot():
+    cw = plane_at("S", [(1893, 288)], 0, 0.0)[0]
+    edge = M["wtip"] * [.93, 1, 1] + [0, .012, -.06]
+    return resample(A([edge, [.45, 1.150, -1.165], [0, cw[1], cw[2]]]), 40)
 
 
 def screen():
@@ -236,7 +242,8 @@ def screen():
     P = np.concatenate([put("screen_side", 60), put("screen_top", 40), top])
     miss = s.fit(P, np.r_[np.full(100, 8.), np.full(len(top), 8.)], centre=("u0",), stiff=(1e-1, 1e-1))
     print("screen: points mm", np.percentile(miss * 1000, [50, 80, 95, 100]).round(1))
-    return s
+    return common_cars.screen(s, screen_foot(), L["screen_top"], L["screen_side"],
+                              curvature=.255, across_first=True)
 
 
 def roof():
@@ -248,7 +255,7 @@ def roof():
     out = [edge("F", row, (440, 200), lambda q: q[:, 1] > 1.5, weight=.5)]
     miss = s.fit(P, W, outlines=out, centre=("u0",), stiff=(3e-2, 3e-2), soft=lambda u, v: np.where((u > .38) & (v > 1.2), .003, 1.))
     print("roof: points mm", np.percentile(miss * 1000, [50, 80, 95, 100]).round(1), [round(float(np.nanmean(np.abs(m)) * 1000), 1) for m in s.miss])
-    return s
+    return common_cars.centreline(s, across_first=True)
 
 
 def rearglass():
@@ -258,7 +265,7 @@ def rearglass():
     P = np.concatenate([put("glass_r", 60, 0, .85), top])
     miss = s.fit(P, np.full(len(P), 8.), centre=("u0",), stiff=(1e-1, 1e-1))
     print("rear glass: points mm", np.percentile(miss * 1000, [50, 80, 95, 100]).round(1))
-    return s
+    return common_cars.centreline(s, across_first=True)
 
 
 def load():

@@ -8,7 +8,7 @@ from shape import A, K, L, WORK, np, put, resample
 from vehicles import panels, wheels
 from vehicles.outside import Heap, Skin, block, bowl, cover, each, lamp, mirror, outline, outward, panel, past, plate, raised, ridged, strip, tidy, tube
 from vehicles.shapes import ease, even, face, grid, lerp, nrm, oval, skin
-S = Sh.load(); H = Heap(); AXLE, TYRE = 1.35, .712                  # 225/55 R19 is .730 across; under the car's weight its middle stands .355 high
+S = Sh.load(); H = Heap(); AXLE, TYRE = 1.35, .712                  # estimated loaded hub height .356 m for the 225/55 R19
 B, HB, RF, WS, HA = Skin(S["hull"], (.46, -2.10, 2.05)), Skin(S["bonnet"]), Skin(S["roof"]), Skin(S["screen"]), Skin(S["glass"])
 U, V = B.size; PAINT = dict(gap=.0036, cell=.014, step=.008)
 def px(view, *p, sk=B): return sk.lay(K[view], p)

@@ -4,7 +4,7 @@ import json, os, pickle, sys
 from pathlib import Path
 import numpy as np
 HERE = Path(__file__).resolve().parent; sys.path[:0] = [str(HERE.parents[2] / "tools")]
-from vehicles import pack
+from vehicles import common_cars, common_cars_glass, pack
 WORK = Path(os.environ.get("WORK", ".")); ASSET = Path(os.environ.get("ASSET", HERE.parents[2] / "assets/cars/kia_morning")); TYRE = .4064 + 2 * .195 * .45
 r4 = lambda q: [round(float(x), 4) for x in q]; PAINTS = json.loads((HERE / "measured/paints.json").read_text())
 glass = lambda p, **k: dict(kind="glass", passes=p, **k); trim = lambda c, r, m=0., **k: dict(kind="trim", pigment=c, rough=r, metal=m, **k); lamp = lambda c, g, **k: dict(kind="lamp", pigment=c, glow=g, rough=.2, **k)
@@ -24,8 +24,23 @@ if __name__ == "__main__":
     kept, fast = "kept" in sys.argv, "fast" in sys.argv
     if fast: np.savez(WORK / "bake-none-open.npz", none=np.zeros(1))
     H = pickle.load(open(WORK / "body.pkl", "rb")); info = json.loads((WORK / "body.json").read_text())
-    tol = dict(paint=.00031, roof=.0004, rubber=.0011, rim=.0008, rimdark=.0009, smoke=.0009, drl=.0006, metal=.0010, trim=.0007, black=.0010, within=.004, chrome=.0005, gloss=.0006, tint=.0006, windscreen=.0005, rearscreen=.0005, lens=.0010, tail=.0008, brake=.0010, reverse=.0008, silver=.0009, grille=.0006, reflector=.0005)
-    count = pack.write(H, str(WORK / "body.glb"), error=tol, turn=dict.fromkeys(("gloss", "black",), .02), mirrors=("paint", "roof", "tint", "windscreen", "rearscreen",), tone=dict(paint=.003, roof=.003, black=.0015, trim=.001), rounded=CURVED,
+    tol = dict(paint=.00031, roof=.0004, rubber=.0011, rim=.0008, rimdark=.0009, smoke=.0009, drl=.0006, metal=.0010, trim=.0007, black=.0010, within=.0015, chrome=.0005, gloss=.0006, tint=.0006, windscreen=.0005, rearscreen=.0005, lens=.0010, tail=.0008, brake=.0010, reverse=.0008, silver=.0009, grille=.0006, reflector=.0005)
+    # The taller replacement also reaches the projecting gloss bar.
+    # Allow another 3 mm out from the measured bumper and refit the seat.
+    plates = [dict(center=[0, .448, round(float(info["front"]) - .003, 3)], size=[.52, .11], tilt=0., front=True), dict(center=[0, .510, round(float(info["rear"]), 3)], size=[.33, .165], tilt=0., front=False)]
+    common_cars.plate_mounts(H, plates)
+    highlights = common_cars.highlights(
+        H, info["pivots"], bonnet=(-1.68, -1.28),
+        pull_finish="gloss", pulls=((.059, .871, .220), (1.002, .934, .230)),
+        panels=((-.66, .07, .55, .79), (.32, .84, .55, .79)))
+    common_cars_glass.side_panes(H, highlights["held"])
+    # A chord across the dark liner took back over 2 mm of the room
+    # above the steered tyre. Preserve only the crown of each front well.
+    highlights["held"]["within"] = common_cars.liner_band(
+        H, info["pivots"]["f"], across=(.42, .73), height=(.56, .64))
+    header = json.loads((HERE / "measured/lines.json").read_text())["ws_top"]["at"]
+    common_cars.header_liner(H, highlights["held"], header)
+    count = pack.write(H, str(WORK / "body.glb"), **highlights, error=tol, turn=dict.fromkeys(("gloss", "black",), .02), tone=dict(paint=.003, roof=.003, black=.0015, trim=.001), rounded=CURVED,
         shade=dict(clear=["windscreen", "tint", "rearscreen", "lens"], ground=[-.76, -1.84, .76, 1.67], alone=["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"], samples=int(os.environ.get("SAMPLES", 96))), kept=kept or fast, tmp=str(WORK / ("bake-none" if fast else "bake-body")), covered=.02)
     c = {}
     for n, k in count.items(): c[n.split("_")[1]] = c.get(n.split("_")[1], 0) + k
@@ -33,7 +48,7 @@ if __name__ == "__main__":
     S = dict(version=1, id="kia_morning", units="metres, X right, Y up, -Z forward, origin on the ground between the axles")
     S["size"], S["ends"] = [round(float(np.ptp(V[:, 2])), 3), round(float(np.ptp(W[:, 0])), 3), round(max(float(m[0][:, 1].max()) for (p, f), ms in H.items() if f == "roof" for m in ms), 3)], [round(float(-V[:, 2].min()), 3), round(float(V[:, 2].max()), 3)]
     S["parts"], S["finishes"] = parts(info["pivots"]), None
-    S["plates"] = [dict(center=[0, .448, round(float(info["front"]), 3)], size=[.52, .11], tilt=0., front=True), dict(center=[0, .510, round(float(info["rear"]), 3)], size=[.33, .165], tilt=0., front=False)]
+    S["plates"] = plates
     S["lights"] = dict(own_turns=["f", "r"], day=True, beam=dict(at=[0, .76, -1.91], reach=28., low=.20), glow=dict(front=[.56, .77, -1.60], rear=[.66, .90, 1.56]))
     S["driver"] = [-.32, 1.20, .08]
     SOURCE = dict(title="Kia Morning GT-Line, measured in photographs", author="Atum World", page="https://github.com/anka-ventures-labs/atum-world/tree/main/recipes/cars/kia_morning", licence="the engine's own", how="Drawn from published sizes and five photographs of one car with solved cameras, by the recipe on that page")

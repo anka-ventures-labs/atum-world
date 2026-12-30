@@ -1,5 +1,6 @@
 """Everything else that hangs on the frame: seat, rail, lamps, badges, footrests, motor wheel, its brake and covers, springs, flap, stands, liners."""
 from kit import *
+from vehicles import special_lamps as lamps
 import pickle
 
 import shapely
@@ -108,7 +109,7 @@ H.put("body", "gloss", SHIELD.cut(TURN.buffer(.003), gap=0, inset=.0085, radius=
 lens_ = LENS.buffer(-.0012).difference(TRIM.buffer(.0004))
 lens_ = panels.big(lens_)
 # Eight bowls under a clear lens.
-glass, bowls = SHIELD.lamp(lens_, .0012, .0070, (.013, .030), bowl=.9, h=.005)
+glass, bowls = lamps.lamp(SHIELD, lens_, .0012, .0070, (.013, .030), bowl=.9, h=.005)
 H.put("body", "lens", glass, mirror=True)
 H.put("body", "turn-fr", bowls, mirror=True)
 
@@ -428,7 +429,11 @@ arc_ = np.c_[0 * a, AX[1] + rad * np.sin(a), AX[2] + rad * np.cos(a)]
 half = np.interp(np.degrees(a), [4, 15, 40, 62], [.040, .062, .078, .085])
 n_ = nrm(arc_ - AX)
 xs = np.linspace(-1, 1, 13)
-S_G = np.stack([arc_ + np.c_[half * s, 0 * a, 0 * a] - n_ * (.030 * abs(s) ** 4) for s in xs], 1)
+# Keep the measured edges of the flap. The centre of its hidden blade
+# needs enough crown for the rear tread and the compression of the body.
+crown = np.interp(np.degrees(a), [4, 13, 30, 62], [0., .004, .014, .020])
+S_G = np.stack([arc_ + np.c_[half * s, 0 * a, 0 * a]
+                + n_ * (crown * (1 - s**4) - .030*s**4)[:, None] for s in xs], 1)
 H.put("body", "black", face(grid(S_G), (0, .9, 3)))
 v, n, f = face(grid(S_G - n_[:, None] * .003), (0, .9, 3))
 H.put("body", "black", (v, -n, f[:, ::-1]))
@@ -488,13 +493,19 @@ low = even(np.vstack([BAND_FRONT[BAND_FRONT[:, 0] <= .102], (BAND_FRONT[BAND_FRO
 H.put("body", "black", face(grid(np.stack([G[::-1], low])), (0, .1, -2)))
 H.put("body", "black", plate(sg.Polygon(ZY((.10, .16), (.33, .16), (.36, .27), (.42, .36), (.40, .56), (.10, .55))), lambda q, h: np.c_[.110 + np.reshape(h, -1) + 0 * q[:, 0], q[:, 1], q[:, 0]], .22, .002, 1))
 # Over the wheel, and behind the seat's nose.
-H.put("body", "black", plate(sg.Polygon(ZY((.40, .40), (.50, .455), (.62, .500), (.76, .515), (.86, .500), (.90, .490), (.90, .505), (.76, .530), (.60, .520), (.40, .43))), lambda q, h: np.c_[.095 + np.reshape(h, -1) + 0 * q[:, 0], q[:, 1], q[:, 0]], .19, .002, 1))
+H.put("body", "black", plate(sg.Polygon(ZY((.40, .40), (.50, .462), (.62, .507), (.76, .522), (.86, .500), (.90, .490), (.90, .505), (.76, .537), (.60, .527), (.40, .43))), lambda q, h: np.c_[.095 + np.reshape(h, -1) + 0 * q[:, 0], q[:, 1], q[:, 0]], .19, .002, 1))
 
-if __name__ == "__main__":
+def write_rest():
     pickle.dump(dict(H), open(WORK / "rest.pkl", "wb"))
     json.dump(dict(stand=dict(pivot=P0.tolist(), axis=turn_axis.tolist(), angle=turn, foot=toe.tolist(), lean=LEAN), plate=dict(center=(MIDP + back3 * .001).tolist(), tilt=-float(np.arctan2(back3[1], back3[2]))), arm=[0, .2170, .3570], wheel=AX.tolist()), open(WORK / "rest.json", "w"), indent=1)
     print(open(WORK / "rest.json").read().replace("\n", " "))
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
+    views = asked("d_right", "cover", "display", "red_right", "autocar", "black_rear", "grey_rear")
+    if not views: return
     for name in ("head", "body"):
         for k, v in pickle.load(open(WORK / f"{name}.pkl", "rb")).items(): H.setdefault(k, []).extend(v)
-    for v in asked("d_right", "cover", "display", "red_right", "autocar", "black_rear", "grey_rear"): sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+    for v in views: sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+
+
+if __name__ == "__main__":
+    write_rest()

@@ -49,8 +49,9 @@ Allow several GB of memory. See the timing notes below.
 
 1. Start with the published 2.840 m wheelbase and 245/45 R20 tyres. The four hub marks must agree in height and
    station within 5 mm. The 1.604 m track, 358 mm loaded axle height, 440 mm arch radius and rim width are estimates.
-2. Form the tray and liners around the wheel envelopes. At an estimated 0.63 radians of inside lock the front
-   inner wall allows another 15 mm. The floor and liners represent the visible underside. Hidden structural
+2. Form the tray and liners around the wheel envelopes. At 0.62 radians of steering input the inner wheel
+   turns 0.72959 radians. Round this to 0.73 for the layout and sweep the tyre through pitch, roll and heave
+   with `RunningGear.planted_wall`. The floor and liners represent the visible underside. Hidden structural
    members, suspension kinematics and battery internals are outside the model.
 3. Fit the wall, bonnet, glass and roof from the existing measured lines. Cut the roof channel through the
    hatch seam. Round and inset the whole glass opening before mirroring the halves. Sample the seal at most
@@ -69,8 +70,12 @@ Allow several GB of memory. See the timing notes below.
    four outer sidewalls point away from the hubs before evaluating the appearance of the rubber.
    The head-on projector test samples every 2 mm and requires more than 80% of each beam to be visible.
    `godot --headless --path . --script tests/vf7.gd` also checks the running car at 13 steering inputs.
-   It measures actual tyre vertices against the inner walls at normal ride height. The box swept in step 2
-   includes the empty space at the rounded shoulder, so its prediction is conservative.
+   At each input check the actual tyre vertices level and at eight combinations of pitch, roll and heave.
+   Repeat with the old pivot at road level, without the spring travel limit. The previous inner panel
+   interfered by 44.4 mm in this extreme sweep. The corrected panel leaves 17.3 mm in the same test.
+   The fitted axle-end working travel of 55 mm is an estimate. Also run
+   `python3 -m tools.vehicles.arches assets/cars/vinfast_vf7 --dense --lock .62` for the full sprung shell.
+   It tests other points than this inner-panel check and includes all wheel rotations.
    The shoulder check compares neighbouring heights in 51 cross sections a side at 1 mm spacing across
    the bonnet and wing. A stiffer early fit left a visible dark step of 35 mm. Keep it below 15 mm.
    The fitted version measures 9.8 and 9.5 mm. At `3664852` these were 9.9 and 9.5 mm.
@@ -308,9 +313,16 @@ They measure surface direction independently of the scene, gloss and sky.
   curvature penalty and the `g7` outline, keeping both edges fixed. In the
   middle metre, look down at 101 sections. Over 30 steps of 20 mm in plan,
   the reflected angle now turns by 0.248–0.874° per step. The maximum
-  observed contact offset over 2,706 wiper samples is 0.36 mm. The four
+  observed contact offset over 10,530 wiper samples is 0.32 mm. The four
   upper edge projections still disagree, with median vertical errors of
   3.3, 8.4, 9.1 and 24.6 pixels in `g4`, `high`, `mias` and `far`.
+
+The 33 × 13 rain grid in `body.py` stops 1 mm inside the rounded rim at
+both pillars. Previously 17 edge points fell outside the packed pane.
+All 429 points now hit it, within 0.43 mm. The glass itself and the blade
+lengths are unchanged. The release command above regenerates the grid.
+Run `godot --headless --path . --script tests/vf7.gd -- "$work/release/vinfast_vf7"`
+to probe that release at 81 positions and 65 places on each blade.
 
 The raw 90th percentile went from 8.93 to 8.96 mm. After packing, the same
 660 outline samples went from 8.75 to 8.57 mm. The median went from 3.14 to

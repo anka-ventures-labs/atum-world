@@ -18,7 +18,7 @@ maker. The pages could not be opened from here, so neither licence nor year coul
 | `build.sh` | All of it in a folder of your choice, and the light copy for traffic |
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/toyota_vios/build.sh ~/vios-build
+PYTHON=~/car-env/bin/python ATUM_OCCLUSION=cpu SAMPLES=128 sh recipes/cars/toyota_vios/build.sh ~/vios-build
 ```
 
 `measure/` needs the photographs as PNG in the folder `PHOTOS`, named as in `photographs.json`. The build does not.
@@ -41,3 +41,20 @@ PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/toyota_vios
 - **Invented:** underside, wheel wells, what is behind the glass. The name is in plain strokes, not in the maker's letters.
 - **Which face Hanoi has most** is open: 48 street photographs of Hanoi from 2024 to 2026 were looked at in small size, and no Vios was made out in them. The two photographs marked as Viet Nam show the
   face of 2023, with another grille.
+
+## Surface checks
+
+The bonnet and wing were fitted independently to the measured bonnet line.
+Projecting the same guide onto them revealed a step of up to 21 mm above
+the front wheel. Both sheets now use a local correction at that guide before
+the headlamp and panels are cut. The inner bonnet ridge keeps its traced path
+and estimated 6 mm height with a broader crown. The released mesh test looks
+across both joins at 45 degrees, including the top of the lens.
+
+The original front plate stood 15 mm ahead of the bumper. Bring its centre
+that far back and fit a support against the grille. The rear backing fits
+the existing inclined plate plane. Plate mounts are estimates from the
+assembled bumper and tailgate. Body length and both extremities stay fixed.
+
+See the [common exterior workflow](../../../tools/vehicles/common_cars.md)
+for the build settings, estimates and tests on the released meshes.

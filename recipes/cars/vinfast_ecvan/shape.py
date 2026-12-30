@@ -7,7 +7,7 @@ from scipy.interpolate import CubicSpline
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools"), str(HERE / "measure")]
 import firm
-from vehicles import panels, skim, survey
+from vehicles import common_cars, panels, skim, survey
 from vehicles.crease import Creased
 from vehicles.outside import Skin
 from vehicles.panels import Flat
@@ -71,7 +71,8 @@ def windscreen(fit=True):
     s = Relief(lambda u, v: (np.c_[v, o[1] + d[1] * u, o[2] + d[2] * u], np.tile(n, (len(u), 1))), np.linspace(-.05, .78, 60), np.linspace(0, .80, 60), (0, .8, 0)); s.square = 2e3; f = Fit()
     if not fit: return s
     for y in np.linspace(1.13, 1.68, 12): x = np.linspace(.001, .78, 14); f.add(np.c_[x, np.full(14, y), firm.screen(x, np.full(14, y))])
-    return f.run("screen", s, stiff=(1e-2, 1e-2), centre=("v0",))
+    f.run("screen", s, stiff=(1e-2, 1e-2), centre=("v0",))
+    return common_cars.screen(s, L["ws_low"], L["ws_top"], L["ws_side"], curvature=.240)
 BON = GROOVE = None
 def lines(h):
     """Lines that need the finished hull: the bonnet's side seam, and the roof's groove from the windscreen's corner to the tailgate."""

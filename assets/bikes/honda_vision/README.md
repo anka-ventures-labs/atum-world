@@ -33,4 +33,6 @@ Five paints, by the names in Honda Viet Nam's catalogue: Bạc đen (silver), Đ
 - **Simplified:** the exhaust's shield is a smooth guard without its edges and row of dots. The folds in flank and shield are softer than Honda's. The lettering is drawn anew, stroke by stroke.
 - **Invented:** the bowls inside the lamps, the dash's figures and needle, what lies behind the openings of the cowl, the underside. Number plates come from the game.
 - **Missing:** the lettering on engine, tyres and warning labels, the smart key's symbols, most cables, rests that fold out, the main stand in use, a turning kick starter, the lid of the pocket in front.
-- `body.glb.bin` has 85,885 triangles, `mid.glb.bin` 6,000 and `far.glb.bin` 1,500.
+- The traffic copies aim for 6,000 and 1,500 triangles. Inspect the full body for the paired rows of the clear lamp covers.
+
+The game allows 20 mm of body travel at each axle. This estimate leaves the rolling tyres room under the sprung body. See `recipes/bikes/honda_vision/README.md` for the clearance checks.

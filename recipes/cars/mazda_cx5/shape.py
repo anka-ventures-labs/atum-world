@@ -7,7 +7,7 @@ from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter1d as calm
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools"), str(HERE / "measure")]
-from vehicles import panels, skim, survey
+from vehicles import common_cars, panels, skim, survey
 from vehicles.crease import Creased
 from vehicles.outside import Skin
 from vehicles.panels import Flat
@@ -80,7 +80,7 @@ COWL = A([(x, 1.128 + .012 * x, -1.010 + .342 * x * x) for x in np.linspace(0, .
 def ridges(s):
     """One soft ridge on each side of the bonnet, from the pillar to the corner of the panel in front of it."""
     q = smooth(Skin(s).on(A([(.50, 1.13, -.95), (.52, 1.09, -1.25), (.52, 1.03, -1.60), (.51, .97, -1.92), (.50, .92, -2.18)])), .08)
-    return Creased(s, [dict(line=q, high=ease([0, .2, .8, 1], [0, .008, .009, .006]), wide=(.14, .10), sharp=.016)])
+    return Creased(s, [common_cars.ridge(line=q, high=ease([0, .2, .8, 1], [0, .008, .009, .006]), wide=(.14, .10), sharp=.016)])
 def bonnet(fit=True):
     s = flat(-2.36, -.70, .98, (130, 72)); f = Fit()
     if not fit: return s
@@ -104,7 +104,9 @@ def pane(o, d, n, long, wide, *edges, name):
     return f.run(name, s, stiff=(5e-2, 2e-2), centre=("v0",))
 EDGE = A([(.664, 1.285, 1.848), (.640, 1.345, 1.812), (.608, 1.415, 1.755), (.572, 1.481, 1.695), (.545, 1.520, 1.660)])      # where the rear window meets the black piece beside it
 SCREEN = ((0, 1.12, -1.03), (0, .43, .74), (0, .74, -.43), .96, .80); GLASS = ((0, 1.53, 1.77), (0, -.30, .285), (0, .285, .30), .50, .74)
-def screen(fit=True): return pane(*SCREEN, *([(put("ws_side"), 2), (put("ws_top", 50), 2), (COWL, 1)] if fit else []), name="screen")
+def screen(fit=True):
+    s = pane(*SCREEN, *([(put("ws_side"), 2), (put("ws_top", 50), 2), (COWL, 1)] if fit else []), name="screen")
+    return common_cars.screen(s, COWL, L["ws_top"], L["ws_side"], curvature=.120) if fit else s
 def glass(fit=True): return pane(*GLASS, *([(put("rg_low", 50), 2), (resample(EDGE, 40), 1.5), ([(x, 1.52, 1.785 - .30 * x * x) for x in np.linspace(0, .5, 8)], 1)] if fit else []), name="rear window")
 SURFACES = dict(hull=hull, bonnet=bonnet, roof=roof, screen=screen, glass=glass)
 def load(only=None):

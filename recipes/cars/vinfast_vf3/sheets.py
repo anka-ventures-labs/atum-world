@@ -91,7 +91,13 @@ def house():
     lo, hi = A(lo), A(hi); out = A([(0, 0, -1), (.2, 0, -1), (.4, 0, -1), (.8, 0, -.6), (1, 0, -.2), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, .1), (1, 0, .4), (.7, 0, .7), (.3, 0, 1), (.2, 0, 1), (0, 0, 1)], float); out /= np.linalg.norm(out, axis=1)[:, None]
     bow = A([.026, .025, .014, .008, .008, .009, .008, .008, .008, .008, .006, .004, .004, .006, .010, .013, .014])[:, None]
     rows = [lo + (hi - lo) * t + out * bow * 4 * t * (1 - t) for t in (-.12, 0, .25, .5, .75, 1, 1.025)]
-    return Skin(lofted(rows, np.arange(17), [0, 1, 3, 5, 6], (0, 1.2, .2), 360, 70))
+    S = lofted(rows, np.arange(17), [0, 1, 3, 5, 6], (0, 1.2, .2), 360, 70)
+    # Fit both centre lines square to their mirror plane. The free loft
+    # met the windscreen's other half at an angle of up to ten degrees.
+    net = S.P.reshape(*S.shape, 3)
+    S.fit(np.vstack([net[::2, ::2].reshape(-1, 3), net[0], net[-1]]),
+          centre=("u0", "u1"), rounds=2)
+    return Skin(S)
 
 # ---- roof
 # The black strip along the roof. Its height is the car's outline, on which five photographs agree to about 9 mm (one strays by 25 at the back) if the near strip makes it;

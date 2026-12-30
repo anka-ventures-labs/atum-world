@@ -4,7 +4,7 @@ import json, os, pickle, sys
 from pathlib import Path
 import numpy as np
 HERE = Path(__file__).resolve().parent; sys.path[:0] = [str(HERE.parents[2] / "tools")]
-from vehicles import pack
+from vehicles import common_cars, common_cars_glass, pack, variant
 WORK = Path(os.environ.get("WORK", ".")); ASSET = Path(os.environ.get("ASSET", HERE.parents[2] / "assets/cars/vinfast_limo")); TYRE = .4572 + 2 * .235 * .55
 r4 = lambda q: [round(float(x), 4) for x in q]; TAXI = os.environ.get("CAR") == "vinfast_limo_taxi"; OWN = HERE.parent / "vinfast_limo_taxi" if TAXI else HERE; PAINTS = json.loads((OWN / ("paints.json" if TAXI else "measured/paints.json")).read_text())
 glass = lambda p, **k: dict(kind="glass", passes=p, **k); trim = lambda c, r, m=0., **k: dict(kind="trim", pigment=c, rough=r, metal=m, **k); lamp = lambda c, g, **k: dict(kind="lamp", pigment=c, glow=g, rough=.2, **k)
@@ -26,8 +26,29 @@ if __name__ == "__main__":
     if fast: np.savez(WORK / "bake-none-open.npz", none=np.zeros(1))
     H = pickle.load(open(WORK / "body.pkl", "rb")); info = json.loads((WORK / "body.json").read_text())
     tol = dict(paint=.00025, roof=.00025, rubber=.0009, rim=.0005, rimdark=.0006, trim=.0005, black=.0006, within=.003, chrome=.0004, gloss=.0004, tint=.0005, windscreen=.0004, rearscreen=.0004, lens=.0006, tail=.0004, brake=.0004, silver=.0004, grille=.0002, drl=.0004, reflector=.0004)
-    count = pack.write(H, str(WORK / "body.glb"), error=tol, turn=dict.fromkeys(("gloss", "black"), .02), mirrors=("paint", "roof", "tint", "windscreen", "rearscreen"), tone=dict(paint=.003, roof=.003, black=.0015, trim=.001), rounded=CURVED,
-        shade=dict(clear=["windscreen", "tint", "rearscreen", "lens"], ground=[-.90, -2.3, .90, 2.4], alone=["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"], samples=int(os.environ.get("SAMPLES", 96))), kept=kept or fast, tmp=str(WORK / ("bake-none" if fast else "bake-body")), covered=.02)
+    highlights = common_cars.highlights(
+        H, info["pivots"], bonnet=(-2.07, -1.36),
+        pulls=((-.011, 1.018, .290), (1.121, 1.061, .290)),
+        panels=((-.66, .04, .76, .94), (.3, .89, .79, .96)), repeater_finish="gloss")
+    common_cars_glass.side_panes(H, highlights["held"])
+    highlights["held"]["within"] = common_cars.close_sills(H, edge=(.800, .205), top=.248)
+    # Retain the local shade of the bumper lip below the tailgate.
+    # gate_foot in measured/lines.json spans Y = 0.652–0.663 m.
+    paint = np.vstack([v for v, *_ in H["body", "paint"]])
+    x, y, z = paint.T
+    gate_band = (z > 2.25) & (abs(x) < .66) & (y > .626) & (y < .708)
+    held = highlights["held"]
+    held["paint"] = np.vstack([held["paint"], paint[gate_band]])
+    header = json.loads((HERE / "measured/lines.json").read_text())["ws_top"]["at"]
+    common_cars.header_liner(H, highlights["held"], header)
+    shade = dict(clear=["windscreen", "tint", "rearscreen", "lens"], ground=[-.90, -2.3, .90, 2.4],
+                 alone=["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"], samples=int(os.environ.get("SAMPLES", 96)))
+    if sys.argv[1:2] == ["variant"]:
+        if not TAXI or not sys.argv[2:]:
+            raise ValueError("A variant build needs a taxi and its own node names")
+        shade["targets"] = variant.targets(H, sys.argv[2:], shade["clear"])
+    count = pack.write(H, str(WORK / "body.glb"), **highlights, error=tol, turn=dict.fromkeys(("gloss", "black"), .02), tone=dict(paint=.003, roof=.003, black=.0015, trim=.001), rounded=CURVED,
+        shade=shade, kept=kept or fast, tmp=str(WORK / ("bake-none" if fast else "bake-body")), covered=.02)
     c = {}
     for n, k in count.items(): c[n.split("_")[1]] = c.get(n.split("_")[1], 0) + k
     print(c); V = np.concatenate([m[0] for ms in H.values() for m in ms]); W = np.concatenate([m[0] for (p, f), ms in H.items() for m in ms if f in ("trim", "paint") and not (p.startswith("door") and np.abs(m[0][:, 0]).max() > .96)])

@@ -7,7 +7,7 @@ import shape as Sh
 from shape import A, AXLE, DITCH, K, L, M, T, WORK, put, resample
 from marks import SIDE
 from traces import PIECE
-from vehicles import panels, wheels
+from vehicles import common_cars, panels, wheels
 from vehicles.outside import Heap, Skin, arch, block, bowl, cover, each, lamp, mirror, outline, panel, past, plate, raised, ridged, strip, tidy, tube
 from vehicles.shapes import ease, even, face, grid, lerp, nrm, oval, skin
 S = Sh.load(); H = Heap(); TYRE = .4064 + 2 * .195 * .45
@@ -58,8 +58,16 @@ def bits(finish, g, **k):
 def handle(bar, c, r): return tidy(sg.Polygon(px("a2", *bar)), .004), sg.Point(px("a2", c)[0]).buffer(r, 32)
 hF = handle([(720,535),(735,524),(820,514),(840,519),(838,533),(800,545),(740,553),(723,546)], (782, 536), .037); hR = handle([(1187,490),(1200,480),(1280,472),(1290,479),(1288,490),(1250,500),(1200,508),(1190,501)], (1241, 490), .037)
 for part, door, (bar, cup) in (("door-fr", front, hF), ("door-rr", rear_, hR)):
-    in_ = bowl(cup, .018, .022); panel(H, B, part, "paint", door.difference(cup), **PAINT, **BACK); H.put(part, "paint", B.cut(cup, gap=0, inset=in_, radius=.0004, depth=.001, cell=.006, step=.004)); b = bar.bounds; ridged(H, B, part, "gloss", bar, [(b[0] + .006, (b[1] + b[3]) / 2), (b[2] - .006, (b[1] + b[3]) / 2)], .006, .017, .020, cell=.007, step=.004)
-panel(H, B, "body", "paint", wing, **PAINT, **BACK)
+    in_ = bowl(cup, .018, .022)
+    panel(H, B, part, "paint", door.difference(cup), **PAINT, **BACK)
+    H.put(part, "paint", B.cut(cup, gap=0, inset=in_, radius=.0004, depth=.001, cell=.006, step=.004))
+    H.put(part, "gloss", common_cars.pull(B, bar, in_, rise=.017))
+panel(H, B, "body", "paint", wing, **PAINT, back=0)
+# The lip seals the arch itself. End the 22 mm deep closure behind
+# the wing 5 mm short of that opening, above the fully loaded tyre.
+wing_back = wing.buffer(.004).difference(sg.LineString(ln["arch_f"]).buffer(.005))
+for area in each(wing_back):
+    H.put("body", "within", B.cut(area, gap=0, inset=BACK["back"], cell=.05, step=.03, radius=.001, depth=.002))
 flap = affinity.rotate(affinity.scale(sg.Point(B.on(A([M["fuel"], M["fuel"] + [0, 1e-4, 0]]), n=2)[0]).buffer(1, 32), .062, .082), 0)
 panel(H, B, "body", "paint", quarter, mirror=False, **PAINT, **BACK); left = Heap(); panel(left, B, "body", "paint", quarter.difference(flap), mirror=False, **PAINT, **BACK); panel(left, B, "body", "paint", flap, mirror=False, gap=.003, cell=.014, step=.006)
 for (p, f), ms in left.items():
@@ -68,7 +76,8 @@ for (p, f), ms in left.items():
 step_ = lambda t: (lambda c: c * c * (3 - 2 * c))(np.clip(t, 0, 1)); (cx, cy), (dx, dy) = px("d2", (585, 1050), (440, 1262))
 def sunk(q): x, y = np.asarray(q).T; side = cx + (dx - cx) * np.clip((cy - y) / (cy - dy), 0, 1); return .024 * step_((x - side) / .050) * step_((cy + .003 - y) / .012) * step_((y - dy + .02) / .05)
 refl = tidy(sg.Polygon(px("d2", (585,1084), (600,1050), (900,1047), (935,1056), (950,1070), (950,1084))), .003); clearlens = refl.intersection(sg.box(px("d2", (705, 1065))[0][0], -9, 99, 9)); slit = tidy(sg.Polygon(px("d2", (897,1090), (950,1090), (951,1225), (935,1231), (915,1205), (902,1160))), .004)
-panel(H, B, "body", "paint", rear.difference(refl.union(slit)), **{**PAINT, "cell": .008}, inset=sunk, back=.050, along=[A([(cx - .01, cy - .002), (U - .002, cy - .002)]), A([(cx - .01, cy - .010), (U - .002, cy - .010)])])
+# Leave 10 mm behind the recessed plate seat while clearing the rear tyre.
+panel(H, B, "body", "paint", rear.difference(refl.union(slit)), **{**PAINT, "cell": .008}, inset=sunk, back=.034, along=[A([(cx - .01, cy - .002), (U - .002, cy - .002)]), A([(cx - .01, cy - .010), (U - .002, cy - .010)])])
 bits("reflector", refl.difference(clearlens.buffer(.0005)), inset=.001, radius=.002, depth=.010, cell=.008, step=.004); bits("silver", clearlens, inset=lambda q: .003 + .0012 * np.abs((q[:, 0] / .007) % 1 * 2 - 1), radius=.001, depth=.008, cell=.004, step=.004); cover(H, B, "body", clearlens, -.0008)
 H.put("body", "within", B.cut(slit, gap=0, inset=.022, cell=.02, step=.01, radius=.001, depth=.002)); H.put("body", "black", B.cut(slit.difference(slit.buffer(-.004)), gap=0, inset=.001, radius=.001, depth=.022, cell=.010, step=.005))
 for k in (1130, 1165, 1200): H.put("body", "black", *[B.cut(g, gap=0, inset=.007, radius=.001, depth=.014, cell=.010, step=.006) for g in each(sg.LineString(px("d2", (890, k - 4), (955, k + 2))).buffer(.003, cap_style=2).intersection(slit.buffer(-.002)), 1e-6)])
@@ -88,7 +97,7 @@ n_ = 90; a_ = RF.at(RF.on(L["lip"][:-1], n=n_), .0045); a_ = np.vstack([a_, [[0,
 back_of = lambda t, d=0.: a_ * (1 - t) + b_ * t + [0, -.35 * d, d]; H.put("body", "gloss", face(skin([back_of(0, -.003), back_of(.08), back_of(.5, .002), back_of(1.)], [2, 3, 3]), (0, 1.3, 9)))
 k_ = back_of(0)[:, 0] < .134; q0 = lambda t, d: back_of(t, d)[k_]; e_ = np.clip((.134 - back_of(0)[k_][:, 0]) / .03, 0, 1)[:, None] ** .5; r0, r1 = (lerp(q0(.50, .0035), q0(t, .0035), e_) for t in (.24, .80)); H.put("body", "brake", face(skin([r0, lerp(r0, r1, .5) + [0, 0, .0015], r1], 2), (0, 1.3, 9)))
 # ---------------------------------------------------------------- windscreen and rear glass, with their black borders
-_t, _l = WS.on(L["ws_top"][L["ws_top"][:, 0] > .001]), WS.on(L["cowl"][:-6]); ws = outline(WS.on(L["ws_side"]), _l, [(_l[-1][0], -.02), (_t[-1][0], -.02)], _t[::-1]).intersection(WS.box()); clear = WS.shrunk(ws, .042)
+_t, _l = WS.on(L["ws_top"][L["ws_top"][:, 0] > .001]), WS.on(L["cowl"][:-6]); ws = outline(WS.on(L["ws_side"]), _l, [(_l[-1][0], -.02), (_t[-1][0], -.02)], _t[::-1]).intersection(WS.box()); clear = common_cars.aperture(WS, ws, .042)
 panel(H, WS, "body", "gloss", ws.difference(clear), gap=.003, radius=.001, depth=.010, cell=.03, step=.012, inset=.002, back=0); panel(H, WS, "body", "windscreen", clear.buffer(.001).intersection(WS.box()), gap=0, radius=.0005, depth=.002, cell=.03, step=.012, inset=.0021, back=0)
 rs = outline(ln["glass_side"], seg("lamp_ri", end("glass_side", -1), tu), past(ln["glass_lo"], U, V), past(ln["glass_up"], U, V)[::-1] + [0, .008]).intersection(B.box()); rs = tidy(rs.difference(closed.buffer(.001))); see = B.shrunk(rs, .090).buffer(.03).intersection(B.box())
 panel(H, B, "body", "gloss", rs.difference(see), gap=.003, radius=.001, depth=.010, cell=.03, step=.012, inset=.002, back=0); panel(H, B, "body", "rearscreen", see.buffer(.001).intersection(B.box()), gap=0, radius=.0005, depth=.002, cell=.03, step=.012, inset=.0021, back=0)

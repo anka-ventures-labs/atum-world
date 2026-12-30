@@ -19,8 +19,8 @@ def platform(heap):
     g = GEAR
     front, rear = g.stations.values()
     half = g.track / 2
-    # At 0.54 rad steering input the inside front reaches about 0.625 rad.
-    pocket = g.inner_wall(LAYOUT["steer"], .015)
+    # The body can pitch and roll while the steered front tyres stay planted.
+    pocket = g.planted_wall(LAYOUT["steer"])
     rear_wall = g.inner_wall(0, .110)
     sill = g.body_width / 2 - .100
     inner = g.arch_radius

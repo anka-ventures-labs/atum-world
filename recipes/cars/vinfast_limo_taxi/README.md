@@ -4,7 +4,7 @@ Everything but its colours is in [recipes/cars/vinfast_limo](../vinfast_limo). I
 Make it again after every new build of the Limo Green:
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/vinfast_limo_taxi/build.sh ~/limo-taxi-build
+PYTHON=~/car-env/bin/python ATUM_OCCLUSION=cpu SAMPLES=128 sh recipes/cars/vinfast_limo_taxi/build.sh ~/limo-taxi-build
 ```
 
 **No photograph of a cyan Limo Green was at hand.** That Hanoi's are cyan is taken from the company's other cars. The doors carry bars where two black taxis of the same company in Manila have its sign and telephone number, in white and orange as on a Minio Green in Hanoi.

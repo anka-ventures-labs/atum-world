@@ -7,7 +7,7 @@ from scipy.interpolate import CubicSpline
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools"), str(HERE / "measure")]
 from marks import cameras
-from vehicles import panels, skim
+from vehicles import common_cars, panels, skim
 from vehicles.crease import Creased
 from vehicles.outside import Skin
 from vehicles.panels import Flat
@@ -96,7 +96,8 @@ def screen(fit=True):
     s = Relief(lambda u, v: (np.c_[v, o[1] + d[1] * u, o[2] + d[2] * u], np.tile(n, (len(u), 1))), np.linspace(-.06, 1.05, 76), np.linspace(0, .72, 62), (0, .8, 0)); s.square = 2e3; f = Fit()
     if not fit: return s
     f.add(put("ws_side"), 2); f.add(put("ws_top", 50), 2); f.add(put("cowl", 50), 1.5)
-    return f.run("screen", s, stiff=(5e-2, 2e-2), centre=("v0",))
+    f.run("screen", s, stiff=(5e-2, 2e-2), centre=("v0",))
+    return common_cars.screen(s, L["cowl"], L["ws_top"], L["ws_side"], curvature=.110)
 _z = np.linspace(0, 1, 160); _a, _b = L["ws_top"][0], L["lip"][0]      # the gap between roof and side: its ends are measured, between them it follows the window's upper edge 5 cm further in
 DITCH = np.c_[np.interp(_z, [0, .12, .35, .7, .9, 1], [_a[0], .505, .488, .490, .515, _b[0] - .012]), np.interp(_z, [0, .12, .35, .7, .9, 1], [_a[1] + .003, 1.435, 1.465, 1.452, 1.405, _b[1] + .010]), _a[2] + (_b[2] - .03 - _a[2]) * _z]
 DITCH = np.c_[[np.convolve(np.pad(DITCH[:, k], 16, mode="reflect", reflect_type="odd"), np.ones(33) / 33, "valid") for k in range(3)]].T

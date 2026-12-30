@@ -15,7 +15,7 @@ The seven-seat electric car of Hanoi's taxis. Built from published sizes and nin
 | `build.sh` | All of it in a folder of your choice, and the light copy for traffic |
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/vinfast_limo/build.sh ~/limo-build
+PYTHON=~/car-env/bin/python ATUM_OCCLUSION=cpu SAMPLES=128 sh recipes/cars/vinfast_limo/build.sh ~/limo-build
 ```
 
 `measure/` needs the photographs as PNG in the folder `PHOTOS`, named as in `photographs.json`. The build does not.
@@ -36,3 +36,15 @@ The cyan taxi is made by [vinfast_limo_taxi](../vinfast_limo_taxi) after every n
 - **By eye:** how high the folds stand (where they run is measured), depth of lamps, grille, scoop and vent, ribs in the wheel. The five blades were traced in a photograph turned square to the wheel.
 - **Colours:** Solar Ruby, Infinity Blanc, Jet Black and Summer Yellow have pigments measured on this maker's other cars. The silver is by eye.
 - **Invented:** underside, wheel wells, what is behind the glass. The name on the tailgate is in plain strokes, not in the maker's letters.
+
+## Surface checks
+
+The long doors need separate reflection checks on both sides of the centre pillar.
+The lower press loses its height gradually where it meets the rear door. The
+windscreen keeps its fitted perimeter while the inner ceramic border rounds
+across the middle. At the measured lower edge of the tailgate the reduction keeps the shade
+samples immediately above the bumper. This stops short dark triangles from
+spreading into the light paint. The taxi inherits the glass, wipers and panels.
+
+See the [common exterior workflow](../../../tools/vehicles/common_cars.md)
+for the build settings, estimates and tests on the released meshes.

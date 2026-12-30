@@ -1,5 +1,6 @@
 """Everything else that hangs on the frame: seat, grab handles, lamps, badges, footrests, rear wheel with the motor beside it, springs, flap, stands."""
 from kit import *
+from vehicles import special_lamps as lamps
 import pickle
 
 import shapely
@@ -12,6 +13,7 @@ from shapely import affinity
 from body import ARCH_ED, BOX, DECK, FLANK, FLANK_ON, FRAME, INNER, LAMP, PED, SHIELD, SIGNAL, SILL, TURN, AX, AZ, PIX, SX, along, curved, fr, full, line, p1, s3, s5
 from head import CUTS, FLANGE, brake_disc, cast_wheel, ring_, wheels
 from vehicles import panels
+from vehicles.special_scooters import mudguard
 from vehicles.shapes import even, face, grid, join, lerp, nrm, oval
 from vehicles.twowheel import Skin, bar, bolt, grooves, lathe, limb, loft, melt, plate, reflector, skinned, spring, tube, tyre, word
 
@@ -86,7 +88,7 @@ for z, y, x in ((.5250, .7420, .1620), (.6100, .7690, .1420)): H.put("body", "bl
 
 # ---------------------------------------------------------------- lamps
 def clear(skin, loop, finish, back="gloss", **k):
-    glass, bowls = skin.lamp(loop.buffer(-.0014), .0014, .0070, **k)
+    glass, bowls = lamps.lamp(skin, loop.buffer(-.0014), .0014, .0070, **k)
     H.put("body", "lens", glass, mirror=True)
     H.put("body", finish, bowls, mirror=True)
     H.put("body", back, skin.cut(loop.buffer(.003), gap=0, inset=.0100, radius=.0005, depth=.001, cell=.02, step=.01), mirror=True)
@@ -98,8 +100,8 @@ clear(DECK, SIGNAL, "turn-rr", pitch=(.0140, .0110), bowl=.8, h=.004)
 area = full(LAMP).buffer(0)
 L_ = lambda *uv: sg.Polygon([(u * LAMP.F.pu[-1], v * LAMP.F.pv[-1]) for u, v in uv]).buffer(0)
 glass = LAMP.over(area).buffer(-.0010)
-H.put("body", "cover", LAMP.slab(glass, .0010, .0002, 0, .02, 1))
-H.put("body", "lens", LAMP.slab(glass, .0022, -.0072, .0010, .010, 1))
+H.put("body", "cover", lamps.wrap_lamp(LAMP, glass, .0010, .0002, 0, .010))
+H.put("body", "lens", lamps.wrap_lamp(LAMP, glass, .0022, -.0072, .0010, .008))
 over_lens = lambda q, z: LAMP.spread(q, np.reshape(z, (-1, 1)) + .0072)
 ed = LAMP.on(LAMP.S.eval(np.linspace(.02, .93, 60), np.full(60, .90)), n=60)
 inn = LAMP.on(LAMP.S.eval(np.linspace(.05, .90, 60), np.full(60, .62)), n=60)
@@ -212,8 +214,14 @@ xr = lambda q: np.interp(q[:, 0], [.21, .30, .45, .60, .81], [.1200, .1340, .140
 H.put("arm", "case", plate(cov, lay(lambda q: xr(q) + .0420), .0420, .0200, 5, .018))
 H.put("arm", "groove", plate(panels.rnd(sg.Polygon([(.2190, .2150), (.2580, .2050), (.2700, .2300), (.2550, .2480), (.2400, .2480)]), .004), lay(lambda q: xr(q) + .0424), .0010, 0, 1, .02))
 H.put("arm", "metal", tube([[-.120, *HUB[1:]], [.125, *HUB[1:]]], .0090, 8))
-# What fills the gap between the body and the arm: the bracket that carries both.
-H.put("body", "black", plate(panels.rnd(sg.Polygon([(.4500, .4150), (.3000, .3400), (.2000, .2700), (.1650, .1800), (.1850, .1560), (.2050, .1700), (.2600, .2500), (.3600, .3020), (.4900, .3400), (.5400, .3560), (.5000, .3800)]), .006), lambda q, h: np.c_[.0900 + np.reshape(h, -1), q[:, 1], q[:, 0]], .1800, .004, 1, .05))
+# The arm pivots between two steel cheeks. The web ends ahead of the tyre.
+bracket = panels.rnd(sg.Polygon([(.4500, .4150), (.3000, .3400), (.2000, .2700), (.1650, .1800), (.1850, .1560), (.2050, .1700), (.2600, .2500), (.3600, .3020), (.4900, .3400), (.5400, .3560), (.5000, .3800)]), .006)
+def bracket_at(x):
+    return lambda q, h: np.c_[x + np.reshape(h, -1), q[:, 1], q[:, 0]]
+
+H.put("body", "black", plate(bracket, bracket_at(.090), .022, .004, 1, .05), mirror=True)
+web = bracket.buffer(-.003).intersection(sg.box(0., 0., .365, 1.))
+H.put("body", "black", plate(web, bracket_at(.072), .144, .003, 1, .04))
 # Springs with silver coils, on both sides.
 a_, b_ = A([.1070, .4500, .6300]), A([.1240, .3360, .6640])
 d = nrm(b_ - a_)
@@ -237,12 +245,13 @@ flat_ = lambda c: (lambda q, h: A(c) + q[:, :1] * [1.0, 0, 0] + q[:, 1:2] * upw 
 for s in (-.0400, .0400): H.put("body", "black", plate(sg.box(s - .0080, -.0060, s + .0080, .0180).buffer(.003), lambda q, h: flat_(MIDP)(q, h - .0085), .0200, .0030, 1))
 H.put("body", "black", plate(sg.box(-.092, -.067, .092, .067).buffer(.004), lambda q, h: flat_(MIDP)(q, h - .004), .004, .001, 1))
 rm = sg.box(-.0360, -.0100, .0360, .0100).buffer(.002)
-up_r = lambda q, h: A([0, .4750, .8850]) + np.c_[q[:, 0], q[:, 1], np.reshape(h, -1) - .30 * q[:, 1]]
+# Leave 2 mm over the upper edge of the 190 × 140 mm plate.
+up_r = lambda q, h: A([0, .4770, .8835]) + np.c_[q[:, 0], q[:, 1], np.reshape(h, -1) - .30 * q[:, 1]]
 H.put("body", "reflector", plate(rm, up_r, .0100, .0020, 2))
 H.put("body", "black", plate(rm.buffer(.003), lambda q, h: up_r(q, h - .0060), .0260, .002, 1))
-g_a = np.radians(np.linspace(95, 172, 18))
-G = np.stack([np.stack([A([.0740 * s, HUB[1] + (.2620 - .026 * abs(s) ** 4) * np.sin(t), HUB[2] + (.2620 - .026 * abs(s) ** 4) * np.cos(t)]) for s in np.linspace(-1, 1, 11)]) for t in g_a])
-H.put("body", "black", face(grid(G), (0, .9, .2)))
+# The lip meets the sides at the original radius. The crown clears the
+# spinning tread at full compression.
+H.put("body", "black", mudguard(HUB, (95., 172.), .074, .267, .236))
 
 # ---------------------------------------------------------------- stands
 LEAN = 0.18
@@ -269,7 +278,12 @@ H.put("body", "black", tube(line(K0 + [-.108, -.012, .100], [-.150, .140, .455],
 near_ = FLANK.on(A([[.13, .56, .70], [.13, .561, .70]]))[0, 0]
 dark = FLANK.cut(FLANK_ON.buffer(-.012).intersection(sg.box(-1, -1, near_, 9)), gap=0, inset=.0145, radius=.0005, depth=.001, cell=.05, step=.03)
 H.put("body", "black", (dark[0], -dark[1], dark[2][:, ::-1]), mirror=True)
-H.put("body", "black", plate(sg.Polygon([(.1300, .3000), (.2300, .2600), (.4000, .4000), (.5600, .4250), (.6700, .4700), (.6700, .6300), (.1300, .6200)]), lambda q, h: np.c_[.1000 + np.reshape(h, -1), q[:, 1], q[:, 0]], .2000, .004, 1, .05))
+# Recess the centre of the under-seat box over the same rear arch.
+# The two outside faces retain the contour visible below the panels.
+box = sg.Polygon([(.1300, .3000), (.2300, .2600), (.4000, .4000), (.5600, .4250), (.6700, .4700), (.6700, .6300), (.1300, .6200)])
+H.put("body", "black", plate(box, bracket_at(.100), .034, .004, 1, .05), mirror=True)
+opening = sg.Point(HUB[2], HUB[1]).buffer(.277, 32)
+H.put("body", "black", plate(box.buffer(-.003).difference(opening), bracket_at(.070), .140, .003, 1, .03))
 # Behind the front wheel a black wall closes the body between shield, sills and belly.
 A_ = even(np.vstack([[[.0900, .1520, -.3780]], [[.1250, .1600, -.3880]], ARCH_ED[::-1][::6]]), 44) + [-.003, 0, .004]
 s_ = np.linspace(-1, 1, 15)
@@ -282,11 +296,17 @@ H.put("body", "black", face(grid(across(under)), (0, -3, 0)))
 back_w = np.vstack([[[.1280, .1500, .1760]], [[.1580, .1720, .1780]], [[.1850, .2150, .2050]], [[.1900, .2700, .2500]], [[.1900, .3400, .3500]], [[.1880, .3800, .4300]]])
 H.put("body", "black", face(grid(across(even(back_w, 14) + [-.0060, 0, -.0060])), (0, -.3, 3)))
 
-if __name__ == "__main__":
+def write_rest():
     pickle.dump(dict(H), open(WORK / "rest.pkl", "wb"))
     json.dump(dict(stand=dict(pivot=P0.tolist(), axis=turn_axis.tolist(), angle=turn, foot=toe.tolist(), lean=LEAN), plate=dict(center=(MIDP + back * .003).tolist(), tilt=-float(np.arctan2(back[1], back[2]))), arm=[0, .2230, .2360], wheel=HUB.tolist()), open(WORK / "rest.json", "w"), indent=1)
     print(open(WORK / "rest.json").read().replace("\n", " "))
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
+    views = asked("d_right", "t05")
+    if not views: return
     for name in ("head", "body"):
         for k, v in pickle.load(open(WORK / f"{name}.pkl", "rb")).items(): H.setdefault(k, []).extend(v)
-    for v in asked("d_right", "t05"): sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+    for v in views: sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+
+
+if __name__ == "__main__":
+    write_rest()

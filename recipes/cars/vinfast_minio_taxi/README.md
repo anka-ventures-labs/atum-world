@@ -4,7 +4,7 @@ Everything but its colours is in [recipes/cars/vinfast_minio](../vinfast_minio).
 Make it again after every new build of the Minio Green:
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/vinfast_minio_taxi/build.sh ~/minio-taxi-build
+PYTHON=~/car-env/bin/python ATUM_OCCLUSION=cpu SAMPLES=128 sh recipes/cars/vinfast_minio_taxi/build.sh ~/minio-taxi-build
 ```
 
 The sides carry bars where the company has its sign and telephone number, placed as on the taxi that was photographed. No mark and no lettering is copied. In the build they are the finishes `decal` and `signal`. `paints.json` holds the cyan.

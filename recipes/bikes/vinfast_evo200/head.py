@@ -1,5 +1,6 @@
 """What turns with the bar: the painted cowl, headlamp, dash, grips, levers, mirrors, and below it mudguard, fork and front wheel."""
 from kit import *
+from vehicles import special_lamps as lamps
 import shapely
 import shapely.geometry as sg
 from shapely import affinity
@@ -57,8 +58,7 @@ H.put("bar", "drl", turned([(.009, .0486), (.0115, .0480), (.0125, .0420), (.011
 eye = sg.box(-.0085, -.0065, .0085, .0065).buffer(.0065, quad_segs=6)
 H.put("bar", "beam", plate(eye, lambda q, h: RING + np.c_[-q[:, 0], q[:, 1], -(np.reshape(h, -1) + .009 - 6 * (q**2).sum(1) * .12)], .010, .002, 2, .006))
 H.put("bar", "metal", plate(eye.buffer(.0035).difference(eye), lambda q, h: RING + np.c_[-q[:, 0], q[:, 1], -(np.reshape(h, -1) + .007)], .008, .0008, 1))
-dome = np.linspace(0, 1, 10)
-H.put("bar", "lens", turned([(.0165 + .024 * np.sqrt(max(1 - r**2, 0)) - .0, max(.0665 * r, .0001)) for r in dome[::-1]], 48))
+H.put("bar", "lens", lamps.round_lamp(RING + [0., 0., -.0165], .0665, .0240))
 
 # ---------------------------------------------------------------- dash, in the slant
 ox, oy = A([1.0, 0, 0]), nrm(SLOPE[0] - SLOPE[1])
@@ -221,7 +221,7 @@ for k in range(5):
     a = 2 * np.pi * k / 5
     H.put("wheel-f", "metal", bolt(HUB + [dx - .002, np.cos(a) * .046, np.sin(a) * .046], [-1, 0, 0], .0068, .005))
 
-if __name__ == "__main__":
+def write_head():
     import pickle
     pickle.dump(dict(H), open(WORK / "head.pkl", "wb"))
     json.dump(dict(at=AT.tolist(), up=UP.tolist(), rake=AXIS[2], trail=AXIS[3], grip=END.tolist(), bar=IN.tolist()), open(WORK / "axis.json", "w"))
@@ -229,3 +229,7 @@ if __name__ == "__main__":
     print("axis through", AXIS[0].round(4), "up", AXIS[1].round(4), "rake", round(float(np.degrees(AXIS[2])), 1), "trail", round(AXIS[3], 4), "cowl", len(mesh[2]))
     box = dict(right=(2050, 100, 3450, 2500), quarter=(560, 0, 1560, 1760), left=(150, 100, 1450, 2400), yellow=(420, 60, 1020, 560), white=(480, 100, 1000, 500), green=(900, 150, 1350, 480), cover=(2750, 1450, 3600, 2050))
     for v in asked("right", "quarter", "left"): sketch(H, v, WORK / f"s_{v}.jpg", wide=800, crop=box.get(v))
+
+
+if __name__ == "__main__":
+    write_head()

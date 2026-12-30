@@ -11,6 +11,7 @@ from vehicles import panels, wheels
 from vehicles import shapes
 from vehicles.shapes import even, face, grid, nrm, oval, plate, skin
 from vehicles.crease import Creased
+from vehicles.vf_series import pressing
 import sheets
 
 H = Heap()
@@ -41,7 +42,7 @@ def outward(m):
     return v, (-n if np.einsum("ij,ij->", g, n[f[:, 0]]) < 0 else n), f
 
 
-tube = lambda *a, **k: outward(shapes.tube(*a, **k))
+tube = lambda *a, **k: shapes.tube(*a, outward=True, **k)
 
 
 class Skin:
@@ -118,8 +119,12 @@ F = Skin(D["flank"])
 GATE = sheets.gate()
 shoulder = F.on([(0.875, 1.022, 1.93), (0.905, 1.005, 1.70), (0.915, 0.990, 1.40), (0.92, 0.975, 0.90), (0.92, 0.962, 0.30), (0.93, 0.950, -0.30), (0.93, 0.942, -0.80)], n=60)
 low_door = F.lay("os", (2.3, 0, 20), [(770, 667), (900, 675), (1100, 690), (1300, 703), (1472, 716), (1560, 732), (1640, 755), (1710, 778)])
-ease_ = lambda n, k, h: np.interp(np.linspace(0, 1, n), k, h)
-F = Skin(Creased(D["flank"], [dict(line=shoulder, high=ease_(60, [0, 0.12, 0.45, 0.8, 1], [0.005, 0.0065, 0.005, 0.003, 0.0]), wide=(0.10, 0.16), sharp=0.016), dict(line=panels.even(low_door, 0.03, False), high=ease_(len(panels.even(low_door, 0.03, False)), [0, 0.2, 0.6, 0.85, 1], [0.0, 0.006, 0.010, 0.007, 0.0]), wide=(0.14, 0.12), sharp=0.014)]))
+F = Skin(Creased(D["flank"], [
+    pressing(shoulder, [.005, .0065, .005, .003, 0], (.10, .16), .016,
+             at=[0, .12, .45, .8, 1]),
+    pressing(low_door, [0, .006, .010, .007, 0], (.14, .12), .014,
+             at=[0, .2, .6, .85, 1]),
+]))
 box = lambda s: [A(s.full().exterior.coords)]
 cut = lambda n, a, b, axis=2: sheets.seg(n, a, b, axis)
 af, ar = L["archf"][L["archf"][:, 1] > 0.40], L["archr"][L["archr"][:, 1] > 0.40]
@@ -166,8 +171,12 @@ def grip(a, b):
 
 
 GRIPS = [grip("hf_r", "hF_r"), grip("hr_r", "hR_r")]
-panel(F, "door-fr", "paint", door_f.difference(GRIPS[0][0]), **PAINT)
-panel(F, "body", "paint", door_r.difference(GRIPS[1][0]), **PAINT)
+# Stay on the crease through the shoulder of its curve, before the regular
+# lattice takes over. Returning at 7.5 mm leaves a sawtooth in the reflection.
+FOLD_ROWS = (.0025, .005, .0075, .0105, .014, .018, .023, .032)
+doors = dict(PAINT, cell=.015, fold_rows=FOLD_ROWS)
+panel(F, "door-fr", "paint", door_f.difference(GRIPS[0][0]), **doors)
+panel(F, "body", "paint", door_r.difference(GRIPS[1][0]), **doors)
 for (hole_, bar_), part in zip(GRIPS, ("door-fr", "body")):
     sd_, bd_ = wheels.inside_by(hole_), wheels.inside_by(bar_)
     panel(F, part, "paint", hole_.buffer(0.0025), inset=lambda q, sd=sd_: 0.002 + 0.026 * np.clip(sd(np.atleast_2d(q)) / 0.022, 0, 1) ** 0.6, gap=0, cell=0.006, step=0.005, radius=0.0005, depth=0.001, back=False)
@@ -196,13 +205,15 @@ rise = lambda q: -0.006 * np.ones(len(q))
 d2 = F.on(np.vstack([L["door2"][-20:], [(0.905, 0.38, 0.170), (0.885, 0.30, 0.14), (0.88, 0.25, 0.12)]]), 0.05)
 for g in so.split(low, line(d2)).geoms:
     panel(F, "door-fr" if g.centroid.x < F.on([X["d2b_r"], X["d2b_r"] + 1e-4], n=2)[0, 0] else "body", "trim", g, inset=-0.004, gap=0.003, cell=0.03, step=0.01)
-for a, l in ((arc_f, L["archf"]), (arc_r, L["archr"])):
+# Trace only the open arch. Eroding its closed polygon also made trim
+# across the bottom of the opening, passing through the rotating tyre.
+for a in (arc_f, arc_r):
     whole = sg.Polygon(a).buffer(0)
-    ring = clean(clean(clean(whole.difference(whole.buffer(-lip)).intersection(F.full(0.004))).difference(clean(ahead))).difference(clean(behind)))
+    ring = clean(clean(clean(whole.intersection(line(a).buffer(lip, cap_style="flat")).intersection(F.full(0.004))).difference(clean(ahead))).difference(clean(behind)))
     y = F.on([(0.9, 0.264, -1.0), (0.9, 0.264, 1.0)], n=2)[:, 1].mean()
     ring = ring.intersection(sg.box(-1, y, 99, 99))
     for side in many(ring):
-        panel(F, "body", "trim", side, inset=proud(whole.exterior), gap=0.0, cell=0.012, step=0.008, radius=0.004, depth=0.030)
+        panel(F, "body", "trim", side, inset=proud(line(a)), gap=0.0, cell=0.012, step=0.008, radius=0.004, depth=0.030)
 sv = [(-0.868, 0.342), (-0.80, 0.352), (0.0, 0.385), (0.50, 0.420), (0.60, 0.424), (0.70, 0.408), (0.774, 0.386), (0.62, 0.374), (0.30, 0.363), (-0.40, 0.345), (-0.80, 0.334)]
 silver = panels.rnd(sg.Polygon(F.on([(0.905, y, z) for z, y in sv + sv[:1]], n=len(sv) * 12)).buffer(0), 0.003)
 silver = panels.big(sg.Polygon(np.vstack([F.on([(0.9, y, z), (0.9, y + 1e-4, z)], n=2)[:1] for z, y in sv])).buffer(0)).buffer(-0.006).buffer(0.006)
@@ -212,7 +223,12 @@ for g in so.split(silver, line(d2)).geoms:
 P = [(0.862, 0.262), (0.868, 0.235), (0.850, 0.205), (0.78, 0.195)]
 zz = np.linspace(-1.02, 1.03, 30)
 H.put("body", "trim", face(grid(np.stack([np.c_[np.full(30, x), np.full(30, y), zz] for x, y in P])), (3, 0, 0)))
-H.put("body", "trim", face(skin([F.at(sill[(sill[:, 0] > 0)], -0.002)[::8], np.stack([np.interp(F.at(sill)[::8][:, 2], zz, np.full(30, q)) for q in (0.862, 0.262)] + [F.at(sill)[::8][:, 2]], 1)], 2), (3, 0, 0)))
+# Join the two skins only over the length of the rocker between the wells.
+edge = F.at(sill, -.002)
+edge = edge[edge[:, 2].argsort()]
+outer = np.c_[np.interp(zz, edge[:, 2], edge[:, 0]), np.interp(zz, edge[:, 2], edge[:, 1]), zz]
+inner = np.c_[np.full_like(zz, .862), np.full_like(zz, .262), zz]
+H.put("body", "trim", face(skin([outer, inner], 2), (3, 0, 0)))
 
 # windows: chrome round the top, a dark moulding along the belt, dark glass between
 ce = pt(*X["ce_r"])
@@ -267,12 +283,15 @@ f2 = B.lay("n1", n1b, [(420, 112), (560, 140), (760, 215), (900, 290), (985, 360
 FLIP[0] = True
 past = lambda p: np.vstack([p[0] + (p[0] - p[1]) / np.linalg.norm(p[0] - p[1]) * 0.25, p])  # a fold runs on under the windscreen: one that stops on the panel ends in a pimple
 f1, f2 = past(f1), past(f2)
-B = Skin(Creased(D["bonnet"], [dict(line=f1, high=[0.008, 0.008, 0.008, 0.0065, 0.004, 0.0], wide=(0.12, 0.08), sharp=0.014), dict(line=f2, high=[0.005, 0.005, 0.006, 0.006, 0.004, 0.0], wide=(0.14, 0.12), sharp=0.018)]))
+B = Skin(Creased(D["bonnet"], [
+    pressing(f1, [.008, .008, .008, .0065, .004, 0], (.12, .08), .014),
+    pressing(f2, [.005, .005, .006, .006, .004, 0], (.14, .12), .018),
+]))
 front = np.vstack([[(-0.05, front[0, 1])], front, [(front[-1, 0] + 0.012, 0.0 - 0.01) if B.S.eval(*B.F.back(front[-1:]))[0, 2] < -1.9 else (B.w, 0)]])
 for g in so.split(B.full(), line(front)).geoms:
-    panel(B, "body", "paint", g, **PAINT)
+    panel(B, "body", "paint", g, **dict(PAINT, cell=.014, fold_rows=FOLD_ROWS))
 W = Skin(D["screen"])
-panel(W, "body", "windscreen", W.full(), **GLASS)
+panel(W, "body", "windscreen", W.full(), **dict(GLASS, cell=.021))
 G = Skin(D["window"])
 gate_g = G.seam(GATE, 0.2)
 frame_g = max(so.split(G.full(), line(gate_g)).geoms, key=lambda g: g.area)
@@ -485,9 +504,12 @@ lower = sg.Polygon(np.vstack([paintb, [(9, paintb[-1, 1]), (9, -1), (-0.02, -1)]
 slot = N.loop("n1", n1c, [(215, 690), (236, 666), (506, 689), (488, 707), (350, 699)], 0.002)
 vent = N.loop("n1", n1b, [(648, 810), (697, 882), (692, 960), (676, 1062), (655, 1086), (603, 1052), (590, 1022), (615, 905)], 0.003)
 body_n = whole.difference(upper).difference(lower).difference(lamp).difference(slot).difference(vent)
+# The two narrow bends below the lamp come from the measured rails.
+# Lay the fine rows across them and open the grid between.
+NOSE_ROWS = (.0013, .0026, .004, .0055, .007, .009, .011, .014, .018, .023)
 for g in panels.faces([*[A(r.coords) for q in many(body_n) for r in (q.exterior, *q.interiors)], fasc]):
     if body_n.contains(g.representative_point()):
-        panel(N, "body", "paint", g, **END)
+        panel(N, "body", "paint", g, **dict(END, cell=.0105, fold_rows=NOSE_ROWS))
 panel(N, "body", "black", slot.buffer(0.0022).difference(slot.buffer(-0.0012)), inset=0.001, **(SMALL | dict(depth=0.014)))
 panel(N, "body", "black", slot, inset=0.013, gap=0, cell=0.012, step=0.006, radius=0.001, depth=0.004)
 hollow = lambda poly, deep, wide=0.02: (lambda sd: lambda q: deep * np.clip(sd(np.atleast_2d(q)) / wide, 0, 1))(wheels.inside_by(poly))
@@ -726,8 +748,8 @@ def wheel(part, side, z, front):
         put("metal", wheels.relief(sg.Point(0.0640 * np.sin(a), -side * 0.0640 * np.cos(a)).buffer(0.0098, 12), lambda q: dish(q) - 0.001, wall=0.015, cell=0.02, step=0.005))
     put("trim", wheels.orient(wheels.barrel(R, 0.2032 + 0.017), lambda V: -np.c_[V[:, 0] * 0, V[:, 1:]]))
     v, n, f = wheels.tyre(245, 45, 20, 0.2032, -lip_, pitches=44)
-    r = np.hypot(v[:, 1], v[:, 2])
-    v[:, 1] = np.where((v[:, 1] < 0) & (r > 0.33), np.maximum(v[:, 1], -TYRE / 2 + 0.004), v[:, 1])  # the weight on the ground
+    # The pivot already places the tread 4 mm below ground. Keep the
+    # full tyre round so a flat patch does not rotate up into the arch.
     put("rubber", wheels.orient((v, n, f), lambda V: np.c_[V[:, 0] * 0, V[:, 1:]]))
     with close_up():
         for m in SIDEWALL(v, side):
@@ -749,11 +771,12 @@ for Q in (T, N):  # the bumpers turn under the car instead of ending in an edge
 for end, z in (("f", -AXLE), ("r", AXLE)):
     for s, k in ((1, "r"), (-1, "l")):
         wheel(f"wheel-{end}{k}", s, z, end == "f")
-for z in (-AXLE, AXLE):
+front_wall = wheels.well_wall((TRACK / 2, TYRE / 2 - .004, -AXLE), .245, TYRE / 2, AXLE * 2)
+for z, wall in ((-AXLE, front_wall), (AXLE, .58)):
     t = np.linspace(-0.40, np.pi + 0.40, 44)
-    G_ = np.stack([np.c_[np.full(44, px), np.maximum(0.36 + r * np.sin(t), 0.235), z + r * np.cos(t)] for r, px in ((0.445, 0.915), (0.445, 0.88), (0.435, 0.60), (0.41, 0.58), (0.10, 0.575))])
+    G_ = np.stack([np.c_[np.full(44, px), np.maximum(0.36 + r * np.sin(t), 0.235), z + r * np.cos(t)] for r, px in ((0.445, 0.915), (0.445, 0.88), (0.435, 0.60), (0.41, wall), (0.10, wall - .005))])
     H.put("body", "trim", face(grid(G_), (0.78, 0.36, z)))
-P = [(0.80, -1.02), (0.80, 1.02), (0.58, 1.03), (0.58, 1.93), (0.80, 1.94), (0.68, 2.16), (0.45, 2.27), (0, 2.31), (0, -2.28), (0.40, -2.24), (0.62, -2.15), (0.78, -2.02), (0.80, -1.93), (0.58, -1.92), (0.58, -1.02)]
+P = [(0.80, -1.02), (0.80, 1.02), (0.58, 1.03), (0.58, 1.93), (0.80, 1.94), (0.68, 2.16), (0.45, 2.27), (0, 2.31), (0, -2.28), (0.40, -2.24), (0.62, -2.15), (0.78, -2.02), (0.80, -1.93), (front_wall, -1.92), (front_wall, -1.02)]
 H.put("body", "trim", face(plate(sg.Polygon(P), lambda p, h: np.c_[p[:, 0], 0.200 - np.reshape(h, -1) + 0.09 * (np.abs(p[:, 1]) > 1.5), p[:, 1]], 0.002, 0, 1), (0, -300, 0)))
 
 
@@ -768,15 +791,17 @@ def sinking():
     return dict(axis=c.tolist(), travel=float(0.36 / np.hypot(*(p[0] - c))), belt=[float(k[1]), float(k[0])])
 
 
-def screen_grid(across=33, up=13):
+def screen_grid(across=41, up=17):
     S_, out = D["screen"], []
     P_ = S_.P.reshape(*S_.shape, 3)
     P_ = P_ if np.ptp(P_[-1, :, 0]) > np.ptp(P_[:, -1, 0]) else np.swapaxes(P_, 0, 1)
     P_ = P_ if P_[0, :, 1].mean() < P_[-1, :, 1].mean() else P_[::-1]
     for v in np.linspace(0.03, 0.97, up) * (len(P_) - 1):
-        q = P_[int(round(v))]
+        i = int(v)
+        q = P_[i] + (v - i) * (P_[i + 1] - P_[i])
         q = q[np.argsort(q[:, 0])]
-        for x in np.linspace(-q[-1, 0], q[-1, 0], across):
+        half = q[-1, 0] - .004  # clear the rounded outer edge
+        for x in np.linspace(-half, half, across):
             out += [round(float(x), 4)] + [round(float(np.interp(abs(x), q[:, 0], q[:, k])), 4) for k in (1, 2)]
     return dict(across=across, up=up, points=out)
 

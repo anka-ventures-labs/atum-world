@@ -1,5 +1,6 @@
 """Everything else that hangs on the frame: seat, rail, lamps, badges, footrests, motor wheel, covers, springs, plate holder, stands."""
 from kit import *
+from vehicles import special_lamps as lamps
 import pickle
 
 import shapely
@@ -86,7 +87,7 @@ H.put("body", "metal", bolt(R((1190, 1495), .152), [.1, 1, 0], .0065, .005), bol
 # ---------------------------------------------------------------- lamps
 def clear(skin, loop, finish, **k):
     """A clear lens let into the paint, and the bowls under it."""
-    glass, bowls = skin.lamp(loop.buffer(-.0016), .0016, .0070, **k)
+    glass, bowls = lamps.lamp(skin, loop.buffer(-.0016), .0016, .0070, **k)
     H.put("body", "lens", glass, mirror=True)
     H.put("body", finish, bowls, mirror=True)
 
@@ -103,7 +104,7 @@ half[[0, -1], 1] = 0
 lamp = DECK.over(sg.Polygon(half).buffer(0)).buffer(.001)
 H.put("body", "cover", DECK.slab(lamp.difference(lamp.buffer(-.0048)), .020, .0085, .0016, .008, 3))
 inner_ = affinity.scale(lamp.buffer(-.0170), .92, .92).buffer(-.004).buffer(.004)
-H.put("body", "lens", DECK.slab(lamp.buffer(-.0042), .0022, -.0084, .0010, .010, 1))
+H.put("body", "lens", lamps.moulded(DECK, lamp.buffer(-.0042), .0022, -.0084, .0010, .010, 1, middle=True))
 over_lens = lambda q, z: DECK.spread(q, np.reshape(z, (-1, 1)) + .0084)
 H.put("body", "tail", reflector(lamp.buffer(-.0046).difference(inner_), over_lens, .0062, (.010, .010), (1, 0), bowl=.7, h=.005))
 H.put("body", "brake", reflector(inner_, over_lens, .0066, (.012, .014), (1, 0), bowl=.9, h=.005))
@@ -295,11 +296,18 @@ END_ = BAND.S.eval(np.ones(40), np.linspace(.03, 1, 40))
 H.put("body", "black", face(grid(across(END_ + [-.001, 0, -.0005])), (0, .2, 3)))
 H.put("body", "black", plate(sg.Polygon([(.10, .22), (.26, .225), (.33, .36), (.40, .42), (.40, .64), (.10, .55)]), lambda q, h: np.c_[.105 * np.ones(len(q)) + np.reshape(h, -1), q[:, 1], q[:, 0]], .21, .002, 1))
 
-if __name__ == "__main__":
+def write_rest():
     pickle.dump(dict(H), open(WORK / "rest.pkl", "wb"))
-    json.dump(dict(stand=dict(pivot=P0.tolist(), axis=turn_axis.tolist(), angle=turn, foot=toe.tolist(), lean=LEAN), plate=dict(center=(MID + back * .003).tolist(), tilt=-float(np.arctan2(back[1], back[2]))), arm=Q((1700, 2700))[0].tolist(), wheel=HUB.tolist()), open(WORK / "rest.json", "w"), indent=1)
+    # The backing is 4 mm inboard. Seat the game’s 3 mm metal plate against it.
+    json.dump(dict(stand=dict(pivot=P0.tolist(), axis=turn_axis.tolist(), angle=turn, foot=toe.tolist(), lean=LEAN), plate=dict(center=(MID - back * .003).tolist(), tilt=-float(np.arctan2(back[1], back[2]))), arm=Q((1700, 2700))[0].tolist(), wheel=HUB.tolist()), open(WORK / "rest.json", "w"), indent=1)
     print(open(WORK / "rest.json").read().replace("\n", " "))
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
+    views = asked("d_right", "cream")
+    if not views: return
     for name in ("head", "body"):
         for k, v in pickle.load(open(WORK / f"{name}.pkl", "rb")).items(): H.setdefault(k, []).extend(v)
-    for v in asked("d_right", "cream"): sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+    for v in views: sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+
+
+if __name__ == "__main__":
+    write_rest()

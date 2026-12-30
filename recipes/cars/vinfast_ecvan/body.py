@@ -5,7 +5,7 @@ import numpy as np, shapely, shapely.geometry as sg, shapely.ops as so
 from shapely import affinity
 import marks, shape as Sh
 from shape import A, AXLE, K, L, WORK, half, resample
-from vehicles import panels, wheels
+from vehicles import common_cars, panels, wheels
 from vehicles.outside import Heap, Skin, arch, block, bowl, cover, each, lamp, mirror, outline, panel, plate, raised, ridged, tidy, tube, word
 from vehicles.shapes import ease, even, face, lerp, nrm, oval, skin
 S = Sh.load(); H = Heap(); TYRE = .3556 + 2 * .175 * .80; RIM = .1778
@@ -32,6 +32,24 @@ def upright(q, y0):
 ln["dA"], ln["dB"] = upright(ln["dA"], .40), upright(ln["dB"], .55); ln["window"] = B.on(A([(.8, 1.172, -.765), (.78, 1.40, -.612), (.77, 1.622, -.462), (.77, 1.626, -.20), (.77, 1.622, .062), (.79, 1.40, .042), (.81, 1.214, .024), (.8, 1.195, -.40), (.8, 1.172, -.765)]), n=300)
 ln["groove"] = np.vstack([ln["groove"][ln["groove"][:, 0] < turn_[0]], [turn_], [gate_g]]); foot = level(ln["foot"], U); ln["bump_f"] = calm(level(ln["bump_f"], 0.), .05); ln["bon"] = level(ln["bon"], 0.)
 win = tidy(sg.Polygon(ln["window"]), .028); pillar = A(win.buffer(.050).exterior.coords); pillar = pillar[(pillar[:, 0] < win.centroid.x) & (pillar[:, 1] > win.bounds[1] + .05) & (pillar[:, 1] < end("groove", 0)[1] - .02)]; pillar = calm(pillar[np.argsort(pillar[:, 1])], .02)
+# The straight upper shut line used to run through the opening below
+# the knee of the arch. Keep the lower door return behind the wheel, on
+# the same surface map as the wing. The two stamped flanges and gap get
+# 13 mm together (estimated). The radius of the 175/80 R14 tyre is known.
+def ease_foot(key, end_index, shift, height):
+    q = ln[key]
+    t = np.clip((q[:, 1] - q[end_index, 1]) / height, 0., 1.)
+    # Alter only this end. The opposite leg is another panel boundary.
+    own = np.arange(len(q)) < q[:, 1].argmax()
+    q[:, 0] += shift * (own if end_index == 0 else ~own) * (1. - t**2 * (3. - 2. * t))
+
+
+ease_foot("arch_f", -1, .0115, .245)
+ease_foot("arch_r", 0, -.020, .12)
+rear_leg = ln["arch_f"][ln["arch_f"][:, 1].argmax():][::-1]
+seam = ln["dA"]
+wing_edge = np.interp(seam[:, 1], rear_leg[:, 1], rear_leg[:, 0])
+seam[:, 0] += .008 * np.logaddexp(0., (wing_edge + .013 - seam[:, 0]) / .008)
 over_door = seg("groove", pillar[-1] + [.03, .03], end("dB", 0)); door = outline(ln["dA"][::-1], pillar, over_door, ln["dB"])
 sill_y = lambda u: np.interp(u, *by_u(ln["sill"])); at_sill = lambda q: [(q[0], sill_y(q[0]))]; dl = end("dB", -1); corner = end("ws", 0); feet = B.on(A(Sh.measured("lines")["foot_side"]["at"]), n=60)
 wing = outline(at_sill(dl), [dl], ln["dA"][::-1], [corner], [end("bon_s", 0)], ln["bon_s"], ln["bon"][ln["bon"][:, 0] < end("bon_s", -1)[0]], ln["bump_f"][::-1], ln["arch_f"], at_sill(end("arch_f", -1))).intersection(B.box())
@@ -77,7 +95,12 @@ br = px("q1", (683, 1048), (655, 1050), (600, 1054), (500, 1066), (400, 1072), (
 v1, v2 = px("q1", (308, 1040), (270, 1150)); ridged(H, B, "body", "chrome", *badge(v1, v2 + [0, .036], v2, .050), .007, .016)
 # ---------------------------------------------------------------- bumpers, dark, standing out from the body
 m_y = lambda y, z: mid(y, z)[1]; twin = lambda p: p.union(affinity.scale(p, -1, 1, origin=(0, 0))).buffer(1e-5)
-db_f = outline(ln["bump_f"], [(-.02, m_y(.285, -1.80))], pt((.35, .285, -1.78), (.60, .285, -1.74), (.72, .290, -1.68), (.80, .300, -1.57)), [end("arch_f", 0) - [0, .20], end("arch_f", 0)]).intersection(B.box()); by = lambda q: np.interp(q[:, 0], *by_u(ln["bump_f"])); field = tidy(sg.Polygon([(-.02, m_y(.612, -1.8)), *pt((.60, .600, -1.74), (.66, .560, -1.73), (.60, .535, -1.75)), (-.02, m_y(.535, -1.8))]), .004).intersection(B.box())
+# Continue the same edge down the bumper and the inside of the arch.
+# The 30 mm return must also clear the steered tyre, behind the skin.
+t = np.linspace(0., 1., 24)
+knee = end("arch_f", 0) - np.c_[.066 * (1. - t**3 * (10. - 15. * t + 6. * t**2)),
+                                  (1. - t) * (end("arch_f", 0)[1] - m_y(.300, -1.8))]
+db_f = outline(ln["bump_f"], [(-.02, m_y(.285, -1.80))], pt((.35, .285, -1.78), (.60, .285, -1.74), (.72, .290, -1.68)), knee).intersection(B.box()); by = lambda q: np.interp(q[:, 0], *by_u(ln["bump_f"])); field = tidy(sg.Polygon([(-.02, m_y(.612, -1.8)), *pt((.60, .600, -1.74), (.66, .560, -1.73), (.60, .535, -1.75)), (-.02, m_y(.535, -1.8))]), .004).intersection(B.box())
 slots = [sg.box(-.02, m_y(y, -1.8) - .007, pt((x, y, -1.76))[0][0], m_y(y, -1.8) + .007).intersection(B.box()) for y, x in ((.375, .40), (.345, .37))]; fog = sg.Point(pt((.60, .375, -1.74))[0]).buffer(.040, 24); fd = bowl(fog, .024, .010); out_f = lambda q: -.018 * ease(np.clip((by(q) - q[:, 1]) / .045, 0, 1)) * ease(np.clip((q[:, 1] - m_y(.265, -1.8)) / .06, .35, 1)) * ease(np.clip((end("arch_f", 0)[0] - q[:, 0]) / .14, 0, 1)); steps = lambda q, *d: [q - [0, k] for k in d]      # flush where it meets the arch
 H.put("body", "trim", B.cut(tidy(db_f.difference(so.unary_union(slots))), gap=0, cell=.012, step=.008, radius=.003, depth=.03, along=steps(ln["bump_f"], .003, .022, .045), inset=lambda q: out_f(q) + np.clip(fd(q), 0, None) * shapely.contains_xy(fog, q[:, 0], q[:, 1])))
 for g in slots: H.put("body", "within", B.cut(g.buffer(.006).intersection(B.box()), gap=0, inset=-.006, cell=.03, step=.015, radius=.001, depth=.002))
@@ -86,13 +109,23 @@ edge_r = np.vstack([foot, feet]); ey = lambda q: np.interp(q[:, 0], *by_u(edge_r
 out_r = lambda q: -.027 * ease(np.clip((ey(q) - q[:, 1]) / .030, 0, 1)) * np.interp(q[:, 1], [m_y(.255, 1.9), m_y(.30, 1.9), m_y(.345, 1.9)], [.25, .62, 1.]) * ease(np.clip((q[:, 0] - end("arch_r", -1)[0]) / .10, 0, 1)) - .001
 H.put("body", "trim", B.cut(db_r, gap=0, cell=.012, step=.008, radius=.003, depth=.05, along=steps(edge_r[np.argsort(edge_r[:, 0])], .003, .015, .030), inset=out_r)); ref = tidy(sg.Polygon(pt((.395, .342, 1.9), (.578, .338, 1.88), (.580, .312, 1.88), (.398, .316, 1.9))), .002); H.put("body", "reflector", B.cut(ref, gap=0, inset=lambda q: out_r(q) - .002, radius=.001, depth=.006, cell=.02, step=.008))
 xs = np.linspace(.001, .74, 24)
-for e, y, ends in ((-1, .285, [-1.80, -1.77, -1.62]), (1, .262, [1.915, 1.90, 1.76])): z_ = np.interp(xs, [0, .5, .74], ends); H.put("body", "trim", face(skin([np.c_[xs, np.full(24, y), z_], np.c_[xs, np.full(24, y - .020), z_ - e * .05], np.c_[xs * .9, np.full(24, .26), np.full(24, e * 1.50)]], 2), (0, -9, e * 1.7)))
+# Fold the bumper under only to the front or back of the wheel opening.
+for e, y, ends in ((-1, .285, [1.80, 1.77, 1.62]), (1, .262, [1.915, 1.90, 1.76])):
+    z_ = np.interp(xs, [0, .5, .74], ends)
+    seat = AXLE + TYRE / 2 + .028
+    middle = z_ - np.minimum(.05, (z_ - seat) * .44)
+    H.put("body", "trim", face(skin([np.c_[xs, np.full(24, y), e * z_],
+                                       np.c_[xs, np.full(24, y - .020), e * middle],
+                                       np.c_[xs * .9, np.full(24, .26), np.full(24, e * seat)]], 2), (0, -9, e * 1.7)))
+
 # ---------------------------------------------------------------- arches, sill, mirrors, wipers
-down = lambda p, y: A([p[0], min(y, p[1]), p[2]]); af, ar = B.at(ln["arch_f"][::3], .001), B.at(ln["arch_r"][::3], .001); arch(H, np.vstack([[down(af[0], .30)], af, [down(af[-1], .25)]]), af, -AXLE, TYRE / 2, .50); arch(H, np.vstack([[down(ar[0], .25)], ar, [down(ar[-1], .30)]]), ar, AXLE, TYRE / 2, .50)
+down = lambda p, y: A([p[0], min(y, p[1]), p[2]])
+af, ar = B.at(ln["arch_f"][::3], .001), B.at(ln["arch_r"][::3], .001)
+arch(H, np.vstack([B.at(knee[:-1], .001), af, [down(af[-1], .25)]]), af, -AXLE, TYRE / 2, .50, inward=.001, taper=0.)
+arch(H, np.vstack([[down(ar[0], .25)], ar, [down(ar[-1], .30)]]), ar, AXLE, TYRE / 2, .50, inward=.001, taper=0.)
 sl = B.at(ln["sill"], .002); sl = sl[(sl[:, 2] > af[-1][2]) & (sl[:, 2] < ar[0][2])]; sl = resample(sl[np.argsort(sl[:, 2])], 50); H.put("body", "trim", face(skin([sl + [0, .004, 0], sl + [-.010, -.012, 0], sl + [-.05, -.020, 0], sl + [-.16, -.022, 0]], 2), (4, -4, 0)))
 MIRROR = mirror(H, "door-fr", (.955, 1.265, -.665), .150, .185, .075, foot=(.800, 1.175, -.655), cap="trim", low="trim", square=5.)
-on_ws = lambda *p: A([WS.at(WS.on([(abs(x), y, -.95), (abs(x), y + 1e-4, -.95)], n=2)[:1], -d)[0] * [np.sign(x) if x else 1, 1, 1] for x, y, d in p])
-for q in (((-.56, 1.175, .010), (-.30, 1.190, .016), (-.02, 1.195, .016), (.10, 1.185, .012)), ((.08, 1.195, .016), (.30, 1.190, .014), (.56, 1.178, .010))): H.put("body", "trim", tube(even(on_ws(*q), 20, False), oval(.005, .009, 8), up=(0, 1, 0)), mirror=False)
+common_cars.wipers(H, WS.S, L["ws_low"], ((-.56, .07), (.10, .56)), inset=.0012)
 wl_ = half("ws_low")[::4]; H.put("body", "trim", face(skin([wl_ + [0, .008, .020], wl_ + [0, -.016, .004], wl_ + [0, -.024, -.03]], 2), (0, 9, -1)))
 # ---------------------------------------------------------------- wheels: black pressed steel, 14 in
 PIV = {}
@@ -101,8 +134,13 @@ for e, z_ in (("f", -AXLE), ("r", AXLE)):
         for fin, m in [*wheels.pressed(RIM, holes=12, size=(.0085, .0085), at=.73, nuts=5), ("rubber", wheels.tread(.175, TYRE / 2, RIM, .127))]: v, n, f = (np.asarray(q) for q in m); H.put(f"wheel-{e}{n_}", fin, (v * [s_, 1, s_] + [.812 * s_, TYRE / 2, z_], n * [s_, 1, s_], f), mirror=False)
     PIV[e] = (.750, TYRE / 2, z_)
 # ---------------------------------------------------------------- what nobody looks at: floor, wells, dash, seats, and a wall behind them
-H.put("body", "within", face(plate(sg.Polygon([(.74, -.90), (.74, .92), (.50, .94), (.50, 1.60), (.60, 1.66), (0, 1.80), (0, -1.70), (.58, -1.60), (.50, -1.56), (.50, -.92)]), lambda p, h: np.c_[p[:, 0], np.full(len(p), .235) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
-for z_ in (-AXLE, AXLE): H.put("body", "within", face(plate(sg.Point(0, 0).buffer(.46, 24).intersection(sg.box(-.40, -.07, .40, .55)), lambda p, h: np.c_[.504 + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + TYRE / 2, p[:, 0] + z_], .004, 0, 1), (9, .3, z_)))
+front_wall, front_cutout = common_cars.front_well(H, PIV)
+Pf = [(.74, -.90), (.74, .92), (.50, .94), (.50, 1.60), (.60, 1.66), (0, 1.80), (0, -1.70), (.58, -1.60), (.50, -1.56), (.50, -.92)]
+undertray = sg.Polygon(Pf).difference(front_cutout)
+H.put("body", "within", face(plate(undertray, lambda p, h: np.c_[p[:, 0], np.full(len(p), .235) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
+liner = sg.Point(0, 0).buffer(.46, 24).intersection(sg.box(-.40, -.07, .40, .55))
+for z_, wall in ((-AXLE, front_wall), (AXLE, .504)):
+    H.put("body", "within", face(plate(liner, lambda p, h: np.c_[wall + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + TYRE / 2, p[:, 0] + z_], .004, 0, 1), (9, .3, z_)))
 H.put("body", "within", block((0, 1.05, -.72), (1.30, .22, .34), .05), mirror=False); H.put("body", "within", block((.36, 1.10, .13), (.46, .72, .14), .06)); H.put("body", "within", face(plate(sg.box(-.74, .30, .74, 1.66).buffer(-.05).buffer(.05), lambda p, h: np.c_[p, .24 + np.reshape(h, -1) * np.ones(len(p))], .01, 0, 1), (0, 1, -9)), mirror=False)
 # ---------------------------------------------------------------- the company's two bands, and plain shapes in place of its sign, words and telephone number, all read in v0
 if os.environ.get("CAR") == "vinfast_ecvan_taxi":

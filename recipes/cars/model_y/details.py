@@ -1,11 +1,23 @@
+import os
+import sys
+
 from build1 import *
 from lofts import *
 from wheel import join,relief,inside_by,lathe,sharp
 from tri import at
 from scipy.interpolate import PchipInterpolator as PI
 from tri import tri
+sys.path.insert(0, os.path.join(os.environ['ATUM_WORLD'], 'tools'))
+from vehicles.wheels import planted_inboard
 C104=lambda x,y:None
 def ztl(x): o=np.argsort(T['tl_top'][:,0]); return np.interp(-np.abs(x),T['tl_top'][o,0],T['tl_top'][o,2])
+# A dark scuttle follows the trailing edge of the bonnet beneath the
+# shut line. Its concealed ends lie under the bonnet and windscreen.
+cowl_across = np.linspace(0., 1., 96)
+cowl = hood.eval(np.ones_like(cowl_across), cowl_across)
+scuttle_rows = [cowl + offset for offset in ((0., -.022, -.021), (0., -.020, 0.), (0., -.018, .025))]
+put('black.cowl', face_out(loft(scuttle_rows), [0., 0., -1.15]))
+
 # --- rear blade: its edge is read off the photo; it grows out of the hatch and ends over the lamp bar
 zoff=lambda x:ztl(x)-.055*(1-ss((.62-abs(x))/.16))
 top=np.array([at(p,zoff) for p in [(2683,617),(2740,607),(2800,596),(2900,577),(3000,566),(3100,556),(3300,541)]]); top=np.vstack([top,[0,top[-1,1]+.006,ztl(0)]]); o_=np.argsort(top[:,0]); X=np.linspace(top[:,0].min(),0,70); X=X[0]+(X-X[0])**1.25*(-X[0])**-.25; TY,TZ=PI(top[o_,0],top[o_,1])(X),PI(top[o_,0],top[o_,2])(X)
@@ -43,9 +55,52 @@ for xr in (-.575,-.475,-.375,-.285):
         P3=pr+[sx*.0045,0,0]; put('trim.drib',(P3,np.tile([sx,0,0.],(5,1)),np.array([[0,1,2],[0,2,3],[0,3,4]])[:, ::(1 if np.cross(P3[1]-P3[0],P3[2]-P3[0])[0]*sx>0 else -1)]))
     G=np.stack([pr[:4]+[-.0045,0,0],pr[:4]+[.0045,0,0]]); m=loft(G); m=m if m[1][:,2].mean()>0 else (m[0],-m[1],m[2][:,::-1]); put('trim.drib',m)
 # --- wheel wells, floor
-for (x,y,z),a in ((PIV['fl'],arf),(PIV['rl'],arr)):
-    t_=np.linspace(-.35,np.pi+.35,48); prof=[(.402,-.93),(.408,-.90),(.410,-.60),(.40,-.57),(.10,-.56)]; G=np.array([[(px,.36+r_*np.sin(q),z+r_*np.cos(q)) for q in t_] for r_,px in prof]); m=loft(G); c0=np.array([-.75,.36,z]); m=(m if ((c0-m[0])*m[1]).sum()>0 else (m[0],-m[1],m[2][:,::-1])); put('trim.well',m)
-fl3=np.array([(-.86,-.98),(-.86,.97),(-.56,.99),(-.56,1.86),(-.50,1.93),(0,1.95),(0,-2.16),(-.52,-2.09),(-.80,-1.95),(-.56,-1.88),(-.56,-1.00)])
+def arch_lining(arch, pivot, inner):
+    """Take the wheel housing up to the return on its own moulded arch."""
+    v, _, f = arch
+    centre = np.array([0., *pivot[1:]])
+    # The open rim is the inboard edge of the moulding. Each radial
+    # section crosses it twice. Follow the edge nearer the tyre.
+    weld, back = np.unique(np.round(v, 6), axis=0, return_inverse=True)
+    t = back.ravel()[f.astype(int)]
+    edge = np.sort(np.c_[t.ravel(), np.roll(t, -1, 1).ravel()], axis=1)
+    edges, count = np.unique(edge, axis=0, return_counts=True)
+    rim = weld[edges[count == 1]] - centre
+    angle = np.linspace(-.13, np.pi + .13, 96)
+    sine, cosine = np.sin(angle), np.cos(angle)
+    a, b = rim.transpose(1, 0, 2)
+    def across(p):
+        return np.outer(cosine, p[:, 1]) - np.outer(sine, p[:, 2])
+
+
+    p, q = across(a), across(b)
+    u = np.divide(p, p-q, out=np.full_like(p, -1), where=np.abs(p-q) > 1e-9)
+    hits = a + u[..., None] * (b-a)
+    r = hits[..., 1] * sine[:, None] + hits[..., 2] * cosine[:, None]
+    r[(u < 0) | (u > 1) | (r < 0)] = np.inf
+    i, j = np.arange(len(angle)), r.argmin(1)
+    good = np.isfinite(r[i, j])
+    if good.sum() < .95 * len(angle):
+        raise ValueError("Open arch does not span the wheel housing")
+    radius = np.interp(i, i[good], r[i, j][good])
+    x = -np.interp(i, i[good], hits[i, j, 0][good])
+    # Follow the 30 mm moulding 22 mm under its lip. Keep the inboard plate clear
+    # of the tyre and end at the bottom of the sill.
+    profile = [(x+.008, radius+.022), (x-.015, radius+.012), (.74, .41+.25*(radius-.41)),
+               (inner+.04, .41), (inner+.01, .40), (inner, .10)]
+    rows = np.array([np.c_[np.broadcast_to(-d, angle.shape), r*sine, r*cosine]
+                     for d, r in profile]) + centre
+    rows[:, (0, -1), 1] = .30
+    return loft(rows, flip=True)
+
+
+# The floor and the liner meet behind the tyre even at player steering
+# lock. Allow 10 mm for the return on the liner and an estimated 6 mm gap.
+front = planted_inboard(PARTS['rubber.fl'][0][0], PIV['fl'], PIV['rl'][2]-PIV['fl'][2], lock=.62) - .016
+for station, wall in (("f", front), ("r", .56)):
+    put("trim.well", arch_lining(PARTS["trim.arch" + station][0], PIV[station + "l"], wall))
+
+fl3=np.array([(-.86,-.98),(-.86,.97),(-.56,.99),(-.56,1.86),(-.50,1.93),(0,1.95),(0,-2.16),(-.52,-2.09),(-.80,-1.95),(-front,-1.88),(-front,-1.00)])
 import mapbox_earcut as ec
 tri_=ec.triangulate_float64(fl3,np.array([len(fl3)],np.uint32)).reshape(-1,3); V=np.c_[fl3[:,0],np.where(fl3[:,1]<-1.9,.262,np.where(fl3[:,1]>1.9,.212,.185)),fl3[:,1]]; g=np.cross(V[tri_[0,1]]-V[tri_[0,0]],V[tri_[0,2]]-V[tri_[0,0]])[1]; put('trim.floor',(V,np.tile([0,-1.,0],(len(V),1)),tri_ if g<0 else tri_[:,::-1]))
 # --- lettering on the tail panel and the badge on the nose

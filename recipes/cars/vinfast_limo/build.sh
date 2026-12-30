@@ -4,9 +4,9 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 [ -n "$1" ] || { sed -n 2p "$0"; exit 1; }
 mkdir -p "$1" && cd "$1"
-export WORK=$PWD ASSET=${ASSET:-$here/../../../assets/cars/vinfast_limo} PYTHONPATH=$here:$here/measure:$here/../../../tools
+export WORK=$PWD ASSET=${ASSET:-$here/../../../assets/cars/vinfast_limo} PYTHONPATH="$here:$here/measure:$here/../../../tools${PYTHONPATH:+:$PYTHONPATH}"
 ${PYTHON:-python3} "$here/shape.py"
 ${PYTHON:-python3} "$here/trim.py"
 ${PYTHON:-python3} "$here/export.py"
 cd "$here/../../.."
-${PYTHON:-python3} -m tools.vehicles.far "$ASSET"
+${PYTHON:-python3} -m tools.vehicles.far --match-contact "$ASSET"

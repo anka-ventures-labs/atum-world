@@ -145,12 +145,23 @@ deep = bowl(tl, .030, .018); lamp(H, B, "body", "black", tl.buffer(.0015), lambd
 clear_l = [tidy(sg.Polygon(y6((900, 604), (1000, 600), (1100, 598), (1190, 602), (1170, 640), (1130, 664), (1050, 668), (960, 668), (898, 664))), .004), tidy(sg.Polygon(y6((624, 596), (700, 600), (790, 598), (875, 602), (872, 658), (800, 640), (700, 620))), .003)]
 body_l = tl.buffer(-.0035).difference(cut_); red_ = whole(body_l.difference(so.unary_union([g.buffer(.0015) for g in clear_l])))
 rib = lambda q: .016 + .0025 * np.abs((q[:, 0] / .009) % 1 * 2 - 1)
-for g_ in each(tidy(sg.Polygon(y6((925, 560), (1000, 555), (1215, 552), (1200, 578), (1000, 580), (912, 582)))).intersection(red_), 1e-5) + each(tidy(sg.Polygon(y6((680, 560), (780, 552), (880, 548), (876, 578), (780, 580), (650, 582)))).intersection(red_), 1e-5): lamp(H, B, "body", "tail", g_, rib, .006)
-for g_ in each(tidy(sg.Polygon(y6((935, 520), (1000, 512), (1250, 508), (1225, 540), (1000, 542), (925, 548)))).intersection(red_), 1e-5): lamp(H, B, "body", "brake", g_, rib, .006)
+# Keep the measured signal strips and cut matching windows in the dark
+# red trim. An opaque face across both strips hid the working lights.
+tails = (each(tidy(sg.Polygon(y6((925, 560), (1000, 555), (1215, 552), (1200, 578), (1000, 580), (912, 582)))).intersection(red_), 1e-5)
+         + each(tidy(sg.Polygon(y6((680, 560), (780, 552), (880, 548), (876, 578), (780, 580), (650, 582)))).intersection(red_), 1e-5))
+stops = each(tidy(sg.Polygon(y6((935, 520), (1000, 512), (1250, 508), (1225, 540), (1000, 542), (925, 548)))).intersection(red_), 1e-5)
+for finish, parts in (("tail", tails), ("brake", stops)):
+    for g_ in parts:
+        lamp(H, B, "body", finish, g_, rib, .006)
 for g_, f in zip(clear_l, ("turn-rr", "reverse")):
     for q_ in each(g_.intersection(body_l), 1e-5): lamp(H, B, "body", f, q_, rib, .005)
-for g_ in each(red_, 1e-5): H.put("body", "taillens", B.cut(g_, gap=0, inset=.0005, radius=.0012, depth=.003, cell=.02, step=.006))
+lit = so.unary_union(tails + stops)
+for g_ in each(whole(red_.difference(lit.buffer(.001))), 1e-5):
+    H.put("body", "taillens", B.cut(g_, gap=0, inset=.0005, radius=.0012, depth=.003, cell=.02, step=.006))
 for g_ in clear_l: cover(H, B, "body", g_.intersection(body_l), -.0005)
+# The clear lip overlaps the frame by 0.5 mm. Keep the two surfaces at
+# different depths so the edge stays stable in a moving camera.
+cover(H, B, "body", lit, .0006)
 # the car's name, left of the plate, and its grade on the right
 xr_ = lambda *p: px("xr", *p); a_, b_ = pt((.523, .795, 2.13), (.405, .795, 2.16)); wide_ = np.linalg.norm(b_ - a_); way = (b_ - a_) / wide_
 def letters(shapes, a, w, h, mirror_):

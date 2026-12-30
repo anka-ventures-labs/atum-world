@@ -393,7 +393,7 @@ def build(G, pane):
 r4 = lambda c: [round(float(v), 4) for v in c]
 
 
-def openings(G):
+def openings(G, glass):
     two = lambda P: [[-x, y, z] for x, y, z in P]
     b, r = even(G["belt"], 300), even(G["rail"], 300)
     q = lambda l, z: at_z(l, z).tolist()
@@ -402,7 +402,13 @@ def openings(G):
     y = lambda z: float(np.interp(z, G["roof"][:, 2], G["roof"][:, 1]))
     quad = lambda a, c: [[-a[0], a[1], a[2]], a, c, [-c[0], c[1], c[2]]]
     roof = [[-0.43, y(-0.25), -0.25], [0.43, y(-0.25), -0.25], [0.43, y(0.95) - 0.01, 0.95], [-0.43, y(0.95) - 0.01, 0.95]]
-    return [[p] + [r4(c) for c in cs] for p, cs in ((0.70, quad(G["ws_low"][-1], G["ws_top"][-1])), (0.69, two(front)), (0.69, front), (0.10, two(rear)), (0.10, rear), (0.03, roof), (0.08, quad(G["rg_top"][-1], G["rg_low"][-1])))]
+    panes = [
+        ("windscreen", quad(G["ws_low"][-1], G["ws_top"][-1])),
+        ("pane-l", two(front)), ("pane-r", front),
+        ("tint", two(rear)), ("tint", rear), ("roof", roof),
+        ("rearscreen", quad(G["rg_top"][-1], G["rg_low"][-1])),
+    ]
+    return [[glass[key]] + [r4(c) for c in cs] for key, cs in panes]
 
 
 if __name__ == "__main__":
@@ -411,10 +417,12 @@ if __name__ == "__main__":
     H, display, steer, inner = build(G, pane)
     F = finishes()
     fine = {"in-thread": 0.0003, "in-satin": 0.00012, "in-gloss": 0.00015, "in-low": 0.0004, "in-carpet": 0.0006, "in-mat": 0.0006, "in-dark": 0.0004, "in-liner": 0.0004, "in-webbing": 0.0004, "in-rubber": 0.0003, "rubber": 0.0002, "chrome": 0.0002}
-    glass = dict(windscreen=0.70, roof=0.03, rearscreen=0.08, tint=0.10, **{"pane-l": 0.69, "pane-r": 0.69})
+    # Use the same transmission for daylight, wet glass and the view from outside.
+    S = json.loads((ASSET / "sheet.json").read_text())
+    glass = {k: f["passes"] for k, f in S["finishes"].items()
+             if f["kind"] == "glass" and not f.get("lamp")}
     n = write(H, pickle.load(open(WORK / "body.pkl", "rb")), F, SEATS, glass, ASSET, WORK, error=fine, crisp=("in-chrome", "in-gloss", "in-satin", "in-satin2", "in-dash"), samples=int(os.environ.get("SAMPLES", 48)), fast="fast" in sys.argv, kept="kept" in sys.argv, mapped=("in-perf",), behind=0.013, close=pickle.load(open(WORK / "close.pkl", "rb")))
     pickle.dump(dict(H), open(WORK / "cab.pkl", "wb"))
-    S = json.loads((ASSET / "sheet.json").read_text())
     S["parts"]["steer"] = dict(role="steering", **steer)
     for side, s in (("l", -1), ("r", 1)):
         S["parts"]["door-f" + side] = dict(role="door", pivot=r4((s * info["hinge"][0], *info["hinge"][1:])), angle=round(s * 1.12, 3))
@@ -424,7 +432,7 @@ if __name__ == "__main__":
     rail, belt = even(G["rail"], 300), even(G["belt"], 300)
     hb = at_z(belt, -0.35)
     S["cabin"] = dict(
-        seats=SEATS, openings=openings(G), lines=[],
+        seats=SEATS, openings=openings(G, glass), lines=[],
         entry=dict(seat=[sx, round(sz - 0.26, 3)], handle=r4([-info["handle"][0], *info["handle"][1:]]), grip=r4([-hb[0] + 0.05, hb[1] + 0.005, -0.37]), tow=r4([-at_z(belt, 0.06)[0] + 0.05, at_z(belt, 0.06)[1] + 0.01, 0.06]), elbow=[-0.37, 1.04, -0.18],
                    sill=dict(outer=-0.94, inner=-0.72, top=round(FLOOR + 0.105, 3)), railX=round(-float(at_z(rail, 0)[0]) - 0.02, 3), rail=[[z, round(float(at_z(rail, z)[1]) - 0.03, 3)] for z in (-0.6, -0.4, -0.2, 0, 0.15, 0.25)], pillar=0.255),
         rests=dict(sill=r4([-hb[0] + 0.06, at_z(belt, -0.255)[1] + 0.005, -0.255]), feet=[[-0.565, FLOOR + 0.105, -0.80], [-0.225, FLOOR + 0.105, -0.80]], cup=[0.040, 0.782, -0.40]),

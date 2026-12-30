@@ -9,6 +9,9 @@ car.open("res://assets/cars/vinfast_herio", {"throws": false})     # vehicles/ca
 It builds on [the VF 5](../vinfast_vf5), needs that folder beside it and holds only what photographs show to differ: black covers on 16 inch wheels, HERIO GREEN on the tailgate, the post between the doors in the body's
 colour, and a sign on the roof. How true the body is stands there.
 
+The four openings in each wheel have a continuous lip. The 195 mm tyres sit on the inherited axles
+and roll at a radius of 322 mm. `mid.glb.bin` and `far.glb.bin` include the taxi's wheels and sign.
+
 - **Read from photographs:** the cyan (Manila and Jakarta, daylight), the covers' eight blades and four openings, the name's place.
 - **By eye:** the covers' relief, the sign's size. **Assumed:** that Hanoi's taxis cover the door post as those two cities' do.
 - **Left out on purpose:** the firm's mark, telephone numbers and the words on the sign. A place may hang its own.

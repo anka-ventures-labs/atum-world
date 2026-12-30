@@ -1,11 +1,27 @@
 """Second half of the outside, after body.py: arches, sills, mirrors, the maker's sign, the car's name, wipers, aerial, wheels, underside. Writes WORK/body.pkl and WORK/body.json."""
 from body import *
+from vehicles import common_cars
+ACROSS, NOSE, TAIL = 1.595 / 1.634, .675 / .693, .520 / .5265
 # ---------------------------------------------------------------- arches, and the sill's lower edge that turns under
 foot = lambda p, y, dx=0.: A([p[0] - dx, y, p[2]])
 af, ar = B.at(ln["arch_f"][::3], .001), B.at(ln["arch_r"][::3], .001)
-arch(H, np.vstack([[foot(af[0], .20)], af, [foot(af[-1], .18)]]), af, -AXLE, TYRE / 2, deep=.46); arch(H, np.vstack([[foot(ar[0], .18)], ar, [foot(ar[-1], .30)]]), ar, AXLE, TYRE / 2, deep=.46)
+arch(H, np.vstack([[foot(af[0], .20)], af, [foot(af[-1], .18)]]), af, -AXLE, TYRE / 2, deep=.46, inward=.001, taper=0.)
+arch(H, np.vstack([[foot(ar[0], .18)], ar, [foot(ar[-1], .30)]]), ar, AXLE, TYRE / 2, deep=.46, inward=.001, taper=0.)
 for q, way in ((B.at(ln["sill_lo"][::4], .001), (3, -3, 0)), (B.at(ln["low_f"][::3], .001), (0, -3, -.5)), (B.at(ln["low_r"][::3], .001), (0, -3, .5))):
-    inn = q + [-.035, -.004, 0] if way[0] == 3 else q + np.c_[-q[:, 0] * .04, q[:, 0] * 0 - .004, -np.sign(q[:, 2]) * .035]; H.put("body", "trim", face(skin([q, lerp(q, inn, .3) + [0, -.004, 0], inn, inn + [0, .03, 0]], [2, 2, 2]), way))
+    if way[0] == 3:
+        inn = q + [-.035, -.004, 0]
+        turn = inn + [0, .030, 0]
+    else:
+        # Stop the under-bumper return at the opening. Ease in the full
+        # depth over the next 70 mm. Allow for the final length fit.
+        scale = NOSE if way[2] < 0 else TAIL
+        room = (np.abs(q[:, 2]) - AXLE) * scale - TYRE / 2
+        keep = room > .012
+        q = q[keep]
+        span = np.clip((room[keep] - .003) / .070, 0., 1.)[:, None]
+        inn = q + span * np.c_[-q[:, 0] * .04, np.full(len(q), -.004), -np.sign(q[:, 2]) * .035]
+        turn = inn + span * [0, .030, 0]
+    H.put("body", "trim", face(skin([q, lerp(q, inn, .3) + [0, -.004, 0], inn, turn], [2, 2, 2]), way))
 q = B.at(ln["low_f"][::3], .002); q = q[q[:, 0] < .745]; q = np.vstack([q, [0, *q[-1][1:]]]); H.put("body", "trim", face(skin([q + [0, .006, .004], q + [0, -.004, .003], q + [0, -.030, .004], q + [0, -.046, .010], q * [.97, 1, 1] + [0, -.046, .060]], [2, 2, 2, 2]), (0, .1, -9)))      # the black lip under the bumper
 # ---------------------------------------------------------------- mirrors: painted shells on a black foot, placed by three photographs
 def seen(*sights):
@@ -34,8 +50,7 @@ def on_left(finish, line, r, proud, depth=.004):
 arc_ = lambda x, y, rx, ry, a, b, n=14: [(x + rx * np.cos(t), y - ry * np.sin(t)) for t in np.radians(np.linspace(a, b, n))]; hump = lambda x, w=26: [(x, 567), (x, 545), *arc_(x + w / 2, 549, w / 2, 10, 180, 0), (x + w, 567)]
 for stroke in (hump(380, 23), hump(403, 23), arc_(449, 554, 15, 13, 0, 360, 28), [(476, 567), (476, 545), *arc_(488, 549, 12, 9, 180, 70, 8)], hump(498, 22), [(530, 541), (530, 567)], [(530, 531), (530, 532.5)], hump(541, 22), arc_(580, 554, 13, 12, 0, 360, 28), [(593, 541), (593, 565), *arc_(580, 566, 13, 9, 0, -150, 12)]): on_left("chrome", stroke, .0021, .0035)
 # ---------------------------------------------------------------- wipers and the dark tray under them, aerial
-sf = lambda sk, p, d: sk.at(A(p), -d); on_ws = lambda *p: A([WS.at(WS.on([L["cowl"][np.abs(L["cowl"][:, 0] - abs(x)).argmin()], L["cowl"][np.abs(L["cowl"][:, 0] - abs(x)).argmin()] + [0, 1e-4, 0]], n=2)[:1] + [[up, 0]], -d)[0] * [np.sign(x) if x else 1, 1, 1] for x, up, d in p])      # up: metres above the foot of the glass
-for q in (((-.12, .010, .010), (.10, .038, .018), (.32, .050, .018), (.48, .045, .012)), ((-.55, .018, .010), (-.40, .036, .016), (-.24, .036, .016), (-.14, .025, .012))): H.put("body", "trim", tube(even(on_ws(*q), 24, False), oval(.005, .009, 8), up=(0, 1, 0)), mirror=False)
+common_cars.wipers(H, WS.S, L["cowl"], ((-.55, -.15), (-.12, .48)))
 w_ = L["cowl"][L["cowl"][:, 0] > .001][::5]; H.put("body", "trim", face(skin([w_ + [0, .012, .035], w_ + [0, -.010, .004], w_ + [0, -.020, -.03]], 2), (0, 9, -1)))
 tip = []      # the aerial's fin stands on the centre plane
 for v, p in (("k3", (1393, 228)), ("k12", (763, 239))): d = K[v].sight(A([p], float))[0]; tip.append(K[v].place - d * K[v].place[0] / d[0])
@@ -61,12 +76,16 @@ for e, z_, x_ in (("f", -AXLE, .770), ("r", AXLE, .776)):
     for s_, n_ in ((1, "r"), (-1, "l")): wheel(f"wheel-{e}{n_}", x_, z_, s_)
     PIV[e] = (round(x_ - .083, 4), TYRE / 2, z_)
 # ---------------------------------------------------------------- what nobody looks at: floor, wells, seats and dash behind the glass
-Pf = [(.72, -.83), (.72, .83), (.47, .85), (.47, 1.52), (.58, 1.55), (.46, 1.60), (0, 1.62), (0, -1.80), (.45, -1.74), (.60, -1.64), (.47, -1.54), (.47, -.85)]; H.put("body", "within", face(plate(sg.Polygon(Pf), lambda p, h: np.c_[p[:, 0], np.interp(p[:, 1], [-1.8, -.9, .9, 1.62], [.200, .20, .21, .24]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
-for z_ in (-AXLE, AXLE): H.put("body", "within", face(plate(sg.Point(0, 0).buffer(.42, 24).intersection(sg.box(-.36, -.08, .36, .5)), lambda p, h: np.c_[.462 + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + .291, p[:, 0] + z_], .004, 0, 1), (9, .27, z_)))
+front_wall, front_cutout = common_cars.front_well(H, PIV, across=ACROSS, nose=NOSE)
+Pf = [(.72, -.83), (.72, .83), (.47, .85), (.47, 1.52), (.58, 1.55), (.46, 1.60), (0, 1.62), (0, -1.80), (.45, -1.74), (.60, -1.64), (.47, -1.54), (.47, -.85)]
+undertray = sg.Polygon(Pf).difference(front_cutout)
+H.put("body", "within", face(plate(undertray, lambda p, h: np.c_[p[:, 0], np.interp(p[:, 1], [-1.8, -.9, .9, 1.62], [.200, .20, .21, .24]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
+liner = sg.Point(0, 0).buffer(.42, 24).intersection(sg.box(-.36, -.08, .36, .5))
+for z_, wall in ((-AXLE, front_wall), (AXLE, .462)):
+    H.put("body", "within", face(plate(liner, lambda p, h: np.c_[wall + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + .291, p[:, 0] + z_], .004, 0, 1), (9, .27, z_)))
 H.put("body", "within", block((0, .87, -.86), (1.30, .20, .34), .05), mirror=False); H.put("body", "within", block((.33, .92, .28), (.46, .62, .14), .06)); H.put("body", "within", block((.33, .84, 1.06), (.56, .54, .13), .05)); H.put("body", "within", block((.33, 1.20, .30), (.24, .15, .09), .04)); H.put("body", "within", block((0, .70, .0), (1.36, .05, 2.1), .02), mirror=False)
 # ---------------------------------------------------------------- the published size. As solved the body is 39 mm too wide and 28 mm too long: the plates in the photographs, which gave the scale across, sit in
 # frames that cover their edges. So all but the wheels is drawn in evenly to the published width, and before and behind the axles to the published length.
-ACROSS, NOSE, TAIL = 1.595 / 1.634, .675 / .693, .520 / .5265
 def fitted(v): v = A(v, float).copy(); z = v[..., 2]; v[..., 0] *= ACROSS; v[..., 2] = np.where(z < -AXLE, -AXLE + (z + AXLE) * NOSE, np.where(z > AXLE, AXLE + (z - AXLE) * TAIL, z)); return v
 for (p, f), ms in H.items():
     if p.startswith("wheel"): continue

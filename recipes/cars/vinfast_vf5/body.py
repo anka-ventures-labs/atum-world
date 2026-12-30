@@ -7,6 +7,7 @@ import shapely.geometry as sg
 import shapely.ops as so
 from vehicles import panels, wheels
 from vehicles.crease import Creased
+from vehicles.vf_series import pressing
 from vehicles.shapes import face, grid, lerp, nrm, oval, skin
 from vehicles.sheet import resample
 
@@ -95,7 +96,8 @@ def panel(S, finish, poly, part="body", dark="gap", back=.020, **k):
 
 def fitted():
     """The sheets, fitted once for each change of what they are made from."""
-    p, src = WORK / "sheets.pkl", [HERE / "sheets.py", HERE / "measured/lines.json", HERE / "measured/points.json"]
+    p, src = WORK / "sheets.pkl", [HERE / "sheets.py", HERE / "measured/lines.json",
+                                  HERE / "measured/points.json", HERE.parents[2] / "tools/vehicles/vf_series.py"]
     if p.exists() and p.stat().st_mtime > max(q.stat().st_mtime for q in src):
         return pickle.loads(p.read_bytes())
     o = dict(sheets.tops(), band=sheets.band()[0])
@@ -134,7 +136,9 @@ FOLDS = [
 ]
 O["band"] = Skin(Creased(_b.S, FOLDS))
 _h = panels.smooth(O["hood"].on(A([(.24, .80, -2.0), (.27, .90, -1.86), (.31, .97, -1.68), (.36, 1.02, -1.42), (.41, 1.05, -1.18)])), .05)
-O["hood"] = Skin(Creased(O["hood"].S, [dict(line=_h, high=np.interp(np.linspace(0, 1, len(_h)), [0, .15, .75, 1], [0, .005, .005, 0]), wide=(.12, .12))]))
+O["hood"] = Skin(Creased(O["hood"].S, [
+    pressing(_h, [0, .005, .005, 0], (.12, .12), .009, at=[0, .15, .75, 1]),
+]))
 B, HD, WS, RF, RS, SG = (O[k] for k in ("band", "hood", "screen", "roof", "back", "side"))
 UB, VB = B.F.pu[-1], B.F.pv[-1]
 
@@ -227,6 +231,7 @@ strip = sg.Polygon(np.vstack([drl[::-1] if drl[0, 0] > drl[-1, 0] else drl, [(0,
 tailstrip = sg.Polygon(np.vstack([tu, tl[::-1]])).buffer(0)
 ground = sg.Polygon(np.vstack([hem, [(UB, -.1), (0, -.1)]])).buffer(0)
 PAINT = dict(gap=.0040, cell=.0125)
+FOLD_ROWS = (.002, .004, .006, .008, .011, .015, .021, .029)
 
 _a, _b2 = da[np.argsort(da[:, 1])], cutters["doorB"][np.argsort(cutters["doorB"][:, 1])]
 _y = np.linspace(spot((.83, .30, -.4))[1], VB + .01, 60)
@@ -258,7 +263,12 @@ for f in FACES:
             panel(B, "pillar", f, gap=.0015, back=.006, cell=.012, radius=.0015)
             continue
         for g in polys(f.difference(dish)):
-            panel(B, "paint", g, gap=.0036, cell=.0065 if spot((.8, .9, -1.0))[0] < c.x < spot((.8, .8, 1.52))[0] else .0125)
+            # Lay rows along the shoulder and lower scoop. An even
+            # lattice crossing those bends breaks a long highlight.
+            flank = spot((.8, .9, -1.0))[0] < c.x < spot((.8, .8, 1.52))[0]
+            panel(B, "paint", g, gap=.0036, cell=.013 if flank else .0125,
+                  along=[fold_["line"] for fold_ in FOLDS] if flank else [],
+                  fold_rows=FOLD_ROWS)
     elif sky.contains(c) and tailstrip.contains(c):
         panel(B, "black", f, gap=.002, inset=.002)
 for bar, cup, hole, m, d, half in HANDLES:
@@ -467,8 +477,13 @@ hoodcut = on("hood", .03, HD)
 front_ = tr(HD, "front", "drlupR", way=1)
 front_ = curve(joined(front_[:1] + nrm(front_[0] - front_[2]) * .0, front_, [(-.01, front_[-1, 1])]), 60)
 F_ = panels.faces([*[A(full(HD).exterior.coords)], hoodcut, np.vstack([front_[:1] + nrm(front_[0] - front_[4]) * .03, front_])])
-panel(HD, "paint", panels.face(F_, spot((.2, 1.0, -1.6), HD)), **PAINT)
-pane = lambda S, finish, poly, inset=0.0: H.put("body", finish, panels.bare(S.S, S.F, poly, inset=inset, cell=.05, step=.03))  # glass alone: its rim is in a frame
+panel(HD, "paint", panels.face(F_, spot((.2, 1.0, -1.6), HD)),
+      along=[_h], fold_rows=FOLD_ROWS, **PAINT)
+# A tighter grid at the front keeps the upper glass continuous when
+# viewed across the roof. All glass rims here are inside frames.
+def pane(S, finish, poly, inset=0.0):
+    cell = .021 if finish == "windscreen" else .030
+    H.put("body", finish, panels.bare(S.S, S.F, poly, inset=inset, cell=cell, step=.015))
 pane(WS, "windscreen", full(WS))
 _v = spot(right("sp"), RS)[1]  # the glass ends under the spoiler and does not come out beside it
 RS_ = sg.Polygon([(0, 0), (RS.F.pu[-1], 0), (RS.F.pu[-1], _v - .004), (RS.F.pu[-1] * .8, _v + .02), (0, RS.F.pv[-1])])
@@ -497,6 +512,7 @@ pw = WS.at(np.c_[np.full(80, WS.F.pu[-1]), np.linspace(0, WS.F.pv[-1], 80)])
 t_ = np.linspace(0, 1, 200)
 sg_ = np.vstack([SG.at(np.c_[np.zeros(20), np.linspace(0, SG.F.pv[-1], 20)]), SG.at(np.c_[np.linspace(0, SG.F.pu[-1] * .5, 180), np.full(180, SG.F.pv[-1])])])
 near = sg_[((pw[:, None] - sg_[None]) ** 2).sum(2).argmin(1)]
+pillar_top = len(H["body", "pillar"])
 H.put("body", "pillar", face(skin([pw, (pw + near) / 2 + [.003, .003, -.003], near], [3, 3]), (3, 3, -6)))
 rt = SG.at(np.c_[np.linspace(.12 * SG.F.pu[-1], SG.F.pu[-1], 160), np.full(160, SG.F.pv[-1])])
 re_ = RF.at(np.c_[np.full(400, RF.F.pu[-1]), np.linspace(0, RF.F.pv[-1], 400)], .006)
@@ -509,6 +525,7 @@ def slit(a, b, toward, most=.03):
     H.put("body", "pillar", (v, n, f[k[f].all(1)]))
 
 
+gutter = len(H["body", "pillar"])
 slit(rt, near, (9, 1.2, .3))
 _e = SG.at(np.c_[np.full(40, SG.F.pu[-1]), np.linspace(0, SG.F.pv[-1], 40)])  # behind the door's glass, up to where the band begins
 _u = np.linspace(spot(_e[0])[0], spot(right("ct"))[0], 40)
@@ -576,32 +593,60 @@ def rim_face():
 
 
 def cover():
-    """The fleet version's plastic wheel cover: eight blades, each rising to the step at the next, and four openings between them."""
-    out, m, r = [], 12, np.linspace(.030, .2085, 34)
-    for k in range(8):
-        t = np.linspace(0, 1, m)
-        a = np.radians(33 + 45 * k) + (t[None, :] - .5) * np.pi / 4 - .55 * (r[:, None] / .2) ** 1.6
-        h = -.012 - .016 * np.clip(1 - r[:, None] / .205, 0, 1) ** 2 - .011 * t[None, :] * np.clip((r[:, None] - .030) / .05, 0, 1) * np.clip((.2085 - r[:, None]) / .012, 0, 1)
-        P = np.stack([h, r[:, None] * np.cos(a), r[:, None] * np.sin(a)], -1)
-        v, n, f = face(grid(P), (9, 0, 0))
-        if k % 2 == 0:
-            c = v[f].mean(1)
-            q, u = np.hypot(c[:, 1], c[:, 2]), f.min(1) % m
-            f = f[~((q > .122) & (q < .184) & (u >= 2) & (u <= 9))]
-        out.append((v, n, f))
-        e = P[:, -1]
-        w = np.stack([e, np.c_[np.interp(r, r, -.012 - .016 * np.clip(1 - r / .205, 0, 1) ** 2), e[:, 1:]]])
-        g_ = grid(w)
-        out += [g_, (g_[0], -g_[1], g_[2][:, ::-1])]
-    lip_ = wheels.orient(wheels.lathe([(.2075, -.012), (.2115, -.0085), (.2165, -.0095), (.2190, -.016)], 96), lambda V: np.c_[V[:, 0] * 0 + 1, V[:, 1:] * 0])
-    hub_ = wheels.relief(sg.Point(0, 0).buffer(.034, 40), lambda q: -.026 - 2 * (q ** 2).sum(1), wall=.01)
-    return out + [lip_, hub_]
+    """The taxi's black plastic cover with eight blades and four vents."""
+    # Run a single surface around the wheel. The narrow return on each
+    # blade turns into the next, so it catches a strip of sky in motion.
+    r = A([.030, .034, .041, .05, .06, .07, .08, .09, .10, .11, .118, .121,
+           .122, .125, .135, .145, .155, .165, .175, .181, .184, .185, .188,
+           .194, .197, .200, .203, .206, .207, .2085, .210, .2115, .2125, .213,
+           .214, .215, .216, .217])
+    t = A([0, .02, .06, .13, .16, .174, .182, .20, .30, .42, .55, .67, .78,
+           .82, .85, .87, .89, .90, .91, .93, .95, .97, .99])
+    cols = len(t)
+    radius = r[:, None]
+    blade, fraction = np.repeat(np.arange(8), cols), np.tile(t, 8)
+
+    def surface(rad, f):
+        angle = np.radians(33 + 45 * blade) + (f - .5) * np.pi / 4 - .55 * (rad / .2) ** 1.6
+        ft = f % 1.
+        ridge = .87
+        turn = step_(ft / ridge) * step_((1 - ft) / (1 - ridge))
+        relief = .011 * step_((rad - .030) / .062) * step_((.2085 - rad) / .024)
+        height = -.012 - .016 * np.clip(1 - rad / .205, 0, 1) ** 2 - relief * turn
+        # The outer bead meets the tyre on the same sheet.
+        height += .012 * step_((rad - .206) / .0068) * step_((.217 - rad) / .0042)
+        dr = np.maximum(.122 - rad, np.maximum(0., rad - .184))
+        dt = np.maximum(.182 - ft, np.maximum(0., ft - .89))
+        distance = np.hypot(dr, dt * rad * np.pi / 4)
+        height -= .0016 * step_(1 - distance / .003) * (blade % 2 == 0)
+        return np.stack([height, rad * np.cos(angle), rad * np.sin(angle)], -1)
+
+    P = surface(radius, fraction)
+    v, _, f = grid(P, closed=True)
+    # Keep the radial and angular derivatives independent of the
+    # extra stations near the return and each vent.
+    du = surface(radius + .00001, fraction) - surface(radius - .00001, fraction)
+    dv = surface(radius, fraction + .0001) - surface(radius, fraction - .0001)
+    n = nrm(np.cross(du, dv).reshape(-1, 3))
+    # Open alternate blades on whole grid cells. Each vent has a
+    # returned lip, continuous even along the angled sides.
+    first, last = np.searchsorted(r, [.122, .184])
+    left, right = np.searchsorted(t, [.182, .89])
+    keep = np.ones((len(r) - 1, 8 * cols), bool)
+    out = []
+    for i in range(0, 8, 2):
+        a, b = i * cols + left, i * cols + right
+        keep[first:last, a:b] = False
+        edge = np.vstack([P[first, a:b], P[first:last, b], P[last, b:a:-1], P[last:first:-1, a]])
+        out.append(face(grid(np.stack([edge, edge - [.004, 0, 0]]), closed=True), edge.mean(0)))
+    out.append((v, n, f[np.tile(keep.ravel(), 2)]))
+    out.append(wheels.relief(sg.Point(0, 0).buffer(.034, 32), lambda q: -.019 - 2 * (q ** 2).sum(1), wall=.01))
+    return out
 
 
 def wheel(z):
     lip = .165 / 2 + .006
     if HERIO:
-        k = .222 / .2365
         lip = .150 / 2 + .006
         parts = [("cover", m) for m in cover()]
         parts.append(("black", wheels.relief(sg.Point(0, 0).buffer(.20, 48), lambda q: np.full(len(q), -.085), wall=.01)))
@@ -629,13 +674,17 @@ def tyre(*size, **k):
     rings = np.nonzero(np.r_[True, np.abs(np.diff(a)) > 1e-9])[0]
     r = np.hypot(v[:, 1], v[:, 2])
     prof = np.array([(r[i:j].max(), a[i]) for i, j in zip(rings, np.r_[rings[1:], len(a)])])
-    return wheels.lathe(prof, 120)
+    # The 17 inch wheel and Herio's 16 inch wheel share an axle height.
+    # Fit the sidewalls to it before mirroring or moving the wheel.
+    return wheels.loaded(wheels.lathe(prof, 120), prof[:, 0].min(), STANDS)
 
 
 PIV = {}
 for n_, z in (("f", -AXLE), ("r", AXLE)):
     outer = float(np.mean([X["w" + n_ + "R"][0], -X["w" + n_ + "L"][0]])) + (.022 if n_ == "f" else .011)  # the lip, a little outside the measured cap, and at the rear as far in as the published width asks
     PIV[n_] = (outer - .165 / 2 - .006, STANDS, z)
+    if HERIO:
+        outer -= (.165 - .150) / 2  # centre the narrower wheel on the same axle
     for finish, (v, n, f) in wheel(z):
         # Not mirrored: the maker casts one wheel, and its hooks turn the same way on both sides.
         H.put(f"wheel-{n_}l", finish, (v * [-1, 1, 1] + [-outer, STANDS, z], n * [-1, 1, 1], f[:, ::-1]), mirror=False)
@@ -644,14 +693,17 @@ m = wheels.caliper(r0=.085, r1=.150, mid=0.0)
 H.put("hub-fr", "metal", (m[0] + [PIV["f"][0] + .085, STANDS, -AXLE], m[1], m[2]))
 
 # ---------------------------------------------------------------- wells, floor, what is seen through the glass
+# Both models inherit this body. Clear the wider VF 5 tyre at full lock.
+front_wall = wheels.well_wall(PIV["f"], .205, STANDS, AXLE * 2)
 for z, W_ in ((-AXLE, wellF), (AXLE, wellR)):
+    wall = front_wall if z < 0 else .54
     q = clean(W_, .02)
     rim3 = B.at(q, .004)
     c = A([0, .33, z])
-    G = np.stack([rim3, rim3 * [0, 1, 1] + (rim3[:, :1] - .03) * [1, 0, 0] + (rim3 - c) * [0, .06, .06], rim3 * [0, 1, 1] + [.54, 0, 0] + (rim3 - c) * [0, .05, .05], (rim3 - c) * [0, .2, .2] + c + [.535, 0, 0]])
+    G = np.stack([rim3, rim3 * [0, 1, 1] + (rim3[:, :1] - .03) * [1, 0, 0] + (rim3 - c) * [0, .06, .06], rim3 * [0, 1, 1] + [wall, 0, 0] + (rim3 - c) * [0, .05, .05], (rim3 - c) * [0, .2, .2] + c + [wall - .005, 0, 0]])
     m = face(grid(G), (.72, .36, z))
     H.put("body", "liner", m, (m[0], -m[1], m[2][:, ::-1]))
-P = [(.78, -.90), (.80, -.5), (.80, .5), (.78, .84), (.54, .90), (.54, 1.55), (.45, 1.66), (0, 1.70), (0, -1.98), (.42, -1.92), (.62, -1.78), (.54, -1.66), (.54, -.92)]
+P = [(.78, -.90), (.80, -.5), (.80, .5), (.78, .84), (.54, .90), (.54, 1.55), (.45, 1.66), (0, 1.70), (0, -1.98), (.42, -1.92), (.62, -1.78), (front_wall, -1.66), (front_wall, -.92)]
 H.put("body", "liner", face(plate(sg.Polygon(P), lambda p, h: np.c_[p[:, 0], .225 + .10 * np.clip((np.abs(p[:, 1]) - .95) / .4, 0, 1) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
 
 
@@ -739,12 +791,13 @@ def sinking():
     return dict(axis=c.tolist(), travel=float(.34 / np.hypot(*(p[0] - c))), belt=[float(k[1]), float(k[0])])
 
 
-def screen_grid(across=33, up=13):
+def screen_grid(across=41, up=17):
     out = []
     for v in np.linspace(.03, .97, up) * WS.F.pv[-1]:
-        q = WS.at(np.c_[np.linspace(0, WS.F.pu[-1], 60), np.full(60, v)])
+        q = WS.at(np.c_[np.linspace(0, WS.F.pu[-1], 200), np.full(200, v)])
         q = q[np.argsort(q[:, 0])]
-        for x in np.linspace(-q[-1, 0], q[-1, 0], across):
+        half = q[-1, 0] - .003  # keep the wet edge under the pillar trim
+        for x in np.linspace(-half, half, across):
             out += [round(float(x), 4)] + [round(float(np.interp(abs(x), q[:, 0], q[:, k])), 4) for k in (1, 2)]
     return dict(across=across, up=up, points=out)
 
@@ -761,7 +814,7 @@ for g in panels.faces([A(full(SG).exterior.coords), seam]):
     FRAMES += [("door-fr" if front_ else "cabin", m), ("door-fr" if front_ else "cabin", (m[0], -m[1], m[2][:, ::-1]))]
 pickle.dump(FRAMES, open(WORK / "frames.pkl", "wb"))
 MIRRORS = [dict(part="door-f" + s, center=[k * .880, 1.094, -.608], span=[.120, .070], yaw=k * 15.1, tilt=-3.0, fov=28, toe=round(-k * .27, 4)) for s, k in (("l", -1), ("r", 1))]
-INFO = dict(pivots=PIV, mirror=MIRRORS, windscreen=screen_grid(), pane=sinking(), hinge=[.800, .62, -.800], handle=right("h0").tolist())
+INFO = dict(header=[pillar_top, gutter], pivots=PIV, mirror=MIRRORS, windscreen=screen_grid(), pane=sinking(), hinge=[.800, .62, -.800], handle=right("h0").tolist())
 write_json(WORK / f"{CAR}.json", INFO)
 pickle.dump(dict(H), open(WORK / f"{CAR}.pkl", "wb"))
 pt = {k: sum(len(m[2]) for m in L_) for k, L_ in H.items()}

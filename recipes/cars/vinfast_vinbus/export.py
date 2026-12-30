@@ -1,11 +1,11 @@
 """Finished meshes into the files the game reads: body.glb.bin and the sheet. `draft` leaves the traced shade out, to look at shapes."""
 from skin import *
-from kit import write_json
+from vehicles.stages import write_sheet as write_json
 import os
 import pickle
 import shutil
 
-from vehicles import pack
+from vehicles import common_cars, pack
 
 WORK = Path(os.environ.get("WORK", "."))
 RECIPE = json.loads((HERE / "recipe.json").read_text())
@@ -36,7 +36,7 @@ if __name__ == "__main__":
     F = finishes()
     need = {m for _, m in H}
     assert not need - set(F), need - set(F)
-    TOL = dict(paint=.0008, black=.0012, skirt=.0015, gap=.004, lining=.004, floor=.004, within=.003, seat=.002, rail=.0012, steel=.0010, rubber=.0012, stripe=.0008, hub=.0008, tint=.002, lip=.0008, white=.0002, chrome=.0004)
+    TOL = dict(paint=.0008, black=.0012, skirt=.0015, gap=.004, lining=.004, floor=.004, within=.003, seat=.002, rail=.0012, steel=.0010, rubber=.0012, stripe=.0008, hub=.0008, tint=.0008, windscreen=.00022, lip=.0008, white=.0002, chrome=.0004)
 
     def lighter(v, n, f, error):
         """Fewer corners before light is traced, for it is traced at every one."""
@@ -47,11 +47,25 @@ if __name__ == "__main__":
     for (g, m), L in H.items():
         if m not in GLASS + ["black", "skirt", "lining", "floor", "stripe", "red", "white", "yellow"]:
             H[g, m] = [lighter(*pack.join([tuple(q[:3]) for q in L])[:3], .4 * TOL.get(m, .001))]
+    # Measure both supports against the finished skin. The bus already
+    # has a dark rubber lip on the bumpers, so keep them in that draw.
+    common_cars.plate_mounts(H, RECIPE["plates"])
+    H["body", "lip"].extend(H.pop(("body", "trim"), ()))
     if "draft" in sys.argv:
         pack.openness = lambda raw, *a, **k: {}
     out = WORK / f"{NAME}.glb"
     wheels_ = ["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"]
-    count = pack.write(H, str(out), error=TOL, usual=.001, turn=dict.fromkeys(("paint", "black", "tint", "windscreen", "skirt", "mirror"), .03), tone={"paint": .004, "black": .004, "skirt": .004, "lining": .01, "floor": .01}, rounded=["stripe", "red", "white", "yellow", "amber", "rubber", "steel", "hub", "chrome", "mirror", "rail"],
+    # Glass is cut directly out of the fitted wall. Its directions stay those
+    # of the wall even where a narrow triangle touches the frame.
+    # The narrow running lights have a rolled inner and outer edge.
+    # Retain enough corners that these edges cannot invert the reflection.
+    turn = dict(windscreen=.16, tint=.08, skirt=.03, mirror=.03, drl=.08)
+    mirrors = dict(paint=dict(error=.0006, turn=.16, keep_slivers=True),
+                   black=dict(error=.001, turn=.06, keep_slivers=True))
+    rounded = GLASS + ["stripe", "red", "white", "yellow", "amber", "rubber", "steel", "hub", "chrome", "mirror", "rail"]
+    count = pack.write(H, str(out), error=TOL, usual=.001, turn=turn, mirrors=mirrors,
+                       tone={"paint": .004, "black": .004, "skirt": .004, "lining": .01, "floor": .01},
+                       rounded=rounded,
                        shade=dict(clear=GLASS, ground=[-1.3, -5.2, 1.3, 5.6], alone=wheels_, reach=.7, samples=int(os.environ.get("SAMPLES", 64))), kept="kept" in sys.argv, tmp=str(WORK / f"bake-{NAME}"))  # fmt: skip
     print(sorted(count.items(), key=lambda q: -q[1])[:16])
     a = np.vstack([m[0][np.unique(m[2])] for L in H.values() for m in L])
@@ -71,6 +85,8 @@ if __name__ == "__main__":
     S["parts"], S["finishes"], S["plates"], S["displays"] = parts, {k: v for k, v in F.items() if k in need}, RECIPE["plates"], info["displays"]
     S["lights"] = dict(beam=dict(at=[0, round(float(lamp("beam")[:, 1].mean()), 3), round(nose - .02, 3)], reach=26.0, low=.21), own_turns=["f", "r"], saloon=["lining", "floor", "within", "seat", "rail", "frame"], glow=dict(front=r4(lamp("turn-fr").mean(0) + [.05, 0, -.1]), rear=r4(lamp("turn-rr").mean(0) + [.05, 0, .1])))
     S["paints"], S["share"], S["driver"], S["chairs"], S["credit"] = (RECIPE[k] for k in ("paints", "share", "driver", "chairs", "credit"))
+    S["built_in_wheel"] = RECIPE["built_in_wheel"]
+    S["bump_travel"] = .035
     ASSET.mkdir(parents=True, exist_ok=True)
     shutil.copy(out, str(ASSET / "body.glb.bin") + ".new")
     write_json(ASSET / "sheet.json", S)

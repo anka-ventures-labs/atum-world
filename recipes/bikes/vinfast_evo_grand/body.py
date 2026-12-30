@@ -262,7 +262,11 @@ BAY_ON = sg.Polygon(bay_).buffer(0).buffer(-.004).buffer(.004)
 if __name__ == "__main__":
     import pickle
     print("shield power", round(POWER, 2), "from", np.nanmin(powers).round(2), "to", np.nanmax(powers).round(2), "areas dm2", round(PAINT_ON.area * 100, 1), round(BLACK_ON.area * 100, 1), round(SHIELD_ON.area * 100, 1), round(SILL_ON.area * 100, 1))
-    for n, s_, ls in (("flank", BASE, (F0, F1, F2, F3, F4, F5)), ("shield", SH0, (S0, S4)), ("sill", BAND.S, (B0_, B3_, B4_, B5_))):
+    # The first 42% of the centre guide continues inside the front wheel
+    # opening. Compare the centre of the shield from the arch up, and the
+    # full length of the rim. Both checks precede the small pressed crease.
+    nose = S0[T >= CORNER]
+    for n, s_, ls in (("flank", BASE, (F0, F1, F2, F3, F4, F5)), ("shield", SH0, (nose, S4)), ("sill", BAND.S, (B0_, B3_, B4_, B5_))):
         print(n, "off its lines, mm:", [f"{np.median(d):.1f} to {d.max():.1f}" for d in (s_.foot(q[::4])[2] * 1000 for q in ls)])
     walls = []
     paint = lambda s, poly, **k: H.put("body", "paint", s.cut(poly, walls=walls, **{**dict(gap=.0008, radius=.0010, cell=.011, step=.006, depth=.004), **k}), mirror=True)
@@ -277,6 +281,30 @@ if __name__ == "__main__":
     H.put("body", "black", under(BELLY_ON), (v * [-1, 1, 1], n * [-1, 1, 1], f[:, ::-1]))
     H.put("body", "mat", INNER.cut(INNER_ON, gap=.0006, radius=.0008, depth=.0015, middle=True, cell=.010), *RIBS, mirror=True)
     H.put("body", "mat", FLOOR)
+    # Recessed returns behind the floor, shield and seat box. The mat
+    # climbs steeply behind the peg pocket at the rear of the board.
+    t = np.linspace(0., 1., 65)
+    box = BOX.S.eval(np.zeros_like(t), t)
+    lid = BOX.S.eval(np.ones_like(t), t)
+    box[0, 0] = lid[0, 0] = 0.
+    lid[:, 0] *= .945
+    band, seam = B3_[25:-3:3], SEAM_ED[6:-2:5]
+    upper = BAND.S.eval(t, np.zeros_like(t))[8:]
+    lower = upper + [-.006, -.022, 0]
+    z = upper[:, 2]
+    upper[:, 0] -= np.interp(z, [-.33, .08, .13, .20], [.014, .014, .020, .016])
+    upper[:, 1] += np.interp(z, [-.33, .08, .12, .15, .19], [.009, .009, .020, .051, .056])
+    upper[-1, 2] += .012
+    lower[-1, 2] += .012
+    for left, right in (
+        (lid + [0, -.011, .005], lid + [0, .030, .018]),
+        (band + [-.008, -.012, 0], band + [-.006, .011, 0]),
+        (seam + [-.007, -.013, .005], seam + [-.005, .012, .004]),
+        (box + [0, -.014, -.009], box + [0, .011, .009]),
+        (lower, upper),
+    ):
+        v, n, f = grid(np.stack((left, right)))
+        H.put("body", "black", (v, n, f), (v, -n, f[:, ::-1]), mirror=True)
     pickle.dump(dict(H), open(WORK / "body.pkl", "wb"))
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
     for v in asked("street1", "cream"): sketch(H, v, WORK / f"s_{v}.jpg", crop=CROP.get(v))

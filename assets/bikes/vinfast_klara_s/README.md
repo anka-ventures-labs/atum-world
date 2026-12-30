@@ -13,7 +13,7 @@ bike.transform = Transform3D(Basis(Vector3.BACK, bike.stand_lean()), at)
 bike.move(dt, 0.0, 0.5)                                      # speed and bend: the bar turns
 ```
 
-`streets/fleet.gd` does all that for traffic and for the kerb. What the sheet holds for two wheels is in `addons/anka_world/vehicles/README.md`. `body.glb.bin` is for up to some 34 m, `far.glb.bin` for a street full of them.
+`streets/fleet.gd` does all that for traffic and for the kerb. What the sheet holds for two wheels is in `addons/anka_world/vehicles/README.md`. The full model keeps the fitted lamp covers, including the ones that turn with the bar. Traffic uses `mid.glb.bin` and then `far.glb.bin` as the scooter moves away.
 
 Five paints, by VinFast's names in its brochure of January 2025: Đỏ tươi (red), Xanh tím than (navy), Xanh lục (green), Trắng ngọc trai (pearl white), Đen nhám (matt black). Seat, box and footboard are brown with the first four and black with the last,
 and the white one has red lines on its lids. Another colour or a livery is another entry in `paints`, or a picture on the panels, not another folder.
@@ -40,4 +40,6 @@ and the white one has red lines on its lids. Another colour or a livery is anoth
 - **Invented:** the underside, the battery's tray, the liner behind the front wheel, the inside of the wings beside the grips, the bar inside the cowl, the pattern of the tyres between their drawn cuts, the lamp's inner parts and the small mirrors under all clear lenses. Number plates come from the game.
 - **Missing:** cables but for the hoses of both brakes, the lettering round the key and on the switches, the warning label under the hook, lettering on tyres and motor, a live dash, footrests that fold out, the main stand in use, the room under the seat, the studs of the footboard's
   mat (flat here).
-- `far.glb.bin` has at most 2,500 triangles.
+- The traffic copies aim for 6,000 and 1,500 triangles. Inspect the full body for the seat joint and the light guides.
+
+The game allows 20 mm of body travel at each axle. This estimate leaves the rolling tyres room under the sprung body. See `recipes/bikes/vinfast_klara_s/README.md` for the clearance checks.

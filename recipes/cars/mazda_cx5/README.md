@@ -18,7 +18,7 @@ checked, and none was taken.
 | `build.sh` | All of it in a folder of your choice, and the light copies for traffic |
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/mazda_cx5/build.sh ~/cx5-build
+PYTHON=~/car-env/bin/python ATUM_OCCLUSION=cpu SAMPLES=128 sh recipes/cars/mazda_cx5/build.sh ~/cx5-build
 ```
 
 `measure/` needs the photographs as PNG in the folder `PHOTOS`, named as in `photographs.json`. The build does not.
@@ -36,7 +36,21 @@ PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/mazda_cx5/b
 - Marks: median miss 0.5 to 3.6 mm in each photograph. The hull lies 2.7 mm off the measured lines in the middle and 13 mm at the worst tenth.
 - **Too long by 6 cm**, about half of it at each end. No photograph looks square at nose or tail from far away, so how far they reach is the weakest number here.
 - **Weak:** the seam between bonnet and wing. All cameras look along it, so its plan is the one with which three cars agree best. The door sills stand 4 cm, at worst 8, outside the place that was
-  solved for them: there the lines were poor and the doors' own width was used. Beside the wipers a chink of a centimetre is open.
+  solved for them: there the lines were poor and the doors' own width was used.
 - **By eye:** the brows over the wheels, depth of lamps and grille, the net's pattern, the mirrors' shape, all colours, how far out the wheels stand.
 - **Invented:** underside, wheel wells, what is behind the glass. The name is in plain strokes, not in the maker's letters.
 - **Left out:** the rear wiper, parking sensors, the headlamp washers, and the edge that runs along the foot of the doors.
+
+## Glass and tyres
+
+The tray under the wipers follows the fitted bonnet and turns up beneath the glass
+all the way to the pillars. It closes the previous opening beside the blades. Its
+depth is estimated. Both turned tyres and their animation pivots now use the
+same loaded height of 356 mm. Previously the tyre centre sat 1 mm below its axis.
+
+The front registration plate sits a further 3 mm forward to clear the
+lower edge of the grille with either plate format. The estimated backings
+are fitted against the measured front and rear recesses.
+
+The [common exterior checks](../../../tools/vehicles/common_cars.md) include
+the ends of the tray and the full rotation of the tread.

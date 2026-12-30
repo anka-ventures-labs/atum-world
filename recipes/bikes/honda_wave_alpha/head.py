@@ -2,6 +2,7 @@
 
 Places are pixels of the large picture from the right (y, z) and of the one from the front (x, y)."""
 from kit import *
+from vehicles import special_lamps as lamps
 import shapely
 import shapely.geometry as sg
 from scipy.interpolate import PchipInterpolator, RegularGridInterpolator
@@ -142,15 +143,15 @@ def meet_from(at, d, field=cowl):
 
 # ---------------------------------------------------------------- headlamp with its bulb, signals beside it
 ahead = lambda up: (lambda q, h: np.c_[q, zf(q) - up - np.reshape(h, -1)])
-bulge = lambda q: .0060 * np.clip(1 - (q[:, 0] / .102) ** 2 - ((q[:, 1] - .985) / .056) ** 2, 0, 1)
+bulge = lambda q: .0060 * np.logaddexp(0., 12.*(1 - (q[:, 0] / .102) ** 2 - ((q[:, 1] - .985) / .056) ** 2))/12.
 H.put("bar", "groove", plate(hl_.buffer(.0030).difference(hl_.buffer(-.0016)), ahead(.0012), .0100, .0008, 1, .02))
-H.put("bar", "lens", plate(hl_.buffer(-.0012), lambda q, h: ahead(.0026)(q, np.reshape(h, -1) + bulge(q)), .0022, .0010, 2, .006))
+H.put("bar", "lens", lamps.lens(hl_.buffer(-.0012), lambda q, h: ahead(.0026)(q, np.reshape(h, -1) + bulge(q)), .0022, .0010, 2, .006, symmetric=True))
 cup = lambda q: .046 * np.clip(1 - (q[:, 0] / .078) ** 2 - ((q[:, 1] - .987) / .056) ** 2, 0, 1) ** .6
 H.put("bar", "beam", reflector(hl_.buffer(-.0012), lambda q, z: np.c_[q, zf(q) + .0110 + cup(q) - np.reshape(z, -1)], .0040, (.0170, .0150), (1, 0), bowl=.25, flute=.0045, h=.005))
 bulb = A([0, .987, float(zf(A([[0, .987]]))[0]) + .0500])
 H.put("bar", "metal", lathe(bulb, bulb - [0, 0, .030], [(0, .013), (.004, .013), (.005, .0085), (.024, .0085), (.0265, .0060), (.0270, .0001)], 18))
 H.put("bar", "groove", plate(sig_.buffer(.0022).difference(sig_.buffer(-.0012)), ahead(.0010), .0080, .0006, 1, .02), mirror=True)
-H.put("bar", "lens", plate(sig_.buffer(-.0006), ahead(.0016), .0020, .0008, 2, .006), mirror=True)
+H.put("bar", "lens", lamps.lens(sig_.buffer(-.0006), ahead(.0016), .0020, .0008, 2, .006), mirror=True)
 H.put("bar", "turn-fr", reflector(sig_.buffer(-.0010), lambda q, z: np.c_[q, zf(q) + .0060 - np.reshape(z, -1)], .0060, (.0150, .0120), bowl=.8, h=.004), mirror=True)
 
 # ---------------------------------------------------------------- dash: an eye-shaped glass over one round dial
@@ -301,7 +302,7 @@ low_ = A([-.0680, o_c[1] - .070, o_c[2] - .006])
 H.put("fork", "metal", tube([low_, low_ + [0, .004, .060]], .0024, 6))
 H.put("fork", "black", tube(line(low_ + [0, .004, .050], low_ + [.004, .006, .110], [-.060, .245, -.440], [-.055, .330, -.385], [-.050, .450, -.375], [-.045, .560, -.360], n=34), .0042, 7), tube(line([-.060, .262, -.560], [-.060, .262, -.500], [-.056, .300, -.420], [-.050, .380, -.385], [-.040, .500, -.372], [-.035, .600, -.350], n=34), .0042, 7))
 
-if __name__ == "__main__":
+def write_head():
     import pickle
     pickle.dump(dict(H), open(WORK / "head.pkl", "wb"))
     trail = float(AXLE[2] - 0) - float((AT - UP * (AT[1] / UP[1]))[2])
@@ -309,3 +310,7 @@ if __name__ == "__main__":
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
     print("axis through", AT.round(4), "rake", round(np.degrees(RAKE), 1), "trail", round(trail, 4))
     for v in asked("side", "cat", "t0"): sketch(H, v, WORK / f"h_{v}.jpg", crop=CROP.get(v))
+
+
+if __name__ == "__main__":
+    write_head()

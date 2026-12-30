@@ -179,6 +179,14 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 cat "$log"
 grep -q '^ANKA CAR OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/vf_series.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^VF SERIES OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/special_contact.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^SCOOTER CONTACT OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_bike.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA BIKE OK' "$log"
@@ -206,6 +214,17 @@ fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, meshoptimizer' 2>/dev/null; then
   python3 tests/vehicle_tools.py
   python3 tests/vehicle_meshes.py
+  python3 tests/arch_clearance.py
+  python3 -m tools.vehicles.arches assets/cars/*/ --report "$work/arches.json"
+  python3 tests/fleet_release.py
+  python3 tests/traffic_contact.py
+  python3 -m tools.vehicles.fleet --report "$work/fleet.json"
+  python3 tests/vf_series.py
+  python3 tests/common_cars_tools.py
+  python3 tests/common_cars.py
+  python3 tests/special_surfaces.py
+  python3 tests/special_rolling.py
+  python3 tests/special_fairings.py
   python3 tests/body_panels.py
   python3 tests/vehicle_build.py
   python3 tests/vf7.py

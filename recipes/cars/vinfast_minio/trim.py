@@ -1,5 +1,8 @@
 """Second half of the outside, after body.py: the front's black band with lamps, bumpers, sills, arches, mirrors, wheels, underside. Writes WORK/body.pkl and WORK/body.json."""
 from body import *
+from vehicles import common_cars
+from vehicles.outside import mirror_panels
+import overhang
 # ---------------------------------------------------------------- the front's black band, a bright bar and the V on it, round lamps under the bonnet's lip
 panel(H, B, "body", "gloss", band, gap=.003, radius=.003, depth=.012, cell=.012, step=.006, inset=.002, back=0)
 bar_f = tidy(sg.Polygon(px("z", (632, 186), (520, 196), (400, 203), (260, 208), (192, 210), (165, 222), (62, 340), (88, 344), (175, 264), (215, 248), (330, 245), (520, 238), (632, 230)))); ridged(H, B, "body", "chrome", bar_f, px("z", (630, 204), (520, 213), (400, 221), (260, 225), (200, 227), (172, 240), (80, 336)), .007, .017)
@@ -42,17 +45,16 @@ def mirror():
     out, back = nrm(A([1., .0, .16])), nrm(A([-.16, 0, 1.])); s = np.r_[0, .03, .08, .18, .35, .55, .72, .86, .95, 1.]; W = .165
     hi, lo = np.interp(s, [0, .08, .35, .7, .9, 1], [.040, .058, .064, .058, .042, .022]), np.interp(s, [0, .3, .7, 1], [.040, .046, .042, .020]); dp = np.interp(s, [0, .1, .4, .8, 1], [.045, .062, .068, .056, .030]); P = c + (s[:, None] - .5) * W * out + np.c_[s * 0, (hi - lo) / 2, s * 0]
     a = np.linspace(0, 2 * np.pi, 56, endpoint=False); ca, sa = np.cos(a), np.sin(a); pw = lambda v, p: np.sign(v) * np.abs(v) ** (2 / p); ring = np.stack([p + np.outer(np.where(ca > 0, .015 * pw(ca, 7), d * pw(ca, 2.3)), back) + np.outer((h + l) / 2 * pw(sa, 2.7), [0, 1, 0]) for p, h, l, d in zip(P, hi, lo, dp)])
-    ring = np.concatenate([[ring[0].mean(0) + (ring[0] - ring[0].mean(0)) * .3], ring, [ring[-1].mean(0) + (ring[-1] - ring[-1].mean(0)) * .2]]); v, n, f = grid(ring, closed=True); m = v.mean(0)
-    if ((v - m) * n).sum() < 0: n, f = -n, f[:, ::-1]
-    dark = v[f].mean(1)[:, 1] < c[1] - .016; H.put("door-fr", "gloss", (v, n, f[~dark])); H.put("door-fr", "trim", (v, n, f[dark]))
+    cover, base = mirror_panels(ring, c[1] - .016)
+    H.put("door-fr", "gloss", cover)
+    H.put("door-fr", "trim", base)
     g = sg.Polygon([(-.072, -.026), (.048, -.034), (.066, -.018), (.067, .024), (.044, .046), (-.036, .049), (-.072, .036)]).buffer(-.010).buffer(.010); gc = c + back * .0165 + [0, .008, 0]; H.put("door-fr", "mirror", plate(g, lambda p, h: gc + p[:, :1] * out + p[:, 1:] * A([[0, 1., 0]]) + np.reshape(h, (-1, 1)) * back, .004, .0015, 2))
     r = A([.640, 1.085, c[2] + .01]); H.put("door-fr", "trim", tube(A([r, lerp(r, c - [.05, .035, 0], .5), c - [.045, .035, 0]]), np.stack([oval(a_, b_, 20, 4) for a_, b_ in ((.050, .018), (.040, .015), (.034, .013))]), up=(0, 1, 0))); return dict(part="door-fr", center=gc.round(4).tolist())
 MIRROR = mirror()
 # aerial and wiper
 fin = A(Sh._X["fin"]); zf = np.linspace(fin[2] - .115, fin[2] + .030, 20); by = np.interp(zf, S["roof"].P[S["roof"].P[:, 0] < .01][:, 2], S["roof"].P[S["roof"].P[:, 0] < .01][:, 1]) - .002; topf = np.interp(zf, [zf[0], zf[0] + .04, fin[2] - .012, fin[2] + .008, zf[-1]], [0, .016, .054, .056, 0]); wf_ = .026 * np.sin(np.pi * np.clip((zf - zf[0] + .008) / .165, 0, 1)) ** .6
 H.put("body", "gloss", face(grid(np.stack([np.c_[wf_ * np.cos(t), by + topf * np.sin(t) ** .8, zf] for t in np.linspace(0, np.pi, 13)], 1)), (0, 9, fin[2])), mirror=False)
-def on_ws(*p): return A([WS.at(WS.on([(abs(x), y, -.9), (abs(x), y + 1e-4, -.9)], n=2)[:1], -d)[0] * [np.sign(x) if x else 1, 1, 1] for x, y, d in p])
-for q in (((-.44, 1.015, .010), (-.20, 1.030, .016), (.02, 1.035, .016), (.14, 1.020, .012)), ((.02, 1.036, .016), (.16, 1.028, .012), (.30, 1.000, .010))): H.put("body", "trim", tube(even(on_ws(*q), 20, False), oval(.005, .009, 8), up=(0, 1, 0)), mirror=False)
+common_cars.wipers(H, WS.S, L["ws_low"], ((-.44, .30),))
 w_ = L["ws_low"][L["ws_low"][:, 0] > .001][::6]; H.put("body", "trim", face(skin([w_ + [0, .008, .030], w_ + [0, -.016, .006], w_ + [0, -.024, -.03]], 2), (0, 9, -1)))
 # ---------------------------------------------------------------- wheels: black pressed steel, 13 in, eight slots and four nuts
 def wheel(part, x, z, side):
@@ -70,8 +72,13 @@ for e, z_, x_ in (("f", -AXLE, .712), ("r", AXLE, .716)):
     for s_, n_ in ((1, "r"), (-1, "l")): wheel(f"wheel-{e}{n_}", x_, z_, s_)
     PIV[e] = (round(x_ - .06, 4), TYRE / 2, z_)
 # ---------------------------------------------------------------- what nobody looks at: floor, wells, seats and dash behind the glass
-Pf = [(.66, -.72), (.66, .72), (.44, .74), (.44, 1.36), (.50, 1.42), (0, 1.48), (0, -1.46), (.50, -1.40), (.44, -1.36), (.44, -.74)]; H.put("body", "within", face(plate(sg.Polygon(Pf), lambda p, h: np.c_[p[:, 0], np.interp(np.abs(p[:, 1]), [.8, 1.5], [.21, .27]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
-for z_ in (-AXLE, AXLE): H.put("body", "within", face(plate(sg.Point(0, 0).buffer(.42, 24).intersection(sg.box(-.34, -.05, .34, .5)), lambda p, h: np.c_[.444 + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + .266, p[:, 0] + z_], .004, 0, 1), (9, .27, z_)))
+front_wall, front_cutout = common_cars.front_well(H, PIV)
+Pf = [(.66, -.72), (.66, .72), (.44, .74), (.44, 1.36), (.50, 1.42), (0, 1.48), (0, -1.46), (.50, -1.40), (.44, -1.36), (.44, -.74)]
+undertray = sg.Polygon(Pf).difference(front_cutout)
+H.put("body", "within", face(plate(undertray, lambda p, h: np.c_[p[:, 0], np.interp(np.abs(p[:, 1]), [.8, 1.5], [.21, .27]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
+liner = sg.Point(0, 0).buffer(.42, 24).intersection(sg.box(-.34, -.05, .34, .5))
+for z_, wall in ((-AXLE, front_wall), (AXLE, .444)):
+    H.put("body", "within", face(plate(liner, lambda p, h: np.c_[wall + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + .266, p[:, 0] + z_], .004, 0, 1), (9, .27, z_)))
 H.put("body", "within", block((0, .90, -.66), (1.16, .20, .30), .05), mirror=False); H.put("body", "within", block((.29, .99, .30), (.42, .60, .13), .06)); H.put("body", "within", block((.27, .93, 1.02), (.44, .50, .12), .05))
 # the taxi of recipes/cars/vinfast_minio_taxi: plain shapes where its sides carry the company's sign and telephone number, placed as on the photographed one
 if os.environ.get("CAR") == "vinfast_minio_taxi":
@@ -79,7 +86,12 @@ if os.environ.get("CAR") == "vinfast_minio_taxi":
         """A bar with round ends between two places of a photograph."""
         q = px(crop, a, b); d = q[1] - q[0]; w = np.linalg.norm(d); g = affinity.rotate(sg.box(-w / 2 + high * .3, -high * .2, w / 2 - high * .3, high * .2).buffer(high * .3), np.degrees(np.arctan2(d[1], d[0])), origin=(0, 0)); H.put(part, finish, B.cut(affinity.translate(g, *q.mean(0)), gap=0, inset=-.0009, radius=.0003, depth=.0006, cell=.03, step=.012))
     sticker("body", "decal", "a", (995, 1020), (1430, 1018), .045); sticker("body", "signal", "a", (870, 1020), (940, 1020), .052); sticker("door-fr", "decal", "b", (650, 914), (872, 910), .038); sticker("door-fr", "signal", "b", (886, 908), (976, 906), .038); sticker("door-fr", "decal", "b", (540, 880), (640, 870), .075)
-B_mid = lambda y, z: float(B.at(pt((.002, y, z)))[0][2]); info = dict(pivots=PIV, mirror=MIRROR, front=round(B_mid(.47, -1.5) - .010, 4), rear=round(B_mid(.43, 1.5) - .004, 4)); (WORK / "body.json").write_text(json.dumps(info)); pickle.dump(dict(H), open(WORK / "body.pkl", "wb"))
+overhang.fit(H)
+B_mid = lambda y, z: float(B.at(pt((.002, y, z)))[0][2])
+info = dict(pivots=PIV, mirror=MIRROR, front=overhang.station(B_mid(.47, -1.5) - .010),
+            rear=overhang.station(B_mid(.43, 1.5) - .004))
+(WORK / "body.json").write_text(json.dumps(info))
+pickle.dump(dict(H), open(WORK / "body.pkl", "wb"))
 c = {}
 for (p, f), ms in H.items(): c[f] = c.get(f, 0) + sum(len(m[2]) for m in ms)
 print(sum(c.values()), "triangles before thinning", c)

@@ -4,7 +4,7 @@ import json, os, pickle, sys
 from pathlib import Path
 import numpy as np
 HERE = Path(__file__).resolve().parent; sys.path[:0] = [str(HERE.parents[2] / "tools")]
-from vehicles import pack
+from vehicles import common_cars, common_cars_glass, pack
 WORK = Path(os.environ.get("WORK", ".")); ASSET = Path(os.environ.get("ASSET", HERE.parents[2] / "assets/cars/mazda_cx5")); RADIUS = .712 / 2
 r4 = lambda q: [round(float(x), 4) for x in q]; PAINTS = json.loads((HERE / "measured/paints.json").read_text())
 glass = lambda p, **k: dict(kind="glass", passes=p, **k); trim = lambda c, r, m=0., **k: dict(kind="trim", pigment=c, rough=r, metal=m, **k); lamp = lambda c, g, **k: dict(kind="lamp", pigment=c, glow=g, rough=.2, **k)
@@ -25,7 +25,26 @@ if __name__ == "__main__":
     if fast: np.savez(WORK / "bake-none-open.npz", none=np.zeros(1))
     H = pickle.load(open(WORK / "body.pkl", "rb")); H["body", "paint"] = H["body", "paint"] + H.pop(("body", "roof")); info = json.loads((WORK / "body.json").read_text())
     tol = dict(paint=.00034, rubber=.0014, rim=.0005, rimdark=.0009, trim=.0008, black=.0011, within=.004, chrome=.0005, gloss=.0006, tint=.0006, windscreen=.0005, rearscreen=.0005, lens=.0008, tail=.0007, brake=.0007, taillens=.0005, silver=.0006, grille=.0010, drl=.0006, reflector=.0007)
-    count = pack.write(H, str(WORK / "body.glb"), error=tol, turn=dict.fromkeys(("paint", "gloss", "tint", "windscreen", "rearscreen", "black"), .02), tone=dict(paint=.003, black=.0015, trim=.001), rounded=CURVED,
+    # Protect the broad paint faces within the smaller close-body budget.
+    plates = [dict(center=[0, .455, round(float(info["front"]) - .003, 3)], size=[.52, .11], tilt=0., front=True), dict(center=[0, .860, round(float(info["rear"]), 3)], size=[.33, .165], tilt=0., front=False)]
+    common_cars.plate_mounts(H, plates)
+    highlights = common_cars.highlights(
+        H, info["pivots"], bonnet=(-2.105, -1.09),
+        pulls=((.085, .978, .250), (1.071, 1.054, .250)),
+        panels=((-.66, .04, .55, .79), (.32, .84, .55, .79)),
+        paint_error=.00049, turn=.20, edge=.13, repeater_finish="lens")
+    common_cars_glass.side_panes(H, highlights["held"])
+    highlights["held"]["within"] = common_cars.close_sills(H, edge=(.800, .285), top=.314)
+    header = json.loads((HERE / "measured/lines.json").read_text())["ws_top"]["at"]
+    common_cars.header_liner(H, highlights["held"], header)
+    # Keep the folded ends of the channel beneath the windscreen.
+    ledge = [v[abs(v[:, 0]) > .56] for v, *_ in H["body", "trim"]
+             if np.ptp(v[:, 0]) > .65 and v[:, 1].min() > 1.0 and v[:, 2].max() < -.73]
+    held = highlights["held"]
+    if "trim" in held:
+        ledge.append(held["trim"])
+    held["trim"] = np.vstack(ledge)
+    count = pack.write(H, str(WORK / "body.glb"), **highlights, error=tol, turn=dict.fromkeys(("paint", "gloss", "tint", "windscreen", "rearscreen", "black"), .02), tone=dict(paint=.003, black=.0015, trim=.001), rounded=CURVED,
         shade=dict(clear=["windscreen", "tint", "rearscreen", "lens"], ground=[-.95, -2.35, .95, 2.3], alone=["wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"], samples=int(os.environ.get("SAMPLES", 96))), kept=kept or fast, tmp=str(WORK / ("bake-none" if fast else "bake-body")), covered=.02)
     c = {}
     for n, k in count.items(): c[n.split("_")[1]] = c.get(n.split("_")[1], 0) + k
@@ -33,7 +52,7 @@ if __name__ == "__main__":
     S = dict(version=1, id="mazda_cx5", units="metres, X right, Y up, -Z forward, origin on the ground between the axles")
     S["size"], S["ends"] = [round(float(np.ptp(V[:, 2])), 3), round(float(np.ptp(W[:, 0])), 3), round(float(V[:, 1].max()), 3)], [round(float(-V[:, 2].min()), 3), round(float(V[:, 2].max()), 3)]
     S["parts"], S["finishes"] = parts(info["pivots"]), None
-    S["plates"] = [dict(center=[0, .455, round(float(info["front"]), 3)], size=[.52, .11], tilt=0., front=True), dict(center=[0, .860, round(float(info["rear"]), 3)], size=[.33, .165], tilt=0., front=False)]
+    S["plates"] = plates
     S["lights"] = dict(own_turns=["f", "r"], day=True, beam=dict(at=[0, .80, -2.36], reach=30., low=.18), glow=dict(front=[.70, .82, -2.05], rear=[.72, 1.10, 2.08]))
     S["driver"] = [-.38, 1.34, .10]
     SOURCE = dict(title="Mazda CX-5, measured in photographs", author="Atum World", page="https://github.com/anka-ventures-labs/atum-world/tree/main/recipes/cars/mazda_cx5")

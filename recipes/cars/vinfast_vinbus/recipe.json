@@ -20,6 +20,13 @@
   1.88,
   -3.5
  ],
+ "steering": {
+  "radius": 0.2,
+  "inclination": 52,
+  "grip": [0.1484, -0.2253, -0.4977],
+  "foot": [-0.75, 0.95, -4.2],
+  "from": "Estimated radius and degrees above horizontal. Right grip in metres from the eyes, shared by the driving poses in recipes/people/rocketbox. The foot of the original column stays fixed."
+ },
  "plates": [
   {
    "center": [
@@ -63,5 +70,6 @@
    "flake": 0.0
   }
  },
- "chairs": 0
+ "chairs": 0,
+ "built_in_wheel": true
 }

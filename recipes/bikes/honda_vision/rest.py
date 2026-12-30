@@ -1,5 +1,6 @@
 """Everything else that hangs on the frame: seat, carrier, lamps, tail, flap, engine with its case, exhaust, rear wheel, spring, rests, stands, lettering and stripes."""
 from kit import *
+from vehicles import special_lamps as lamps
 import pickle
 
 import shapely
@@ -95,8 +96,8 @@ draw4 = lambda *p, r=.003: panels.rnd(panels.big(sg.Polygon(TAIL.seen("t4", R4(*
 mid4 = lambda *p: (lambda q: TAIL.over(sg.Polygon(np.vstack([[q[0, 0], 0], q, [q[-1, 0], 0]])).buffer(0)))(TAIL.seen("t4", R4(*p)))
 red = mid4((562, 634), (640, 640), (675, 647), (692, 684), (655, 752), (562, 752)).buffer(-.0005)
 sig = draw4((697, 688), (724, 676), (788, 714), (760, 752), (700, 772), (662, 752), (682, 716))
-H.put("body", "lens", TAIL.slab(red, .0022, 0, .0010, .010, 2), *(TAIL.raised(sig, .0022, 0, .0010, .008, 2),))
-H.put("body", "lens", left(TAIL.raised(sig, .0022, 0, .0010, .008, 2)))
+H.put("body", "lens", lamps.moulded(TAIL, red, .0022, 0, .0010, .010, 2, middle=True), *(lamps.moulded(TAIL, sig, .0022, 0, .0010, .008, 2),))
+H.put("body", "lens", left(lamps.moulded(TAIL, sig, .0022, 0, .0010, .008, 2)))
 under = lambda d: (lambda q, z: TAIL.spread(q, np.reshape(z, (-1, 1)) - d))
 b0, b1 = red.bounds[0], red.bounds[2]
 low_ = red.intersection(sg.box(*sorted((lerp(b0, b1, .30), b1))[:1], -9, *sorted((lerp(b0, b1, .30), b1))[1:], 9))
@@ -147,7 +148,7 @@ for px in ((1434, 1038), (1365, 1093), (1433, 1124), (1703, 1114), (1575, 1100))
     xb = float(XL(A([p]))[0])
     H.put("arm", "groove", lathe([-xb + .010, p[1], p[0]], [-1, p[1], p[0]], [(0, .0105), (.0105, .0105), (.0106, .0080), (.0080, .0078), (.0080, .0001)], 18))
 box_ = poly(two(-.147, (1452, 922), (1480, 893), (1560, 868), (1690, 843), (1704, 856), (1731, 1000), (1715, 1004), (1480, 981), (1442, 966)), .008)
-H.put("arm", "mat", left(plate(box_, lay(lambda q: .1470 + .16 * np.clip(.56 - q[:, 0], 0, .16)), .1050, .0120, 4, .02)))
+H.put("arm", "mat", left(plate(box_, lay(lambda q: .1470 + .16 * np.clip(.56 - q[:, 0], 0, .16)), .0920, .0120, 4, .02)))
 frame_ = poly(two(-.147, (1475, 958), (1512, 912), (1560, 902), (1688, 900), (1700, 910), (1704, 982), (1560, 978)), .004)
 H.put("arm", "groove", left(plate(frame_.buffer(.0010).difference(frame_.buffer(-.0004)), lay(lambda q: .1474 + .16 * np.clip(.56 - q[:, 0], 0, .16)), .0010, 0, 1, .02)))
 tag = sg.box(*two(-.152, (1633, 974))[0], *two(-.152, (1697, 957))[0]) if two(-.152, (1633, 974))[0][0] < two(-.152, (1697, 957))[0][0] else None
@@ -158,7 +159,11 @@ for px in ((1573, 870), (1690, 862)):
 gear = poly(two(-.105, (1690, 1010), (1735, 985), (1752, 1040), (1790, 1050), (1815, 1078), (1820, 1112), (1802, 1160), (1765, 1180), (1700, 1196), (1650, 1190), (1660, 1100)), .006)
 H.put("arm", "case", left(plate(gear, lay(.1180), .0620, .0080, 3, .025)))
 belly = poly(two(-.120, (1322, 1130), (1400, 1152), (1500, 1178), (1650, 1190), (1702, 1194), (1690, 1204), (1560, 1206), (1420, 1194), (1345, 1180), (1322, 1165)), .004)
-H.put("arm", "case", left(plate(belly, lay(.1350), .1900, .0060, 2, .03)))
+# The full-width crankcase stops ahead of the tread. The belt cover
+# continues past the left sidewall and the fan shroud past the right.
+ahead = sg.box(-1., -1., HUB[2] - RR - .011, 1.)
+H.put("arm", "case", left(plate(belly, lay(.1350), .0780, .0060, 2, .03)),
+      left(plate(belly.intersection(ahead), lay(.0600), .1150, .0060, 2, .03)))
 for px, x_ in (((1492, 1007), .150), ((1565, 1014), .148), ((1650, 1009), .146), ((1669, 1023), .146), ((1474, 989), .150), ((1748, 1066), .124), ((1778, 1064), .122), ((1800, 1112), .122), ((1780, 1128), .122), ((1766, 1157), .122), ((1740, 1156), .122), ((1405, 1158), .140), ((1493, 1171), .140), ((1552, 1177), .140), ((1642, 1189), .138), ((1346, 1172), .138)):
     p = two(-x_, px)[0]
     H.put("arm", "metal", lathe([-x_ + .020, p[1], p[0]], [-1, p[1], p[0]], [(0, .0068), (.0220, .0068), (.0225, .0050), (.0270, .0048), (.0275, .0001)], 10))
@@ -179,7 +184,9 @@ disc_ = sg.Point(0, 0).buffer(.0540, 40)
 comb = disc_.difference(shapely.unary_union([sg.Polygon([(x + .0062 * np.sin(t), y + .0056 * np.cos(t)) for t in np.radians(range(0, 360, 60))]) for x, y in hexes]))
 H.put("arm", "black", plate(panels.big(comb), lambda q, h: np.c_[.1420 + np.reshape(h, -1), f0[1] + q[:, 1], f0[0] + q[:, 0]], .0060, .0008, 1))
 H.put("arm", "mat", plate(poly(zy((866, 1140), (880, 1128), (1040, 1127), (1063, 1138), (1058, 1156), (1000, 1172), (950, 1180), (905, 1174), (872, 1160), x=.150), .005), lay(.1560), .0500, .0080, 4, .02))
-H.put("arm", "black", plate(poly(zy((880, 1010), (930, 985), (1010, 1005), (1062, 1070), (1062, 1130), (880, 1130), (860, 1070), x=.120), .006), lay(.1180), .2100, .006, 2, .05))
+housing = poly(zy((880, 1010), (930, 985), (1010, 1005), (1062, 1070), (1062, 1130), (880, 1130), (860, 1070), x=.120), .006)
+H.put("arm", "black", plate(housing, lay(.1180), .0610, .006, 2, .05),
+      plate(housing.intersection(ahead), lay(.0600), .1520, .006, 2, .05))
 MP = np.vstack([Q((868, 1146), x=.142), Q((835, 1128), x=.146), Q((770, 1100), x=.150), Q((680, 1070), x=.152), Q((575, 1034), x=.152), Q((492, 1006), x=.149)])
 MS = [(.0170, .0180), (.0300, .0350), (.0440, .0520), (.0500, .0560), (.0500, .0560), (.0480, .0530)]
 MSEC = np.stack([oval(a_, b_, 28, 2.6) for a_, b_ in MS])
@@ -237,7 +244,7 @@ q = sh((548, 455), (470, 463), (480, 512), (502, 560), (513, 581), (548, 583))
 q[[0, -1], 1] = 0
 badge = SHIELD.over(sg.Polygon(q).buffer(0).intersection(sg.box(.0035, -1, 9, 9))).buffer(-.002).buffer(.002)
 H.put("body", "gloss", SHIELD.slab(badge, .0050, .0014, .0016, .008, 3))
-glass_, _ = SHIELD.lamp(LENS.buffer(-.0014), .0014, .0070)
+glass_, _ = lamps.lamp(SHIELD, LENS.buffer(-.0014), .0014, .0070)
 H.put("body", "lens", glass_, mirror=True)
 split = SHIELD.seen("t0", t0_((398, 540), (415, 600), (418, 680), (400, 724)))
 cutter = sg.Polygon(np.vstack([split, sh((330, 740), (280, 640), (300, 500))])).buffer(0)
@@ -342,10 +349,17 @@ back_e = back_e if back_e[0, 1] > .8 else INNER.S.eval(np.zeros(25), v_)
 G = np.stack([lerp(back_e, fore_e, k) - [0, .0050 + .0060 * np.sin(np.pi * k), 0] for k in np.linspace(0, 1, 9)])
 H.put("body", "paint", face(grid(G), (0, 3, 0)), mirror=True)
 
-if __name__ == "__main__":
+def write_rest():
     pickle.dump(dict(H), open(WORK / "rest.pkl", "wb"))
-    json.dump(dict(stand=dict(pivot=P0.tolist(), axis=turn_axis.tolist(), angle=turn, foot=toe.tolist(), lean=LEAN), plate=dict(center=(MIDP + back * .003).tolist(), tilt=-float(np.arctan2(back[1], back[2]))), arm=[0, float(two(0, (1345, 1160))[0][1]), float(two(0, (1345, 1160))[0][0])], wheel=HUB.tolist()), open(WORK / "rest.json", "w"), indent=1)
+    # The backing is 4 mm inboard. Seat the game’s 3 mm metal plate against it.
+    json.dump(dict(stand=dict(pivot=P0.tolist(), axis=turn_axis.tolist(), angle=turn, foot=toe.tolist(), lean=LEAN), plate=dict(center=(MIDP - back * .003).tolist(), tilt=-float(np.arctan2(back[1], back[2]))), arm=[0, float(two(0, (1345, 1160))[0][1]), float(two(0, (1345, 1160))[0][0])], wheel=HUB.tolist()), open(WORK / "rest.json", "w"), indent=1)
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
+    views = asked("t6", "t2", "t5")
+    if not views: return
     for name in ("head", "body"):
         for k, v in pickle.load(open(WORK / f"{name}.pkl", "rb")).items(): H.setdefault(k, []).extend(v)
-    for v in asked("t6", "t2", "t5"): sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+    for v in views: sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+
+
+if __name__ == "__main__":
+    write_rest()

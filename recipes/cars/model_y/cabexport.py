@@ -41,7 +41,11 @@ for k in G:
 F=json.load(open(os.environ['ASSET']+'/sheet.json'))['finishes']
 lin=lambda h:[((q/255+.055)/1.055)**2.4 if q>10 else q/255/12.92 for q in(int(h[i:i+2],16) for i in(1,3,5))]
 colour={k:lin(v['pigment']) for k,v in F.items() if v['kind']=='inside'}; colour.update({'in-strip':[.5]*3,'in-lamp':[.5]*3,'mirror':[.6]*3})
-sky=dict(shell='p2.npz',plan=dict(colour=colour,passes={'glass.ws':.75,'glass.roof':.05,'glass.hatch':.29,'glass.gfront':.69,'tint':.22},twice={'seat':[.784,0,0]},samples=112))
+# The traced cabin and the runtime daylight openings both see the same glass.
+glazing={'glass.ws':'windscreen', 'glass.roof':'roof', 'glass.hatch':'rearscreen',
+         'glass.gfront0':'pane-l', 'glass.gfront1':'pane-r', 'tint':'tint'}
+passes={k:F[m]['passes'] for k,m in glazing.items()}
+sky=dict(shell='p2.npz',plan=dict(colour=colour,passes=passes,twice={'seat':[.784,0,0]},samples=int(os.environ.get('SAMPLES',112))))
 
 if '--moved' in sys.argv:   # small moves of a part keep its traced light, point by nearest point
     from vehicles.pack import join; from scipy.spatial import cKDTree
@@ -54,7 +58,10 @@ if '--moved' in sys.argv:   # small moves of a part keep its traced light, point
         for D,q in((O0,k),(S0,k+'_sky'),(S0,k+'_ground')):
             if q in D: D[q]=D[q][i]
     np.savez(B+'-raw.npz',**R0); np.savez(B+'-open.npz',**O0); np.savez(B+'-sky.npz',**S0); kept=True
-write(G,'cabin.glb',error=FINE,usual=.00025,kept=kept,rounded=[m for _,m in G if m not in('in-gloss','in-satin','in-satin2','in-grey','in-fabric','in-mesh','in-dash')],tmp='bake-cabin',mapped=('in-perf',),shade=dict(reach=.16),sun=sky,covered=.04)
+shade = dict(reach=.16)
+if 'SAMPLES' in os.environ:
+    shade['samples'] = int(os.environ['SAMPLES'])
+write(G,'cabin.glb',error=FINE,usual=.00025,kept=kept,rounded=[m for _,m in G if m not in('in-gloss','in-satin','in-satin2','in-grey','in-fabric','in-mesh','in-dash')],tmp='bake-cabin',mapped=('in-perf',),shade=shade,sun=sky,covered=.04)
 # the seat goes back to its own origin
 import struct
 b=bytearray(open('cabin.glb','rb').read()); n=struct.unpack('<I',b[12:16])[0]; J=json.loads(b[20:20+n]); o=28+n
@@ -65,9 +72,12 @@ j=json.dumps(J,separators=(',',':')).encode(); j+=b' '*(-len(j)%4); D=bytes(b[o:
 # ---------------------------------------------------------------- the sheet
 S=json.load(open('cabspec.json')); X=np.load('p2.npz'); R=lambda q:[round(float(x),4) for x in q]
 two=lambda P:[[-x,y,z] for x,y,z in P]
-panes=[[.75,[-.66,1.10,-1.12],[.66,1.10,-1.12],[.60,1.505,-.27],[-.60,1.505,-.27]]]
+panes=[[passes['glass.ws'],[-.66,1.10,-1.12],[.66,1.10,-1.12],[.60,1.505,-.27],[-.60,1.505,-.27]]]
 gf=[[.820,1.06,-.63],[.822,1.107,.285],[.697,1.505,.365],[.735,1.40,-.21]]; gr=[[.811,1.122,.42],[.715,1.195,1.40],[.645,1.40,1.42],[.676,1.515,.53]]
-panes+=[[.69]+two(gf),[.69]+gf,[.22]+two(gr),[.22]+gr,[.05,[-.55,1.56,-.17],[.55,1.56,-.17],[.50,1.50,1.28],[-.50,1.50,1.28]],[.29,[-.49,1.46,1.40],[.49,1.46,1.40],[.49,1.30,2.0],[-.49,1.30,2.0]]]
+panes+=[[passes['glass.gfront0']]+two(gf),[passes['glass.gfront1']]+gf,
+        [passes['tint']]+two(gr),[passes['tint']]+gr,
+        [passes['glass.roof'],[-.55,1.56,-.17],[.55,1.56,-.17],[.50,1.50,1.28],[-.50,1.50,1.28]],
+        [passes['glass.hatch'],[-.49,1.46,1.40],[.49,1.46,1.40],[.49,1.30,2.0],[-.49,1.30,2.0]]]
 c=Z('cab.npz'); st=c['strip.dash_v']; st=st[st[:,0]>=0]; sd=c['strip.door_v']; sd=sd[sd[:,0]>0]; rd=Z('tub.npz')['strip.rear_v']; rd=rd[rd[:,0]>0]
 at=lambda P,k,q:R(P[np.abs(P[:,k]-q)<.03].mean(0)); mid=at(st,0,.0); end=at(st,0,.60); flip=lambda p:[-p[0],p[1],p[2]]
 lines=[[flip(end),mid],[mid,end],[at(sd,2,-.70),at(sd,2,.27)],[flip(at(sd,2,-.70)),flip(at(sd,2,.27))],[at(rd,2,.44),at(rd,2,1.18)],[flip(at(rd,2,.44)),flip(at(rd,2,1.18))]]
@@ -93,12 +103,15 @@ for i,u in enumerate(xs):
     for j in range(NV): p=a+(b-a)*j/(NV-1); gridp[j,i]=[p[0],p[1],fz([[p[0],p[1]]])[0]]
 print('screen centre line',gridp[:,NU//2].round(3).tolist()[::4],'side',gridp[:,-1].round(3).tolist()[::4])
 sm=json.load(open(os.environ['ASSET']+'/sheet.json'))
+# Tangent of the original rear trim under both supported plate widths.
+sm['plates'][0].update(center=[0, .483, 2.365], tilt=.065)
 sm['parts']['steer']=dict(role='steering',pivot=R(wh['center']),axis=R(wh['normal']),radius=.171,section=.0155,tilt=round(float(-np.arctan2(wh['normal'][1],wh['normal'][2])),4))
 def glassof(part,key,yaw):   # where the body's own mirror glass sits
     b=np.load('p2.npz'); v=b[key+'_v']; n=b[key+'_n'][0]; a=np.array([n[2],0,-n[0]]); lo,hi=v.min(0),v.max(0); w=v@a; return dict(part=part,center=R((lo+hi)/2),span=[round(float(np.ptp(w)),4),round(float(hi[1]-lo[1]),4)],yaw=yaw,tilt=-7,fov=26,toe=R([float(np.arctan2(n[0],n[2]))])[0])
 sm['cabin']=dict(seats=SEATS,openings=[[p[0]]+[R(q) for q in p[1:]] for p in panes],lines=lines,entry={'seat': [-0.394, 0.083], 'handle': [-0.924, 0.943, 0.075], 'grip': [-0.775, 1.069, -0.37], 'tow': [-0.775, 1.09, 0.08], 'elbow': [-0.36, 1.06, -0.1], 'sill': {'outer': -0.94, 'inner': -0.7, 'top': 0.424}, 'railX': -0.71, 'rail': [[-0.6, 1.22], [-0.4, 1.32], [-0.2, 1.41], [0, 1.44], [0.15, 1.445], [0.25, 1.43]], 'pillar': 0.255},rests={'sill': [-0.8, 1.082, -0.255], 'feet': [[-0.56, 0.435, -0.77], [-0.225, 0.435, -0.77]], 'cup': [-0.0475, 0.814, -0.236]},mirrors=[glassof('door-fl','mirror.glass0',-18),{'part': 'lens-c', 'center': [-0.002, 1.358, -0.392], 'span': [0.209, 0.0535], 'yaw': 0, 'tilt': -2, 'fov': 11, 'toe': 0},glassof('door-fr','mirror.glass1',18)],display=dict(center=R(sc['center']),right=R(sc['right']),up=R(sc['up']),size=[round(sc['width'],4),round(sc['height'],4)]),windscreen=dict(across=NU,up=NV,points=[round(float(q),4) for q in gridp.reshape(-1)]))
 # where the lamps throw their light, the eye, the wipers' spindles and rubber on the glass's own chart, and which way water runs on each pane
 sm['size']=[4.81,1.95,1.61]   # long, wide without the mirror housings, high
+sm['bump_travel']=.040       # body travel at the axle, through full steering lock
 # Read off the finished body: the owner's manual puts the port behind a piece of the left tail lamp.
 sm['port']={'at': [-0.816, 0.985, 2.035], 'out': [-0.91, 0.28, 0.31], 'about': 'The piece of the left tail lamp that is its door. It does not open'}
 sm['lights']={'beam': {'at': [0, 0.62, -2.42], 'reach': 26.0, 'low': 0.21}, 'glow': {'front': [0.86, 0.76, -2.2], 'rear': [0.86, 1.0, 2.2]}}

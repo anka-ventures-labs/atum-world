@@ -1,5 +1,6 @@
 """Second half of the outside, after body.py: arches, mirrors, handles, wipers, wheels, underside. Writes WORK/body.pkl and WORK/body.json."""
 from body import *
+from vehicles import common_cars
 RADIUS = TYRE / 2
 # ---------------------------------------------------------------- wheel arches
 of, orr = put("arch_f", 90), put("arch_r", 90)
@@ -12,12 +13,12 @@ for part, (a_, b_) in HANDLE.items():
 # ---------------------------------------------------------------- mirrors: a shell in the car's colour with a turn signal along its outer edge, on a black foot that stands on the door
 c = A([.875, 1.048, -.705]); MIRROR = mirror(H, "door-fr", c, wide=.215, high=.140, deep=.085, foot=(.755, .985, -.775), cap="paint", low="gloss", square=2.9)
 out, back = nrm(A([1., 0, .16])), nrm(A([-.16, 0, 1.])); sig = [c + (s_ - .5) * .215 * out - back * d_ + [0, y_, 0] for s_, d_, y_ in ((.52, .087, -.026), (.72, .080, -.022), (.90, .058, -.014), (1.0, .020, -.006))]
-H.put("door-fr", "lens", tube(even(A(sig), 20, False), oval(.004, .010, 12), up=(0, 1, 0)))
+housing = H["door-fr", "paint"] + H["door-fr", "gloss"]
+H.put("door-fr", "lens", common_cars.repeater(housing, c, even(A(sig), 20, False), oval(.004, .010, 12)))
 # ---------------------------------------------------------------- aerial, wipers at rest, the strip of black under them
 zf = np.linspace(1.000, 1.175, 22); rise = np.interp(zf, [1.0, 1.05, 1.13, 1.165, 1.175], [0, .014, .046, .050, 0]); mid_ = S["roof"].P[S["roof"].P[:, 0] < .01]; by = np.interp(zf, mid_[:, 2], mid_[:, 1]) - .003; wf_ = .030 * np.sin(np.pi * np.clip((zf - .99) / .205, 0, 1)) ** .6
 H.put("body", "paint", face(grid(np.stack([np.c_[wf_ * np.cos(t), by + rise * np.sin(t) ** .8, zf] for t in np.linspace(0, np.pi, 13)], 1)), (0, 9, 1.08)), mirror=False)
-for x0_, x1_, y0_ in ((.60, -.02, 1.050), (.05, -.42, 1.052)):
-    x_ = np.linspace(x0_, x1_, 16); P = WS.at(A([WS.on([(abs(a), y0_ + .010 * (1 - k), -1.15 + .2 * a * a), (abs(a), y0_ + .010 * (1 - k) + 1e-4, -1.15 + .2 * a * a)], n=2)[0] for k, a in enumerate(x_ * 0 + x_) for k in [k / 15]]), -.011); P[:, 0] = x_; H.put("body", "trim", tube(P, oval(.005, .009, 8), up=(0, 1, 0)), mirror=False)
+common_cars.wipers(H, WS.S, Sh.COWL, ((-.42, .015), (.045, .60)))
 cw = Sh.COWL; H.put("body", "trim", face(skin([cw + [0, .010, .060], cw + [0, -.012, .010], cw + [0, -.022, -.040]], 2), (0, 9, -1)))
 # ---------------------------------------------------------------- wheels, 15 inches: four bright arms and four blades that branch off beside them, over dark spokes. Traced in one photograph turned square to the wheel
 RIM = .2030; SC = 460.
@@ -54,8 +55,13 @@ for e, z_, track in (("f", -AXLE, 1.475), ("r", AXLE, 1.460)):
     for s_, n_ in ((1, "r"), (-1, "l")): wheel(f"wheel-{e}{n_}", x_, z_, s_)
     PIV[e] = (round(float(track / 2), 4), RADIUS, z_)
 # ---------------------------------------------------------------- what nobody looks at: floor, wells, exhaust, seats and dash behind dark glass
-Pf = [(.765, -.92), (.765, .95), (.56, .97), (.56, 1.68), (.60, 1.98), (0, 2.14), (0, -2.02), (.52, -1.94), (.56, -1.70), (.56, -.95)]; H.put("body", "within", face(plate(sg.Polygon(Pf), lambda p, h: np.c_[p[:, 0], np.interp(p[:, 1], [-2.0, -1.1, 1.1, 1.7, 2.14], [.24, .250, .250, .30, .345]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -9, 0)))
-for z_ in (-AXLE, AXLE): H.put("body", "within", face(plate(sg.Point(0, 0).buffer(.42, 24).intersection(sg.box(-.36, -.10, .36, .5).union(sg.box(-.5, .02, .5, .5))), lambda p, h: np.c_[.564 + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + RADIUS, p[:, 0] + z_], .004, 0, 1), (9, .3, z_)))
+front_wall, front_cutout = common_cars.front_well(H, PIV)
+Pf = [(.765, -.92), (.765, .95), (.56, .97), (.56, 1.68), (.60, 1.98), (0, 2.14), (0, -2.02), (.52, -1.94), (.56, -1.70), (.56, -.95)]
+undertray = sg.Polygon(Pf).difference(front_cutout)
+H.put("body", "within", face(plate(undertray, lambda p, h: np.c_[p[:, 0], np.interp(p[:, 1], [-2.0, -1.1, 1.1, 1.7, 2.14], [.24, .250, .250, .30, .345]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -9, 0)))
+liner = sg.Point(0, 0).buffer(.42, 24).intersection(sg.box(-.36, -.10, .36, .5).union(sg.box(-.5, .02, .5, .5)))
+for z_, wall in ((-AXLE, front_wall), (AXLE, .564)):
+    H.put("body", "within", face(plate(liner, lambda p, h: np.c_[wall + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + RADIUS, p[:, 0] + z_], .004, 0, 1), (9, .3, z_)))
 from vehicles.outside import block
 for z_ in (-.90, .885): H.put("body", "within", block((.655, .300, z_), (.250, .140, .130), .02))      # behind the ends of the sills
 H.put("body", "within", block((0, .90, -.86), (1.30, .20, .30), .05), mirror=False)

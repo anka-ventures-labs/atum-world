@@ -1,4 +1,5 @@
 """Exercise the vehicle writer with seams, daylight and float32 collapse, then audit the fleet."""
+import importlib.util
 import json
 from pathlib import Path
 import struct
@@ -8,7 +9,7 @@ import numpy as np
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from vehicles import far, pack
+from vehicles import far, pack, rolling
 
 
 def fixture(path):
@@ -69,6 +70,57 @@ def lamps():
     assert len(pair) == 1 and len(pair[0][4]) == 2 and not far.missing_lamps(body, pair, sheet)
 
 
+def turn():
+    # An invented single wheel with 64 facets. The side plane and the four
+    # cardinal radii survive a cut across the tread at 45 degrees.
+    angle = np.arange(64) * (np.pi / 32)
+    flat = np.array([1, 1]) / np.sqrt(2)
+    ring = np.stack([np.cos(angle), np.sin(angle)], axis=1) * .32
+    pivot = [.7, .316, -1.25]
+    sheet = {"parts": {"front": {"role": "wheel", "pivot": pivot, "radius": .32}}}
+
+    def tyre(points):
+        v = np.column_stack((np.zeros(len(points)), points)) + pivot
+        # A spare vertex outside the skin is never drawn.
+        v = np.vstack([v, [0, 8, 8]])
+        f = np.column_stack([np.zeros(62, int), np.arange(1, 63), np.arange(2, 64)])
+        return [("front", "rubber", v, None, f, None)]
+
+    good = rolling.measure(sheet, tyre(ring))
+    assert not rolling.failures(good)
+    assert np.isclose(good["front"]["swing_mm"], 320 * (1 - np.cos(np.pi / 64)))
+    assert np.isclose(good["front"]["preload_mm"], 4)
+    dent = ring - np.maximum(0, ring @ flat - .314)[:, None] * flat
+    assert np.allclose(np.abs(dent).max(axis=0), .32)
+    assert rolling.failures(rolling.measure(sheet, tyre(dent))) == ["front"]
+    for fault in ([], tyre(ring * 0), tyre(ring + [.5, 0]), tyre(ring * np.nan)):
+        try:
+            rolling.measure(sheet, fault)
+        except ValueError:
+            continue
+        raise AssertionError("Accepted missing, flat, displaced or non-finite tyre")
+
+
+def profiles():
+    from vehicles import outlines
+    # A triangular panel at ten metres. Removing its top and shifting the whole
+    # panel affect different sides of the coverage score. A one-pixel offset
+    # on a sloping edge can include an extra quarter-pixel of sampling error.
+    panel = np.array([[[-1., 0., 0.], [1., 0., 0.], [0., 1., 0.]]], dtype=np.float32)
+    def shift(t):
+        return outlines.compare(panel, t, 10., 0., 100.)
+    assert shift(panel) == dict(missing_pct=0., excess_pct=0., max_px=0.)
+    moved = shift(panel + [0., 0.1, 0.])
+    assert 0.75 <= moved["max_px"] <= 1.25 and min(moved["missing_pct"], moved["excess_pct"]) > 0
+    smaller = shift(panel * .5)
+    assert 70 < smaller["missing_pct"] < 80 and smaller["excess_pct"] == 0
+    try:
+        outlines.compare(panel, panel, 0., 0., 100.)
+        raise AssertionError("Accepted a panel through the eye")
+    except ValueError as exc:
+        assert "Camera" in str(exc)
+
+
 def audit():
     paths = sorted(p for kind in ("cars", "bikes") for p in (Path("assets") / kind).glob("*/*.glb.bin"))
     assert paths
@@ -79,19 +131,29 @@ def audit():
             assert len(f) and (np.linalg.norm(np.cross(b-a, c-a), axis=1) > 2e-11).all(), key
             assert len(np.unique(f)) == len(v), key
             assert np.allclose(np.linalg.norm(n, axis=1), 1., atol=1e-4), key
+    wheels = 0
     for path in paths:
         if path.name != "far.glb.bin":
             continue
         whole, sheet, _ = far.folder(path.parent)
+        contact = rolling.measure(sheet, whole)
+        failed = rolling.failures(contact)
+        assert not failed, (path.parent, {key: contact[key] for key in failed})
+        wheels += len(contact)
         for level in (path, path.with_name("mid.glb.bin")):
             assert level.exists(), level
             missing = far.missing_lamps(whole, far.rows(level), sheet)
             assert not missing, (level, missing)
-    print(f"{len(paths)} vehicle meshes, all faces and corners checked")
+    print(f"{len(paths)} vehicle meshes, all faces and corners checked, {wheels} rolling tyres")
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         fixture(Path(tmp) / "fixture.glb")
     lamps()
+    turn()
+    if importlib.util.find_spec("cv2"):
+        profiles()
+    else:
+        print("SKIP vehicle outline checks. OpenCV is missing")
     audit()

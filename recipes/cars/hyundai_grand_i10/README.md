@@ -12,7 +12,7 @@ No bought or downloaded model: none under an open licence could be found and ope
 | `export.py`, `measure/look.py`, `specs.json`, `build.sh` | As for the [Limo Green](../vinfast_limo) |
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/hyundai_grand_i10/build.sh ~/i10-build
+PYTHON=~/car-env/bin/python ATUM_OCCLUSION=cpu SAMPLES=128 sh recipes/cars/hyundai_grand_i10/build.sh ~/i10-build
 ```
 
 | | Published | Built | Difference |
@@ -35,3 +35,30 @@ PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/hyundai_gra
 - **The sign** is drawn after the photographs, the name on the tailgate in even strokes.
 - **Invented:** underside, wheel wells, what is behind the glass.
 - Width over the mirrors is not published; the model's is by eye.
+
+## Surface checks
+
+The doors keep the original protected edge samples as well as the broad areas
+that reflect the street. The pressed line tapers in height along its own path.
+The ceramic opening rounds at the centre of the windscreen. The outer frame
+stays in the survey fit.
+
+The chrome door pulls follow both edges of the traced handles in view a2.
+Each closed bar now returns into the cup at both feet, leaving finger space in
+the middle. Its outer face rises 13 mm over the fitted panel by eye.
+
+The front arch liner retains a 3 mm radial inset without taper. Preserve
+its crown and the closure behind the wing when simplifying the body.
+This raised clearance in the dense steering test from 1.5 mm to 10.5 mm
+at the standard suspension setting. The radial allowance and the backing
+for the recessed rear registration plate are estimates.
+
+The 6.4 mm whip can disappear in the traffic wrap. Keep its two endpoints
+in the work file `body.json`. [traffic.py](traffic.py) uses the same tip and
+lean for a closed triangular section with the same perimeter. It samples the
+traced shade from the close part and extends the base 59 mm under the socket.
+That allowance is a modelling estimate. Each distance budget includes the
+eight triangles of this part.
+
+See the [common exterior workflow](../../../tools/vehicles/common_cars.md)
+for the build settings, estimates and tests on the released meshes.

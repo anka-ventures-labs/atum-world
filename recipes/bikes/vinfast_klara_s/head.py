@@ -2,6 +2,7 @@
 
 All places are read in the drawings, seen from the side (y, z) and from the front or the rider's place (x, y)."""
 from kit import *
+from vehicles import special_lamps as lamps
 import shapely
 import shapely.geometry as sg
 from scipy.interpolate import PchipInterpolator
@@ -145,9 +146,21 @@ out_of = G - A([0, *(lambda c: (c[1], -.39))(MID)])
 s = np.sign((g_ * out_of).sum(-1).mean())
 H.put("bar", "satin", (m[0], nrm(g_.reshape(-1, 3)) * s, m[2]))
 lens_edge = (IN_ - MID) * .992 + MID
-dome = lambda k, b: np.c_[(lens_edge - MID) * k + MID, np.interp((lens_edge[:, 1] - 1.022) * k, [-.06, 0, .06], [-.4245, -.4315, -.4245]) - b * (1 - k**2)]
-G = np.stack([dome(k, .0105) for k in (1, .97, .9, .78, .62, .42, .2, .001)])
-H.put("bar", "lens", face(grid(G, closed=True), (0, 1.02, -3)))
+
+
+def dome(k):
+    # A single curved cover, 10.5 mm proud at the centre. Fit the
+    # vertical and horizontal bows to the depth of the inner trim.
+    # The aperture narrows at the top, so the same crown there
+    # requires slightly more horizontal curvature.
+    p = (lens_edge - MID)*k
+    x, y = (p / [.075, .060]).T
+    z = -.442 + .016*y*y + (.013 + .005*y + .004*y*y)*x*x
+    return np.c_[p+MID, z]
+
+
+G = np.stack([dome(k) for k in np.linspace(1., 0., 11)])
+H.put("bar", "lens", lamps.dome(G))
 # Behind the glass: a dark case with bright reflectors above and below, and the bar of the day light across the middle.
 case = sg.Polygon((IN_ - MID) * .985 + MID).buffer(0)
 at_z = lambda z: (lambda q, h: np.c_[q[:, 0], q[:, 1], z - np.reshape(h, -1)])
@@ -427,7 +440,7 @@ H.put("wheel-f", "rim", wheel_at(ring_([(.050, -.0525), (.050, -.034), (.035, -.
 VALVE = AXLE + [0, *(A([np.cos(np.radians(232)), np.sin(np.radians(232)) * -1]) * .160)]
 H.put("wheel-f", "black", tube([VALVE, VALVE + (AXLE - VALVE) * .16 + [.012, 0, 0]], [.0042, .0032], 8))
 
-if __name__ == "__main__":
+def write_head():
     import pickle
     pickle.dump(dict(H), open(WORK / "head.pkl", "wb"))
     rake = float(np.degrees(np.arctan2(UP[2], UP[1])))
@@ -436,3 +449,7 @@ if __name__ == "__main__":
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
     print("axis through", AT.round(4), "rake", round(rake, 1), "trail", round(trail, 4), "cowl", len(mesh[2]))
     for v in asked("d_right", "d_front", "d_rider", "blue_front", "display"): sketch(H, v, WORK / f"h_{v}.jpg", wide=800, crop=dict(CROP, d_right=(3000, 480, 5056, 3860), display=(160, 90, 980, 1260), d_rider=(0, 620, 3856, 2500), d_front=(200, 780, 3632, 2300)).get(v))
+
+
+if __name__ == "__main__":
+    write_head()

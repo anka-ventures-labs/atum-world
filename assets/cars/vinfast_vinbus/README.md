@@ -2,12 +2,14 @@
 
 The lime electric bus of Hanoi's Ocean Park, the 10 m class, for streets, stops and the depot. Doors on the right. Seen through its windows: plain seats, rails, the driver's place.
 
+The bus includes a fixed steering wheel fitted to the seated traffic drivers. The sheet has `built_in_wheel` set to true and `chairs` to zero, so the driver brings neither a second wheel nor a second seat.
+
 ```gdscript
 car.open("res://assets/cars/vinfast_vinbus", {"throws": false, "shows": {"route": picture, "number": picture}})     # vehicles/car.gd
 ```
 
 `sheet.json` lists `displays`: the route in lights in front, behind and beside the exit door, and the bus's number in white behind and on both sides. They stay dark or bare
-until the place brings pictures. `tools/vehicles/shows.py` draws them: `"*7* STATION"`. Number plates are the short kind at both ends. `far.glb.bin` is the light copy, without seats and rails.
+until the place brings pictures. `tools/vehicles/shows.py` draws them: `"*7* STATION"`. Number plates are the short kind at both ends. The traffic copies `mid.glb.bin` and `far.glb.bin` aim for 14,000 and 3,500 triangles. The saloon and opening doors belong to the full model.
 
 - **Size:** 10.47 m between the bumpers, 2.50 m wide, 3.16 m high, 5.56 m between the axles, 2.9 m over the mirrors. Measured here, for nobody seems to publish it: the scale is that of
   the number plates (330 x 165 mm). The tyres agree with it. Published is only the class of 10 m. See `specs.json` in the recipe.

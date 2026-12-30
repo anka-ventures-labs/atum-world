@@ -131,6 +131,9 @@ if __name__ == "__main__":
     (ASSET / "scans").mkdir(exist_ok=True)
     for q in ("hide", "linen", "melange", "carpet"):
         shutil.copy(ATUM / "assets/cars/model_y/scans" / (q + ".scan.bin"), ASSET / "scans")
+    # Estimated travel for the assembled car, measured against the packed
+    # wheel wells with the steering held through both stops (see README).
+    S["bump_travel"] = .055
     S["parts"]["steer"] = dict(role="steering", **wheel)
     S["finishes"] = {k: v for k, v in S["finishes"].items() if not k.startswith("in-")} | F
     sx, _, sz = tub.SEATS[0]

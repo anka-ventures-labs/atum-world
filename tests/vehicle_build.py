@@ -88,6 +88,8 @@ def stages(tmp):
         (recipe / name).write_text("{}")
     (tmp / "test.py").write_text("")
     thin, visibility = tools / "thin.c", tools / "visibility.py"
+    contact = tools / "traffic_contact.py"
+    contact.write_text("version one")
     thin.write_text("version one")
     (tools / "inspection.py").write_text("version one")
     visibility.write_text("version one")
@@ -141,6 +143,12 @@ def stages(tmp):
         assert fit["raw"]["samples"] == 8 and not fit["files"]
         assert run() == ["release-exterior", "release-assembly", "traffic", "release-verify"]
         assert not run()
+        # A cached release made with another occlusion engine is not the selected one.
+        mode = "cpu" if not os.environ.get("ATUM_OCCLUSION") else ""
+        with patch.dict(os.environ, ATUM_OCCLUSION=mode):
+            assert run() == ["release-exterior"]
+            assert not run()
+        assert run() == ["release-exterior"]
         # Neither a rejected inspection nor an interrupted report should survive.
         config["median_mm"] = .5
         limits.write_text(json.dumps(config))
@@ -163,6 +171,8 @@ def stages(tmp):
         assert not (work / "release/study.json").exists(), "Left a stale pass after failure"
         assert (work / "release/study/mid.glb.bin").read_text() == "version one", "Reduced before budget check"
         assert run() == ["traffic", "release-verify"], "Stale distance copies"
+        contact.write_text("version two")
+        assert run() == ["traffic", "release-verify"], "Rebuilt the close car to change tyre fit"
         visibility.write_text("version two")
         assert "surfaces" in run(), "Stale surface fit"
         assert (work / "release/study/body.glb.bin").read_text() == "version two"

@@ -10,18 +10,64 @@ Built from published sizes and 14 photographs of the outside, 12 with solved cam
 | `measure/colours.py` | Paint beside something white in the same light. `measured/paints.json` holds what was chosen |
 | `sheets.py` | The large surfaces: body, bonnet, glasshouse, roof, bumpers. Tables of places, then moved onto the lines and outlines |
 | `body.py`, `mirror.py`, `kit.py` | Panels, lamps, grille, badge, cladding, glass, wheels |
-| `export.py` | Traced shade, thinning, the files, and `recipe.json` |
+| `export.py` | Traced shade, thinning, the files, and the check against `recipe.json` |
 | `cabin.py`, `cabexport.py` | The inside, in the car's own frame, then `cabin.glb.bin` and the sheet's `cabin`, by `tools/vehicles/cabin.py` |
 | `measure/cabin_marks.py`, `seecab.py` | Corners in four photographs from inside and their cameras: `measured/cabin_cameras.json`, `cabin_points.json`. The cabin painted through them, beside the photograph |
 | `specs.json` | What is published, and where |
 | `measure/check.py`, `see.py`, `over.py` | Outline against the photographs in millimetres, a quick picture without an engine, marks over a photograph |
-| `build.sh` | All of it in a folder of your choice, and the light copy for traffic beyond 40 m by `tools/vehicles/far.py` |
+| `build.sh` | Body, cabin and both traffic meshes, including the lamp groups |
 
 ```sh
 PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/vinfast_vf3/build.sh ~/vf3-build
 ```
 
+The exporter checks `recipe.json` without changing this source tree. If the metadata or paint order changed, review `WORK/recipe.json.new` before updating the recipe.
+
 `measure/` needs the photographs as PNG in the folder `PHOTOS`, named as in `photographs.json`. The build does not.
+
+## Reflections and rain
+
+The centre of the windscreen and the roof now share a level crosswise tangent. The broad bonnet and door keep
+their fitted normals through reduction. The diagonal pressing tapers to the sheet at each end. The close
+rows on either side follow the fold through its steepest part. The last reduction keeps the
+samples above each front wheel, where the bright band rounds over the square wing.
+
+The chrome strip on the tail has a polished face and rolled edges. Preserve the outward
+face and fit the normals again at the surviving corners of the roll. Before this treatment
+the bright edge broke into triangular glints. In `tests/vf_series.py`, `rear_chrome` samples
+the reflections at 1 mm intervals and excludes the outer 6 mm. The 99th percentile change
+from the mean of the two neighbours fell from 5.45° and 10.55° to 0.01° on both halves.
+The chrome shares the body's original lighting bake.
+
+The painted fin behind the door rises into the black surround of the quarter glass. Keep both the face and
+the rolled edge of that surround. A long triangle across the turn can put a bright wedge into the flat area.
+The reflection test follows the diagonal 6 to 46 mm ahead of the cut, on both sides of the car.
+
+The outer end of each mirror has a flat face about 54 by 132 mm. Use `shapes.tube(..., outward=True)` so the
+side and both end caps face out. Turning the entire mesh inside out had reversed the caps. In a side view
+along its axis the mirror showed the opposite end, 142 mm too far away. The packed test culls back faces
+and checks the depth at the two outer caps.
+
+Check the glass from behind the car as well. `mirror_glass` in `tests/vf_series.py` fits its own
+plane to each packed lens and samples the aperture at 1 mm. The VF 3 already had a seated mirror.
+The other VF models now use the same check.
+
+The 41 by 17 rain chart follows the glass's 0.5 mm inset and narrows at the two rounded ends. The estimated blade
+sweep stays inside the pillars. The two front panes use the transmission from the front half of the tint shader,
+including in the baked cabin light and the openings for sunlight.
+
+The traced openings ended 16 mm and 9 mm above the lower edge of the flattened bumper panels. This left a
+strip across each tyre. Continue the ends down to that edge, check the length of the cut and use the same
+opening for the lining. The front lining and floor allow for the 175 mm tyre at the 0.60 radian traffic stop.
+The estimated return behind the sill bridges the narrow opening where the trim rises above the floor
+just ahead of the rear wheel. Its bottom overlaps the 2 mm thick floor by half a millimetre.
+
+Keep the two measured plate sizes. A replacement 330 by 165 mm front plate caught the bumper lip
+by about 4 mm. Bringing the centre forward 2 mm and tilting the metal 0.07 radians lets either size
+sit on the same mounting points. This small adjustment is estimated from the bumper.
+
+Set `ASSET` to an absolute folder to build outside the repository. The default lighting uses 96 exterior and
+112 cabin samples. The VF 7 clearcoat is an estimate for this paint too. The shader uses the 3.8 mm door cut.
 
 ## Where its size comes from
 
@@ -42,7 +88,7 @@ Two real number plates, 520 by 110 mm in front and 330 by 165 mm behind, settled
 ## How true it is
 
 - Marks: median miss 2 to 5 mm in each photograph. Seams and edges seen in several: 1 to 5 mm.
-- Outline of the roof and bonnet against the background: median 2 to 13 mm off, the worst twentieth 5 to 30 mm (`measured/outlines.json`, five and three photographs).
+- The outline of the roof and bonnet misses its background trace by 2 to 12 mm at the median and 5 to 30 mm at the 95th percentile (`measured/outlines.json`, five and three photographs).
   The aim was 15 mm throughout, and parts of the bonnet and the front of the roof miss it. The outline of the lower body was only looked at.
 - **Estimated:** depth of the grille, lamps and bumper recesses, how high the crease in the door stands (where it runs is measured, two photographs agree within 1 cm), the front and rear ends to about 2 cm, how high it rides.
 - **Colours** are chosen by eye between patches of paint read from photographs in different light. Only Summer Yellow, Rose Pink and Zenith Grey had something white beside them

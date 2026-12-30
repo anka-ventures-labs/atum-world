@@ -5,11 +5,13 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd); engine=$here/../../..; car=$here/../vinfast_ecvan
 [ -n "$1" ] || { sed -n 2p "$0"; exit 1; }
-mkdir -p "$1"; WORK=$(cd "$1" && pwd); export WORK CAR=vinfast_ecvan_taxi PYTHONPATH=$car:$car/measure:$engine/tools
+mkdir -p "$1"; WORK=$(cd "$1" && pwd); export WORK CAR=vinfast_ecvan_taxi PYTHONPATH="$car:$car/measure:$engine/tools${PYTHONPATH:+:$PYTHONPATH}"
 out=${ASSET:-$engine/assets/cars/vinfast_ecvan_taxi}; base=${BASE:-$engine/assets/cars/vinfast_ecvan}; P=${PYTHON:-python3}
 [ -f "$WORK/shape.npz" ] || "$P" "$car/shape.py"
 "$P" "$car/body.py"
-ASSET=$WORK/whole "$P" "$car/export.py"
+# Trace only the added parts. The whole car still casts shadows.
+set -- '*_decal' '*_dark' '*_band' '*_lime'
+ASSET=$WORK/whole "$P" "$car/export.py" variant "$@"
 cd "$engine"
-"$P" -m tools.vehicles.variant "$WORK/whole" "$base" "$out" '*_decal' '*_dark' '*_band' '*_lime'
-"$P" -m tools.vehicles.far "$out"
+"$P" -m tools.vehicles.variant "$WORK/whole" "$base" "$out" "$@"
+"$P" -m tools.vehicles.far --match-contact "$out"

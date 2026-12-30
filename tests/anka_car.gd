@@ -505,8 +505,42 @@ func people() -> void:
 	chosen.drivers = cast
 	chosen.dress([{"folder": "res://assets/cars/volvo_s90", "driver": cast[1]}, {"folder": "res://assets/cars/volvo_s90", "driver": ""}], [rows[0], {"id": 1, "model": 1}])
 	check(chosen.cars[0].driver.mesh == Car.Seated._seen[cast[1]][0] and not chosen.cars[1].driver, "a place chooses who drives which car, or nobody")
+	chosen.show_rows([rows[0].merged({"awake": false})], .04, .04, eye)
+	check(not chosen.cars[0].driver.visible, "a parked car has nobody at the wheel")
+	chosen.show_rows([rows[0]], .04, .04, eye)
+	check(chosen.cars[0].driver.visible, "the driver returns with the car")
 	chosen.free()
 	check(different.size() > 3, "%d different ones in twelve cars" % different.size())
+
+
+	# A detailed cabin already has seats and its own moving steering wheel.
+	var grip := Vector3(0, -.31, -.46) # recipes/people/rocketbox, wheel.at relative to the eyes
+	for id in ["model_y", "vinfast_vf7"]:
+		var car := Car.new()
+		root.add_child(car)
+		car.open("res://assets/cars/" + id, {"inside": true, "probe": false, "driver": cast[0], "driver_wheel": grip})
+		var rim := Car.Cabin.vector(car.sheet.parts.steer.pivot)
+		check((car.driver.position + grip).is_equal_approx(rim), id + " fits the hands to the actual rim")
+		var simple: Mesh = Car.Seated._seen[cast[0]][0]
+		var faces: int = car.driver.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
+		check(faces > 0 and faces < simple.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size(), id + " removes the duplicate steering wheel")
+		check(car._model.get_children().filter(func(n): return n is MeshInstance3D and n.mesh == Car.Seated._seen[cast[0]][2]).is_empty(), id + " keeps only the cabin seats")
+		for view in [{"inside": true}, {"awake": false}, {"awake": true, "occupied": false}]:
+			car.show_at(.04, eye, view)
+			check(not car.driver.visible, id + " hides the driver at the eye or when empty")
+		car.show_at(.04, eye, {"occupied": true})
+		check(car.driver.visible, id + " has a driver from the street")
+		car.free()
+
+
+	# An open bus already includes its seats and steering wheel in the body.
+	var bus := Car.new()
+	root.add_child(bus)
+	bus.open("res://assets/cars/vinfast_vinbus", {"probe": false, "driver": cast[0]})
+	check(bus.driver.position.is_equal_approx(Car.Cabin.vector(bus.sheet.driver)), "the bus keeps the surveyed eye")
+	check(bus.driver.mesh == Car.Seated._seen[cast[0]][3], "only one steering wheel in the bus")
+	check(bus._model.get_children().filter(func(n): return n is MeshInstance3D and n.mesh == Car.Seated._seen[cast[0]][2]).is_empty(), "no extra seat in the bus")
+	bus.free()
 
 
 # A game that moves its cars by rules of its own.

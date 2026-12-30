@@ -3,9 +3,25 @@
 Built from published sizes and Honda Viet Nam's own pictures: one large one from the right, a turntable of eight and the catalogue. Everything needed to build it again is here, except the pictures.
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/blender sh recipes/bikes/honda_wave_alpha/build.sh ~/bike-build        # `fast` behind it leaves out the traced shade
-python3 -m tools.vehicles.far assets/bikes/honda_wave_alpha
+ASSET=~/bike-new PYTHON=~/car-env/bin/python BLENDER=/path/to/blender sh recipes/bikes/honda_wave_alpha/build.sh ~/bike-build
+~/car-env/bin/python tests/special_fairings.py ~/bike-new --work ~/bike-build
 ```
+
+The full build writes the sheet and all three traffic meshes. Both light copies match the tread height of the full body. It traces 128 samples per vertex unless `SAMPLES`
+is set. Append `fast` to inspect the unlit body without building the distance copies. Use a fresh folder for
+this preview. Without `ASSET` the build updates `assets/bikes/honda_wave_alpha`.
+
+The build keeps the steering assembly in memory while making the rest of the bike.
+This avoids a second pass over the cowl, grips, fork and front wheel.
+
+The front lens follows the cowl and bows 6 mm at its centre. The rear cover continues
+around the tail with matching samples on both halves. Its dark backing sits behind the
+reflectors. A uniform 10 mm inset there would fold over at the shoulder.
+
+`tools/vehicles/special_lamps.py` joins each rolled edge to every sample on its cover.
+The full mesh keeps these rows while thinning the fairings according
+to the change in reflected light. The test compares the packed and fitted surfaces
+and checks the lamp edges for gaps and pinholes. It cannot check the fit to a photograph.
 
 | File | What |
 | --- | --- |
@@ -28,3 +44,17 @@ Wire spokes, a guard round a pipe and ribbed rubbers are in `tools/vehicles/twow
 - **Cameras.** Each corner is one unknown place on the right and its reflection on the left. Rims and tyres are followed as whole ellipses, both axle nuts lie on known axles. Corners miss by 2 to 3 mm in the middle; one pixel of the turntable is 2.7 mm.
 - A rounded nose or the seat's nose has no corner: each picture shows another place of it as its outline. Taken for corners they were 50 to 70 mm out and were left out.
 - `check.py` compares outlines and says nothing about the middle of a panel. How far shield and flank bulge between measured lines is known to 5 to 10 mm.
+
+## Moving clearances
+
+The exporter recovers the two semiaxes of each tyre crown from the curved tread before thinning it. The fleet uses these measurements to place both tyres on the road as the scooter leans and steers. The full body, the stand and both riders share that adjustment. Moving light copies use a straight fork. Parked copies keep the same pitch at every distance.
+
+`tests/special_fairings.py` checks the measured profile between inner and outer bounds for every wheel rotation. Run `godot --headless --script tests/special_contact.gd -- ASSET` from the repository root to check a built folder on a bend, at the kerb and at the changes of detail.
+
+The folded centre stand met the rear tyre as the frame pitched forward. Its crossbar now sits nearer the hinge, a quarter of the way down the same legs. The inner mudguard has 8 mm more room around the tread.
+
+The game allows 20 mm of body travel at an axle. This is an estimate for the model, based on the space to the sprung parts and the rolling tread. The fork angle and wheel sizes are unchanged.
+
+The test in `tests/special_fairings.py` samples 13 steering angles through full lock, pitch and heave at their game limits, and the stand at three positions. It checks every triangle against the tyre through a full revolution. A negative gap needs inspection because the envelope fills the tread grooves.
+
+Add `--dense` for a release check with 25 steering angles, five stand positions and 15 body poses.

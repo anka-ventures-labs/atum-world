@@ -7,7 +7,11 @@ car.open("res://assets/cars/vinfast_vf5", {"throws": false, "pigment": "#dfe0df"
 ```
 
 `streets/ride.gd` and `Fleet.beside()` find it by themselves once it lies beside the player's car. `sheet.json` holds VinFast's colours by name (`paints`), how often it is
-met (`share`), where number plates go (long in front, short behind, as in Vietnam) and where the driver's eyes are. `far.glb.bin` is the light copy for traffic.
+met (`share`), where number plates go (long in front, short behind, as in Vietnam) and where the driver's eyes are. The two lighter copies for traffic are `mid.glb.bin` and `far.glb.bin`.
+
+The windscreen has a slight crown up to the header, with the rain chart inside the pillar trim.
+The blade sweep and the VF 7 clearcoat used here are estimates. Light entering the cabin uses the visible tint of each pane.
+The tyres roll at the axle height of 322 mm, including on the [Herio](../vinfast_herio).
 
 - **Published:** 3.967 x 1.723 x 1.578 m, wheelbase 2.514 m. The model is 3.975 x 1.722 x 1.593 m without the mirrors and with its aerial. Wheelbase and width were
   put in, for the photographs alone gave 21 mm too much width, most at the rear arches. The rest was measured.

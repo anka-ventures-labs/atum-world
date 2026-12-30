@@ -9,7 +9,11 @@ car.open("res://assets/cars/vinfast_vf8", {"inside": true})                     
 ```
 
 `streets/ride.gd` and `Fleet.beside()` find it by themselves once it lies beside the player's car. `sheet.json` names VinFast's colours in `paints`. The plates take Vietnam's short
-number, 330 by 165 mm: the place brings the picture.
+number, 330 by 165 mm. The place brings the picture.
+
+The windscreen has a slight crown up to the header. Its rain chart leaves 4 mm at the pillars.
+Light entering the cabin uses the visible tint of the panes, roof included. The VF 7 clearcoat used here is an estimate.
+The tyres keep their circular section and the hubs sit 4 mm below the unloaded radius.
 
 - **Measured** in nine photographs and six pictures of VinFast's own papers. The solved corners miss their places in the pictures by 2 to 5 mm in the median.
 - **Against VinFast's side drawing** the finished outline is within 11 mm for half of its length and 28 mm for nine tenths, against its front picture within 8 mm on both sides

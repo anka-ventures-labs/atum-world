@@ -76,7 +76,7 @@ def outward(m):
 def tube(*a, **k):
     from vehicles import shapes
 
-    return outward(shapes.tube(*a, **k))
+    return shapes.tube(*a, outward=True, **k)
 
 
 def plate(poly, place, *a, **k):

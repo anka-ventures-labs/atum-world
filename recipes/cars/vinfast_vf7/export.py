@@ -57,6 +57,9 @@ if __name__ == "__main__":
         np.savez(WORK / "bake-none-open.npz", none=np.zeros(1))
     H = pickle.load(open(WORK / "body.pkl", "rb"))
     info = json.loads((WORK / "body.json").read_text())
+    from vehicles.common_cars import plate_mounts
+    plates = [dict(center=p["center"], size=p["size"], tilt=round(float(np.radians(p["tilt"])), 3), front=p["face"] < 0) for p in info["plates"]]
+    plate_mounts(H, plates)
     PANE = info["pane"]
     # Allow 0.10 mm more simplification on black trim so the door panels
     # can keep their normals within the same whole-body triangle budget.
@@ -110,7 +113,7 @@ if __name__ == "__main__":
     S["paints"] = PAINTS
     if "cabin" in old:
         S["cabin"] = old["cabin"]
-    S["plates"] = [dict(center=p["center"], size=p["size"], tilt=round(float(np.radians(p["tilt"])), 3), front=p["face"] < 0) for p in info["plates"]]
+    S["plates"] = plates
     S["size"], S["ends"] = SPEC["size"], [round(-info["ends"][0], 3), round(info["ends"][1], 3)]
     S["lights"] = dict(own_turns=["f", "r"], beam=dict(at=[0, 0.66, -2.32], reach=26.0, low=0.21), glow=dict(front=[0.74, 0.66, -1.98], rear=[0.80, 1.045, 2.02]))
     S["driver"] = [-0.375, 1.235, 0.16]

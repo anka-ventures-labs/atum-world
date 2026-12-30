@@ -9,7 +9,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "vinfast_vf5"), str(HERE.parent.parent.parent / "tools")]
+sys.path[:0] = [str(HERE), str(HERE.parent.parent.parent / "tools")]
 from vehicles.sheet import Sheet
 
 A = np.array

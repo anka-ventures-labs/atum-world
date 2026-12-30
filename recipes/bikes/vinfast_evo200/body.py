@@ -176,6 +176,20 @@ if __name__ == "__main__":
     H.put("body", "mat", WEDGE.cut(full(WEDGE), gap=.001, radius=.002, depth=.012, cell=.02, middle=True), *PADS, RIB, mirror=True)
     H.put("body", "mat", FLOOR)
     H.put("body", "black", BELLY.cut(full(BELLY), gap=.001, radius=.002, depth=.006, cell=.03, step=.012, middle=True), *walls, mirror=True)
+    # Dark rebates inside the floor joints. Follow the three measured
+    # hems so the mat does not admit daylight at an oblique angle.
+    t = np.linspace(0., 1., 65)
+    toe = BOX.S.eval(np.zeros_like(t), t)
+    shield = WEDGE.S.eval(t, np.ones_like(t))
+    lower = BAND.S.eval(t, np.zeros_like(t))
+    toe[0, 0] = shield[-1, 0] = 0.
+    for hem, start, end in (
+        (toe, [0, -.014, -.011], [0, .010, .008]),
+        (shield[24:], [0, -.011, -.006], [0, .016, -.007]),
+        (lower[1:-1], [-.010, -.010, 0], [-.008, .013, 0]),
+    ):
+        v, n, f = grid(np.stack((hem + start, hem + end)))
+        H.put("body", "black", (v, n, f), (v, -n, f[:, ::-1]), mirror=True)
     pickle.dump(dict(H), open(WORK / "body.pkl", "wb"))
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
     for v in asked("right", "quarter", "yellow", "green"): sketch(H, v, WORK / f"s_{v}.jpg", crop=dict(quarter=(600, 380, 1850, 1450), yellow=(420, 340, 1620, 1240), green=(380, 160, 1480, 1080), cover=(2300, 1650, 4200, 3150), left=(150, 700, 3250, 2150), right=(250, 750, 3350, 2250), white=(480, 200, 1600, 1100)).get(v))

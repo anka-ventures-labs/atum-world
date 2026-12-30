@@ -19,6 +19,28 @@ from vehicles import pack, shapes, variant
 from made import ball
 
 
+# At the same triangle budget only the nominated tyre finish gets more
+# weight. Its normals and the other materials still have their usual cost.
+def tyre_cost():
+    v = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]])
+    f = np.tile([0, 1, 2], (3, 1))
+    skin = v, None, f, np.arange(3), (None,) * 5 + (["rubber", "trim", "lens"],), None
+    sheet = {"finishes": {"lens": {"kind": "lamp"}}}
+    loud, gloss = light_copy.worth(skin, sheet, 6, 1)
+    assert np.array_equal(loud, [1, 1, 2])
+    raised, same = light_copy.worth(skin, sheet, 6, 1, tyre_weight=1.5)
+    assert np.array_equal(raised, [1.5, 1, 2])
+    assert np.array_equal(same, gloss)
+    for bad in (.9, np.nan, np.inf):
+        try:
+            light_copy.main("", far_tyre_weight=bad)
+        except ValueError:
+            continue
+        raise AssertionError("Invalid tyre weight")
+
+
+tyre_cost()
+
 # A light copy for the distance: what is shut in goes, the outside stays where it is.
 with tempfile.TemporaryDirectory() as folder:
     lay_ = lambda part, finish, radius, at: (part, finish, *ball(radius, at), None, np.ones(7200, np.float32), None)

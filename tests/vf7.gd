@@ -1,5 +1,6 @@
 extends SceneTree
 ## Drive the exported reference car through both steering stops in the real rig.
+const Series := preload("vf_series.gd")
 const Car := preload("res://addons/anka_world/vehicles/car.gd")
 
 
@@ -16,13 +17,10 @@ func check() -> void:
 	var liner := car.body.node("body", "liner")
 	if not liner or not car.body.node("body", "roof"):
 		return fail("Missing wheel liner or roof")
-	if not check_wipers(car):
+	if not Series.check_wipers(car, "VF 7"):
 		return fail("Wiper chart does not follow the packed windscreen")
-	for key in ["paint", "lens", "roof", "tint", "pane-l", "pane-r"]:
-		var uniform_name := "coat_roughness" if key == "paint" else "outside_specular"
-		var actual = car.body.finishes[key].get_shader_parameter(uniform_name)
-		if actual == null or not is_equal_approx(actual, car.sheet.finishes[key][uniform_name]):
-			return fail("Finish missing on " + key)
+	if not Series.check_finishes(car):
+		return fail("Missing exterior finish")
 	var walls := Vector2.ZERO
 	for point in liner.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		if Vector2(point.y - .358, point.z + 1.42).length() < .387:
@@ -31,56 +29,52 @@ func check() -> void:
 		return fail("Neither wall can be omitted")
 	var least := INF
 	var peak := Vector2.ZERO
-	for i in range(-6, 7):
-		car.move(0., 0., float(i) * .09)
-		for j in 2:
-			var key := "wheel-fl" if j == 0 else "wheel-fr"
-			var wheel := car.body.node(key, "rubber")
-			var pivot: Array = car.sheet.parts[key].pivot
-			var at := Vector3(pivot[0], pivot[1], pivot[2])
-			if (wheel.transform * at).distance_to(at) > .0001:
-				return fail("Steering moved a hub")
-			peak[j] = maxf(peak[j], absf(wheel.rotation.y))
-			var local := liner.global_transform.affine_inverse() * wheel.global_transform
-			var side := -1. if j == 0 else 1.
-			var vertices: PackedVector3Array = wheel.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-			for v in vertices:
-				least = minf(least, (local * v).x * side - walls[j])
-	if peak.x < .62 or peak.y < .62 or least < .010:
-		return fail("Check steering sweep %s and clearance %f" % [peak, least])
+	# Use the body limits as well as the level car. The tyre is planted.
+	# 0.62 rad covers the steering input of the player and the traffic.
+	var poses := [Vector3.ZERO]
+	for pitch in [-.074, .074]:
+		for roll in [-.095, .095]:
+			for heave in [-.0028, .0028]:
+				poses.append(Vector3(pitch, roll, heave))
+	if not is_equal_approx(car.sheet.get("bump_travel", 0.), .055):
+		return fail("Missing fitted suspension travel")
+	# Also try the unmounted suspension at its hard angular stops. The inner
+	# wall has to clear even that conservative sweep on the reference car.
+	for sample in poses.size() * 2:
+		if sample == poses.size(): car.springs = Car.Chassis.new()
+		var pose: Vector3 = poses[sample % poses.size()]
+		car.springs.pitch = pose.x
+		car.springs.roll = pose.y
+		car.springs.heave = pose.z
+		for i in range(-6, 7):
+			car.move(0., 0., i * .62 / 6.0)
+			for j in 2:
+				var key := "wheel-fl" if j == 0 else "wheel-fr"
+				var wheel := car.body.node(key, "rubber")
+				var pivot: Array = car.sheet.parts[key].pivot
+				var at := Vector3(pivot[0], pivot[1], pivot[2])
+				var in_car := car.global_transform.affine_inverse() * wheel.global_transform
+				var sprung := car.global_transform.affine_inverse() * liner.global_transform
+				if sample < poses.size() and absf((sprung * at - at).y) > .059:
+					return fail("Travel stop did not limit body displacement")
+				if (in_car * at).distance_to(at) > .0001:
+					return fail("Steering or springs moved a planted hub")
+				peak[j] = maxf(peak[j], absf(in_car.basis.get_euler().y))
+				var local := liner.global_transform.affine_inverse() * wheel.global_transform
+				var side := -1. if j == 0 else 1.
+				var vertices: PackedVector3Array = wheel.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				# A point turns in the plane perpendicular to the axle. The
+				# radius times this projection sweeps its whole lateral range.
+				var reach := Vector2(local.basis.y.x, local.basis.z.x).length()
+				var x := (local * at).x
+				for v in vertices:
+					var radius := Vector2(v.y - at.y, v.z - at.z).length()
+					var centre := x + (v.x - at.x) * local.basis.x.x
+					least = minf(least, centre * side - radius * reach - walls[j])
+	if peak.x < .72 or peak.y < .72 or least < .010:
+		return fail("Check sprung steering sweep %s and clearance %f" % [peak, least])
 	print("VF 7 RIG OK  peak ", peak, " rad, closest tyre to inner wall ", snappedf(least * 1000., .1), " mm")
 	quit()
-
-
-# The rain shader samples a chart in the cabin sheet, separate from the
-# solid pane. Compare the actual blade paths with the exported triangles.
-func check_wipers(car: Car) -> bool:
-	var pane := car.body.node("body", "windscreen")
-	if not pane or not car.glass: return false
-	var solid := TriangleMesh.new()
-	# Work in mm. Godot can miss the thin triangles around a seal in metres.
-	var mm := Transform3D(Basis.from_scale(Vector3.ONE * 1000.0))
-	if not solid.create_from_faces(mm * pane.mesh.get_faces()): return false
-	var blades: Array = car.sheet.cabin.rain.wipers
-	if blades.size() != 2: return false
-	var probe := Vector3(0, 40, -20)
-	var peak := 0.0
-	var missed := 0
-	var samples := 0
-	for step in 41:
-		car.glass.state.phase = PI * step / 40.0
-		var way := Vector2.from_angle(car.glass.state.angle)
-		for blade in blades:
-			for i in 33:
-				var uv := Vector2(blade[0], blade[1]) + way * lerpf(blade[2], blade[3], i / 32.0)
-				var point := car.glass.glass.point(uv.x, uv.y) * 1000.0
-				var hit := solid.intersect_segment(point + probe, point - probe)
-				samples += 1
-				if hit.is_empty(): missed += 1
-				else: peak = maxf(peak, point.distance_to(hit.position))
-	car.glass.state.phase = 0.0
-	print("VF 7 wipers: %d samples, %d missed, maximum glass offset %.2f mm" % [samples, missed, peak])
-	return missed == 0 and peak < 1.5
 
 
 func fail(message: String) -> void:

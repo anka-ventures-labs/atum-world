@@ -7,8 +7,9 @@ import numpy as np
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
-from vehicles import far, inspection
+from vehicles import far, inspection, wheels
 from vehicles.visibility import depth, reflected
+from vehicles.common_cars import plate_fit
 
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "assets/cars/vinfast_vf7"
 sheet = json.loads((folder / "sheet.json").read_text())
@@ -21,6 +22,10 @@ recipe = root / "recipes/cars/vinfast_vf7"
 measurement = inspection.axles(sheet, rows, json.loads((recipe / "recipe.json").read_text()),
                                json.loads((recipe / "layout.json").read_text()))
 print(f"VF 7 wheelbase {measurement['wheelbase_m']:.3f} m")
+assert len(sheet["plates"]) == 2 and {p["front"] for p in sheet["plates"]} == {False, True}
+peak, gap = plate_fit(rows, sheet)
+print(f"VF 7 number plates, obstruction {peak:.2f} mm, worst median stand-off {gap:.2f} mm")
+assert peak < 0 and gap < 6., "Obscured or unsupported number plate"
 for part, finish, v, normals, f, shade in rows:
     body[part, finish] = v, f
     if (part, finish) == ("body", "paint"):
@@ -30,6 +35,22 @@ for part, finish, v, normals, f, shade in rows:
         assert centre.any() and normals[centre, 1].min() > .95, "Sharp normal on roof glass"
     if finish == "rubber":
         rubber[part] = normals
+
+# The mirror leg is a separate swept solid in the door trim. Verify the end discs in the
+# packed mesh. The centre and tangent come from the first and last spans in body.py.
+for side, door in [(-1, "door-fl"), (1, "door-fr")]:
+    vertices, faces = body[door, "trim"]
+    tri = vertices[faces] * [side, 1, 1]
+    centre = tri.mean(1)
+    area = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) * side
+    for end, tangent, least in [([.915, 1.135, -.625], [.015, .025, .030], 19.),
+                                ([.836, 1.030, -.758], [-.012, -.015, -.016], 30.)]:
+        axis = tangent / np.linalg.norm(tangent)
+        projected = area @ axis
+        cap = ((np.linalg.norm(centre - end, axis=1) < .055) & (np.abs((centre - end) @ axis) < .004)
+               & (np.abs(projected) > .93 * np.linalg.norm(area, axis=1)))
+        cm2 = projected[cap].sum() * 5000.
+        assert cm2 > least and np.all(projected[cap] > 0.), f"{door} missing or inward mirror end, {cm2:.1f} cm²"
 
 # Stay well within the daylight opening, avoiding the frit, seal and antenna.
 x, z = np.linspace(-.42, .42, 85), np.linspace(-.16, 1.17, 134)
@@ -200,8 +221,11 @@ liner = body["body", "liner"][0]
 for side in (-1, 1):
     well = liner[(side * liner[:, 0] > 0) & (np.hypot(liner[:, 1] - .358, liner[:, 2] + 1.42) < .387)]
     assert len(well) > 0, "Missing front liner"
-    gap = .802 - (side * well[:, 0]).max() - (.1225 * np.cos(.63) + .36425 * np.sin(.63))
-    print(f"VF 7 steering clearance {side:+d}: {gap * 1000:.1f} mm")
+    key = "wheel-fl" if side < 0 else "wheel-fr"
+    points, f = body[key, "rubber"]
+    close = wheels.planted_inboard(points[np.unique(f)], sheet["parts"][key]["pivot"], 2.84, lock=.62)
+    gap = close - (side * well[:, 0]).max()
+    print(f"VF 7 sprung steering clearance {side:+d}: {gap * 1000:.1f} mm")
     assert gap >= .010, "Liner intersects tyre at full lock"
 
 # Between the charge flap and the bonnet the two fitted sheets must meet.

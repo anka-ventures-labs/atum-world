@@ -97,4 +97,4 @@ def outward(m):
     if np.einsum("ij,ij->", p[f[:, 0]], np.cross(p[f[:, 1]], p[f[:, 2]])) < 0: f = f[:, ::-1]
     g = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     return (v, n, f) if np.einsum("ij,ij->", g, n[f[:, 0]]) > 0 else (v, -n, f)
-tube = lambda *a, **k: outward(_tube(*a, **k))
+tube = lambda *a, **k: _tube(*a, outward=True, **k)

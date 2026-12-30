@@ -16,7 +16,9 @@ car.open("res://assets/cars/vinfast_vf9", {"throws": false, "paint": sheet.paint
 - **Paints** carry the names of VinFast's own colour page for the VF 9 (address in the recipe's README). Their pigments are estimated: darker than a photograph's pixels. Red, orange, blue and green were set beside photographs: close in sun, darker than the photograph in shade. The other four were not compared.
 - **Estimated:** How deep the grille, the slits and the lamps are. The panoramic roof's outline and the roof between the rails. The step round the number plate: its corners are measured, its depth of 36 mm is not.
 - **Invented:** the underside, the wheel houses, brakes, the back of the mirrors' arms, what lies under the lamp covers, and which part of each lamp blinks.
-- **Faults seen:** a hairline of light beside the rear window at dusk.
-- **Missing:** wipers, parking sensors, the front radar's detail, tyre lettering, doors that open. VinFast's name on the tailgate, which only some cars wear. The bonnet's folds are softer than on the car.
+- **Rear window** — A dark lining covers the seams behind both rear corners. Tests check fifteen small patches per side for the earlier light leak at dusk. The spoiler lip and underside now share one edge in the close mesh.
+- **Front wipers** rest on the curved windscreen. Their lengths and positions are estimates. They stay parked.
+- **Missing:** parking sensors, the front radar's detail, tyre lettering, doors that open. VinFast's name on the tailgate, which only some cars wear. The bonnet's folds are softer than on the car.
 
-Made by `recipes/cars/vinfast_vf9` of the engine. `far.glb.bin` is for traffic beyond 40 m.
+Made by `recipes/cars/vinfast_vf9` of the engine. The two lighter copies for traffic are `mid.glb.bin` and `far.glb.bin`.
+The bonnet creases taper smoothly into the surrounding sheet. The VF 7 clearcoat used here is an estimate.

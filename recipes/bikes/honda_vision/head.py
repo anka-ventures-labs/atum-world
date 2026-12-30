@@ -2,6 +2,7 @@
 
 Places are pixels of the turntable: heights and lengths from the picture from the right (t6), widths from the one from the front (t0)."""
 from kit import *
+from vehicles import special_lamps as lamps
 import shapely
 import shapely.geometry as sg
 from scipy.interpolate import PchipInterpolator, RegularGridInterpolator
@@ -134,7 +135,9 @@ def meet_from(at, d, field=cowl):
 # ---------------------------------------------------------------- headlamp
 ahead = lambda up: (lambda q, h: np.c_[q, zf(q) - up - np.reshape(h, -1)])
 H.put("bar", "groove", plate(hl_.buffer(.0030).difference(hl_.buffer(-.0014)), ahead(.0008), .0110, .0008, 1, .02))
-H.put("bar", "lens", plate(hl_.buffer(-.0010), ahead(.0024), .0022, .0010, 2, .006))
+# Sample the sharp lower turn on a 4 mm lattice. Measure the
+# slope across adjacent rows of the cowl grid.
+H.put("bar", "lens", lamps.lens(hl_.buffer(-.0010), ahead(.0024), .0022, .0010, 2, .004, symmetric=True, normal_step=.004))
 cup = lambda q: .044 * np.clip(1 - (q[:, 0] / .078) ** 2 - ((q[:, 1] - 1.022) / .066) ** 2, 0, 1) ** .6
 H.put("bar", "beam", reflector(hl_.buffer(-.0010), lambda q, z: np.c_[q, zf(q) + .0120 + cup(q) - np.reshape(z, -1)], .0040, (.0170, .0150), (1, 0), bowl=.25, flute=.0045, h=.005))
 bulb = A([0, 1.022, float(zf(A([[0, 1.022]]))[0]) + .0520])
@@ -311,7 +314,7 @@ for finish, m in (("disc", disc), ("bore", dots), ("metal", bolts)): H.put("whee
 
 H.put("wheel-f", "black", tube([AXLE + [0, np.sin(np.radians(322)) * .187, np.cos(np.radians(322)) * .187], AXLE + [.012, np.sin(np.radians(322)) * .158, np.cos(np.radians(322)) * .158]], [.0052, .0042], 8))
 
-if __name__ == "__main__":
+def write_head():
     import pickle
     pickle.dump(dict(H), open(WORK / "head.pkl", "wb"))
     trail = float(AXLE[2]) - float((AT - UP * (AT[1] / UP[1]))[2])
@@ -319,3 +322,7 @@ if __name__ == "__main__":
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
     print("axis through", AT.round(4), "rake", round(np.degrees(RAKE), 1), "trail", round(trail, 4))
     for v in asked("t6", "t1", "t0"): sketch(H, v, WORK / f"h_{v}.jpg", crop=CROP.get(v))
+
+
+if __name__ == "__main__":
+    write_head()

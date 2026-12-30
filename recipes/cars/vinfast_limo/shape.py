@@ -6,7 +6,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools"), str(HERE / "measure")]
-from vehicles import skim, survey
+from vehicles import common_cars, skim, survey
 from vehicles.relief import Relief
 from vehicles.crease import Creased
 from vehicles import panels
@@ -49,10 +49,10 @@ def press(s):
         p = put(n, 60, .16, .84) - [0, .352, z0]; return p + p * [0, 1, 1] / np.linalg.norm(p[:, 1:], axis=1)[:, None] * .058 + [0, .352, z0]
     calm = lambda n, w: smooth(on(put(n, 60)), w); die = ease([0, .2, .8, 1], [0, 1, 1, 0])
     lay = lambda v, *p: smooth(Skin(s).lay(K[v], p), .05)
-    return Creased(s, [dict(line=calm("fold_hi", .04), high=ease([0, .15, .5, .8, 1], [0, .009, .016, .009, 0]), wide=(.24, .11), sharp=.004), dict(line=calm("fold_lo", .04), high=ease([0, .2, .5, .85, 1], [0, .009, .019, .017, 0]), wide=(.13, .11), sharp=.005),
+    return Creased(s, [common_cars.ridge(line=calm("fold_hi", .04), high=ease([0, .15, .5, .8, 1], [0, .009, .016, .009, 0]), wide=(.24, .11), sharp=.004), common_cars.ridge(line=calm("fold_lo", .04), high=ease([0, .2, .5, .85, 1], [0, .009, .019, .017, 0]), wide=(.13, .11), sharp=.005),
         dict(line=smooth(on(nose), .05), high=ease([0, .4, 1], [0, -.004, -.0045]), wide=(.10, .05), sharp=.007), dict(line=smooth(on(brow("arch_f", -1.42)), .05), high=.0050 * die, wide=(.08, .058), sharp=.007), dict(line=smooth(on(brow("arch_r", 1.42)), .05), high=.0050 * die, wide=(.08, .058), sharp=.007),
         # the shoulder that runs forward from the tail lamp's upper edge and dies in the front door
-        dict(line=lay("s2", (440, 387), (560, 387.6), (700, 388.6), (839, 391), (1028, 399), (1250, 409), (1340, 413)), high=ease([0, .35, .7, 1], [.008, .008, .004, 0]), wide=(.16, .12), sharp=.005)])
+        common_cars.ridge(line=lay("s2", (440, 387), (560, 387.6), (700, 388.6), (839, 391), (1028, 399), (1250, 409), (1340, 413)), high=ease([0, .35, .7, 1], [.008, .008, .004, 0]), wide=(.16, .12), sharp=.005)])
 def hull(fit=True):
     s = Relief(round_, np.linspace(0, LONG, 236), np.linspace(.22, 1.70, 142), (0, .8, 0)); s.quiet = (.50, .12); s.square = 2e4; f = Fit()
     if not fit: return s
@@ -102,7 +102,8 @@ def screen(fit=True):
     s = Relief(lambda u, v: (np.c_[v, o[1] + d[1] * u, o[2] + d[2] * u], np.tile(n, (len(u), 1))), np.linspace(-.02, 1.16, 80), np.linspace(0, .80, 60), (0, .8, 0)); f = Fit()
     if not fit: return s
     f.add(put("ws_side"), 2); f.add(put("ws_top", 50), 2); f.add(put("ws_low", 50, 0, 1), 1.5)
-    return f.run("screen", s, stiff=(5e-2, 2e-2), centre=("v0",))
+    f.run("screen", s, stiff=(5e-2, 2e-2), centre=("v0",))
+    return common_cars.screen(s, L["ws_low"], L["ws_top"], L["ws_side"], curvature=.115)
 def hatch(fit=True):
     s = Relief(lambda u, v: (np.c_[u, v, 2.31 - .55 * (v - 1.19)], np.tile([0., .48, .877], (len(u), 1))), np.linspace(0, .72, 60), np.linspace(1.14, 1.62, 50), (0, 1.3, 0)); f = Fit()
     if not fit: return s

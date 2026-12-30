@@ -7,7 +7,7 @@ from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter1d as calm
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools"), str(HERE / "measure")]
-from vehicles import panels, skim, survey
+from vehicles import common_cars, panels, skim, survey
 from vehicles.crease import Creased
 from vehicles.outside import Skin
 from vehicles.panels import Flat
@@ -53,8 +53,30 @@ def press(s):
     on = lambda p: s.F0.to(*s.foot(p)[:2]); calm = lambda n, w: smooth(Skin(s).lay(K["mr"], resample(np.c_[A(T[n]["mr"]), 0 * A(T[n]["mr"])[:, :1]], 40)[:, :2]), w); die = ease([0, .2, .8, 1], [0, 1, 1, 0])
     def brow(n, z0):
         p = put(n, 60, .10, .90) - [0, .295, z0]; return p + p * [0, 1, 1] / np.linalg.norm(p[:, 1:], axis=1)[:, None] * .050 + [0, .295, z0]
-    return Creased(s, [dict(line=calm("fold_hi", .05), high=ease([0, .2, .6, .9, 1], [0, .007, .013, .009, 0]), wide=(.16, .12), sharp=.006), dict(line=calm("fold_lo", .05), high=ease([0, .2, .5, .85, 1], [0, .006, .011, .010, 0]), wide=(.12, .12), sharp=.008),
+    return Creased(s, [common_cars.ridge(line=calm("fold_hi", .05), high=ease([0, .2, .6, .9, 1], [0, .007, .013, .009, 0]), wide=(.16, .12), sharp=.006), common_cars.ridge(line=calm("fold_lo", .05), high=ease([0, .2, .5, .85, 1], [0, .006, .011, .010, 0]), wide=(.12, .12), sharp=.008),
         dict(line=smooth(on(brow("arch_f", -1.275)), .05), high=.0045 * die, wide=(.09, .05), sharp=.007), dict(line=smooth(on(brow("arch_r", 1.275)), .05), high=.0045 * die, wide=(.09, .05), sharp=.007)])
+def wing_join(s, *, wing):
+    """Bring the bonnet and wing to the same measured shut line.
+
+    The separate fits left a step of up to 21 mm over the front wheel.
+    Keep the arch and overall width, the cowl and the middle of the bonnet.
+    Ease the correction out towards the lamp's leading tip and the pillar.
+    """
+    line = put("bonnet", 160)
+    line = line[(line[:, 2] > -1.795) & (line[:, 0] > .56)]
+    z = line[:, 2]
+
+    def ramp(t):
+        t = np.clip(t, 0., 1.)
+        return t**2 * (3. - 2. * t)
+
+    weight = ramp(np.minimum((z + 1.76) / .125, (-1.125 - z) / .06))
+    x, y, _ = s.B.T
+    envelope = (ramp((y - .74) / .13) * ramp((1.17 - y) / .10)
+                if wing else ramp((x - .42) / .16))
+    return common_cars.seat(s, line, weight, envelope, reach=(.08, .096))
+
+
 def hull(fit=True):
     s = Relief(round_, np.linspace(0, LONG, 236), np.linspace(.19, 1.49, 134), (0, .75, 0)); s.quiet = (.50, .12); s.square = 2e4; f = Fit()
     if not fit: return s
@@ -84,19 +106,28 @@ def hull(fit=True):
     def soft(u, y): z = LOW(np.clip(u.ravel() / LONG, 0, 1))[:, 1].reshape(u.shape); return (.15 + .85 * np.clip((np.where(z > 0, 1.85, 1.65) - np.abs(z)) / .30, 0, 1)) * np.where(y > 1.12, .3, 1) * np.where((y > .93) & (z < -.35), .3, 1)
     folds = [(on(put("belt")), .15, .014), (on(put("deck", 60)), .10, .016), (on(A([(.72, .700, -1.93), (.60, .672, -2.04), (.50, .655, -2.10), (.42, .647, -2.133), (.30, .640, -2.14)])), .15, .014)]; how = dict(folds=folds, centre=("u0", "u1"), stiff=STIFF, soft=soft)
     f.run("hull", s, FORCE, **how); s.F0 = Flat(s); c = press(s); P = np.concatenate(f.P); u, v = s.drop(P)[:2]; f.P = [P - s.frame(u, v)[2] * c.rise(s.F0.to(u, v))[:, None]]; f.W = [np.concatenate(f.W)]      # what was measured has the folds in it, the sheet under them has not
-    return f.run("hull without its folds", s, FORCE, **how)
+    f.run("hull without its folds", s, FORCE, **how)
+    return wing_join(s, wing=True)
 def flat(a, b, y, n=(150, 60), away=(0, 0, 0)):
     """Heights over a level field: u along the car from a to b, v across."""
     r = Relief(lambda u, v: (np.c_[v, np.full(len(u), y), u], np.tile([0., 1, 0], (len(u), 1))), np.linspace(a, b, n[0]), np.linspace(0, .80, n[1]), away); r.square = 2e3; return r
 def ridges(s):
     """Two soft ridges on each side of the bonnet, traced in one photograph."""
     lay = lambda n: smooth(Skin(s).lay(K["wf"], A(T[n]["wf"])[::6]), .05)
-    return Creased(s, [dict(line=lay("hood_a"), high=ease([0, .3, .7, 1], [0, .005, .005, 0]), wide=(.09, .10), sharp=.016), dict(line=lay("hood_b"), high=ease([0, .15, .6, 1], [0, .006, .006, 0]), wide=(.10, .12), sharp=.016)])
+    # Keep the outer press narrow. Spread the 6 mm inner rise over the
+    # crown so that the reflected strip turns gradually into the bonnet.
+    return Creased(s, [
+        common_cars.ridge(line=lay("hood_a"), high=ease([0, .3, .7, 1], [0, .005, .005, 0]),
+                          wide=(.09, .10), sharp=.016),
+        common_cars.ridge(line=lay("hood_b"), high=ease([0, .15, .6, 1], [0, .006, .006, 0]),
+                          wide=(.13, .15), sharp=.035, reach=.065),
+    ])
 def bonnet(fit=True):
     s = flat(-2.16, -.90, .90, (120, 72)); f = Fit()
     if not fit: return s
     f.add(put("bonnet", 100), 3); f.add([(0, 1.035, -1.24), (.2, 1.034, -1.225), (.4, 1.030, -1.19), (.55, 1.024, -1.15)], 1)
-    return f.run("bonnet", s, outlines=outline("over_nose", (.2, .75, -1.5), lambda q: (q[:, 2] > -2.0) & (q[:, 2] < -1.0) & (q[:, 0] < .72)), hold=3, stiff=(6e-2, 6e-2), centre=("v0",))
+    f.run("bonnet", s, outlines=outline("over_nose", (.2, .75, -1.5), lambda q: (q[:, 2] > -2.0) & (q[:, 2] < -1.0) & (q[:, 0] < .72)), hold=3, stiff=(6e-2, 6e-2), centre=("v0",))
+    return wing_join(s, wing=False)
 def roof(fit=True):
     s = flat(-.42, 1.40, 1.4, (150, 60)); f = Fit()
     if not fit: return s
@@ -116,7 +147,9 @@ def pane(o, d, n, long, wide, *edges, name):
     return f.run(name, s, stiff=(5e-2, 2e-2), centre=("v0",))
 SCREEN = ((0, 1.02, -1.22), (0, .39, .97), (0, .97, -.39), 1.10, .75); GLASS = ((0, 1.385, 1.15), (0, -.28, .70), (0, .70, .28), .82, .70)
 COWL = A([(x, 1.030 - .012 * (x / .65) ** 2, -1.215 + .20 * x * x) for x in np.linspace(0, .65, 30)])      # under the wipers nobody sees the glass end
-def screen(fit=True): return pane(*SCREEN, *([(put("ws_side"), 2), (put("ws_top", 50), 2), (COWL, 1)] if fit else []), name="screen")
+def screen(fit=True):
+    s = pane(*SCREEN, *([(put("ws_side"), 2), (put("ws_top", 50), 2), (COWL, 1)] if fit else []), name="screen")
+    return common_cars.screen(s, COWL, L["ws_top"], L["ws_side"], curvature=.075) if fit else s
 def glass(fit=True): return pane(*GLASS, *([(put("rg_side"), 2), (put("rg_top", 50), 2), (put("rg_low", 50), 2)] if fit else []), name="rear window")
 def deck(fit=True):
     s = flat(1.68, 2.26, 1.08, (90, 60)); f = Fit()

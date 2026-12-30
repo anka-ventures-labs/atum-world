@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent.parent.parent / "tools")]
 from vehicles import panels
 from vehicles.sheet import Sheet, resample
+from vehicles.vf_series import fair_windscreen
 
 A = np.array
 L = {k: A(v, float) for k, v in json.loads((HERE / "measured/lines.json").read_text()).items()}
@@ -245,6 +246,9 @@ def tops():
     o = {}
     o["hood"] = _sheet(HOOD, (0, .6, -1.2), pts=np.vstack([thin(L["hood"][3:37]), thin(L["drlup"])]), centre=("u0",), own=.02, edge=lambda S: [rim(S, thin(L["hood"][4:36]), u=4), rim(S, thin(A(HOOD[0], float)), 0)])
     o["screen"] = _sheet(SCREEN, (0, .8, 0), pts=thin(L["pillin"]), centre=("u0",), edge=lambda S: [rim(S, thin(L["pillin"]), u=4)])
+    # The rough intermediate rows pulled the upper glass in at the sides.
+    lift = fair_windscreen(o["screen"], "u0", (.49, -1.167, -.50), .006)
+    print("windscreen correction mm", round(1000 * lift, 2))
     side = A([q[-1] for q in ROOF], float)
     o["roof"] = _sheet(ROOF, (0, 1.0, .4), 120, 120, pts=thin(L["spoil"]), centre=("u0",), edge=lambda S: [rim(S, thin(side), u=5)])
     o["back"] = _sheet(BACK, (0, .8, .3), pts=thin(L["rslo"][:21]), centre=("u0",), edge=lambda S: [rim(S, thin(L["rslo"][:21]), 0)])

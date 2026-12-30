@@ -1,10 +1,13 @@
 """Second half of the outside, after body.py: arches, sills, mirrors, the maker's sign, the car's name, wipers, aerial, wheels, underside. Writes WORK/body.pkl and WORK/body.json."""
 from body import *
+from vehicles import common_cars
 # ---------------------------------------------------------------- arches, and the sill's lower edge that turns under
 foot = lambda p, y, dx=0.: A([p[0] - dx, y, p[2]])
 af, ar = B.at(ln["arch_f"][::3], .001), B.at(ln["arch_r"][::3], .001); k_ = np.linalg.norm(ln["arch_r"][::3] - end("qs", -1), axis=1).argmin(); ar[k_:] = Q.at(onto(ln["arch_r"][::3][k_:]), .001)      # behind its seam the arch is the bumper's
-arch(H, np.vstack([[foot(af[0], .19)], af, [foot(af[-1], .18)]]), af, -AXLE, TYRE / 2, deep=.46); arch(H, np.vstack([[foot(ar[0], .18)], ar, [foot(ar[-1], .258)]]), ar, AXLE, TYRE / 2, deep=.46)
-for q, way in ((B.at(ln["sill_lo"][::4], .001), (3, -3, 0)), (B.at(ln["low_f"][::3], .001), (0, -3, -.5)), (Q.at(onto(ln["low_r"][::3]), .001), (0, -3, .5))):
+arch(H, np.vstack([[foot(af[0], .19)], af, [foot(af[-1], .18)]]), af, -AXLE, TYRE / 2, deep=.46, inward=.003, taper=0.)
+arch(H, np.vstack([[foot(ar[0], .18)], ar, [foot(ar[-1], .258)]]), ar, AXLE, TYRE / 2, deep=.46)
+sill_foot = B.at(ln["sill_lo"][::4], .001)
+for q, way in ((sill_foot, (3, -3, 0)), (B.at(ln["low_f"][::3], .001), (0, -3, -.5)), (Q.at(onto(ln["low_r"][::3]), .001), (0, -3, .5))):
     inn = q + [-.035, -.004, 0] if way[0] == 3 else q + np.c_[-q[:, 0] * .04, q[:, 0] * 0 - .004, -np.sign(q[:, 2]) * .035]; H.put("body", "trim", face(skin([q, lerp(q, inn, .3) + [0, -.004, 0], inn, inn + [0, .03, 0]], [2, 2, 2]), way))
 # ---------------------------------------------------------------- mirrors: painted shells on a black foot, placed by three photographs
 def seen(*sights):
@@ -40,12 +43,12 @@ on_left("chrome", [(1461.2 + 21.4 + 7.4 * .25, 409.4 - 2.2), (1461.2 + 21.4 + 7.
 on_left("chrome", [(1523.6, 396.2)], .0042, .0050); on_left("chrome", [(1519.0, 402.8), (1523.6, 402.6), (1521.2, 417.4), (1526.0, 417.4)], .0030, .0050); on_left("chrome", [(1532.6, 404.2), (1538.6, 401.6), (1536.0, 418.0)], .0032, .0050)
 t = np.linspace(0, 2 * np.pi, 41); on_left("chrome", np.c_[1550.8 + 7.0 * np.cos(t) + 1.0 * np.sin(t), 409.2 - 8.0 * np.sin(t)], .0030, .0050)
 # ---------------------------------------------------------------- wipers and the dark tray under them, aerial
-sf = lambda sk, p, d: sk.at(A(p), -d); on_ws = lambda *p: A([WS.at(WS.on([L["cowl"][np.abs(L["cowl"][:, 0] - abs(x)).argmin()], L["cowl"][np.abs(L["cowl"][:, 0] - abs(x)).argmin()] + [0, 1e-4, 0]], n=2)[:1] + [[up, 0]], -d)[0] * [np.sign(x) if x else 1, 1, 1] for x, up, d in p])      # up: metres above the foot of the glass
-for q in (((-.10, .010, .010), (.10, .040, .018), (.34, .055, .018), (.52, .050, .012)), ((-.58, .015, .010), (-.40, .035, .016), (-.22, .035, .016), (-.12, .025, .012))): H.put("body", "trim", tube(even(on_ws(*q), 24, False), oval(.005, .009, 8), up=(0, 1, 0)), mirror=False)
+common_cars.wipers(H, WS.S, L["cowl"], ((-.58, -.13), (-.10, .52)))
 w_ = L["cowl"][L["cowl"][:, 0] > .001][::5]; H.put("body", "trim", face(skin([w_ + [0, .012, .035], w_ + [0, -.010, .004], w_ + [0, -.020, -.03]], 2), (0, 9, -1)))
 top_z = lambda z: float(np.interp(z, S["roof"].P[S["roof"].P[:, 0] < .006][:, 2], S["roof"].P[S["roof"].P[:, 0] < .006][:, 1])); az = float(M["ant"][2]) if "ant" in M else 1.13; ay = top_z(az)
 H.put("body", "trim", wheels.orient(tuple(A(m)[:, [1, 0, 2]] * [1, 1, 1] + ([0, ay - .004, az] if i == 0 else 0) if i < 2 else m for i, m in enumerate(wheels.lathe(wheels.sharp([(.026, .0), (.022, .012), (.010, .030), (.004, .036), (.0005, .036)], .002), 20))), lambda v: v - [0, ay - .05, az]), mirror=False)
-H.put("body", "trim", tube(even(A([(0, ay + .025, az + .004), (0, ay + .10, az + .075), (0, ay + .165, az + .135)]), 14, False), oval(.0032, .0032, 8), up=(1, 0, 0)), mirror=False)
+aerial = A([(0, ay + .025, az + .004), (0, ay + .10, az + .075), (0, ay + .165, az + .135)])
+H.put("body", "trim", tube(even(aerial, 14, False), oval(.0032, .0032, 8), up=(1, 0, 0)), mirror=False)
 wz = [(.02, 1.075), (.09, 1.092), (.23, 1.098), (.34, 1.088)]; wr = A([B.at(pt((abs(x), y, 1.68)), -.016)[0] * [np.sign(x), 1, 1] for x, y in wz]); H.put("body", "trim", tube(even(wr, 20, False), np.stack([oval(a_, .011, 10) for a_ in np.linspace(.017, .007, 20)]), up=(0, 1, 0)), mirror=False)
 # ---------------------------------------------------------------- wheels: 14 in alloy, eight openings, every second one with a bright turned border, read from the side view
 def wheel(part, x, z, side):
@@ -68,13 +71,23 @@ for e, z_, x_ in (("f", -AXLE, .8045), ("r", AXLE, .8100)):
     for s_, n_ in ((1, "r"), (-1, "l")): wheel(f"wheel-{e}{n_}", x_, z_, s_)
     PIV[e] = (round(x_ - .065, 4), TYRE / 2, z_)
 # ---------------------------------------------------------------- what nobody looks at: floor, wells, seats and dash behind the glass
-Pf = [(.74, -.84), (.74, .84), (.47, .86), (.47, 1.54), (.60, 1.60), (.50, 1.70), (0, 1.76), (0, -1.84), (.45, -1.80), (.62, -1.68), (.47, -1.56), (.47, -.86)]; H.put("body", "within", face(plate(sg.Polygon(Pf), lambda p, h: np.c_[p[:, 0], np.interp(p[:, 1], [-1.8, -.9, .9, 1.76], [.215, .20, .21, .30]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
-for z_ in (-AXLE, AXLE): H.put("body", "within", face(plate(sg.Point(0, 0).buffer(.42, 24).intersection(sg.box(-.36, -.08 if z_ < 0 else -.005, .36, .5)), lambda p, h: np.c_[.462 + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + .285, p[:, 0] + z_], .004, 0, 1), (9, .27, z_)))
+front_wall, front_cutout = common_cars.front_well(H, PIV)
+Pf = [(.74, -.84), (.74, .84), (.47, .86), (.47, 1.54), (.60, 1.60), (.50, 1.70), (0, 1.76), (0, -1.84), (.45, -1.80), (.62, -1.68), (.47, -1.56), (.47, -.86)]
+undertray = sg.Polygon(Pf).difference(front_cutout)
+H.put("body", "within", face(plate(undertray, lambda p, h: np.c_[p[:, 0], np.interp(p[:, 1], [-1.8, -.9, .9, 1.76], [.215, .20, .21, .30]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -300, 0)))
+for z_, wall in ((-AXLE, front_wall), (AXLE, .462)):
+    liner = sg.Point(0, 0).buffer(.42, 24).intersection(sg.box(-.36, -.08 if z_ < 0 else -.005, .36, .5))
+    H.put("body", "within", face(plate(liner, lambda p, h: np.c_[wall + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + .285, p[:, 0] + z_], .004, 0, 1), (9, .27, z_)))
 H.put("body", "within", block((0, .87, -.86), (1.30, .20, .34), .05), mirror=False); H.put("body", "within", block((.33, .92, .28), (.46, .62, .14), .06)); H.put("body", "within", block((.33, .84, 1.06), (.56, .54, .13), .05)); H.put("body", "within", block((.33, 1.20, .30), (.24, .15, .09), .04)); H.put("body", "within", block((0, .70, .0), (1.36, .05, 2.1), .02), mirror=False)
+# The visible hem turns inward. Give it an outward facing web just
+# behind the paint, following the same measured rise at the front arch.
+x, y, z = sill_foot[np.argsort(sill_foot[:, 2])].T
+H.put("body", "within", common_cars.sill_return(
+    np.column_stack([z, x - .0105, y - .0051, x - .0145, y + .024])))
 def face_z(y0, y1, x1, z):
     """How far the bumper stands out behind a number plate, so that nothing pierces it."""
     q = pt(*[(x, y, z) for x in (.002, x1 * .5, x1) for y in np.linspace(y0, y1, 6)]); return (Q.at(onto(q), sunk(onto(q))) if z > 0 else B.at(q))[:, 2]
-info = dict(pivots=PIV, mirror=MIRROR, front=round(float(face_z(.433, .543, .26, -1.87).min()) + .004, 4), rear=round(float(face_z(.36, .52, .165, 1.86).max()) + .004, 4)); (WORK / "body.json").write_text(json.dumps(info)); np.save(WORK / "held.npy", np.concatenate(HELD)); pickle.dump(dict(H), open(WORK / "body.pkl", "wb"))
+info = dict(pivots=PIV, mirror=MIRROR, aerial=aerial[[0, -1]].round(9).tolist(), front=round(float(face_z(.433, .543, .26, -1.87).min()) + .004, 4), rear=round(float(face_z(.36, .52, .165, 1.86).max()) + .004, 4)); (WORK / "body.json").write_text(json.dumps(info)); np.save(WORK / "held.npy", np.concatenate(HELD)); pickle.dump(dict(H), open(WORK / "body.pkl", "wb"))
 c = {}
 for (p, f), ms in H.items(): c[f] = c.get(f, 0) + sum(len(m[2]) for m in ms)
 print(sum(c.values()), "triangles before thinning", c, info)

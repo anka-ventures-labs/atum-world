@@ -396,13 +396,26 @@ u=np.linspace(0,1,48); u=.5-.5*np.cos(np.pi*u); xx=XM[0]+(XM[-1]-XM[0])*u; pc_=l
 t,b,zf_,zb_=map(pc_,(TM+A([.004,.010,.016,.016,.014,.010,.004,0]),BM,ZF,ZB)); an=np.linspace(0,2*np.pi,56,endpoint=False); ex=3.1
 ring=np.stack([np.stack([np.full(56,x),(tt+bb)/2+(tt-bb)/2*np.sign(np.sin(an))*np.abs(np.sin(an))**(2/ex),(f+k_)/2+(k_-f)/2*np.sign(np.cos(an))*np.abs(np.cos(an))**(2/ex)],1) for x,tt,bb,f,k_ in zip(xx,t,b,zf_,zb_)])
 from scipy.interpolate import PchipInterpolator
-mm=outward(face(grid(ring,closed=True),(60,1.2,-.56))); v,nn,f=mm; ce_=v[f].mean(1); split=np.interp(ce_[:,0],[.80,.95,1.055],[1.165,1.160,1.163])
-H.put('door-fr','black',(v,nn,f))
-ends=[np.vstack([ring[i].mean(0),ring[i]]) for i in(0,)]; q=ends[0]; ff=np.c_[np.zeros(56,int),1+np.arange(56),1+(np.arange(56)+1)%56]; H.put('door-fr','black',face((q,np.tile([-1.,0,0],(57,1)),ff),(-60,1.2,-.6)))
-tl=A([(.985,1.166,-.668),(1.02,1.163,-.617),(1.043,1.160,-.561),(1.056,1.158,-.503),(1.052,1.157,-.470)]); H.put('door-fr','turn-fr',tube(even(tl,20),oval(.0035,.0055,10,3),up=(0,1,0)))
+# Keep the glass and the live reflected view on the surveyed plane.
+# Return the back of the shell behind the aperture, including the inner cap.
+from vehicles.common_cars import repeater
+from vehicles.vf_series_mirror import seat
+
 wg=nrm(A([-.20,-.03,1.])); xg=nrm(np.cross([0,1.,0],wg)); yg=np.cross(wg,xg); cg=A([.945,1.190,-.456]); MG=lambda p,h:cg+p[:,:1]*xg+p[:,1:2]*yg+np.reshape(h,(-1,1))*wg
 gp=poly(even(np.vstack([A([(-.092,-.030),(-.088,.036),(-.050,.050),(.030,.046),(.080,.020),(.094,-.012),(.080,-.028),(.0,-.044),(-.070,-.046),(-.092,-.030)])]),60,False)).buffer(-.012).buffer(.012)
-H.put('door-fr','black',plate(gp.buffer(.006),lambda p,h:MG(p,h-.001),.03,.003,3)); H.put('door-fr','mirror',plate(gp,lambda p,h:MG(p,h+.0005),.002,.0004,1))
+glass = plate(gp, lambda p, h: MG(p, h+.0005), .002, .0004, 1)
+case = seat(outward(face(grid(ring, closed=True), (60, 1.2, -.56))), glass, wg)
+q = np.vstack([ring[0].mean(0), ring[0]])
+ff = np.c_[np.zeros(56, int), 1+np.arange(56), 1+(np.arange(56)+1)%56]
+cap = seat(face((q, np.tile([-1., 0, 0], (57, 1)), ff), (-60, 1.2, -.6)), glass, wg)
+H.put('door-fr', 'black', case)
+H.put('door-fr', 'black', cap)
+tl = A([(.985,1.166,-.668), (1.02,1.163,-.617), (1.043,1.160,-.561),
+        (1.056,1.158,-.503), (1.052,1.157,-.470)])
+H.put('door-fr', 'turn-fr', repeater((case, cap), [.95, 1.19, -.571],
+                                     even(tl, 20), oval(.0035, .0055, 10, 3)))
+H.put('door-fr', 'black', plate(gp.buffer(.006), lambda p, h: MG(p,h-.001), .03, .003, 3))
+H.put('door-fr', 'mirror', glass)
 leg=even(A([(.915,1.135,-.625),(.900,1.110,-.655),(.872,1.075,-.705),(.848,1.045,-.742),(.836,1.030,-.758)]),24); H.put('door-fr','trim',tube(leg,np.stack([oval(.036+.010*k_,.017+.004*k_,28,3.4) for k_ in np.linspace(0,1,24)]),up=(1,.6,0)))
 MIR=[dict(part='door-f'+s,center=[k*.945,1.190,-.456],span=[.172,.086],yaw=k*11.3,tilt=-1.7,fov=26,toe=round(-k*.197,4)) for s,k in(('l',-1),('r',1))]
 # ------------------------------------------------------------------ wheels: traced from the rectified face of the left rear one; one casting for both sides
@@ -457,12 +470,20 @@ def sinking():
 def screen_grid(across=33,up=13):
     P_=[]
     for v in np.linspace(.03,.97,up):
-        q=WS.at(np.c_[np.linspace(0,U_,80),np.full(80,v*V_)]); w=q[-1,0]
+        q=WS.at(np.c_[np.linspace(0,U_,80),np.full(80,v*V_)])
+        # Keep water inside the 1 mm rounded rim at both pillars.
+        w=q[-1,0] - .001
         for x in np.linspace(-w,w,across): P_+=[round(float(x),4)]+[round(float(np.interp(abs(x),q[:,0],q[:,k])),4) for k in(1,2)]
     return dict(across=across,up=up,points=P_)
 assembly.fit_body(H)
 V=np.vstack([m[0] for m in sum(H.values(),[])]); print('size',np.ptp(V,axis=0).round(4),V.min(0).round(3),V.max(0).round(3))
-INFO=dict(mirror=MIR,windscreen=screen_grid(),handle=[-.915,.905,.03],pivots=PIV,pane=sinking(),hinge=[.90,.60,-.895],plates=[dict(center=[0,.496,-2.240],size=[.52,.11],tilt=2.9,face=-1),dict(center=[0,.762,2.200],size=[.52,.11],tilt=-10.,face=1)],
+# Fit to both replacement rectangles, including the taller alternative.
+# A millimetre raster of the recess with the plate at vehicle centre gave
+# +2 mm up and +7 mm out on the tailgate, the front 1 mm further out.
+# Estimated plate tilt in degrees. The stamped support is fitted at export.
+INFO=dict(mirror=MIR,windscreen=screen_grid(),handle=[-.915,.905,.03],pivots=PIV,pane=sinking(),hinge=[.90,.60,-.895],plates=[
+ dict(center=[0,.496,-2.241],size=[.52,.11],tilt=.57,face=-1),
+ dict(center=[0,.764,2.207],size=[.52,.11],tilt=6.88,face=1)],
  ends=[float(V[:,2].min()),float(V[:,2].max())])
 json.dump(INFO,open(WORK/'body.json','w')); pickle.dump(dict(H),open(WORK/'body.pkl','wb')); print({f'{a}_{b}':sum(len(m[2]) for m in q) for (a,b),q in H.items()})
 

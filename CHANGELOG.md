@@ -1404,3 +1404,26 @@ keeps the door highlights through mesh reduction, shares a rounded section betwe
 bonnet and wing, and carries a more even bow up to the windscreen header. The four
 meshes use 2.1% fewer bytes. Changes to geometry are confined to this car.
 The [recipe](recipes/cars/vinfast_vf7/README.md) records the limits and tradeoffs.
+
+## Shared fleet on the road · 29 December 2026
+
+The [vehicle pipeline](tools/vehicles/PIPELINE.md) now builds related vehicles in dependency
+order, stages the results in a separate directory and measures the tyres over a complete turn.
+It checks assembled variants and both traffic meshes before reusing a build. The [fleet list](recipes/fleet.json)
+records paired exports, lighting overrides and the existing attributed cars to refit.
+
+Occupied cars can show a driver from the street and hide them from the driving camera. A detailed
+cabin uses its own wheel and seats. Linear mipmaps on shop lettering and the seated cast prevent
+invalid colour samples from spreading through reflections and glow on Vulkan llvmpipe.
+
+The packed checks now include plate fit through the game's alternative formats, contact at both
+traffic distances and steering clearance through the body. On the earlier 33 vehicles, 31 of 118
+tyres failed the rolling check. At the middle and far distances 76 and 102 tyres respectively moved
+by over 1.5 mm. Eight of 26 vehicles with plate housings had a body surface too close to the writing
+and 21 lacked close support in one or more formats. These counts overlap. Nine vehicles also had
+21 unintended lamp finishes on the middle-distance tyres. The reducer now ignores absent votes.
+The audit checks for an unexpected wheel light even if the actual lamp is still present.
+
+The shared recipe helpers
+also replace a bus builder's import of another car. The comparison produced identical body and sheet
+bytes before adjusting the bus itself.

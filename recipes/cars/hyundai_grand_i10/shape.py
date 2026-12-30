@@ -6,7 +6,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "tools"), str(HERE / "measure")]
-from vehicles import panels, skim, survey
+from vehicles import common_cars, panels, skim, survey
 from vehicles.crease import Creased
 from vehicles.outside import Skin
 from vehicles.panels import Flat
@@ -52,8 +52,8 @@ def press(s):
     """The lines pressed into the hull: the crease through the door handles, whose place is measured, and the ridge that rises over the hollow low in the doors, read in one photograph. How high they stand is judged by eye."""
     far = np.linspace(0, 1, 60); ease = lambda *k: np.interp(far, *k); smooth = lambda p, w: resample(np.c_[panels.smooth(p, w), np.zeros(len(panels.smooth(p, w)))], 60)[:, :2]; S = Skin(s)
     low = A([(400, 1150), (520, 1095), (700, 1040), (850, 1000), (960, 980), (1060, 955), (1150, 948), (1250, 955), (1330, 985)]) / 1.8 + [860, 60]
-    return Creased(s, [dict(line=smooth(S.on(L["crease"], .0), .05), high=ease([0, .06, .94, 1], [0, .007, .007, 0]), wide=(.05, .14), sharp=.005),
-        dict(line=smooth(S.lay(K["s0"], low), .06), high=ease([0, .25, .85, 1], [0, .012, .012, 0]), wide=(.10, .10), sharp=.022),
+    return Creased(s, [common_cars.ridge(line=smooth(S.on(L["crease"], .0), .05), high=ease([0, .06, .94, 1], [0, .007, .007, 0]), wide=(.05, .14), sharp=.005),
+        common_cars.ridge(line=smooth(S.lay(K["s0"], low), .06), high=ease([0, .25, .85, 1], [0, .012, .012, 0]), wide=(.10, .10), sharp=.022),
         dict(line=np.vstack([smooth(S.lay(K["w0"], A([(300, 1200), (330, 1216), (400, 1232), (520, 1243), (700, 1255), (850, 1256), (980, 1235), (1100, 1200), (1300, 1140), (1425, 1101)]) / 1.6 + [720, 540]), .05), [(-.01, S.lay(K["w0"], A([(1425, 1101)]) / 1.6 + [720, 540])[0][1])]]), high=np.interp(np.linspace(0, 1, 61), [0, .08, .55, .8, 1], [0, .012, .012, .007, .007]), wide=(.045, .045), sharp=.006)])
 def hull(fit=True):
     s = Relief(round_, np.linspace(0, LONG, 220), np.linspace(.17, 1.47, 132), (0, .8, 0)); s.quiet, s.square = (.40, .12), 2e4; f = Fit()
@@ -105,7 +105,8 @@ def screen(fit=True):
     s = Relief(lambda u, v: (np.c_[v, o[1] + d[1] * u, o[2] + d[2] * u], np.tile(n, (len(u), 1))), np.linspace(-.08, .98, 74), np.linspace(0, .74, 64), (0, .8, 0)); s.square = 2e3; f = Fit()
     if not fit: return s
     f.add(put("ws_side"), 2); f.add(put("ws_top", 50), 2); f.add(put("cowl", 50), 1.5)
-    return f.run("screen", s, stiff=(5e-2, 2e-2), centre=("v0",))
+    f.run("screen", s, stiff=(5e-2, 2e-2), centre=("v0",))
+    return common_cars.screen(s, L["cowl"], L["ws_top"], L["ws_side"], curvature=.078)
 def load(only=None):
     """The surfaces as they were fitted last time."""
     z = np.load(WORK / "shape.npz"); out = {}

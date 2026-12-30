@@ -1,6 +1,8 @@
 """Second half of the outside, after body.py: cladding, bumpers' feet, mirrors, handles, wipers, wheels, underside. Writes WORK/body.pkl and WORK/body.json."""
+from scipy.interpolate import PchipInterpolator
 from body import *
-MID_ = TYRE / 2 - .001
+from vehicles import common_cars
+MID_ = TYRE / 2  # concentric with the wheel pivot through a full revolution
 OUT = lambda p, d=.003: B.at(B.on(p, n=len(p)), -d)
 def arch(z0, outer, wide_, flare):
     """The cladding round a wheel: from under the paint's edge over a soft fold to the opening `wide_` nearer to the wheel, and a lip inwards. outer: places from foot to foot."""
@@ -34,13 +36,40 @@ for part, (h0, h1) in HANDLE.items():
     t = np.linspace(0, 1, 30); c_ = lerp(h0, h1, t[:, None]); lift = .002 + .026 * np.sin(np.pi * np.clip(t * .94 + .03, 0, 1)) ** .55; P = B.at(c_, -lift); wide_ = np.interp(t, [0, .08, .3, .75, .95, 1], [.008, .014, .017, .017, .014, .008]); H.put(part, "paint", tube(P, np.stack([oval(.0090, w, 18, 3.) for w in wide_]), up=(0, 1, 0)))
 # ---------------------------------------------------------------- mirrors: a shell in the car's colour, black below, on a foot that stands on the door, with a thin turn signal
 c = A([.935, 1.195, -.490]); MIRROR = mirror(H, "door-fr", c, wide=.225, high=.165, deep=.100, foot=(.835, 1.085, -.520), cap="paint", low="gloss", square=3.0)
-out, back = nrm(A([1., 0, .16])), nrm(A([-.16, 0, 1.])); sig = [c + (s_ - .5) * .225 * out - back * d_ + [0, y_, 0] for s_, d_, y_ in ((.50, .102, -.020), (.72, .094, -.018), (.90, .068, -.014), (1.0, .024, -.008))]; H.put("door-fr", "lens", tube(even(A(sig), 20, False), oval(.004, .007, 12), up=(0, 1, 0)))
+out, back = nrm(A([1., 0, .16])), nrm(A([-.16, 0, 1.]))
+sig = [c + (s_ - .5) * .225 * out - back * d_ + [0, y_, 0] for s_, d_, y_ in ((.50, .102, -.020), (.72, .094, -.018), (.90, .068, -.014), (1.0, .024, -.008))]
+housing = H["door-fr", "paint"] + H["door-fr", "gloss"]
+H.put("door-fr", "lens", common_cars.repeater(housing, c, even(A(sig), 20, False), oval(.004, .007, 12)))
 # ---------------------------------------------------------------- aerial, wipers at rest, cowl
 zf = np.linspace(1.36, 1.545, 22); rise = np.interp(zf, [1.36, 1.41, 1.50, 1.535, 1.545], [0, .016, .054, .058, 0]); mid_ = S["roof"].P[S["roof"].P[:, 0] < .01]; by = np.interp(zf, mid_[:, 2], mid_[:, 1]) - .003; wf_ = .032 * np.sin(np.pi * np.clip((zf - 1.35) / .215, 0, 1)) ** .6
 H.put("body", "paint", face(grid(np.stack([np.c_[wf_ * np.cos(t), by + rise * np.sin(t) ** .8, zf] for t in np.linspace(0, np.pi, 13)], 1)), (0, 9, 1.45)), mirror=False)
-for x0_, x1_ in ((.64, -.02), (.05, -.50)):
-    x_ = np.linspace(x0_, x1_, 16); P = np.stack([WS.at(WS.on([(abs(a), 1.158 + .010 * (1 - k / 15), -.98 + .6 * a * a), (abs(a), 1.159 + .010 * (1 - k / 15), -.98 + .6 * a * a)], n=2)[:1], -.011)[0] for k, a in enumerate(x_)]); P[:, 0] = x_; H.put("body", "trim", tube(P, oval(.005, .009, 8), up=(0, 1, 0)), mirror=False)
-cw_ = Sh.COWL[Sh.COWL[:, 0] < .54] - [0, .030, 0]; H.put("body", "trim", face(skin([cw_ + [0, .010, .060], cw_ + [0, -.012, .012], cw_ + [0, -.024, -.040]], 2), (0, 9, -1)))
+common_cars.wipers(H, WS.S, Sh.COWL, ((-.50, .005), (.035, .64)))
+# The bonnet turns down towards the wing while the ceramic border stays
+# almost level. Take the channel all the way to the pillars and turn its
+# lip up under the glass, where the old flat tray left the opening exposed.
+seal = WS.at(WS.on(Sh.COWL, n=60))
+under = HB.S.eval(seal[:, 2] - .022, seal[:, 0]) - [0, .006, 0]
+tray = seal.copy()
+tray[:, 1] = np.minimum(seal[:, 1] - .018, under[:, 1] - .006)
+# Past the end of the bonnet the wing turns well behind the screen.
+# Follow a rail just inside the lip, estimated from sections of the
+# fitted wing. Taper the channel back under the frit below the pillar.
+edge = A([(.593, 1.080, -.880), (.614, 1.089, -.872), (.638, 1.112, -.849),
+          (.662, 1.119, -.823), (.686, 1.126, -.796), (.697, 1.113, -.782),
+          (.710, 1.100, -.771), (.733, 1.078, -.752)])
+across = seal[:, 0]
+rail = seal.copy()
+rail[:, 1:] = PchipInterpolator(edge[:, 0], edge[:, 1:])(np.maximum(across, edge[0, 0]))
+outer = (rail + seal) * .5 - [0, .006, 0]
+tip = ease(np.clip((across - .650) / .058, 0., 1.))[:, None]
+outer = lerp(outer, seal + [0, -.010, .014], tip)
+rail = lerp(rail, seal + [0, -.014, .028], tip)
+blend = ease(np.clip((across - .595) / .039, 0., 1.))[:, None]
+tray = lerp(tray + [0, 0, -.004], outer, blend)
+under = lerp(under, rail, blend)
+H.put("body", "trim", face(skin([
+    seal + [0, -.003, .009], seal + [0, -.005, .001], tray, under,
+], [2, 3, 3]), (0, 9, -4)))
 # ---------------------------------------------------------------- wheels, 19 inches: five pairs of black blades, each pair held by one bright line. Traced in one photograph that looks nearly square at it
 RIM = .2413 + .0120
 def w(*p): return ((A(p, float) - [540, 508]) / [375, 349] * RIM * [1, -1])[:, ::-1] * [1, -1]      # to (up, back), as wheels.relief lays them
@@ -67,8 +96,13 @@ for e, z_, x_ in (("f", -AXLE, Sh.M["wf"][0] + .028), ("r", AXLE, Sh.M["wr"][0] 
     for s_, n_ in ((1, "r"), (-1, "l")): wheel(f"wheel-{e}{n_}", x_, z_, s_)
     PIV[e] = (round(float(x_ - .10), 4), TYRE / 2, z_)
 # ---------------------------------------------------------------- what nobody looks at: floor, wells, seats and dash behind dark glass
-Pf = [(.80, -.86), (.80, .86), (.58, .90), (.58, 1.83), (.62, 2.0), (0, 2.12), (0, -2.10), (.60, -2.00), (.58, -1.83), (.58, -.90)]; H.put("body", "within", face(plate(sg.Polygon(Pf), lambda p, h: np.c_[p[:, 0], np.interp(p[:, 1], [-2.1, -1.2, 1.2, 1.9, 2.12], [.27, .285, .285, .32, .345]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -9, 0)))
-for z_ in (-AXLE, AXLE): H.put("body", "within", face(plate(sg.Point(0, 0).buffer(.53, 24).intersection(sg.box(-.46, -.13, .46, .6).union(sg.box(-.6, .02, .6, .6))), lambda p, h: np.c_[.584 + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + MID_, p[:, 0] + z_], .004, 0, 1), (9, .35, z_)))
+front_wall, front_cutout = common_cars.front_well(H, PIV)
+Pf = [(.80, -.86), (.80, .86), (.58, .90), (.58, 1.83), (.62, 2.0), (0, 2.12), (0, -2.10), (.60, -2.00), (.58, -1.83), (.58, -.90)]
+undertray = sg.Polygon(Pf).difference(front_cutout)
+H.put("body", "within", face(plate(undertray, lambda p, h: np.c_[p[:, 0], np.interp(p[:, 1], [-2.1, -1.2, 1.2, 1.9, 2.12], [.27, .285, .285, .32, .345]) - np.reshape(h, -1), p[:, 1]], .002, 0, 1), (0, -9, 0)))
+liner = sg.Point(0, 0).buffer(.53, 24).intersection(sg.box(-.46, -.13, .46, .6).union(sg.box(-.6, .02, .6, .6)))
+for z_, wall in ((-AXLE, front_wall), (AXLE, .584)):
+    H.put("body", "within", face(plate(liner, lambda p, h: np.c_[wall + np.reshape(h, -1) * np.ones(len(p)), p[:, 1] + MID_, p[:, 0] + z_], .004, 0, 1), (9, .35, z_)))
 H.put("body", "within", block((0, 1.00, -.55), (1.34, .18, .28), .05), mirror=False)
 for z_, x_, wd_, hi_ in ((.42, .37, .50, .60), (1.25, .32, .54, .52)): H.put("body", "within", block((x_, .98, z_), (wd_, hi_, .14), .05)); H.put("body", "within", block((x_, .98 + hi_ / 2 + .07, z_ + .04), (.26, .16, .09), .04))
 B_mid = lambda y, z: float(B.at(pt((.002, y, z)))[0][2]); info = dict(pivots=PIV, mirror=MIRROR, front=round(B_mid(.455, -2.3) - .012, 4), rear=round(B_mid(.88, 2.2) + .018, 4)); (WORK / "body.json").write_text(json.dumps(info)); pickle.dump(dict(H), open(WORK / "body.pkl", "wb"))

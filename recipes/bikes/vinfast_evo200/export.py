@@ -2,6 +2,7 @@
 import pickle
 
 from kit import *
+from vehicles.special_scooters import ends, fairings, tread
 from vehicles import pack, printed
 from vehicles.twowheel import word
 from vehicles.shapes import nrm
@@ -26,6 +27,7 @@ R = 0.2334
 SHEET = {
     "version": 1, "id": "vinfast_evo200", "units": "metres, X right, Y up, -Z forward, origin on the ground between the axles, standing upright",
     "size": [1.804, 0.683, 1.127], "ends": None,
+    "bump_travel": .030,
     "parts": {
         "bar": dict(role="fork", pivot=near(axis["at"]), axis=near(axis["up"]), lock=0.75),
         "fork": dict(role="fork", pivot=near(axis["at"]), axis=near(axis["up"]), lock=0.75, planted=True),
@@ -40,17 +42,17 @@ SHEET = {
     "paints": PAINTS, "share": 1.0}
 
 if __name__ == "__main__":
+    tread(G, SHEET["parts"])
     ASSET.mkdir(parents=True, exist_ok=True)
     kept, fast = "kept" in sys.argv, "fast" in sys.argv       # fast: no traced shade, to look at shapes
     if fast: np.savez(WORK / "none-open.npz", none=np.zeros(1))
-    P = np.vstack([m[0][m[2]].reshape(-1, 3) for v in G.values() for m in v])
-    print("reaches", P.min(0).round(3), P.max(0).round(3))
-    SHEET["ends"] = near([-P[:, 2].min(), P[:, 2].max()], 3)
+    SHEET["ends"] = ends(G)
     fine = float(os.environ.get("FINE", 1.0))
     printed.picture(ASSET / "name.webp.bin", word("VINFAST", 0.0092, 0.5, 0.17), (.0760, .0150), "#d2d4d6", "#060607")
     count = pack.write(G, str(ASSET / "body.glb.bin"), mapped=("print",),
-                       error={k: e * fine for k, e in dict(holder=.00022, paint=.00014, black=.0006, mat=.0006, rim=.0005, rubber=.0004, groove=.0004, metal=.0005, alloy=.0004, seat=.00022, chrome=.00025, disc=.0004, gloss=.0003, brake=.0006, tail=.0006, cover=.0004).items()}, usual=.0004 * fine,
-                       turn=dict(black=.0015, rim=.0015, mat=.0015, rubber=.002, groove=.001, metal=.002, brake=.001, tail=.001, cover=.002), tone=dict(black=.0002, brake=.0001, tail=.0001, rim=.0002, rubber=.0002, groove=.0001),
-                       rounded=("seat", "chrome"), covered=.02, seams=dict(paint=.006), shade=dict(reach=.45, samples=128, ground=[-.45, -1.0, .45, 1.05], clear=["lens"], alone=["wheel-f", "wheel-r"]), kept=kept or fast, tmp=str(WORK / ("none" if fast else "pack")))
+                       error={k: e * fine for k, e in dict(holder=.00022, paint=.000125, black=.0006, mat=.0006, rim=.0005, rubber=.0004, groove=.0004, metal=.0005, alloy=.0004, seat=.00022, chrome=.00025, disc=.0004, gloss=.0003, brake=.0006, tail=.0006, cover=.0004).items()}, usual=.0004 * fine,
+                       **fairings(G, dict(black=.0015, rim=.0015, mat=.0015, rubber=.002, groove=.001, metal=.002, brake=.001, tail=.001, cover=.002)),
+                       tone=dict(black=.0002, brake=.0001, tail=.0001, rim=.0002, rubber=.0002, groove=.0001),
+                       covered=.02, seams=dict(paint=.006), shade=dict(reach=.45, samples=int(os.environ.get("SAMPLES", 128)), ground=[-.45, -1.0, .45, 1.05], clear=["lens"], alone=["wheel-f", "wheel-r"]), kept=kept or fast, tmp=str(WORK / ("none" if fast else "pack")))
     print(sorted(count.items(), key=lambda q: -q[1])[:14])
     (ASSET / "sheet.json").write_text(json.dumps(SHEET, indent=1) + "\n")

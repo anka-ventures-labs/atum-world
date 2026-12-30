@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from vehicles import panels
+from vehicles import panels, wheels
 from vehicles.datum import RunningGear
 from vehicles.visibility import depth
 
@@ -47,6 +47,15 @@ assert np.isclose(gear.inner_wall(0, .02), .74 - .1025 - .02)
 assert np.isclose(gear.inner_wall(np.pi/2, 0), .74 - np.hypot(.1025, gear.radius))
 rejects(gear.inner_wall, -.2, 0)
 rejects(gear.inner_wall, .5, -.1)
+# Chassis steering input and Ackermann inside wheel angle are different.
+steer = .62
+inside = np.arctan2(np.tan(steer), 1 - gear.track / 2 * np.tan(steer) / gear.wheelbase)
+expected = wheels.well_wall(gear.pivot("f", "r"), gear.section, gear.radius, gear.wheelbase, lock=steer)
+assert np.isclose(gear.planted_wall(inside), expected)
+assert expected < gear.inner_wall(inside, .006)
+rejects(gear.planted_wall, -.01)
+rejects(gear.planted_wall, 1.58)
+rejects(gear.planted_wall, .6, float("nan"))
 print("Verified wheel datums and distinct sheet regions")
 
 # Two overlapping layers with opposite winding, and a sloping roof.

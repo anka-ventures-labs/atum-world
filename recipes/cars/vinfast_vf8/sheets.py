@@ -6,6 +6,7 @@ from scipy.spatial import cKDTree
 from scipy.sparse.linalg import spsolve
 import scipy.sparse as sp
 from vehicles.sheet import knots, kr, rows
+from vehicles.vf_series import fair_windscreen
 
 
 
@@ -173,6 +174,10 @@ def screen():
     side = by(L["wsside"], 2)
     p = np.vstack([resample(side, 40), resample(lo, 20), resample(hi, 20), resample(np.c_[np.zeros(len(c)), c], 25)])
     say("windscreen", S.fit(p, 1.0, stiff=0.03, centre=("u0",), rounds=6))
+    # The side profile alone made an S bend in the middle. Keep its two
+    # ends and the traced pillar, and crown the pane through the sight area.
+    lift = fair_windscreen(S, "u0", (.51, -1.165, -.42), .016)
+    print("windscreen correction mm", round(1000 * lift, 2))
     return S
 
 

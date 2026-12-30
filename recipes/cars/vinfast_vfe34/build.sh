@@ -4,14 +4,20 @@
 # whole_taxi/ first, for its shade. SAMPLES sets how fine that is traced. Needs no photograph.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); export WORK=$(mkdir -p "$1" && cd "$1" && pwd)
-export PYTHONPATH="$HERE:$HERE/measure"
+export PYTHONPATH="$HERE:$HERE/measure${PYTHONPATH:+:$PYTHONPATH}"
 P=${PYTHON:-python3}
 "$P" "$HERE/shape.py"
-for KIND in "" taxi; do
-  if [ -n "$KIND" ]; then export TAXI=1 ASSET="$WORK/whole_taxi"; else export TAXI=0 ASSET="$WORK/vinfast_vfe34"; fi
+assemble() {
   "$P" "$HERE/body.py"
-  "$P" "$HERE/export.py"
-done
+  "$P" "$HERE/export.py" "$@"
+}
+export TAXI=0 ASSET="$WORK/vinfast_vfe34"
+assemble
+
+# The whole car casts shadows. Only the variant and its paint neighbours need a new trace.
+set -- frames_black frames_paint caps_black body_decal body_signal
+export TAXI=1 ASSET="$WORK/whole_taxi"
+assemble variant "$@"
 cd "$HERE/../../.."
-"$P" -m tools.vehicles.variant "$WORK/whole_taxi" "$WORK/vinfast_vfe34" "$WORK/vinfast_vfe34_taxi" frames_black frames_paint caps_black body_decal body_signal --without caps_paint
-"$P" -m tools.vehicles.far "$WORK/vinfast_vfe34" "$WORK/vinfast_vfe34_taxi"
+"$P" -m tools.vehicles.variant "$WORK/whole_taxi" "$WORK/vinfast_vfe34" "$WORK/vinfast_vfe34_taxi" "$@" --without caps_paint
+"$P" -m tools.vehicles.far --match-contact --far-limit .00065 --far-tread "$WORK/vinfast_vfe34" "$WORK/vinfast_vfe34_taxi"

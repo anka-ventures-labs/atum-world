@@ -4,8 +4,21 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 [ -n "$1" ] || { sed -n 2,3p "$0"; exit 1; }
-mkdir -p "$1"
+engine=$(cd "$here/../../.." && pwd)
+export ASSET=${ASSET:-"$engine/assets/bikes/${here##*/}"}
+mkdir -p "$1" "$ASSET"
 export WORK=$(cd "$1" && pwd)
+export ASSET=$(cd "$ASSET" && pwd)
+P=${PYTHON:-python3}
 cd "$here"
-for step in head body rest; do echo "== $step"; ${PYTHON:-python3} $step.py none; done
-${PYTHON:-python3} export.py $2
+echo "== body"
+"$P" body.py none
+# The rest of the bike imports the steering assembly for its wheel and
+# brake sections. Keep the module alive and build that assembly once.
+echo "== head and rest"
+"$P" -c 'import head; head.write_head(); import rest; rest.write_rest()' none
+"$P" export.py "${2:-}"
+if [ "${2:-}" != fast ]; then
+    cd "$engine"
+    "$P" -m tools.vehicles.far --match-contact "$ASSET"
+fi

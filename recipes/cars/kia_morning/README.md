@@ -12,7 +12,7 @@ No bought or downloaded model: none under an open licence could be found and ope
 | `export.py`, `measure/look.py`, `specs.json`, `build.sh` | As for the [Limo Green](../vinfast_limo) |
 
 ```sh
-PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/kia_morning/build.sh ~/morning-build
+PYTHON=~/car-env/bin/python ATUM_OCCLUSION=cpu SAMPLES=128 sh recipes/cars/kia_morning/build.sh ~/morning-build
 ```
 
 | | Published | Built | Difference |
@@ -32,3 +32,29 @@ PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender sh recipes/cars/kia_morning
 - **By eye:** the bonnet's edge beside the lamp, the rear pillar between glass and window, the upper edge of the side windows, which bright rain visors hide on the photographed car, depth of lamps and recesses, all colours. The names of the colours are from the photographs' own titles; Vietnam's list was not found.
 - **The sign** and the name on the tailgate are drawn after the photographs in even strokes.
 - **Invented:** underside, wheel wells, what is behind the glass.
+
+## Surface checks
+
+The frame was well constrained while the middle of the fitted glass dipped
+inwards. The new outward bow moves the middle by up to 30.35 mm and the
+projected frame samples by at most 0.32 mm. The assumed curvature and
+the parked blades are estimates. The dimensional correction still applies
+to the complete shell after fitting the wipers.
+
+The gloss black door pulls follow both edges of the traced handles in view a2.
+Each closed bar now returns into the cup at both feet, leaving finger space in
+the middle. Its outer face rises 17 mm over the fitted panel by eye.
+
+The folded edge of the bumper ends before the wheel opening and the
+return eases in over 70 mm. The inner arch follows the exposed cut with a
+1 mm radial inset. Behind the wing its dark closure ends 5 mm short of
+the opening. The closure behind the rear bumper is 34 mm deep. These are
+estimated allowances checked against the swept tyres. Keep the crown of
+the front liner when reducing the shaded mesh. A chord across the liner
+cost 2.2 mm of clearance at 30 mm of working suspension travel. Both
+plates have supports fitted to their recesses. The front support brings
+the registration 3 mm further forward to clear the grille even with the
+taller replacement plate. Its top edge used to intersect a gloss bar.
+
+See the [common exterior workflow](../../../tools/vehicles/common_cars.md)
+for the build settings, estimates and tests on the released meshes.

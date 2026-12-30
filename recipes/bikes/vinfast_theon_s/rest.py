@@ -1,5 +1,6 @@
 """Everything else that hangs on the frame: seat, carrier, lamps, badges, footrests, rear wheel with its chain and brake, springs, fenders, stands."""
 from kit import *
+from vehicles import special_lamps as lamps
 import pickle
 
 import shapely
@@ -12,6 +13,7 @@ from shapely import affinity
 from body import ARCH_ED, DOOR, FLANK, FLANK_ON, INNER, LOW, MID, SHIELD, SIGNAL, STRIP_ON, TAIL, TURN, PIX, S_, along, b4, line, low_x, seen_loop
 from head import CUTS, brake_disc, cast_wheel, ring_, wheels
 from vehicles import panels
+from vehicles.special_scooters import mudguard
 from vehicles.shapes import even, face, grid, join, lerp, nrm, oval
 from vehicles.twowheel import Skin, bar, bolt, grooves, lathe, limb, loft, melt, plate, reflector, skinned, spring, tube, tyre, word
 
@@ -88,7 +90,7 @@ H.put("body", "black", tube([[.0900, .860, .760], [.0900, .898, .775]], .0085, 1
 
 # ---------------------------------------------------------------- lamps
 def clear(skin, loop, finish, back="gloss", **k):
-    glass, bowls = skin.lamp(loop.buffer(-.0014), .0014, .0070, **k)
+    glass, bowls = lamps.lamp(skin, loop.buffer(-.0014), .0014, .0070, **k)
     H.put("body", "lens", glass, mirror=True)
     H.put("body", finish, bowls, mirror=True)
     H.put("body", back, skin.cut(loop.buffer(.003), gap=0, inset=.0100, radius=.0005, depth=.001, cell=.02, step=.01), mirror=True)
@@ -105,7 +107,7 @@ for y, z in ((.8790, -.5245), (.8040, -.5830)):
     H.put("body", "gloss", plate(circle.buffer(.0020), lambda q, h: here(q, h - .030), .004, 0, 1))
     H.put("body", "satin", plate(circle.buffer(-.0004).difference(circle.buffer(-.0045)), lambda q, h: here(q, h - .016), .012, .0015, 2))
     H.put("body", "beam", plate(circle.buffer(-.0050), lambda q, h: here(q, h - .017 + 9.0 * (.0006 - (q**2).sum(1))), .012, .0015, 2, .005))
-    H.put("body", "lens", plate(circle.buffer(-.0010), lambda q, h: here(q, h - .010 + 8.0 * (.0008 - (q**2).sum(1))), .0020, .0006, 1, .006))
+    H.put("body", "lens", lamps.lens(circle.buffer(-.0010), lambda q, h: here(q, h - .010 + 8.0 * (.0008 - (q**2).sum(1))), .0020, .0006, 1, .006))
 # A brow over each of them.
 for poly in ([(-.3950, .9520), (-.4780, .9255), (-.5240, .9145), (-.5245, .9065), (-.4800, .8950), (-.4000, .9300)], [(-.5250, .8640), (-.5830, .8420), (-.5835, .8335), (-.5400, .8300), (-.5200, .8450)]):
     H.put("body", "panel", plate(panels.rnd(sg.Polygon(poly), .0015), lay(.0330), .0660, .0050, 3, .012))
@@ -120,7 +122,7 @@ half[[0, -1], 1] = 0
 lamp_ = TAIL.over(sg.Polygon(half).buffer(0)).buffer(.001)
 H.put("body", "gloss", TAIL.slab(lamp_.buffer(.0040).difference(lamp_.buffer(-.0004)), .010, .0040, .0016, .008, 3))
 H.put("body", "groove", TAIL.slab(lamp_, .0012, .0004, 0, .02, 1))
-H.put("body", "lens", TAIL.slab(lamp_.buffer(-.0004), .0022, -.0064, .0010, .010, 1))
+H.put("body", "lens", lamps.moulded(TAIL, lamp_.buffer(-.0004), .0022, -.0064, .0010, .010, 1, middle=True))
 over_lens = lambda q, z: TAIL.spread(q, np.reshape(z, (-1, 1)) + .0064)
 half = on_tail((.0004, .8800), (.0800, .8800), (.0800, .8480), (.0004, .8480), n=60)
 half[[0, -1], 1] = 0          # else the two halves do not meet, and only one is built
@@ -193,10 +195,10 @@ H.put("body", "black", face(grid(G), (1, -.3, 0)), mirror=True)
 H.put("body", "groove", plate(sg.Polygon([(-.0540, .6030), (-.0200, .6010), (.0100, .6070), (.1000, .6420), (.1000, .5600), (-.0520, .5600)]), lambda q, h: np.c_[.1020 + np.reshape(h, -1), q[:, 1], q[:, 0]], .2040, .003, 1, .05))
 # The dark box between the flanks: battery, wiring, all that nobody sees well.
 H.put("body", "black", plate(sg.Polygon([(.055, .330), (.180, .300), (.300, .400), (.400, .560), (.560, .640), (.730, .745), (.780, .800), (.620, .800), (.300, .690), (.055, .585)]), lambda q, h: np.c_[.1050 + np.reshape(h, -1), q[:, 1], q[:, 0]], .2100, .004, 1, .04))
-inner_g = np.radians(np.linspace(107, 172, 18))
 HUB = A([0, .2964, .6750])
-G = np.stack([np.stack([A([.0800 * s, HUB[1] + (.3240 - .030 * abs(s) ** 4) * np.sin(t), HUB[2] + (.3240 - .030 * abs(s) ** 4) * np.cos(t)]) for s in np.linspace(-1, 1, 11)]) for t in inner_g])
-H.put("body", "black", face(grid(G), (0, .9, .2)))
+# The lip meets the sides at the original radius. The crown clears the
+# spinning tread at full compression.
+H.put("body", "black", mudguard(HUB, (107., 172.), .080, .327, .294))
 cap_ = limb([[0, .7560, .7900], [0, .7480, .8500], [0, .7150, .8980]], [(.1040, .0200), (.0910, .0240), (.0640, .0240)], 3.2)
 arm_ = limb([[0, .7340, .8980], [0, .6960, .9290], [0, .6360, .9730], [0, .5760, 1.0090], [0, .5240, 1.0290]], [(.0680, .0240), (.0680, .0190), (.0650, .0140), (.0580, .0095), (.0520, .0050)], 3.6, up=(0, 0, 1))
 H.put("body", "holder", skinned(melt([cap_, arm_], .008), [0, .50, .74], [.14, .80, 1.05], CELL))
@@ -298,7 +300,10 @@ x = .1000
 K0 = A([0, .1960, .3010])
 legs = [K0 + [x, 0, 0], K0 + [x, -.012, .100], K0 + [x, -.026, .235], K0 + [x + .014, -.030, .255]]
 H.put("body", "black", tube(line(*legs, n=12), .0115, 8), bar(A([legs[2] + [.012, .004, -.012], legs[3] + [.008, -.002, .024]]), oval(.012, .007, 8, 4), up=(1, 0, 0)), mirror=True)
-H.put("body", "black", tube([legs[1] * [-1, 1, 1], legs[1]], .0100, 8), tube([K0 + [-.128, 0, 0], K0 + [.128, 0, 0]], .0125, 8))
+# Weld the stand's crossbar 25 mm farther forward on the same legs,
+# ahead of the rear tyre throughout the suspension stroke.
+brace = lerp(legs[0], legs[1], .75)
+H.put("body", "black", tube([brace * [-1, 1, 1], brace], .0100, 8), tube([K0 + [-.128, 0, 0], K0 + [.128, 0, 0]], .0125, 8))
 H.put("body", "metal", bolt(K0 + [.126, 0, 0], [1, 0, 0], .0110, .005), spring(K0 + [.118, .004, .030], K0 + [.118, .010, .120], 11, .0085, .0018, 8, 4), mirror=True)
 H.put("body", "alloy", lathe([.100, .2270, .2180], [.150, .2270, .2180], [(0, .0360), (.020, .0360), (.024, .0300), (.024, .0180), (.032, .0170), (.033, .0001)], 24), mirror=True)
 k_ = lambda px, x_: (lambda c, d: c.place + d * ((x_ - c.place[0]) / d[0]))(CAMS["side_black"], CAMS["side_black"].sight([px])[0])
@@ -317,11 +322,17 @@ H.put("body", "black", face(grid(np.stack([near_, lerp(near_, far_, .5) + [0, .0
 across = lambda P: np.stack([P * [s, 1, 1] for s in np.linspace(-1, 1, 5)], 1)
 H.put("body", "black", face(grid(across(b4[::6] + [0, -.0040, 0])), (0, -3, 0)))
 
-if __name__ == "__main__":
+def write_rest():
     pickle.dump(dict(H), open(WORK / "rest.pkl", "wb"))
     json.dump(dict(stand=dict(pivot=P0.tolist(), axis=turn_axis.tolist(), angle=turn, foot=toe.tolist(), lean=LEAN), plate=dict(center=(MIDP + back * .003).tolist(), tilt=-float(np.arctan2(back[1], back[2]))), arm=[0, .2270, .2180], wheel=HUB.tolist()), open(WORK / "rest.json", "w"), indent=1)
     print(open(WORK / "rest.json").read().replace("\n", " "))
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
+    views = asked("d_right", "n006")
+    if not views: return
     for name in ("head", "body"):
         for k, v in pickle.load(open(WORK / f"{name}.pkl", "rb")).items(): H.setdefault(k, []).extend(v)
-    for v in asked("d_right", "n006"): sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+    for v in views: sketch(H, v, WORK / f"r_{v}.jpg", crop=CROP.get(v))
+
+
+if __name__ == "__main__":
+    write_rest()

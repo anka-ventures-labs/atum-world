@@ -2,6 +2,7 @@
 
 All places are read in the drawings, seen from the side (y, z) and from the front (x, y). The one from the rider's place looks down by 19 degrees: `eye` undoes that."""
 from kit import *
+from vehicles import special_lamps as lamps
 import shapely
 import shapely.geometry as sg
 from scipy.interpolate import PchipInterpolator
@@ -169,7 +170,7 @@ eye_ = sg.box(-.0155, -.0095, .0155, .0095).buffer(.006, quad_segs=6)
 H.put("bar", "satin", plate(eye_.buffer(.0035).difference(eye_), lambda q, h: LAMP + np.c_[-q[:, 0], q[:, 1], -(np.reshape(h, -1) + .0080)], .010, .0008, 1))
 for lo, hi in ((.0012, .0155), (-.0155, -.0012)):
     H.put("bar", "beam", plate(eye_.buffer(-.0006).intersection(sg.box(-.03, lo, .03, hi)), lambda q, h: LAMP + np.c_[-q[:, 0], q[:, 1], -(np.reshape(h, -1) + .0085 - 9 * (q**2).sum(1))], .010, .0015, 2, .006))
-H.put("bar", "lens", turned([(.0165 + .0285 * np.sqrt(max(1 - r**2, 0)), max(.0626 * r, .0001)) for r in np.sin(np.linspace(np.pi / 2, 0, 13))], 56))
+H.put("bar", "lens", lamps.round_lamp(LAMP + [0., 0., -.0165], .0626, .0285))
 
 # ---------------------------------------------------------------- dash, in the slant
 ox, oy = A([1.0, 0, 0]), nrm(SLOPE[0] - SLOPE[1])
@@ -327,7 +328,7 @@ H.put("wheel-f", "rim", wheel_at(ring_([(.050, -.0525), (.050, -.034), (.035, -.
 VALVE = AXLE + [0, *(A([-np.cos(np.radians(30)), -np.sin(np.radians(30))]) * .139)]
 H.put("wheel-f", "black", tube([VALVE, VALVE + (AXLE - VALVE) * .19 + [.012, 0, 0]], [.0045, .0036], 8))
 
-if __name__ == "__main__":
+def write_head():
     import pickle
     pickle.dump(dict(H), open(WORK / "head.pkl", "wb"))
     trail = float(-AXLE[2] + (AT[2] - AT[1] * UP[2] / UP[1])) * -1
@@ -335,3 +336,7 @@ if __name__ == "__main__":
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
     print("axis through", AT.round(4), "rake", round(float(np.degrees(RAKE)), 1), "trail", round(trail, 4))
     for v in asked("d_right", "d_front"): sketch(H, v, WORK / f"h_{v}.jpg", wide=800, crop=dict(CROP, d_right=(2900, 0, 4896, 3520), cream=(40, 0, 820, 1290), quarter=(420, 60, 760, 650), street1=(1080, 40, 1760, 1160), behind=(230, 40, 480, 440)).get(v))
+
+
+if __name__ == "__main__":
+    write_head()

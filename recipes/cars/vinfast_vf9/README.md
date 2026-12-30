@@ -17,8 +17,63 @@ Built from published sizes and photographs. Everything needed to build it again 
 
 ```sh
 # WORK=/folder with ph/<key>.jpg, the photographs, is only needed to measure again
-PYTHON=python BLENDER=... ASSET=assets/cars/vinfast_vf9 sh recipes/cars/vinfast_vf9/build.sh
+PYTHON=python3 BLENDER=/path/to/blender ASSET=~/vf9-build/asset sh recipes/cars/vinfast_vf9/build.sh ~/vf9-build/shop
 ```
+
+The first argument names the working folder. `quick` and `kept` still work either by themselves or after that
+folder. The default traces 64 samples and builds the body and both traffic meshes.
+
+The bonnet pressing now follows a smooth path and eases out at both ends. Extra rows run through the 30 mm
+bend, with the outermost pair 49 mm from its crest. The reduction keeps the measured door lean, glass crown
+and samples above the front wheels. The VF 7 clearcoat is an estimate. The shader uses the VF 9's own
+4.5 mm door cut.
+
+Keep the leading rim of each rear door pane through reduction. Thinning carried the turn at the edge
+onto the face of the glass, breaking the reflection just behind the B pillar. Preserve the outer faces
+of the glossy B and C pillar covers too. The reflection should follow the bend of the adjacent glass.
+
+The wipers rest along the foot of the windscreen. Lay the lip, web and holder along the fitted sheet
+using its normal at each station. The two lengths of about 655 and 569 mm, their arms, the pivot
+positions and the parked angles are estimates. This exterior has no moving wiper rig.
+
+Keep the running board's original tread, painted lip and underside. Close the two ends with the
+same rows as the outside and add a folded mount to the inner sill. The mount is an estimate. It
+sits behind the tread, covering a strip of daylight that used to show below the doors at road level.
+
+The two small reversing lights taper out into the rear light bar. Give their rolled edges a finer
+reduction tolerance of 0.05 mm. The reference for the projected area in the test is the original
+unreduced surface, about 1,704 mm² per light, viewed from behind.
+
+Black trim overlaps the side and rear glass from behind at the belt. Another strip lines the rear pillar
+and turns under the spoiler. Dark returns sit behind the quarter glass frame and the top of the gate. The
+upper rim of the rear lamp turns under the shoulder along the measured line. These depths are estimates.
+The tests in `tests/vf_series.py` look for light leaks at fifteen 20 mm patches on each side, including
+grazing views. A finer 8 mm patch checks that the lining follows the bend above the lamp even after
+reduction. These are spot checks.
+
+The roof and side windows share one sheet. Cut a lining 5 mm below the panel seams on that sheet.
+The return at the glass runs 4 mm under the narrow black border. The roof panel has a wider return
+of 22 mm for low viewing angles. These overlaps are estimated. Use the same measured outlines for
+the cut and the lining so the two stay together when the crown changes.
+
+The spoiler uses its fitted top and underside as the two edges of the lip. Keep those samples through
+reduction, even where the paint meets the black underside. The packed test follows the shared edges for
+1.1 m across the car. It also checks that the 23 mm roof rails show their upper faces from above. The
+indicator strips on the mirrors and the mirror arms use the same outward orientation as the rails.
+
+The side windows look onto the inboard ends of the mirror housings. Close those ends with dark
+caps and keep the paint boundary through reduction. An estimated tapered cup carries the glass,
+whose outer corners were up to 35 mm from the casing. Fit the indicator to the painted shell
+along the original bearings. The strip is a separate lamp on each side.
+
+Either end may take a short 330 by 165 mm replacement for the long 520 by 110 mm plate.
+The taller plate crossed the lower opening in front and the ledge of the tailgate behind.
+Raise the front carrier 23 mm and bring it forward 6 mm. Lower the rear plate 16 mm and
+move it 0.5 mm out. These placements and the dark supports are estimates from the recesses.
+
+The lower returns of the bumpers stop 35 mm beyond the tyre radius along the car. The inner front lining
+and floor allow for the 275 mm tyre turning at the 0.60 radian traffic stop, including the movement of the body
+on its springs.
 
 ## Sizes
 

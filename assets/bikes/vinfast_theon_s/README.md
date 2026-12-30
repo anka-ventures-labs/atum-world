@@ -13,7 +13,7 @@ bike.transform = Transform3D(Basis(Vector3.BACK, bike.stand_lean()), at)
 bike.move(dt, 0.0, 0.5)                                      # speed and bend: the bar turns
 ```
 
-`streets/fleet.gd` does all that for traffic and for the kerb. What the sheet holds for two wheels is in `addons/anka_world/vehicles/README.md`. `body.glb.bin` is for up to some 34 m, `far.glb.bin` for a street full of them.
+`streets/fleet.gd` does all that for traffic and for the kerb. What the sheet holds for two wheels is in `addons/anka_world/vehicles/README.md`. The full model keeps the fitted lamp covers on the body. Traffic uses `mid.glb.bin` and then `far.glb.bin` as the scooter moves away.
 
 Three paints, by VinFast's names in its brochure of January 2025: Đỏ đậm (deep red), Trắng ngọc trai-đen (pearl white with black), Đen bóng (gloss black). Another colour or a livery is another entry in `paints`, or a picture on the panels, not another folder.
 
@@ -36,4 +36,6 @@ Three paints, by VinFast's names in its brochure of January 2025: Đỏ đậm (
 - **From the Theon of 2021:** all photographs. The manual of the S draws the same body. The green S after the name follows the brochure's pictures of the S.
 - **Invented:** the underside, the box between the flanks, the liner behind the front wheel, the raised waves of the footboard in their exact form, the bowls inside the lamps, the back of the motor's case. Number plates come from the game.
 - **Missing:** cables but for the hose of the front brake, the lettering on tyres, switches and stickers, a live dash, the rear brake's hose, footrests that fold out, the main stand in use, the room under the seat, the vents behind the front wheel.
-- `far.glb.bin` has at most 2,500 triangles.
+- The traffic copies aim for 6,000 and 1,500 triangles. Inspect the full body for the seat joint and the light guides.
+
+The game allows 20 mm of body travel at each axle. This estimate leaves the rolling tyres room under the sprung body. See `recipes/bikes/vinfast_theon_s/README.md` for the clearance checks.

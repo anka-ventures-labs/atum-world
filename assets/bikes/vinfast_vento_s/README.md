@@ -13,7 +13,7 @@ bike.transform = Transform3D(Basis(Vector3.BACK, bike.stand_lean()), at)
 bike.move(dt, 0.0, 0.5)                                      # speed and bend: the bar turns
 ```
 
-`streets/fleet.gd` does all that for traffic and for the kerb. What the sheet holds for two wheels is in `addons/anka_world/vehicles/README.md`. `body.glb.bin` is for up to some 34 m, `far.glb.bin` for a street full of them.
+`streets/fleet.gd` does all that for traffic and for the kerb. What the sheet holds for two wheels is in `addons/anka_world/vehicles/README.md`. The full model keeps the fitted lamp covers, including the ones that turn with the bar. Traffic uses `mid.glb.bin` and then `far.glb.bin` as the scooter moves away.
 
 Nine paints, by the names on VinFast's product page for the Vento; the word in brackets is the seat: Xanh (blue), Đỏ tươi (red), Cam (orange), Xanh ngọc (jade), Trắng (white) and Đen (black) with a brown seat, Trắng with a red seat and gold rims, and Đỏ tem đen (red) and
 Vàng (yellow) with black seat, sills, inside and rims. Each paint brings the colours of `seat`, `mat` (floor and box), `sill` (lower half and inside of the shield) and `rim` (also the headlamp's frame) along: four, which is all a far copy has room for. Another colour or a livery is another entry in `paints`, or a picture on the panels, not another folder.
@@ -39,4 +39,6 @@ Vàng (yellow) with black seat, sills, inside and rims. Each paint brings the co
 - **Simplified:** the plastic under the seat is one dark grey for all; the pictures have it lighter with a brown seat than with a black one. The headlamp's frame goes with the rims, so it is gold on the white one with the red seat, where the picture has it dark.
 - **Missing:** the black stripes of the red and the yellow one with black seats, cables but for the hose of the front brake, the word VINFAST on the motor, what the two stickers under the seat say (blank here), lettering on tyres and switches, a live dash, footrests that fold out, the main stand in use,
   the room under the seat, the colour that turns from blue to violet on the photographed one.
-- `far.glb.bin` has at most 2,500 triangles.
+- The traffic copies aim for 6,000 and 1,500 triangles. Inspect the full body for the seat joint and the light guides.
+
+The game allows 20 mm of body travel at each axle. This estimate leaves the rolling tyres room under the sprung body. See `recipes/bikes/vinfast_vento_s/README.md` for the clearance checks.

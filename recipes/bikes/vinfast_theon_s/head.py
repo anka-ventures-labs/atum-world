@@ -295,7 +295,7 @@ H.put("wheel-f", "rim", wheel_at(ring_([(.050, -.0525), (.050, -.034), (.035, -.
 VALVE = AXLE + [0, *(A([-np.cos(np.radians(42)), -np.sin(np.radians(42))]) * .184)]
 H.put("wheel-f", "black", tube([VALVE, VALVE + (AXLE - VALVE) * .17 + [.014, 0, 0]], [.0045, .0036], 8))
 
-if __name__ == "__main__":
+def write_head():
     import pickle
     pickle.dump(dict(H), open(WORK / "head.pkl", "wb"))
     trail = float(-AXLE[2] + (AT[2] - AT[1] * UP[2] / UP[1])) * -1
@@ -303,3 +303,7 @@ if __name__ == "__main__":
     print({k: sum(len(m[2]) for m in v) for k, v in H.items()})
     print("axis through", AT.round(4), "rake", round(float(np.degrees(RAKE)), 1), "trail", round(trail, 4))
     for v in asked("d_right", "d_front"): sketch(H, v, WORK / f"h_{v}.jpg", wide=800, crop=dict(CROP, d_right=(3000, 0, 4992, 3152), n007=(660, 60, 1580, 1310), n006=(1080, 130, 1660, 1200)).get(v))
+
+
+if __name__ == "__main__":
+    write_head()
