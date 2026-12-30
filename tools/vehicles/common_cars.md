@@ -279,6 +279,43 @@ a saved body shape and need a matching base in a sibling folder. The e34 recipe 
 both car folders together. The other three variants compile their own shade and
 save just the differences at close range. Each has its own complete traffic meshes.
 
+### Rebuild traffic only
+
+Use the close meshes from the same revision as the recipes. Copy the car
+folders together to keep variants beside their bases. The Grand i10 aerial
+uses the two end points saved by its trim script. Recreate that small
+intermediate if necessary. No new occlusion trace is needed.
+
+```sh
+set -e
+work=$(mktemp -d)
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export PYTHONPATH="$PWD/tools${PYTHONPATH:+:$PYTHONPATH}"
+cars="$work/cars"
+mkdir "$cars"
+for id in hyundai_grand_i10 kia_morning mazda_cx5 toyota_vios \
+    vinfast_limo vinfast_minio vinfast_ecvan vinfast_vfe34 \
+    vinfast_limo_taxi vinfast_minio_taxi vinfast_ecvan_taxi vinfast_vfe34_taxi
+do
+    cp -R "assets/cars/$id" "$cars/"
+done
+export WORK="$work" ASSET="$cars/hyundai_grand_i10"
+for part in shape trim traffic
+do
+    python3 "recipes/cars/hyundai_grand_i10/$part.py"
+done
+python3 -m tools.vehicles.far --match-contact --far-limit .00065 --far-tread \
+    "$cars/vinfast_vfe34" "$cars/vinfast_vfe34_taxi"
+python3 -m tools.vehicles.far --match-contact --far-limit .00065 --far-tread --paired-stops "$cars/kia_morning"
+python3 -m tools.vehicles.far --match-contact --far-limit .00065 "$cars/mazda_cx5"
+python3 -m tools.vehicles.far --match-contact "$cars/toyota_vios" \
+    "$cars"/vinfast_limo* "$cars"/vinfast_minio* "$cars"/vinfast_ecvan*
+python3 tests/common_cars.py "$cars"
+```
+
+Only copy back `mid.glb.bin` and `far.glb.bin` after the checks pass.
+If the close car has changed, rebuild the base and its variants first.
+
 ## Estimates and limits
 
 The transverse bow of the glass and the outward curvature up each windscreen come

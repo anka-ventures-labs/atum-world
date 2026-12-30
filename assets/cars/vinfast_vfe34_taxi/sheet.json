@@ -3,8 +3,7 @@
  "id": "vinfast_vfe34_taxi",
  "base": "vinfast_vfe34",
  "without": [
-  "caps_paint",
-  "frames_black"
+  "caps_paint"
  ],
  "finishes": {
   "paint": {
