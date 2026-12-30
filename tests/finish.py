@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE / "tools/play"))
 import cv2
 import bar
 from tools.finish import dress, views
-from tools.finish.land import CODE, FINISH, Land
+from tools.finish.land import CODE, FINISH, Land, Levels
 
 def traced_windows():
     trace = {"from": [1, 2], "to": [8, 2], "cells": [["balcony", 7.0]],
@@ -319,6 +319,13 @@ short = [bar.judge(bar.measure(p, *bar.by_hand(rect, (36, 64))), "day", book["le
 assert len(short[0]) >= 4 and not short[1], short
 # What a picture looks at comes out of the plan: straight down is the road, and a house stands where it stands.
 L = Land(work / "town_left", 0.5)
+# A street fixture needs the player's ground at the rounded point, without another raster.
+floor = Levels(work / "town_left")
+assert not hasattr(floor, "what")
+for x, z in [row["at"] for row in L.plan["sections"]]:
+    for dx, dz in [(0, 0), (.3, -.2), (2, 1), (-3, 7)]:
+        assert floor.feet(x + dx, z + dz) == L.feet(x + dx, z + dz)
+assert floor.feet(1e8, 1e8) is None
 L.names, L.top = FINISH, L.tops()
 row = views.rows(views.choose(L))[0]
 eye, look = np.array(row["at"]), np.array(row["look"])
