@@ -67,6 +67,36 @@ func house(angle: float) -> void:
 	style.free()
 
 
+## Bars drawn as steel near by and as one pane far off have to be the same bars.
+func bars() -> void:
+	var how := {"base": 0.5, "high": 1.9, "bars": 0.15}
+	var long := 3.0
+	var whole := Grounds.bay(how, long).surface_get_arrays(0)
+	var wall := Grounds.bay(how, long, false).surface_get_arrays(0)
+	var steel := Grounds.bars(how, long).surface_get_arrays(0)
+	check(whole[Mesh.ARRAY_INDEX].size() == wall[Mesh.ARRAY_INDEX].size() + steel[Mesh.ARRAY_INDEX].size(), "Wall and bars are the whole bay")
+	var middles := {}
+	for i in steel[Mesh.ARRAY_VERTEX].size():
+		var told: Vector2 = steel[Mesh.ARRAY_TEX_UV2][i]
+		var at: Vector3 = steel[Mesh.ARRAY_VERTEX][i]
+		if told.y > 0.03: check(is_equal_approx(told.x, at.x), "A rail is cut where it is")
+		else:
+			check(absf(absf(at.x - told.x) - Grounds.BAR * 0.5) < 1e-4, "A bar goes as a whole")
+			middles[snappedf(told.x, 0.001)] = true
+	var pane := Grounds.pane_of_bars(how, long).surface_get_arrays(0)
+	var told: Vector2 = pane[Mesh.ARRAY_TEX_UV2][0]
+	var own: PackedFloat32Array = pane[Mesh.ARRAY_CUSTOM0]
+	check(middles.size() == 20 and is_equal_approx(told.y, Grounds.BAR), "Twenty bars")
+	# As bars_far.gdshader counts them.
+	for k in 20: check(middles.has(snappedf((k + 0.5) * told.x - own[3], 0.001)), "The pane has a bar where the steel one is")
+	check(is_equal_approx(own[0], 0.68) and is_equal_approx(own[1], 1.78) and is_equal_approx(own[2], 1.9), "Its rails and tips are as high")
+	var a: Color = pane[Mesh.ARRAY_COLOR][0]
+	var b: Color = steel[Mesh.ARRAY_COLOR][0]
+	check(absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.02 and absf(a.a - b.a) < 0.01, "It has their colour")
+	check(Grounds.bars({"base": 1.0, "high": 1.1}) == null and Grounds.pane_of_bars({"base": 1.0, "high": 1.1}) == null, "A plain wall has no bars")
+	print("BARS ", middles.size(), " steel triangles ", steel[Mesh.ARRAY_INDEX].size() / 3)
+
+
 func neighbours() -> void:
 	var grounds := Grounds.new()
 	var ware := StandardMaterial3D.new()
@@ -92,5 +122,6 @@ func _initialize() -> void:
 	house(0.0)
 	house(1.25)
 	neighbours()
+	bars()
 	if not failed: print("GARDEN FURNITURE OK")
 	quit(1 if failed else 0)

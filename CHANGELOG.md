@@ -1,5 +1,11 @@
 # Change log
 
+## Bars of fences that stay whole in motion · 1 January 2027
+
+**A fence of thin bars no longer breaks into dashes when the eye moves.** A bar of 18 mm is narrower than a pixel from some twenty metres on. Some lines of the picture hit it and others missed it, and an upscaler that gathers pictures lost what was left as soon as the eye rode past. Each bay of an edge now has its bars twice: as steel near by (`Grounds.bars()`, `roadside/bars.gdshader`), and as one pane (`Grounds.pane_of_bars()`, `roadside/bars_far.gdshader`) whose shader reckons how much of each pixel the bars cover, their front and the side that turns to the eye, each in its own light. A bar changes from one to the other where it is 0.7 pixels wide (`thinnest`), bar by bar, and is never drawn by both. Shadows are always those of the steel. `finish.gd` does this for every edge with bars, so a place need not change anything.
+
+Went into Atum World: all of it. Not done: the bars of gates, which are hinged, and `kit.gd`'s `fence` and `railing`. `tests/anka_gardens.gd` holds steel and pane against each other. It was seen failing with a wrong distance between the bars and with a colour that was not turned into light, a fault which made the first pane too pale.
+
 ## An even start, ninety names and whole accents · 1 January 2027
 
 **A street no longer runs slowly for its first seconds.** A game with twenty makes of vehicle and richer light copies (`mid.glb.bin`) had 45 to 70 ms a picture for five to eight seconds, against 32 to 40 ms after that. `vehicles/distant.gd` read the copies on another thread, but it made a scene of each file to do so. That put 30 to 37 parts on the card, and each was then asked back from it. The card finishes all its work before such an answer, so the game stood still each time. The parts are now read in main memory (`GLTFState`, `ImporterMesh`). `streets/fleet.gd` reads all richer copies in one task and gives them in one frame, because a copy that is put on the card after another one has been drawn waited 26 ms for that picture. After them the bodies come, those of the makes nearest to the eye first.

@@ -8,6 +8,7 @@ whole town's lamps are a handful of draws with a MultiMesh and `ware.gdshader`. 
 | `kit.gd` | `lamp` `signal_post` `post` `shelter` `bin` `charger` `bollard` `planter` `booth` `lift_gate` `lounger` `parasol` `railing` `fence` `hoop` `goal` `net_posts` `play_tower` `swings` `cable_pole` `cables` `manhole` `drain` `pit` `tub` `lamp_arm`, for depots and building sites `open_roof` (with `open_roof_posts` for what stops wheels) `crane` `hoarding` `cabin`, and `pane` for plates and nets |
 | `trade.gd` | What people sit on, eat at and sell from (`stool` `chair` `table` `cart` `stand` `heap` `crates` `easel`), and what hangs on walls: `downpipe` `spout` `gutter` `meters` `step` `gate` `creeper` |
 | `grounds.gd` | The edge of a school, a temple and the like (`bay` `pier` `gate`), `porch` `flagpole` `rack` `stakes`, its name in letters and its court, out of what [tools/grounds](../../../tools/grounds/README.md) has planned. `furnish()` makes the edge stop people and cars |
+| `bars.gdshader`, `bars_far.gdshader` | Thin upright bars and their rails that stay whole while the eye moves. `grounds.gd` gives a bay as `bay(said, long, false)` (its wall), `bars()` and `pane_of_bars()`. Where a bar is narrower than `thinnest` pixels (0.7) it is left out as steel, and the pane of its bay shows how much of each pixel the bars cover, front and side, each in its own light. Shadows are always those of the steel. `finish.gd` does it for every edge with bars. 0 for `thinnest` keeps the steel everywhere |
 | `goods.gdshader` | Pictures on trays and menu boards: one of many below each other, chosen by each copy |
 | `gather.gd` | Many small things of many kinds near the eye, melted by squares into two draws. For what is seen from 75 m. Use `spread.gd` for what is seen from afar |
 | `spread.gd` | One thing in many places, in squares of the town: a MultiMesh each, gone beyond the distance that it is seen from |
@@ -22,6 +23,8 @@ whole town's lamps are a handful of draws with a MultiMesh and `ware.gdshader`. 
 
 **Limits.** All proportions are defaults that nobody measured: photograph the real lamp and give its numbers. The pools of far lamps ignore the colour of the ground and shine
 through what stands on it. The map of lamplight knows no shadow: a wall is lit on its dark side too.
+The pane of far bars is blended: it has no motion of its own for an upscaler that gathers pictures, so it takes over only where a bar has lost its outline anyway. Bars of gates (`gate()`) stand still as
+steel at any distance.
 
 ## Along a wall or a path
 
