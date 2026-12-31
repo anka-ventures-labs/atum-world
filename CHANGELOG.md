@@ -1,5 +1,13 @@
 # Change log
 
+## Meet the bank beyond the last cable saddle · 31 December 2026
+
+A straight suspended bridge can now have a curved approach at either end. `deck.approach_offsets` in the [bridge sheet](addons/anka_world/streets/README.md#a-suspension-bridge-with-a-curved-approach) fits the steel, roadway, rails, footings and lamps together. The optional conversion uses the existing SciPy dependency at build time. It adds deck cuts at the samples and requires no runtime code or new file format.
+
+The old converter failed the new offset and width assertion. A footbridge and a broad road bridge turn in opposite directions, keep the suspended part straight, and pass checks of strand axes, normals, lamp positions and extents. Godot 4.7.2 read the straight and turning road bridges on the M2 Air. The full engine run passed with the two unrelated Blender-only checks unavailable.
+
+In the first live-world trial a longer approach and four support frames raised the model from 21,586 to 22,920 triangles and from 2,337,548 to 2,470,988 bytes, still five meshes. An alternating build on the Mini took 1.03–1.07 s for the original and 1.06–1.71 s for the new survey. The first curved run includes importing SciPy. The original sheet still produced byte-identical output. The shared tool owns the fit. The game owns the surveyed alignment, estimates of support positions and evidence of contact.
+
 ## Resolve overlapping elevation readings before triangulation · 31 December 2026
 
 The first version let an earlier section's extra observation beat a later section's own cross section. A review also reproduced a distant sample landing on the wrong arm of a folded road. Atum World now gives existing readings priority across the whole window, checks the closest centreline stations and accepts empty sets. The optional index costs one two-dimensional tree over the route's stations at build time. Roads without infill skip it. Bare earth under an elevated deck remains an input requirement. A single planar survey cannot represent overlapping layers.

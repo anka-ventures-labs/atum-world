@@ -390,6 +390,7 @@ else
   echo 'SKIP fronts: numpy, shapely, mapbox_earcut or Pillow is not installed'
 fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
+  python3 tests/suspension.py
   python3 tests/houses.py "$work" | grep '^PASS'
   python3 tests/kerb_corner.py | grep '^PASS'
   python3 tests/bounds.py "$work" | grep '^BOUNDS OK'
