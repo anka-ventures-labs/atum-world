@@ -1,5 +1,11 @@
 # Change log
 
+## Live mirrors in a browser · 31 December 2026
+
+A rear-view camera could see the surface sampling the same texture it was drawing. Chrome rejected the draw on a bend in the Fort Point approach. Tracing the active sampler showed the rear view attached to the current 320 × 82 colour target. Live panes now use the separate mirror layer in Surroundings. Returning outside restores the original layer and finish. No new passes, textures or per-frame loops.
+
+The original Model Y and right-hand-drive van failed the layer isolation test. Both passed after the change in Godot 4.7.2 on the M2 Air. The same seated approach with a clean Chrome profile went from 58 WebGL errors in the instrumented run to zero. This correction belongs to all cars with mirrors. Custom driving cameras must include layer 19 when looking through the cabin.
+
 ## Narrow strips set into streets · 29 December 2026
 
 - A survey can now specify a strip across several street finishes. The builder cuts the running surface once and keeps its height. A crossing over a raised island still needs the existing flush correction to lower the bed. An optional list of finish names keeps the texture slots steady between partial rebuilds.
