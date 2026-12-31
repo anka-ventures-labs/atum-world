@@ -1,5 +1,11 @@
 # Change log
 
+## Resolve overlapping elevation readings before triangulation · 31 December 2026
+
+The first version let an earlier section's extra observation beat a later section's own cross section. A review also reproduced a distant sample landing on the wrong arm of a folded road. Atum World now gives existing readings priority across the whole window, checks the closest centreline stations and accepts empty sets. The optional index costs one two-dimensional tree over the route's stations at build time. Roads without infill skip it. Bare earth under an elevated deck remains an input requirement. A single planar survey cannot represent overlapping layers.
+
+A four-section river crossing verifies that a new bank is shared across windows without losing an original return at the boundary. A dry bend and a sounding under a raised span now run through the native ground reader. On the M2 Air the ground checks passed 9,805 assertions and the drive checks passed 7,915. The original fixture failed when the readings were omitted. The first seam probe fell wholly within the downstream tile. Moving it to the shared edge exercised both windows. Ground and drive compiler tests passed again before this commit.
+
 ## Local elevation readings on a long road · 31 December 2026
 
 Atum World now accepts extra measured ground in `tools.landscape.profile_land.prepare`. A broad survey smoothed away the rock beside a coastal cutting. The optional `infill` callback adds only the missing observations in section coordinates. The existing triangulator, clearance pass and ground reader serve them. A place still owns the map projection, density, vertical fit, cover classification and rights to its data.

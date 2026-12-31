@@ -256,11 +256,28 @@ func crossing() -> void:
 	expect(surface.sample(0,0,13.2).x == 13 and surface.sample(0,0,5.6).x == 5, "wrong road at underpass")
 
 
+func detail(folder: String, wet: bool) -> void:
+	var index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("index.json")))
+	var entry: Dictionary = index.segments[2 if wet else 0]
+	var profile := Profile.new()
+	expect(profile.open(folder.path_join(entry.file)), "missing survey")
+	var land := Land.new()
+	expect(land.build(profile, {"land": folder.path_join(entry.land)}), "infill terrain")
+	var p := profile.points[6]
+	var q := Vector2(p.x, p.z) + (Vector2(1.25, 2.5) if wet else Vector2(-27.75, .25))
+	var height := land.terrain_height(q.x, q.y)
+	expect(is_finite(height) and absf(height - (-7.25 if wet else 1267.5)) < .05, "lost extra sounding")
+	if wet:
+		expect(land.road_height(q.x, q.y) > 8., "lost bridge above infill")
+
+
 func _initialize() -> void:
 	crossing()
 	var folder := OS.get_cmdline_user_args()[0]
 	check(folder.path_join("hairpin"), false)
 	check(folder.path_join("estuary"), true)
+	detail(folder.path_join("outcrop"), false)
+	detail(folder.path_join("soundings"), true)
 	expect(checks > 9000, "both roads were not checked")
 	if not failed: print("ANKA PROFILE LAND OK ", checks)
 	quit(1 if failed else 0)
