@@ -58,7 +58,7 @@ func run(work: String) -> void:
 	rain()
 	await wet()
 	overcast()
-	if failed == 0: print("ANKA CAR OK")
+	if failed == 0: print("ANKA CAR OK ", RenderingServer.get_current_rendering_method())
 	quit(mini(failed, 1))
 
 

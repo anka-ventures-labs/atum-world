@@ -117,6 +117,8 @@ Compatibility uses the upper rim of one broad spotlight instead. The test car's 
 
 When a browser gives each seat and driver its own shaded material, the fleet keeps the base skin with the reusable mesh. The next vehicle can reuse the person without inheriting another driver's head turn. `tests/anka_car.gd` exercises both traffic sides and `tests/run.sh things` also runs it in Compatibility.
 
+Two night drives per version used the hood view at 1280 × 720 in Chrome on an M2 Air. The same 260 m of a city street gave 139 and 143 median draws with the earlier beam, 154 and 155 with the new beam and lit windows. The stopped car showed 76 and 77 draws respectively. A wider shadowed spotlight can affect more geometry even with the same light count. Median intervals were 16.7 ms in all four runs and the 95th percentiles were between 16.7 and 16.8 ms. This measures that view only. The headless tests exercise the two code paths and the browser captures check the actual pixels.
+
 ## What the sheet holds
 
 `parts` with role, pivot and angle, `finishes`, `size` (long, wide without mirrors, high), `ends` (how far it reaches ahead of the origin and behind; without it half of `size` each), `plates`, `lights` (`beam`: where it starts, how far ahead and how high its edge meets the road;
