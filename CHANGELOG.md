@@ -1,5 +1,9 @@
 # Change log
 
+## Streamed colour on a surveyed road · 31 December 2026
+
+A section can keep its ground usable while loading a georeferenced photograph. The image uses local surface coordinates, even as a drive changes origins. The optional overlay needs no extra sampler or mesh. Its frame, cost, coverage and fallback are described in the landscape README. The new local image assertion failed on the old renderer. The complete local and streamed drive tests now pass 7,910 checks on an M2 Air in headless Godot 4.7.2. Browser comparisons and target timings belong to the consuming build.
+
 ## Through drives past side roads · 31 December 2026
 
 An automatic service break could choose the tight loop closest to a restroom, reach it and lose assistance while rejoining. An optional route now limits the search for a bay and its merge point. Default stop choice and explicit bays are unchanged. The regression failed three ways on each traffic side before the change. The M2 Air now passes all 83 parking checks in Godot 4.7.2, including manual takeover and traffic behind a stopped car.

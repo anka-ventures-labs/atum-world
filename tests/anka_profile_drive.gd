@@ -374,9 +374,86 @@ func different_levels() -> void:
 	road.free()
 
 
+
+class Scans extends RefCounted:
+	var folder := "flat-photo-test"
+	var rows := {"stone":{"metres":[3.,3.]}}
+
+	func image(_kind: String, _part: String) -> Image:
+		var im := Image.create(8,8,false,Image.FORMAT_RGB8)
+		im.fill(Color(.55,.45,.26))
+		im.generate_mipmaps()
+		return im
+
+
+# A photograph is optional. A streaming road must open without it and
+# lose the request when the part retires. Local rendering uses the same rect.
+func photographs(folder: String, remote: bool) -> void:
+	var index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("index.json")))
+	var im := Image.create(16,8,false,Image.FORMAT_RGBA8)
+	im.fill(Color(.35,.65,.19,.75))
+	var bytes := im.save_png_to_buffer()
+	var path := folder.path_join("first.rgb")
+	var file := FileAccess.open(path,FileAccess.WRITE)
+	file.store_buffer(bytes)
+	file = null
+	var row: Dictionary = index.segments[0]
+	row.merge({"photo":"first.rgb","photo_frame":[-90.,-120.,280.,530.],
+			"photo_bytes":bytes.size(),"photo_sha256":ProfileRoad._digest(bytes)})
+	var entry := folder.path_join("with-photo.json")
+	for fault in [{"photo":"../outside.rgb"},{"photo_frame":[0,0,1,0]},{"photo_bytes":-1}]:
+		var bad := index.duplicate(true)
+		bad.segments[0].merge(fault,true)
+		file = FileAccess.open(entry,FileAccess.WRITE)
+		file.store_string(JSON.stringify(bad,"",true,true))
+		file = null
+		var probe := ProfileRoad.new()
+		expect(not probe.open(entry, folder), "accepted invalid photo metadata")
+		probe.free()
+	file = FileAccess.open(entry,FileAccess.WRITE)
+	file.store_string(JSON.stringify(index,"",true,true))
+	file = null
+	for attempt in 3:
+		var road := ProfileRoad.new()
+		road.look = {"scans":Scans.new(),"ground":{"plants":"stone","soil":"stone","cliff":"stone","rock":"stone"}}
+		if attempt == 2: road.options.photo_strength = 0.
+		var queue := Queue.new() if remote else null
+		road.later = queue
+		root.add_child(road)
+		var route := "res://not-present" if remote else folder
+		expect(road.open(entry,route), "index with a photo")
+		if failed:
+			road.free()
+			if queue: queue.free()
+			return
+		if attempt == 1: road.list[0].photo_sha256 = "0".repeat(64)
+		road.bring("a")
+		expect(await wait_for("a",road,queue,folder), "photo held up the drive")
+		expect(road.start("a",Vector3.ZERO,0.), "road starts without waiting on image")
+		var mat: ShaderMaterial = road.here.get_node("a/Ground").material_override
+		if queue:
+			expect(queue.tasks.has(route.path_join("first.rgb")) == (attempt != 2), "optional request")
+			if attempt != 1: queue.answer(folder)
+		if attempt == 0:
+			expect(mat.get_shader_parameter("photo") is ImageTexture,"colour mosaic was not attached to the ground")
+			var rect = mat.get_shader_parameter("photo_frame")
+			expect(rect is Vector4 and rect.is_equal_approx(Vector4(-90.,-120.,1./280.,1./530.)), "photo moved out of the local frame")
+			road.here.lie(road.here.at + Vector2i(500,-320))
+			expect(mat.get_shader_parameter("photo_frame") == rect,"photo swam across the ground on a shift")
+		else:
+			expect(mat.get_shader_parameter("photo") == null,"disabled or damaged photo attached")
+		road.free()
+		if queue:
+			expect(queue.tasks.is_empty(), "photo requested after disposal")
+			queue.free()
+		if failed: return
+
+
 func run() -> void:
 	var base := OS.get_cmdline_user_args()[0]
 	different_levels()
+	if not failed: await photographs(base.path_join("hairpin"), false)
+	if not failed: await photographs(base.path_join("estuary"), true)
 	if not failed: await check(base.path_join("hairpin"), false)
 	if not failed: await check(base.path_join("estuary"), true)
 	var seat := Part._lane(5.4,3)
