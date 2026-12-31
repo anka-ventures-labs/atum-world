@@ -1,5 +1,11 @@
 # Change log
 
+## Photographed pavement across profile boundaries · 31 December 2026
+
+A streamed road can take the existing Worn surface survey in its look. Each section now keeps the same longitudinal alignment even when the local origin and dash coordinates change. The old and new shaders share the marks and finish. The optional sampler affects only the asphalt.
+
+Two section origins near kilometre 713 failed the new checks before the patch. Both pass now, as do the default and explicit asphalt cases. The M2 Air screen test compared both sides of the lane in Forward+ against the existing street material, including the test trench and centre stripe. See the profile notes in addons/anka_world/landscape/README.md. The texture size is the consumer's choice.
+
 ## Live mirrors in a browser · 31 December 2026
 
 A rear-view camera could see the surface sampling the same texture it was drawing. Chrome rejected the draw on a bend in the Fort Point approach. Tracing the active sampler showed the rear view attached to the current 320 × 82 colour target. Live panes now use the separate mirror layer in Surroundings. Returning outside restores the original layer and finish. No new passes, textures or per-frame loops.

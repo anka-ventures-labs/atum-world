@@ -2,6 +2,7 @@ extends SceneTree
 # The surface of a road as tools/streets/worn.py writes it: two layers and a bit of a third, read by the metre. With a screen the shader is held to the same numbers:
 #   godot --path . --script tests/anka_worn.gd -- screen
 const Worn := preload("res://addons/anka_world/streets/worn.gd")
+const Land := preload("res://addons/anka_world/landscape/profile_land.gd")
 const PAD := 4
 const WIDE := 64
 const HIGH := 16
@@ -52,6 +53,7 @@ func run():
 			if absf(i + 0.75 - 40.0) > 1.6: check(absf(worn.light(100.75 + i, left) - tone(i + 0.75, left)) < 0.03, "%d m along, %.0f left: %.2f" % [i, left, worn.light(100.75 + i, left)])
 	check(worn.light(140.0, 0.0) < 0.4 and worn.light(140.0 + 60.0, 0.0) < 0.4 and worn.light(60.0, 0.0) < 0.4, "the road does not go on as its mirror image")
 	check(worn.light(120.0, 90.0) > 0.0, "beside the road")
+	profiles(worn)
 	if OS.get_cmdline_user_args().has("screen"): await screen(worn)
 	# What is not there or broken says so, and a road without a sheet is even.
 	check(not Worn.new().open(folder + "/none.json") and Worn.new().light(3, 3) == 1.0, "no file")
@@ -64,6 +66,24 @@ func run():
 	DirAccess.remove_absolute(folder)
 	print("ANKA WORN OK" if not failed else "ANKA WORN FAILED")
 	quit(1 if failed else 0)
+
+
+# Two asphalt applications, at a join 713 km from the start of the survey.
+# The dash UV starts at a different multiple of the dash spacing in each one.
+func profiles(worn: Worn) -> void:
+	var land := Land.new()
+	var plain := land._road_finish({}) as ShaderMaterial
+	var end := 713112.3125
+	for base in [709596.0, 713112.0]:
+		land._station = base
+		var material := land._road_finish({"road_wear":worn, "wear_start":1200.25, "wear_strength":.67}) as ShaderMaterial
+		check(material.shader != plain.shader, "only the photographed road needs the extra sampler")
+		check(material.get_shader_parameter("anka_worn_sheet") == worn.sheet, "the same sheet at both ends of the join")
+		var phase = material.get_shader_parameter("wear_shift")
+		check(phase is float and absf(fposmod(phase + end - base,2.*LONG) - fposmod(end - 1200.25,2.*LONG)) < .001, "patches move when the local mesh changes")
+		check(material.get_shader_parameter("anka_worn_strength") == .67, "road survey gain")
+	check(land._road_finish({"road_wear":Worn.new()}).shader == plain.shader, "empty survey keeps the original shader")
+	check(land._road_finish({"asphalt":plain,"road_wear":worn}) == plain, "explicit material still wins")
 
 
 # Seen from above without shading but one even light: its brightness against that of one place is what `light` says.
@@ -115,3 +135,33 @@ func screen(worn) -> void:
 			var share: float = at.call(along, left) / one
 			check(absf(share - worn.light(along, left)) < 0.09, "at %.1f m and %.1f the screen shows %.2f and light says %.2f" % [along, left, share, worn.light(along, left)])
 	print("The shader agrees with light()")
+	# Same material beneath the lane markings with the transverse axis
+	# reversed. Keep the two sides clear of the centre line in the probe.
+	var arrays = road.mesh.surface_get_arrays(0)
+	var tex: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var paint := PackedVector2Array()
+	for index in tex.size():
+		tex[index].y *= -1.
+		paint.append(Vector2(3.7, 1.0))
+	arrays[Mesh.ARRAY_TEX_UV] = tex
+	arrays[Mesh.ARRAY_TEX_UV2] = paint
+	var deck := ArrayMesh.new()
+	deck.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	road.mesh = deck
+	var land := Land.new()
+	land._station = 713112.
+	var measured := land._road_finish({"road_wear":worn,"wear_start":713112.}) as ShaderMaterial
+	measured.set_shader_parameter("strength",0.)
+	measured.set_shader_parameter("rough",1.)
+	measured.set_shader_parameter("colour",Color(.2,.2,.2))
+	road.material_override = measured
+	for i in 5: await process_frame
+	var next := stage.get_texture().get_image()
+	next.convert(Image.FORMAT_RGBAF)
+	for y in [14,66]:
+		for x in [40,130,375,500,720,880,1100]:
+			var expected := seen.get_pixel(x,y).g
+			var actual := next.get_pixel(x,y).g
+			check(absf(actual-expected) < .03*expected, "profile sampling at %d,%d changed a measured patch: %.5f vs %.5f" % [x,y,actual,expected])
+	check(next.get_pixel(440,40).g > next.get_pixel(440,32).g, "centre stripe lost over measured asphalt")
+	stage.queue_free()
