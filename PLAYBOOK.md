@@ -424,6 +424,14 @@ and a complete frame buffer alone cannot tell whether an integer vertex input
 got a floating point value. The play tools describe how to keep the drawing
 context intact even when the game left a vertex array disabled.
 
+### Judge low beams on the target renderer
+
+Compare a dark bend, a reflective lane and a row of buildings. Keep the aim and steering fixed. Test one lamp
+broken, both switched off and automatic daylight. Check upper floors as well as lane markings. Compatibility
+needs a different [light cone](addons/anka_world/vehicles/README.md#low-beams-in-a-browser) because it
+does not project the vehicle's pattern. A profile can add [lit panes](addons/anka_world/landscape/README.md#windows-at-dusk)
+without assigning a room or real light to each opening.
+
 ### Carry a moving vehicle onto another map
 
 Use the incoming directed lane and its distance along the centreline. Keep the speed in m/s. When the traffic is shared, use the street driver's `carry_over`. When the map has its own traffic, place the car on clear ground, restore its forward speed, then ask it to `go` to a point ahead. Keep the crossing away from junctions. The [street driver](addons/anka_world/streets/README.md#pick-up-a-route-while-moving) preserves the incoming pose on a matching lane. Test the first pose the traffic returns, the speed after a few frames, and the same crossing in reverse.

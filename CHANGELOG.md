@@ -14,6 +14,16 @@ The first version let an earlier section's extra observation beat a later sectio
 
 A four-section river crossing verifies that a new bank is shared across windows without losing an original return at the boundary. A dry bend and a sounding under a raised span now run through the native ground reader. On the M2 Air the ground checks passed 9,805 assertions and the drive checks passed 7,915. The original fixture failed when the readings were omitted. The first seam probe fell wholly within the downstream tile. Moving it to the shared edge exercised both windows. Ground and drive compiler tests passed again before this commit.
 
+## Driving after dark on the Compatibility renderer · 31 December 2026
+
+The browser could not project the low-beam texture. Leaving the spotlight aimed as if the projector were present put a hard triangle on the street. A test on a cliff, a four-lane highway and a city block showed that widening it alone washes out upper stories. The fallback now dips the same light, adjusts its falloff and balances its energy. The original projector, kerb direction and power remain in Forward+ and Mobile. See [the calibration and its limits](addons/anka_world/vehicles/README.md#low-beams-in-a-browser).
+
+Running the full car test in Compatibility also revealed a lost material in the cache for seated people. Per-seat uniforms give each person a material copy. The fleet now retains the original skin alongside the meshes until it no longer needs that driver. The test checks chair meshes and shared textures even when the two seat materials are independent.
+
+The simple and detailed profile walls can show [light behind the windows](addons/anka_world/landscape/README.md#windows-at-dusk) using the existing indoor palette. The controls default to zero, use the bound sun and move with each bay. There is no new lamp or mesh per window. The shared renderer owns these options. Each place owns its lighting choices and any genuinely occupied rooms.
+
+The original code failed the low-beam and power checks on both test vehicles and the window option check. The first full run exposed a reference to the previous lamp constant in the shop shader. Restoring that name in the shared include fixed it. Both rendering methods passed the car and 9,809 profile land assertions on the M2 Air. The complete repeat passed all six parts with two unrelated Blender jobs skipped because the app was absent. A browser journey over the last two city sections then reached the hotel without a manual handoff.
+
 ## Local elevation readings on a long road · 31 December 2026
 
 Atum World now accepts extra measured ground in `tools.landscape.profile_land.prepare`. A broad survey smoothed away the rock beside a coastal cutting. The optional `infill` callback adds only the missing observations in section coordinates. The existing triangulator, clearance pass and ground reader serve them. A place still owns the map projection, density, vertical fit, cover classification and rights to its data.
