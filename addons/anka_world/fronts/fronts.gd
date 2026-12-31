@@ -303,6 +303,7 @@ static func _middle(row: Dictionary) -> Vector2:
 
 
 func _exit_tree() -> void:
+	Boards.forget()
 	if _task >= 0: Threads.finish(_task)
 	_task = -1
 
@@ -347,8 +348,11 @@ func open_shops(share: float, bills := 0.0) -> void:
 	tell("anka_front_bills", bills)
 
 
+var _boards: SubViewport
+
+
 ## Boards over the shops, in whatever language the place speaks: texts, or entries as boards.gd wants them, 96 at the most (Boards.MOST). `trade` in an entry names what is sold
-## there, one of the pictures given to goods(), and goes with its sign. Without it the room behind that sign is bare. `faces`: Boards.fonts(folder). `tones`: pairs of ground and ink that a place's signs wear. Drawn once, when the engine has drawn two frames.
+## there, one of the pictures given to goods(), and goes with its sign. Without it the room behind that sign is bare. `faces`: Boards.fonts(folder). `tones`: pairs of ground and ink that a place's signs wear. Drawn once, two in a frame, and they hang when all are done.
 func signs(words: Array, faces := {}, tones := []) -> void:
 	if words.is_empty(): return
 	if words.size() > Boards.MOST: push_warning("%d names for shops, and only the first %d are drawn" % [words.size(), Boards.MOST])
@@ -365,12 +369,16 @@ func signs(words: Array, faces := {}, tones := []) -> void:
 	if DisplayServer.get_name() == "headless": return
 	var boards := Boards.new()
 	add_child(boards)
+	if _boards: _boards.queue_free()
+	_boards = boards
 	if tones: boards.tones = tones
-	var picture: ImageTexture = await boards.draw(words, faces)
+	# Shaders look at it as soon as there are rows.
+	var early := boards.open(words.size())
+	if early: tell("anka_front_words", early)
+	var picture: Texture2D = await boards.draw(words, faces)
 	if not is_inside_tree(): return
-	tell("anka_front_words", picture)
+	if picture != early: tell("anka_front_words", picture)
 	tell("anka_front_word_rows", float(words.size()))
-	boards.queue_free()
 
 
 ## Boards that were drawn beforehand (tools/fronts/boards.py), so many rows of them: for a place that comes while somebody drives, and has no frame to give for drawing its own.

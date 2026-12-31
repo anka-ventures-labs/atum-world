@@ -1,5 +1,11 @@
 # Change log
 
+## Names of shops made on the card · 1 January 2027
+
+**`fronts.signs()` hands nothing over any more.** The picture of the names was drawn whole, asked back from the card, put together in main memory and handed over again, 60 MB for ninety names, and that made one picture of about 0.1 s. `boards.gd` now draws two names a frame on two small sheets, and a compute shader puts them into the picture and makes its smaller sizes there. `Boards.prepare()` reads that shader on another thread, and `finish.dress()` asks for it first. Without a RenderingDevice, as in a browser, the picture still goes through main memory, also in strips (`by_hand`). `tests/anka_boards_views.gd` draws both ways with a screen: they differ by 1 of 255 at the most, and each size is the mean of the one before.
+
+**A menu board can say which menu it shows**, with a tenth value in its row, after the tint, of `things.json`. Without it the place chooses, as before.
+
 ## An even start, ninety names and whole accents · 1 January 2027
 
 **A street no longer runs slowly for its first seconds.** A game with twenty makes of vehicle and richer light copies (`mid.glb.bin`) had 45 to 70 ms a picture for five to eight seconds, against 32 to 40 ms after that. `vehicles/distant.gd` read the copies on another thread, but it made a scene of each file to do so. That put 30 to 37 parts on the card, and each was then asked back from it. The card finishes all its work before such an answer, so the game stood still each time. The parts are now read in main memory (`GLTFState`, `ImporterMesh`). `streets/fleet.gd` reads all richer copies in one task and gives them in one frame, because a copy that is put on the card after another one has been drawn waited 26 ms for that picture. After them the bodies come, those of the makes nearest to the eye first.
