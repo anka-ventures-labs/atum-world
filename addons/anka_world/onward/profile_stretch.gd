@@ -204,7 +204,9 @@ func bring_colour(folder: String, queue: Later, strength: float) -> void:
 	if queue:
 		_photo_queue = queue
 		_photo_path = path
-		queue.ask(path,take)
+		if not queue.ask_optional(path,take):
+			_photo_queue = null
+			_photo_path = ""
 	elif FileAccess.file_exists(path):
 		take.call(FileAccess.get_file_as_bytes(path))
 
@@ -217,7 +219,7 @@ func _colour(bytes: PackedByteArray, strength: float) -> bool:
 	var sha := HashingContext.new()
 	sha.start(HashingContext.HASH_SHA256)
 	sha.update(bytes)
-	if sha.finish().hex_encode() != _entry.photo_sha256: return true
+	if sha.finish().hex_encode() != _entry.photo_sha256.to_lower(): return true
 	var picture := ProfilePictures.texture_from_bytes(bytes)
 	if not picture: return true
 	var rect: Array = _entry.photo_frame

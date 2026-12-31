@@ -449,7 +449,24 @@ func photographs(folder: String, remote: bool) -> void:
 		if failed: return
 
 
+func optional_terrain() -> void:
+	var queue := Later.new()
+	var path := "res://absent-optional-land.rgb"
+	var receive := func(_data: PackedByteArray) -> bool: return true
+	queue.ask("res://required.land", receive, 1800.)
+	expect(not queue.ask_optional("res://required.land",receive), "optional replaced required")
+	expect(queue.ask_optional(path,receive), "optional missing")
+	var row: Dictionary = queue._wait[path]
+	expect(row.away > queue._wait["res://required.land"].away, "photo competes with the next survey")
+	queue._wait.erase(path)
+	queue._again(path,row,"missing")
+	expect(not queue._wait.has(path) and not queue._refused and queue.failed == 0, "photo lost the connection")
+	expect(queue._wait.has("res://required.land"), "lost a required request with the photograph")
+	queue.free()
+
+
 func run() -> void:
+	optional_terrain()
 	var base := OS.get_cmdline_user_args()[0]
 	different_levels()
 	if not failed: await photographs(base.path_join("hairpin"), false)

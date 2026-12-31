@@ -1,8 +1,12 @@
 # Change log
 
+## Keep optional images behind road downloads · 31 December 2026
+
+A withheld orthophoto could repeatedly occupy a queue slot and count as lost connectivity. Later.ask_optional now defers these extras to ordinary downloads, never takes a required request over and drops an unavailable picture after one attempt. A missing photo leaves the per-vertex colour intact. The new priority assertion failed before the change. Both survey fixtures now pass 7,915 checks on the Air. Rendering the profile uses the same photo derivatives on both sides of its border and accepts a digest in either case.
+
 ## Pavement reader shared by streets and landscape · 31 December 2026
 
-The module test caught a circular dependency when the landscape module used the streets reader for its surface. The reader now lives with the shader include in landscape. Existing street clients keep their import path and type. The dependency check passes with 35 modules in three layers. Godot 4.7.2 passes the worn-surface regression on the original street path. The full suite is rerunning the affected country tests on the M2 Air.
+The module test caught a circular dependency when the landscape module used the streets reader for its surface. The reader now lives with the shader include in landscape. Existing street clients keep their import path and type. The dependency check passes with 35 modules in three layers. Godot 4.7.2 passes the worn-surface regression on the original street path. The affected country suite passed on the M2 Air, including local and streamed drives.
 
 ## Streamed colour on a surveyed road · 31 December 2026
 

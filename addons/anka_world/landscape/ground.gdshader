@@ -159,9 +159,10 @@ void fragment() {
 	vec3 up = normalize(out_);
 	float far = length(at - CAMERA_POSITION_WORLD);
 	vec4 seen = sampled_colours ? COLOR : texture(photo, (at.xz - photo_frame.xy) * photo_frame.zw);
-	if (sampled_colours && photo_strength > 0.0 && all(greaterThanEqual(UV, vec2(0.0))) && all(lessThanEqual(UV, vec2(1.0)))) {
+	if (sampled_colours && photo_strength > 0.0) {
 		vec4 sheet = texture(photo, UV);
-		seen.rgb = mix(seen.rgb, sheet.rgb, sheet.a * photo_strength);
+		float inside = step(0.0, min(UV.x, UV.y)) * step(max(UV.x, UV.y), 1.0);
+		seen.rgb = mix(seen.rgb, sheet.rgb, sheet.a * photo_strength * inside);
 	}
 	float hidden = 0.0;
 	if (below_to > 0.0 && far < below_to) {

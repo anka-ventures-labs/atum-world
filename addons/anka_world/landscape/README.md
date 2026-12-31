@@ -116,7 +116,7 @@ A section begins its own dash coordinates. The material receives the correspondi
 
 ### Ground colour streamed over the vertex survey
 
-A profile section can carry one optional orthophoto. The road keeps its measured ground colours and heights. It opens as soon as its two survey packets are ready. When the picture arrives the shader fades it over the original colours in 0.65 s. A missing picture or mismatched digest leaves the original ground visible. A custom terrain material supplied by a game is left alone.
+A profile section can carry one optional orthophoto. The road keeps its measured ground colours and heights. It opens as soon as its two survey packets are ready. When the picture arrives the shader fades it over the original colours in 0.65 s. A missing picture or mismatched digest leaves the original ground visible. Each section should have a distinct filename. A picture waits behind the driving data, tries once and never counts against the connection health. A custom terrain material supplied by a game is left alone.
 
 Add four fields to a section in the profile index. `photo` is a simple filename beside the two packets, `photo_bytes` the positive length up to the same packet limit, `photo_sha256` its lowercase digest, and `photo_frame` the local corner X and Z followed by positive width and depth in metres. Use the frame of that section, before rebasing. The first texel lies half a pixel inside the corner. East runs to the right and south down. RGB is sRGB reflectance with alpha as coverage over the ground. For a straight overlay use 255 alpha. Fade out painted roads and image borders in the source so they do not appear twice. The original survey still supplies green cover for the scanned surface and all contacts.
 
