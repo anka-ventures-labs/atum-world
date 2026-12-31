@@ -273,6 +273,12 @@ for shot in window timber freight house stop convoy flight; do
 done
 fi
 if part things; then
+for case_id in spatial gameplay; do
+  "${GODOT:-godot}" --headless --path . --quit-after 120 --script "tests/anka_$case_id.gd" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  cat "$log"
+  grep -iq "^ANKA $case_id OK" "$log"
+  if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
+done
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_contact.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^anka contact passed' "$log"
@@ -280,7 +286,7 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_audio.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA AUDIO OK' "$log"
-if grep -q 'ERROR:' "$log"; then exit 1; fi
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 if python3 -c 'import numpy' 2>/dev/null; then
   python3 tests/sound_bank.py
 else
