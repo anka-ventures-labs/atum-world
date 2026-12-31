@@ -1,5 +1,27 @@
 # Change log
 
+## Keep optional images behind road downloads · 31 December 2026
+
+A withheld orthophoto could repeatedly occupy a queue slot and count as lost connectivity. Later.ask_optional now defers these extras to ordinary downloads, never takes a required request over and drops an unavailable picture after one attempt. A missing photo leaves the per-vertex colour intact. The new priority assertion failed before the change. Both survey fixtures now pass 7,915 checks on the Air. Rendering the profile uses the same photo derivatives on both sides of its border and accepts a digest in either case.
+
+## Pavement reader shared by streets and landscape · 31 December 2026
+
+The module test caught a circular dependency when the landscape module used the streets reader for its surface. The reader now lives with the shader include in landscape. Existing street clients keep their import path and type. The dependency check passes with 35 modules in three layers. Godot 4.7.2 passes the worn-surface regression on the original street path. The affected country suite passed on the M2 Air, including local and streamed drives.
+
+## Streamed colour on a surveyed road · 31 December 2026
+
+A section can keep its ground usable while loading a georeferenced photograph. The image uses local surface coordinates, even as a drive changes origins. The optional overlay needs no extra sampler or mesh. Its frame, cost, coverage and fallback are described in the landscape README. The new local image assertion failed on the old renderer. The complete local and streamed drive tests now pass 7,910 checks on an M2 Air in headless Godot 4.7.2. Browser comparisons and target timings belong to the consuming build.
+
+## Through drives past side roads · 31 December 2026
+
+An automatic service break could choose the tight loop closest to a restroom, reach it and lose assistance while rejoining. An optional route now limits the search for a bay and its merge point. Default stop choice and explicit bays are unchanged. The regression failed three ways on each traffic side before the change. The M2 Air now passes all 83 parking checks in Godot 4.7.2, including manual takeover and traffic behind a stopped car.
+
+## Photographed pavement across profile boundaries · 31 December 2026
+
+A streamed road can take the existing Worn surface survey in its look. Each section now keeps the same longitudinal alignment even when the local origin and dash coordinates change. The old and new shaders share the marks and finish. The optional sampler affects only the asphalt.
+
+Two section origins near kilometre 713 failed the new checks before the patch. Both pass now, as do the default and explicit asphalt cases. The M2 Air screen test compared both sides of the lane in Forward+ against the existing street material, including the test trench and centre stripe. See the profile notes in addons/anka_world/landscape/README.md. The texture size is the consumer's choice.
+
 ## Live mirrors in a browser · 31 December 2026
 
 A rear-view camera could see the surface sampling the same texture it was drawing. Chrome rejected the draw on a bend in the Fort Point approach. Tracing the active sampler showed the rear view attached to the current 320 × 82 colour target. Live panes now use the separate mirror layer in Surroundings. Returning outside restores the original layer and finish. No new passes, textures or per-frame loops.

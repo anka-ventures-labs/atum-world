@@ -63,6 +63,7 @@ class TestGround extends RefCounted:
 
 func _initialize() -> void:
 	test_straight_right_hand_with_traffic_and_parked()
+	test_on_route()
 	test_winding_left_hand_slope_water_and_takeover()
 	test_rescue_during_parking()
 	test_shunt_during_pull_off()
@@ -124,6 +125,42 @@ func _build_winding_sloped_network(side := "left") -> Network:
 		],
 	})
 	return net
+
+
+# A service is closest to a spur with no exit. A through driver can stop
+# beside the same service without ever leaving the route.
+func test_on_route() -> void:
+	for side in ["right", "left"]:
+		var x := 18.0 if side == "right" else -18.0
+		var net := Network.new()
+		var lane := {"width": 3.66, "clear": 12.0, "speed": 18.0, "enter": true, "leave": true}
+		net.setup({"side": side, "lanes": [
+			lane.merged({"road":0, "next":[1,2], "points":[0,0,0, 0,0,-100]}),
+			lane.merged({"road":0, "next":[], "points":[0,0,-100, 0,0,-400]}),
+			lane.merged({"road":1, "next":[], "points":[0,0,-100, x,0,-140, x,0,-300]}),
+		]})
+		var ground := TestGround.new()
+		var traffic := Traffic.new()
+		traffic.setup(net,7)
+		traffic.ground = ground
+		var driver := Driver.new()
+		driver.setup(ground,traffic)
+		driver.place(net.point(0,30.0),0.0)
+		var at := Vector3(x,0,-210)
+		var goal := net.point(1,260.0)
+		var plan := driver.route_to(goal)
+		check(driver.go(goal), side + ": reachable main road")
+		var opts := {"from_lane":0, "from_s":30.0}
+		var any := Parking.turnout(net,ground,traffic,driver.kind,driver._half,at,opts)
+		check(any.get("lane",-1) == 2,side + ": unfiltered service on the spur")
+		var none := driver.pull_in(at, {"on_route":{}})
+		check(not none.ok and driver.parking_state() == "",side + ": no route cannot start a pull-in")
+		if none.ok: driver.cancel_pull_in(goal)
+		var near := driver.pull_in(at, {"on_route":driver.route_to(net.point(1,40.0)), "search_radius":25.0})
+		check(not near.ok and driver.parking_state() == "", side + ": cannot rejoin beyond the goal")
+		if near.ok: driver.cancel_pull_in(goal)
+		var res := driver.pull_in(at, {"on_route":plan,"continue_to":goal})
+		check(res.ok and res.stop.lane == 1 and res.stop.join_lane == 1,side + ": through car pulls in along its route")
 
 
 func test_straight_right_hand_with_traffic_and_parked() -> void:
