@@ -100,10 +100,10 @@ In a five-section headless check with Godot 4.7.2, retained static memory after 
 
 ### Photographed asphalt on a profile
 
-A profile can use the same `streets/worn.gd` survey as a car park or town. The existing profile lane shader still supplies the anti-aliased markings. One optional texture array supplies the variations in the asphalt beneath the paint. Load it once per road, outside the section loop.
+A profile can use the same `landscape/worn.gd` survey as a car park or town. Existing users of `streets/worn.gd` keep the same API. The existing profile lane shader still supplies the anti-aliased markings. One optional texture array supplies the variations in the asphalt beneath the paint. Load it once per road, outside the section loop.
 
 ```gdscript
-var wear := preload("res://addons/anka_world/streets/worn.gd").new()
+var wear := preload("res://addons/anka_world/landscape/worn.gd").new()
 if wear.open(surface_survey):
     road.look.road_wear = wear
     road.look.wear_start = 13000.0
