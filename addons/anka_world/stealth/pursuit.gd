@@ -78,6 +78,23 @@ func evaluate(outfit: String, signs: Array, blend := 0.0) -> Dictionary:
 	return {"score": score, "reason": reason}
 
 
+func state() -> Dictionary:
+	return {"peak": _peak, "duration": _duration, "left": _left,
+		"described": _described.duplicate(), "outfit": _outfit, "wanted": _wanted}
+
+
+func restore(data: Dictionary) -> void:
+	capture()
+	_peak = maxi(0, int(data.get("peak", 0)))
+	_duration = maxf(0, float(data.get("duration", 0)))
+	_left = clampf(float(data.get("left", 0)), 0, _duration)
+	_outfit = str(data.get("outfit", ""))
+	if _outfit != "": _wanted = maxf(0, float(data.get("wanted", 0)))
+	var timers: Dictionary = data.get("described", {})
+	for id: String in timers:
+		_described[id] = maxf(0, float(timers[id]))
+
+
 func capture() -> void:
 	_left = 0
 	_duration = 0

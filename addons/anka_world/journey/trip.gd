@@ -770,6 +770,11 @@ func format_money(amount: int) -> String:
 		body = "%d" % abs_v
 	else:
 		body = ("%d.%0" + str(dec) + "d") % [abs_v / unit, abs_v % unit]
+	var group := str(cur.get("group", ""))
+	if group != "":
+		for i in range(body.get_slice(".", 0).length() - 3, 0, -3):
+			body = body.insert(i, group)
+		if bool(cur.get("suffix", false)) and sym != "" and not sym.begins_with(" "): sym = " " + sym
 	return (neg + body + sym) if bool(cur.get("suffix", false)) else (neg + sym + body)
 
 

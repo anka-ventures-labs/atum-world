@@ -84,6 +84,11 @@ var cracks: Array[Vector4] = []
 var flat := {}
 ## False for a game in which a car always drives on, however slowly.
 var mortal := true
+## Opt-in gameplay estimate. Only heavy blunt strikes count, never a scrape.
+var blunt_stall_joules := 0.0
+var blunt_joules := 0.0
+var stalled: bool:
+	get: return blunt_stall_joules > 0 and blunt_joules >= blunt_stall_joules
 var _k := [] # five faces, what was pressed at each place of each
 var _field := PackedFloat32Array() # x, y, z, w of each place of the grid
 var _picture: ImageTexture3D
@@ -113,6 +118,7 @@ func enable_sections() -> void:
 
 ## Whole again.
 func heal() -> void:
+	blunt_joules = 0.0
 	_prefix.clear()
 	_start = 0
 	_picture = null
@@ -132,13 +138,14 @@ func heal() -> void:
 	changed.emit()
 
 
-func whole() -> bool: return _field.is_empty() and gone.is_empty() and cracks.is_empty() and flat.is_empty()
+func whole() -> bool: return blunt_joules == 0 and _field.is_empty() and gone.is_empty() and cracks.is_empty() and flat.is_empty()
 
 
 ## For a saved game, and back.
 func state() -> Dictionary:
 	if whole(): return {}
 	var out := {"pressed": _k.duplicate(true), "depth": depth.duplicate(), "gone": gone.keys(), "cracks": cracks.duplicate(), "flat": flat.keys()}
+	if blunt_joules > 0: out.blunt_joules = blunt_joules
 	if rails != Vector4.ZERO: out.rails = rails
 	if sections and sections.work>0.: out.sections = sections.state()
 	return out
@@ -147,6 +154,7 @@ func state() -> Dictionary:
 func restore(from: Dictionary) -> void:
 	heal()
 	if from.is_empty(): return
+	blunt_joules = from.get("blunt_joules", 0.0)
 	var pressed: Array = from.get("pressed", [])
 	# A grid of another size is that of another car, or of the same after its model changed.
 	if pressed.size() == 5 and range(5).all(func(i): return pressed[i].size() == _k[i].size()):
@@ -179,9 +187,14 @@ func hit(blow: Dictionary, place: Transform3D) -> Dictionary:
 			for i in form.panes.size():
 				var pane: Dictionary = form.panes[i]
 				if (pane.box.get_center() - source).normalized().dot(pane.normal) < 0.0 and blow.get("share", 0.0) > (0.12 if pane.what == "tempered" else 0.4): _lose(i, came)
-		"blunt": came.crush = _point(at, way, energy, came)
+		"blunt":
+			came.crush = _point(at, way, energy, came)
+			if blunt_stall_joules > 0 and not stalled and energy >= 60.0:
+				# Cap credit at half a threshold so one hit alone cannot cut drive.
+				blunt_joules += minf(energy, blunt_stall_joules * 0.5)
+				came.stalled = stalled
 		_: _point(at, way, energy, came, true)
-	if came.crush > 0.0 or came.broke or came.flat: changed.emit()
+	if came.crush > 0.0 or came.broke or came.flat or came.has("stalled"): changed.emit()
 	return came
 
 
@@ -751,7 +764,7 @@ func limits() -> Dictionary:
 		out.drag += by.length() * 3.0
 		if form.wheels[key].at.z < 0.0: out.pull += clampf(-signf(form.wheels[key].at.x) * by.z * 0.4, -0.1, 0.1)
 	out.drag = minf(out.drag, MOST)
-	out.dead = mortal and depth[FRONT] > ENDS
+	out.dead = stalled or (mortal and depth[FRONT] > ENDS)
 	return out
 
 

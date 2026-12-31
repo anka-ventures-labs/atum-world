@@ -1,5 +1,13 @@
 # Change log
 
+## Cutscene staging, cooling and saved searches · 31 December 2026
+
+Atum World gained staged shots with host-supplied actors, frames, words and cues. A stage owns its own lens, bars, curtain and optional three-light rig. Natural completion and confirmed or immediate skip release the controls before reporting the outcome. The shot language and timing come from Veil's game cinema. Portrait lighting is an independent implementation using native lamps.
+
+Living street wrecks share one cooling circuit across road and free chassis. Save data keeps thermal state separate from mechanical power. Heavy blunt damage can stall a car even with `mortal` disabled when the host supplies a threshold. The effect uses white steam only. Pursuit now snapshots searches and outfit memory. Trip accepts optional whole-digit grouping.
+
+Serial Godot 4.7.2 headless checks passed for staging, steam, gameplay, trip (89 checks), vehicle swaps, fighting, scripts (316 scripts and 108 shaders), cooling and street flight. The module scan passed with 43 modules. The additional street6 check failed three bumper-cover assertions on both the original and changed code. The current body paint mesh has 79,103 triangles versus the 109,201 required by the existing fascia split. Keep that separate asset issue open. No rendered judgement or full parallel run.
+
 ## Taking and riding vehicles · 31 December 2026
 
 Atum World now swaps a stopped traffic vehicle or a standing one into Ride, with parked returns, livery and damage snapshots. Life suppresses claimed slots across refreshes. The starter supplies returned hulls and restores the model before damage. Cabinless cars, buses and two-wheelers use exterior cameras. Player fits the seat, steering and foot contacts from the scooter sheet. Wrecks keeps the bike on the ground and emits a handoff through Ride for the host's fall controller.

@@ -558,6 +558,7 @@ func rescue(to := Vector3.INF) -> void:
 func step(dt: float, wish := Vector2.ZERO, hand := false, rain := 0.0, walker := Vector3.INF, people := []) -> void:
 	var left := minf(dt, 0.1)
 	if left <= 0.0: return
+	if wrecks and wrecks.living: wrecks.thermal(self, left, wish.y if seated and not hand else 0.0)
 	var all := people.duplicate()
 	# Nobody brakes for whoever walks under a bridge.
 	if not seated and walker != Vector3.INF and not town.footing.below(walker): all.append({"at": walker, "radius": 0.4})

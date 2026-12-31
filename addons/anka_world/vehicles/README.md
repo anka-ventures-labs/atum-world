@@ -1,5 +1,22 @@
 # vehicles
 
+## Steam and blunt stalls
+
+A controller using [living street damage](../streets/README.md) owns cooling
+and steam automatically. For a standalone circuit add a `steam.gd` instance
+to the world and call `vent(loop, car.global_transform)` after stepping Cooling.
+`Steam.strength(loop)` estimates flow from a wet puncture, excess temperature
+or the sustained visual gag of a blunt stall. It places 36 soft white, rising
+CPU particles at the transformed radiator probe. No ignition, blast or damage
+is produced by the effect. Particle cost and appearance need rendered review.
+
+Set `wreck.blunt_stall_joules` to opt in. Example gameplay estimates use 450 J
+and three 150 J strikes. A blunt hit below 60 J contributes nothing and one
+strike contributes at most half the threshold. A stall cuts drive independently
+of `mortal` without fabricating frontal crush or a coolant leak. Save and restore
+with the same threshold. `wreck.heal()` clears accumulated work and the circuit.
+See `tests/anka_steam.gd` for a lane driver, flight, parked return and bus.
+
 ## Structural vehicle physics 12.0
 
 The [frame tests](../../../tools/impact/README.md#structural-vehicle-physics-120) combine these options. Existing cars keep their previous behaviour until the controller opts in. See `vehicle()` in `tools/impact/block_run.gd` for the setup.

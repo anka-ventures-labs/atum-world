@@ -221,6 +221,22 @@ The lane solver resumes when the car rests upright on at least three wheels. It 
 
 `wrecks.state()` includes the player's running gear. Restore with `wrecks.restore(saved, ride.folder)` after joining the ride with the same model. A loaded car and loose wheels start at rest. The wheel bodies reappear when restoring with the car in the scene tree. Older saves still load. Ordinary traffic keeps damage only until it leaves. `ride.rescue()` repairs the player car.
 
+Living damage includes [cooling and steam](../vehicles/README.md#steam-and-blunt-stalls).
+Before joining, optionally set `wrecks.electric = func(folder): return ...`
+to select the electric circuit per model. Without a callback the sheet's
+`electric` flag defaults to true. Rider sheets skip cooling. For a repeated
+heavy-strike stall set `wrecks.blunt_stall_joules` before the first wreck.
+Zero leaves this rule disabled. Keep these settings the same across reloads.
+
+Call `ride.step(dt, wish)` once per physics tick and then `wrecks.sync(ride)`.
+Ride steps each circuit once, including in flight. The free chassis borrows
+the circuit and returns it before retiring. Lane drive gets the thermal factor
+once on top of remaining mechanical power. Traffic demand is estimated from
+requested acceleration, free-body demand from drive force at 8 m/s² full pull.
+Only visible close models get a plume. `wrecks.snapshot(id)` stores the live
+circuit separately from the landed gear so it continues cooling after landing.
+Restore Ride before Wrecks and use `wrecks.heal(id)` for a full repair.
+
 This option also enables `ride.traffic.watch_wrecks`. Approaching drivers allow another half second of braking distance for a loose traffic car moving below 0.5 m/s. If stopping is impossible they exchange momentum at first contact. They still follow their lanes. In `tests/anka_street6.gd` a driver approaching at 17 m/s brakes clear at 34 m and strikes the obstruction at 11 m. The same generated towns as above also work with this test. Three shared Linux headless runs took 18–45 ms for a warm launch and damage call. That timing includes scheduling delays and can exceed a frame.
 
 **Ordinary road damage.** With the default settings a wall impact at about 40 km/h disables the car. `ride.stuck`

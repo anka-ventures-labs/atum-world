@@ -58,6 +58,7 @@ What stands, grows, moves or is met, each for itself.
 | [reacting](reacting/README.md) | People who feel it when they are hit |
 | [roadside](roadside/README.md) | What stands along streets, on beaches and in parks, including breakaway fixtures |
 | [shore](shore/README.md) | Sand that was walked on, and what the tide left |
+| [staging](staging/README.md) | Cut and moving cameras, cast blocking, timed dialogue and portrait lighting |
 | [stones](stones/README.md) | Scanned stones laid where a place has them |
 | [vegetation](vegetation/README.md) | Wild plants and litter near the eye, from a map of cover |
 | [vehicles](vehicles/README.md) | Whole cars, drawn, lit, sprung and driven |

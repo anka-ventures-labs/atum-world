@@ -14,9 +14,10 @@ func check(ok: bool, what: String) -> void:
 
 
 func pursuit() -> void:
-	var search := Pursuit.new({"cooling": {"hidden": 2, "sheltered": 4},
+	var rules := {"cooling": {"hidden": 2, "sheltered": 4},
 		"wanted_seconds": 3, "wanted_from": 2, "remember_seconds": 8,
-		"weights": {"wanted": 0.9, "recognised": 0.5, "rush": 0.2, "alarm": 1}})
+		"weights": {"wanted": 0.9, "recognised": 0.5, "rush": 0.2, "alarm": 1}}
+	var search := Pursuit.new(rules)
 	search.alert(4, 16, "red", 1)
 	check(not search.wanted("red"), "early chapters allow recognition only")
 	search.alert(4, 16, "red", 2)
@@ -36,6 +37,29 @@ func pursuit() -> void:
 	search.alert(3, 9, "red", 2)
 	search.capture()
 	check(search.level() == 0 and search.evaluate("red", []).score == 0.0, "capture clears memory")
+	search.alert(3, 9, "blue", 1)
+	search.tick(1, false)
+	search.alert(3, 9, "red", 2)
+	search.tick(1, false)
+	var saved := search.state()
+	var copy := Pursuit.new(rules)
+	copy.restore(JSON.parse_string(JSON.stringify(saved)))
+	check(copy.level() == 3 and copy.wanted("red") and not copy.wanted("blue"), "restored active warrant")
+	check(copy.state().left == 8 and copy.evaluate("blue", []).reason == "recognised", "earlier description retained")
+	for i in 8:
+		search.tick(1, false)
+		copy.tick(1, false)
+		check(copy.state() == search.state() and copy.level() == search.level(), "matching countdown %s" % i)
+		check(copy.wanted("red") == (i == 0), "warrant expired on schedule")
+		check((copy.evaluate("blue", []).score > 0) == (i < 5), "old outfit expiry")
+	check(copy.level() == 0 and saved.described.red == 7, "clear, no snapshot alias")
+	copy.restore(saved)
+	copy.tick(1, false)
+	check(saved.described.red == 7, "restore does not share timers")
+	copy.restore({"left": 3, "peak": 2})
+	check(copy.level() == 0 and not copy.wanted("red"), "missing duration safe")
+	copy.restore({})
+	check(copy.state() == Pursuit.new(rules).state(), "empty save clears previous search")
 	# A sensor scores overlapping equipment faults without a disguise or story.
 	var sensor := Pursuit.new({"weights": {"hot": 0.25, "loud": 0.6}})
 	check(is_equal_approx(sensor.evaluate("", ["hot", "loud"]).score, 0.7), "sensor fusion")

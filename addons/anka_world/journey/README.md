@@ -7,6 +7,12 @@ Pure data-driven travel simulation and stop progression: biological needs, a spe
 - `trip.gd`: `RefCounted` simulation state (`step`, `route_clock`, `consume`, `apply_order`, `sleep`, `start_charge`, `service_restroom`, `rescue_power`, `simulate_leg`, `snapshot`, `restore`).
 - `line.gd`: `RefCounted` line of stops, steps, and contextual lessons (`configure`, `tick`, `look`, `holds`, `apply`, `did`, `current_stop`, `current_step`, `current_lesson`, `complete_stop`, `complete_step`, `set_lessons_enabled`, `format_actions`, `snapshot`, `restore`).
 
+`trip.format_money(amount)` accepts integer minor units. Optional
+`currency.group` separates groups of three whole digits and puts a space
+before a nonempty suffix. The sign remains first and the decimal point and
+fraction are unchanged. Omit the separator or use an empty string to keep
+the original spacing and ungrouped digits.
+
 ## Usage
 
 ```gdscript

@@ -31,6 +31,8 @@ Blend removes that fraction of the score unless a weight reaches
 The host decides what can be seen at each distance and what score warrants action.
 
 Tick time and storage scale with remembered outfits. Evaluation builds a small
-set per call. Sample at observer decision time. There is no pathfinding,
-dialogue or persistence. `tests/anka_gameplay.gd` also drives a sensor alarm
+set per call. Sample at observer decision time. Save `state()` and call `restore(data)` on a search with the same rules.
+This replaces the peak, duration, seconds left, per-outfit description timers,
+marked outfit and warrant seconds. Missing fields use empty defaults. The host
+persists observers, navigation and dialogue separately. `tests/anka_gameplay.gd` also drives a sensor alarm
 with no outfit or chapters.

@@ -23,6 +23,7 @@ func check(good: bool, what: String) -> void:
 
 
 func _initialize() -> void:
+	test_money()
 	test_packed_meals()
 	test_coastal_ev()
 	test_leaving_charger()
@@ -31,6 +32,19 @@ func _initialize() -> void:
 	if ok:
 		print("ANKA TRIP OK, %d checks" % checks)
 	quit(0 if ok else 1)
+
+
+func test_money() -> void:
+	var t := Trip.new({"currency": {"symbol": "₫", "minor_unit": 1, "decimals": 0, "suffix": true, "group": "."}})
+	var cases := {0: "0 ₫", 500: "500 ₫", 500000: "500.000 ₫", 1250000: "1.250.000 ₫", -25000: "-25.000 ₫"}
+	for amount in cases:
+		check(t.format_money(amount) == cases[amount], "grouped suffix %d" % amount)
+	t.rules.currency.group = ""
+	check(t.format_money(-1250000) == "-1250000₫", "empty separator keeps legacy suffix")
+	t.configure({})
+	check(t.format_money(-150000005) == "-$1500000.05", "default ungrouped")
+	t.rules.currency.group = ","
+	check(t.format_money(-150000005) == "-$1,500,000.05", "group only the whole part")
 
 
 func test_coastal_ev() -> void:
