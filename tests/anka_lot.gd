@@ -3,6 +3,7 @@ extends SceneTree
 const Lot := preload("res://addons/anka_world/streets/lot.gd")
 const Walks := preload("res://addons/anka_world/walking/ground.gd")
 const Parked := preload("res://addons/anka_world/streets/lot_cars.gd")
+const Car := preload("res://addons/anka_world/vehicles/car.gd")
 const Distant := preload("res://addons/anka_world/vehicles/distant.gd")
 var spare := OS.get_temp_dir().path_join("anka_lot_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()])
 var failed := false
@@ -85,8 +86,41 @@ func _initialize():
 	highway()
 	forms()
 	again()
+	street()
 	if not failed: print("ANKA LOT OK")
 	quit(1 if failed else 0)
+
+
+# Nine yards along two kilometres: all of their ground is drawn, in pieces none of which is so long that its middle is out of sight from its end, and one may go wherever one of them is.
+func street() -> void:
+	var yards := range(9).map(func(i): return Rect2(-1000 + i * 240, i * 7, 60, 12))
+	var file := FileAccess.open(spare, FileAccess.WRITE)
+	var one := {"kind": "ground", "finish": "asphalt", "at": [], "normal": [], "lay": [], "tone": [], "index": []}
+	for box in yards:
+		var piece := slab("ground", "asphalt", box, 0.0)
+		for i in piece.index: one.index.append(i + one.at.size())
+		for key in ["at", "normal", "lay", "tone"]: one[key].append_array(piece[key])
+	var rings := yards.map(func(box): return ring(box))
+	# A pit in the fourth.
+	rings.append(ring(Rect2(-275, 25, 2, 2)))
+	file.store_string(JSON.stringify({"meshes": [one], "stalls": [], "walk": rings, "drive": rings, "ground": rings}))
+	file.close()
+	var lot := Lot.new()
+	root.add_child(lot)
+	check(lot.open(spare), "a street is not read")
+	DirAccess.remove_absolute(spare)
+	var area := 0.0
+	for node in lot.get_children():
+		check(String(node.name).begins_with("ground_asphalt") and maxf(node.get_aabb().size.x, node.get_aabb().size.z) <= Lot.PIECE + 60.0, "%s is too long" % node.name)
+		var arrays: Array = node.mesh.surface_get_arrays(0)
+		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0, index.size(), 3): area -= (at[index[i + 1]] - at[index[i]]).cross(at[index[i + 2]] - at[index[i]]).y * 0.5
+		check(node.material_override == lot.get_child(0).material_override, "one look for all pieces")
+	check(lot.get_child_count() >= 6 and absf(area - 9 * 60 * 12) < 0.5, "%d pieces, %.1f square metres" % [lot.get_child_count(), area])
+	for box in yards: check(lot.drives(box.get_center().x, box.get_center().y, 1.0) and not lot.drives(box.end.x + 30, box.get_center().y), "driving in the yard at %.0f" % box.position.x)
+	check(not lot.walks(-274, 26) and not lot.walks(-275.2, 26, 0.3) and lot.walks(-276, 26, 0.3), "the pit")
+	lot.free()
 
 
 # Every car of the shelf has a copy of the same size and its wheels on the ground.
@@ -104,6 +138,15 @@ func light_copies() -> void:
 		# Mirrors on arms may reach out before a bus.
 		check(size.size() == 3 and box.size.z > size[0] - 0.1 and box.size.z < size[0] + (0.4 if size[0] > 6.0 else 0.1), "%s has a copy of another length: %.2f, not %s" % [folder, box.size.z, size])
 		check(size.size() == 3 and mesh.surface_get_array_index_len(0) / 3 < 16000, "%s is no light copy: %d triangles" % [folder, mesh.surface_get_array_index_len(0) / 3])
+		# The fleet now stores mid and far, with a separate hull for shadows.
+		var mid = distant.models[folder].mid
+		if mid:
+			var rich: Mesh = mid.multimesh.mesh
+			check(mesh.surface_get_array_index_len(0) < rich.surface_get_array_index_len(0) * 0.5, folder + " is hardly simpler far off")
+			check(rich.get_aabb().size.distance_to(box.size) < 0.3, folder + " changes size far off")
+		var made := mesh.surface_get_arrays(0)
+		var feet := Array(made[Mesh.ARRAY_INDEX]).filter(func(i): return made[Mesh.ARRAY_VERTEX][i].y < 0.1).size()
+		check(feet > 12, folder + " has lost its wheels far off")
 	for turn in 2:
 		distant.begin()
 		for i in 30 - turn * 20: distant.put(folders[0], Transform3D(Basis.IDENTITY, Vector3(i * 3.0, 0, 0)), Color("#804020"))
@@ -139,6 +182,7 @@ func standing(rows: Array) -> void:
 	cars.near = 12.0
 	cars.setup(rows, kinds)
 	# The light ones, both the richer copy a few steps away and the lightest beyond. Or their shadows.
+	for i in cars.cars.size(): cars.cars[i].paint = "#%02x3040" % (i * 20)
 	var drawn := func(shades := false) -> int:
 		var nodes := ["shade", "plain"] if shades else ["node", "mid"]
 		return cars.distant.models.values().reduce(func(sum, model): return sum + nodes.reduce(func(n, name): return n + (model[name].multimesh.visible_instance_count if model[name] else 0), 0), 0)
@@ -160,7 +204,11 @@ func standing(rows: Array) -> void:
 			check(drawn.call(true) == rows.size(), "%d shadows for %d cars, %d of them whole" % [drawn.call(true), rows.size(), cars.shown.size()])
 		check(cars.shown.size() == turn[1], "%d whole cars from %s" % [cars.shown.size(), turn[0]])
 		check(drawn.call(true) == rows.size(), "each throws one shadow")
-		for i in cars.shown: check(cars.cars[i].body.origin.distance_to(turn[0]) < 14.5, "a far one is whole")
+		for i in cars.shown:
+			check(cars.cars[i].body.origin.distance_to(turn[0]) < 14.5, "a far one is whole")
+			check(cars.shown[i].visible and cars.shown[i].position.is_equal_approx(cars.cars[i].at.origin) and cars.shown[i].body.finishes.paint.get_shader_parameter("pigment") == Color(cars.cars[i].paint), "a car that stood elsewhere before is in its old place or paint")
+		var idle: int = cars._spare.values().reduce(func(sum, some): return sum + some.size(), 0)
+		check(idle <= cars.whole * 2 and cars.get_children().filter(func(node): return node is Car and node.visible).size() == cars.shown.size(), "%d idle, and some are seen" % idle)
 	check(richer > 0, "nobody a few steps away is the richer copy")
 	for row in cars.cars:
 		var at: Vector3 = row.body.origin
@@ -274,10 +322,15 @@ func highway() -> void:
 	check(not tight.blocked(p, 0.245), "caught between two cars, %.2f m out" % (p.x - 900.0))
 	# Rows without a stall, and nothing whole beyond `reach`. What is gone is not held.
 	tight.near = 26.0
+	tight.cast = 30.0
 	tight.reach = 10.0
 	tight.setup([{"at": Transform3D(Basis(), Vector3(900, 0, 0)), "model": 0}, {"at": Transform3D(Basis(), Vector3(915, 0, 0)), "model": 1}], kinds)
 	for i in 4: tight.sync(Vector3(900, 1.6, 0))
 	check(tight.cars.size() == 2 and tight.shown.keys() == [0], "%d cars without a stall, whole ones %s" % [tight.cars.size(), tight.shown.keys()])
+	var drawn_fine: Dictionary = tight.distant.models[tight.cars[0].folder]
+	var thin: MultiMeshInstance3D = drawn_fine.plain
+	check(tight.distant.models.values().reduce(func(n, model): return n + model.plain.multimesh.visible_instance_count, 0) == 1, "one shadow within reach")
+	check(drawn_fine.node.cast_shadow == 0 and thin.cast_shadow == 3 and thin.multimesh.mesh.surface_get_array_len(0) < drawn_fine.node.multimesh.mesh.surface_get_array_index_len(0) * 0.6, "a shadow as heavy as the car")
 	tight.sync(Vector3(890.5, 1.6, 0))
 	check(tight.shown.keys() == [0], "gone before `reach`")
 	tight.sync(Vector3(889.5, 1.6, 0))

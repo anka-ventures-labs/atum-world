@@ -24,6 +24,7 @@ func _initialize():
 	var bank := func(_x: float, z: float) -> float: return 10.0 - 0.6 * z
 	place(rows, flat, 0.0, {})
 	place(rows, bank, atan(0.6), {"buried": 0.5, "tones": [Color("404040")], "tide": 9.0, "cell": 200.0})
+	ownership()
 	drowned()
 	packs()
 	if not failed: print("ANKA STONES OK")
@@ -115,9 +116,37 @@ func packs() -> void:
 	two.open(PACK)
 	check(two._kinds.size() == 5 and one._kinds.size() == 4, "a pack is not changed by the next")
 	DirAccess.remove_absolute(spare.path_join("boulder_01.webp.bin"))
+	check(Stones._reopen(spare).is_empty(), "an incomplete return is refused too")
 	Stones._read.erase(spare)
 	check(Stones._load(spare).is_empty(), "a broken pack is refused")
 	for file in DirAccess.get_files_at(spare): DirAccess.remove_absolute(spare.path_join(file))
 	DirAccess.remove_absolute(spare)
 	one.free()
 	two.free()
+
+
+# A second heap shares the full scans while it lives. Once both heaps are gone
+# only the expensive mesh builds remain. A later visit reloads the pictures.
+func ownership() -> void:
+	var first := Stones.new()
+	var second := Stones.new()
+	check(first.open(PACK) and second.open(PACK), "open two heaps")
+	var held: Array[WeakRef] = []
+	var meshes := {}
+	for name in first._kinds.keys():
+		meshes[name] = weakref(first.mesh(name))
+		check(is_same(first.mesh(name), second.mesh(name)), "two heaps share geometry")
+		for key in ["colour", "relief"]:
+			check(is_same(first._kinds[name][key], second._kinds[name][key]), "two heaps share %s" % key)
+			held.append(weakref(first._kinds[name][key]))
+	check(held.size() == 10, "five colours and five reliefs")
+	first.free()
+	check(held.all(func(item): return item.get_ref() != null), "last heap still has every scan")
+	second.free()
+	check(held.all(func(item): return item.get_ref() == null), "no pictures kept after both heaps leave")
+	var later := Stones.new()
+	check(later.open(PACK) and later._kinds.size() == 5, "reopen the same bank on a later visit")
+	for name in meshes:
+		check(is_same(later.mesh(name), meshes[name].get_ref()), "no repeated work building levels of detail")
+		check(later._kinds[name].colour != null and later._kinds[name].relief != null, "pictures reloaded")
+	later.free()

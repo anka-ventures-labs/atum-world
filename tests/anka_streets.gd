@@ -30,15 +30,19 @@ func run(work: String) -> void:
 		check(town.credit() == "Nobody, it is invented", "whoever drew the map is named")
 		await loading(town)
 		ground(town)
-		if name == "town_right": walking(town)
+		if name == "town_right":
+			walking(town)
+			routing(town)
 		for load in [[12, []], [26, [BIKE.merged({"share": 2.0})]]]: driving(town, name, load[0], load[1])
 		manners(town)
 		crowded(town, name)
 		carried(town, name)
+		own_ground(town)
 		town.queue_free()
 		await process_frame
 	joined(work)
 	enclosed(work)
+	from_bytes(work)
 	forked()
 	bends()
 	parked()
@@ -110,6 +114,61 @@ func enclosed(work: String) -> void:
 	town.free()
 
 
+# Town + Footing + Network + Sheet opened from in-memory bytes (no MEMFS town files on web) across two distinct towns.
+func from_bytes(work: String) -> void:
+	const Sheet := preload("res://addons/anka_world/streets/sheet.gd")
+	for name in ["town_right", "town_yard"]:
+		var dir := work.path_join(name)
+		var got := Town.read_from_bytes("res://virtual/" + name,
+			FileAccess.get_file_as_string(dir.path_join("town.json")),
+			FileAccess.get_file_as_bytes(dir.path_join("levels.bin")),
+			FileAccess.get_file_as_bytes(dir.path_join("walls.bin")))
+		check(not got.is_empty(), name + " read_from_bytes opens without disk folder")
+		var t := Town.new()
+		check(t.take(got), name + " takes byte-read town")
+		var net := Network.new()
+		var loader := Network.Loader.begin_bytes(net, FileAccess.get_file_as_bytes(dir.path_join("network.json")))
+		while not loader.step(0): pass
+		check(loader.ok, name + " network parsed from bytes")
+		t.set_network(net)
+		check(t.network() == net, name + " town.network() returns preloaded network")
+		check(t.network() == net, name + " P2 e: town.network() still returns preloaded network on second call")
+		if name == "town_yard":
+			var spot := t.footing.standing(Vector3(52, 0, -52))
+			check(spot.is_finite() and (spot.x < 10 or spot.x > 95 or spot.z > -20 or spot.z < -82), "byte-read footing finds streets without network.json on disk: %s" % spot)
+		var sheet := Sheet.new()
+		sheet.set_colours(JSON.stringify({"sections": {"s_0_0": [0, 0, 0.0]}, "light": {}}), PackedByteArray())
+		sheet.dress(t)
+		check(sheet.picture("s_0_0") == null and sheet._rows.has("s_0_0"), name + " sheet accepts in-memory colours")
+		t.free()
+	# P2 d: Footing.open_from_bytes() must not erase slope.y in the caller's plan.
+	const Footing := preload("res://addons/anka_world/streets/footing.gd")
+	var plan_d := {
+		"version": 1, "kerb": 0.1, "cell": 2.0, "section": 32.0, "sections": [],
+		"slope": {"x": 0.0, "z": 0.0, "columns": 2, "rows": 2, "cell": 10.0, "y": [1.0, 2.0, 3.0, 4.0]},
+	}
+	var f1 := Footing.new()
+	f1.open_from_bytes(plan_d, "res://virtual/d", PackedByteArray(), PackedByteArray())
+	check(plan_d.slope.has("y") and plan_d.slope.y.size() == 4, "P2 d: Footing mutated caller's plan.slope by erasing y")
+	var f2 := Footing.new()
+	f2.open_from_bytes(plan_d, "res://virtual/d", PackedByteArray(), PackedByteArray())
+	check(absf(f1.base(5.0, 5.0) - 2.5) < 0.01 and absf(f2.base(5.0, 5.0) - 2.5) < 0.01, "P2 d: second Footing from same plan lost heights (%s vs %s)" % [f1.base(5.0, 5.0), f2.base(5.0, 5.0)])
+	# P2 g: Town.read_from_bytes() with slope.over == "land" must refuse clearly without land_bytes, and succeed when given land_bytes.
+	var vals := PackedByteArray()
+	vals.resize(4 * 4 * 2 + 3 * 3)
+	vals.encode_s16(0, 0)
+	var land_bin := vals.compress(FileAccess.COMPRESSION_DEFLATE)
+	var land_town_json := JSON.stringify({
+		"version": 1, "kerb": 0.1, "cell": 2.0, "section": 32.0, "sections": [],
+		"slope": {"over": "land", "x": -4.0, "z": -4.0, "columns": 4, "rows": 4, "cell": 2.0},
+		"land": {"file": "land.bin", "cell": 2.0, "x": -4.0, "z": -4.0, "columns": 4, "rows": 4, "unit": 0.25, "first": 7.5},
+	})
+	var refused := Town.read_from_bytes("res://virtual/land_missing", land_town_json, PackedByteArray(), PackedByteArray())
+	check(refused.is_empty(), "P2 g: read_from_bytes() with slope.over=='land' and no land_bytes must return {}")
+	var accepted := Town.read_from_bytes("res://virtual/land_ok", land_town_json, PackedByteArray(), PackedByteArray(), land_bin)
+	check(not accepted.is_empty() and accepted.has("land") and absf(accepted.footing.base(0.0, 0.0) - 7.5) < 0.01, "P2 g: read_from_bytes() with land_bytes must populate land and footing")
+
+
 func loading(town: Town) -> void:
 	town.reach = 70.0
 	var at := Vector3(80, 0, 0)
@@ -164,6 +223,19 @@ func ground(town: Town) -> void:
 		if absf(top - y) > 0.012: off += 1
 	# One in a hundred may lie on the very edge of a kerb.
 	check(tried > 250 and off <= 4, "feet and picture agree, %d of %d do not" % [off, tried])
+
+
+# A place with ground of its own: feet and wheels go by what it says, up to its edge, and by the town's again once it is gone.
+func own_ground(town: Town) -> void:
+	var at := Vector3(-20, 0, 15)
+	var was := [town.footing.kind(at.x, at.z), town.footing.base(at.x, at.z), town.footing.base(at.x - 11, at.z)]
+	town.footing.places.append({"at": Rect2(-30, 5, 20, 20), "height": func(x: float, z: float) -> float: return 7.0 + 0.1 * (x + 20.0)})
+	check(town.footing.kind(at.x, at.z) == 1 and is_equal_approx(town.footing.floor_height_at(at), 7.0), "a place brings its own ground")
+	var pose := town.footing.ride(Transform3D(Basis.IDENTITY, at), 2.9, 1.6)
+	check(absf(pose.origin.y - 7.0) < 0.01 and absf(pose.basis.x.y - 0.0995) < 0.002, "and a car stands on it, tilted as it is")
+	check(town.footing.level(at, at + Vector3(4, 0, 0), 0.2) and town.footing.base(at.x - 11, at.z) == was[2], "but no farther than it goes")
+	town.footing.places.clear()
+	check(town.footing.kind(at.x, at.z) == was[0] and town.footing.base(at.x, at.z) == was[1], "and takes it along")
 
 
 func walking(town: Town) -> void:
@@ -664,3 +736,49 @@ func _narrower(net: Network) -> void:
 	check(other == 0 and shut > 5, "%d lanes have another room than the long way finds, %d have less" % [other, shut])
 	net.narrow([])
 	check(range(net.lanes.size()).all(func(id): return is_equal_approx(net.lanes[id].clear, whole[id])), "not all room is given back")
+
+
+# Binary-heap A* route() matches optimal Dijkstra cost with and without the admissible heuristic.
+func routing(town: Town) -> void:
+	var net := town.network()
+	var n := net.lanes.size()
+	check(net._inv_max_speed > 0.0, "contiguous town network enables admissible A* heuristic")
+	check(net.route(0, 0) == PackedInt32Array([0]), "route to self returns single lane")
+	var cost_of := func(path: PackedInt32Array) -> float:
+		if path.is_empty(): return INF
+		var total := 0.0
+		for i in range(1, path.size()):
+			var id := path[i]
+			total += net.length(id) / net.lanes[id].speed + (1.5 if net.is_turn(id) else 0.0)
+		return total
+	var saved_inv := net._inv_max_speed
+	var checked := 0
+	for a in range(0, n, maxi(1, n / 6)):
+		for b in range(0, n, maxi(1, n / 6)):
+			net._inv_max_speed = saved_inv
+			var ra := net.route(a, b, 1.9, "car")
+			net._inv_max_speed = 0.0
+			var rd := net.route(a, b, 1.9, "car")
+			var ca: float = cost_of.call(ra)
+			var cd: float = cost_of.call(rd)
+			check((is_inf(ca) and is_inf(cd)) or absf(ca - cd) < 1e-3,
+				"A* matches Dijkstra cost %d->%d (%.3f vs %.3f)" % [a, b, ca, cd])
+			checked += 1
+	net._inv_max_speed = saved_inv
+	check(checked >= 16, "checked %d route pairs" % checked)
+	# O(V+E) Traffic.fits() matches iterative dead-end pruning on every lane.
+	var tr := Traffic.new()
+	tr.setup(net, 1)
+	var k := tr.kind({})
+	var ref_good := {}
+	for i in n:
+		if net.takes(i, k.width, k.as): ref_good[i] = true
+	var fewer := true
+	while fewer:
+		fewer = false
+		for i in ref_good.keys():
+			if net.lanes[i].get("leave", false) or Array(net.lanes[i].next).any(func(nx): return ref_good.has(nx)): continue
+			ref_good.erase(i)
+			fewer = true
+	for i in n:
+		check(tr.fits(i, k) == ref_good.has(i), "Traffic.fits(%d) matches iterative dead-end pruning" % i)

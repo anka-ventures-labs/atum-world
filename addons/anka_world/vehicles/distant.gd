@@ -73,8 +73,19 @@ func _init() -> void:
 	add_child(_foot)
 
 
+## Read the two levels once during frame-budgeted loading. A model may only have a far copy.
+static func kept(folder: String) -> Array:
+	if not FileAccess.file_exists(folder.path_join("sheet.json")) or Folder.wrong(folder) != "": return []
+	var files := Folder.files(folder, "far.glb.bin")
+	if not FileAccess.file_exists(files[0]): return []
+	var sheet := Folder.sheet(folder)
+	var slots := changing(sheet)
+	var mid := richer(folder)
+	return [whole(files, sheet, slots), whole(PackedStringArray([mid]), sheet, slots) if mid else null]
+
+
 ## False if that folder has no far copy. `later`: somebody brings the richer one afterwards, see give().
-func add(folder: String, later := false) -> bool:
+func add(folder: String, later := false, ready := []) -> bool:
 	if models.has(folder): return true
 	if not FileAccess.file_exists(folder.path_join("sheet.json")) or Folder.wrong(folder) != "": return false
 	var files := Folder.files(folder, "far.glb.bin")
@@ -88,7 +99,7 @@ func add(folder: String, later := false) -> bool:
 	node.multimesh.use_custom_data = true
 	node.multimesh.use_colors = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var slots := changing(sheet)
-	node.multimesh.mesh = whole(files, sheet, slots)
+	node.multimesh.mesh = ready[0] if ready else whole(files, sheet, slots)
 	node.material_override = ShaderMaterial.new()
 	node.material_override.shader = Look
 	node.material_override.set_shader_parameter("coat_rough", coat_rough)
@@ -119,7 +130,8 @@ func add(folder: String, later := false) -> bool:
 	var numbers := Car.shaded(sheet)
 	models[folder].foot = null if numbers.is_empty() else Color(_foot.kind(numbers), 0, 0, 0)
 	# A richer copy for those a few steps away, if the folder has one of its own: a taxi does not borrow that of the plain car.
-	if not later and richer(folder): give(folder, whole(PackedStringArray([richer(folder)]), sheet, slots))
+	if ready and ready[1]: give(folder, ready[1])
+	elif not later and richer(folder): give(folder, whole(PackedStringArray([richer(folder)]), sheet, slots))
 	return true
 
 

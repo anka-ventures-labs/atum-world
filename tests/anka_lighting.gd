@@ -138,6 +138,17 @@ func run():
 		check(rig.profile.version == 1 and rig.profile.sun_disc == Rig.DEFAULTS.sun_disc, label + " profile defaults")
 		var follower := ShaderMaterial.new()
 		rig.bind(follower)
+		# A streamed section can bring the same water or pavement material back.
+		var independent := ShaderMaterial.new()
+		for repeat in 24:
+			rig.bind(follower)
+			rig.bind(independent)
+		var bound: Array = rig._still_there()
+		check(bound.size() == 2 and bound.count(follower) == 1 and bound.count(independent) == 1,
+				label + " visiting the same section twice grows the lighting pass")
+		bound.clear()
+		independent = null
+		check(rig._still_there() == [follower], label + " live material after leaving a section")
 		# What nobody else holds any more goes, with its pictures.
 		var spare := ShaderMaterial.new()
 		rig.bind(spare)

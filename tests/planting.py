@@ -47,6 +47,8 @@ PLANTS = {
             "fronds": {"kind": "fan", "count": 14, "length": 1.1, "angle": [80, -30], "droop": 0.4, "blade_length": 0.8, "blades": 20, "stalk": 0.1, "leaflet": 1, "blade": 0.03}},
     "parted": {"form": "palm", "height": 3.0, "vary": 0.06, "crook": 0.03, "reach": 2.4, "stem": [[0, 0.2], [1, 0.12]], "leaf": LEAF, "bark": "bark", "seeds": [3, 5],
                "fronds": {"kind": "fan", "parts": 10, "old": 0.7, "old_tone": [0.3, 0.3, 0.1], "count": 14, "length": 1.1, "angle": [80, -80], "droop": 0.4, "blade_length": 0.8, "blades": 20, "joined": 0.3, "stalk": 0.1, "leaflet": 1, "blade": 0.03}},
+    "skirted": {"form": "palm", "height": 9.0, "reach": 1.8, "stem": [[0, 0.3], [1, 0.15]], "leaf": LEAF, "bark": "bark", "seeds": [6], "skirt": {"count": 16, "length": 1.6, "tone": [0.5, 0.36, 0.2]},
+                "fronds": {"kind": "fan", "count": 14, "length": 1.0, "angle": [80, -30], "droop": 0.4, "blade_length": 0.8, "blades": 20, "stalk": 0.1, "leaflet": 1, "blade": 0.03}},
     "ball": {"form": "bush", "height": 1.0, "reach": 0.5, "bole": 0.02, "twig": 0.25, "twigs": 90, "leaf": LEAF, "bark": "bark", "seeds": [1]},
     "row": {"form": "hedge", "height": 0.8, "reach": 0.25, "bole": 0, "twig": 0.2, "twigs": 40, "leaf": LEAF, "bark": "bark", "seeds": [1]},
 }
@@ -130,6 +132,21 @@ def low(folder):
     assert (canvas.picture()[..., 3] > 0.1).mean() < 0.01, "a pane that crosses itself fills the picture"
 
 
+def uvs(file):
+    """The layouts of the leaves in a plant, near and farther off."""
+    raw = file.read_bytes()
+    long = int.from_bytes(raw[12:16], "little")
+    doc, body, out = json.loads(raw[20:20 + long]), raw[28 + long:], []
+    for mesh in doc["meshes"]:
+        for part in mesh["primitives"]:
+            if doc["materials"][part["material"]]["name"] != "leaf": continue
+            row = doc["accessors"][part["attributes"]["TEXCOORD_0"]]
+            view = doc["bufferViews"][row["bufferView"]]
+            kind = {5126: "<f4", 5123: "<u2", 5131: "<f2"}[row["componentType"]]
+            out.append(np.frombuffer(body, kind, row["count"] * 2, view["byteOffset"]).reshape(-1, 2) / (65535 if kind == "<u2" else 1))
+    return out
+
+
 def plants(folder):
     sheet = folder / "plants.json"
     sheet.write_text(json.dumps({"plants": PLANTS}))
@@ -139,6 +156,31 @@ def plants(folder):
     book = json.loads((folder / "plants/planting.json").read_text())
     for one in (folder / "again").iterdir():
         if one.name.split(".")[0] not in ("far", "far_n", "planting"): assert one.read_bytes() == (folder / "plants" / one.name).read_bytes(), f"{one.name} differs from run to run"
+    # All leaves in one picture: every corner wears what it wore, in the part that its kind has there.
+    names = ["row", "ball", "fan", "round", "feather"]
+    sheet.write_text(json.dumps({"together": {"size": 1536}, "plants": {n: PLANTS[n] for n in names}}))
+    grow.main(sheet, leaves, folder / "together")
+    one, whole = json.loads((folder / "together/planting.json").read_text()), cv2.imread(str(folder / "together/leaves.bin"), cv2.IMREAD_UNCHANGED)
+    assert whole.shape == (1536, 1536, 4) and not list((folder / "together").glob("*.leaf.bin")) and {p["leaf"] for p in one["plants"].values()} == {"leaves.bin"}
+    assert len({tuple(p["cell"]) for p in one["plants"].values()}) == len(names) and len(one["plants"]["row"]["mean"]) == 3
+    for name in names:
+        u, v, size = one["plants"][name]["cell"]
+        own = cv2.imread(str(folder / f"plants/{name}.leaf.bin"), cv2.IMREAD_UNCHANGED)[..., 3].astype(float)
+        got = whole[round(v * 1536):round((v + size) * 1536), round(u * 1536):round((u + size) * 1536), 3].astype(float)
+        assert abs(own.mean() - got.mean()) < 4 and np.abs(cv2.resize(own, got.shape[::-1], interpolation=cv2.INTER_AREA) - got).mean() < 6, (name, "wears another's leaves")
+        for file in (f"{name}_0.glb.bin",):
+            a, b = (uvs(folder / at / file) for at in ("plants", "together"))
+            assert all(np.abs(np.clip(p, 0, 1) * size + (u, v) - q).max() < 2e-4 for p, q in zip(a, b)), (name, "its corners lie elsewhere")
+    # One kind in two shapes, each with its own seed.
+    sheet.write_text(json.dumps({"plants": {"ball": {**PLANTS["ball"], "seeds": [1, 2], "shapes": [{}, {"reach": PLANTS["ball"]["reach"] * 1.7}]}}}))
+    grow.main(sheet, leaves, folder / "shaped")
+    slim, broad = json.loads((folder / "shaped/planting.json").read_text())["plants"]["ball"]["variants"]
+    assert abs(broad["reach"] / slim["reach"] - 1.7) < 0.01 and broad["far"] != slim["far"], (slim, broad)
+    # Different seeds put the highest twig at different heights. Compare each to its own mesh.
+    for k, variant in enumerate((slim, broad)):
+        shrub = grow.MAKE["bush"]({**PLANTS["ball"], "reach": PLANTS["ball"]["reach"] * (1.7 if k else 1)}, k + 1)
+        top = max(part.arrays()[0][:, 1].max() for part in shrub.near.values() if part.count)
+        assert abs(variant["height"] - top) < 0.006, (variant, top)
     assert book["plants"]["round"]["bark_scan"] == ["rough.bark.bin", 1.4] and cv2.imread(str(folder / "plants/rough.bark.bin")).shape == (64, 64, 3) and "bark_scan" not in book["plants"]["ball"]
     # From afar light passes leaves and not stems, and only leaves get the tone of their tree.
     seen, faced = (cv2.imread(str(folder / f"plants/{n}.bin"), cv2.IMREAD_UNCHANGED) for n in ("far", "far_n"))
@@ -202,6 +244,27 @@ def plants(folder):
         wide[tip] = np.linalg.norm(top - top.mean(0), axis=1).max()
         assert p[:, 1].min() > 8.0, ("leaves below the crown", p[:, 1].min())
     assert wide[0.4] < 0.6 * wide[None], ("the top is as broad as without a tip", wide)
+    # Dead fans hang round the stem below the crown as far as the sheet says and no farther, and only they are brown. Without the word there are none.
+    row = PLANTS["skirted"]
+    bare = {k: v for k, v in row.items() if k != "skirt"}
+    down = [min(q[0][:, 1].min() for q in grow.MAKE["palm"](one, 6).quads) for one in (row, bare)]
+    assert down[1] - down[0] > 0.6 and row["height"] - row["skirt"]["length"] - 1.8 < down[0] < row["height"] - row["skirt"]["length"], ("the skirt hangs elsewhere", down)
+    page = cv2.imread(str(folder / "plants/skirted.leaf.bin"), cv2.IMREAD_UNCHANGED)[..., [2, 1, 0, 3]].astype(float)
+    def mean(spot):
+        u, v, r = (round(1024 * k) for k in spot)
+        part = page[v - r:v + r, u - r:u + r].reshape(-1, 4)
+        return part[part[:, 3] > 200][:, :3].mean(0)
+    green, dead = mean(grow.GREEN), mean(grow.DEAD)
+    assert green[1] > green[0] * 1.1 and dead[0] > dead[1] * 1.15, ("a dead fan is green, or a green one brown", green, dead)
+    try: grow.MAKE["palm"]({**PLANTS["feather"], "skirt": row["skirt"]}, 1)
+    except SystemExit as no: assert "fans" in str(no)
+    else: raise AssertionError("a feather palm wears a skirt of fans")
+    # Of a tall tree with a high crown no bough is so short that it is a tuft on the bare stem.
+    gum = {"form": "tree", "height": 20.0, "reach": 5.6, "clear": 5.0, "bole": 0.42, "twig": 1.5, "boughs": 13, "steep": [0.7, 1.1, 2.0], "leaf": LEAF, "bark": "bark"}
+    for seed in (1, 2, 3):
+        plant = grow.MAKE["tree"](gum, seed)
+        boughs = [np.linalg.norm(np.diff(line, axis=0), axis=1).sum() for line, _ in plant.wood[1:]]
+        assert len(boughs) > 5 and min(boughs) > gum["twig"] * 0.8, ("a tuft on the stem", seed, np.sort(boughs)[:4])
     return sum(len(r["seeds"]) for r in PLANTS.values())
 
 
@@ -267,6 +330,7 @@ def opened(path):
 
     def read(i, kind, wide):
         a = head["accessors"][i]
+        if a["componentType"] == 5123: kind = "<u2"
         return np.frombuffer(body, kind, a["count"] * wide, head["bufferViews"][a["bufferView"]]["byteOffset"]).reshape(-1, wide)
 
     out = {}
@@ -284,6 +348,7 @@ def shown(path):
 
     def read(i, kind, wide):
         a = head["accessors"][i]
+        if a["componentType"] == 5123: kind = "<u2"
         return np.frombuffer(body, kind, a["count"] * wide, head["bufferViews"][a["bufferView"]]["byteOffset"]).reshape(-1, wide)
 
     out = []

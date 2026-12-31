@@ -6,6 +6,8 @@ const Legend := preload("res://addons/anka_world/interface/legend.gd")
 const Photo := preload("res://addons/anka_world/interface/photo.gd")
 const Dial := preload("res://addons/anka_world/interface/dial.gd")
 const Curtain := preload("res://addons/anka_world/interface/curtain.gd")
+const Chart := preload("res://addons/anka_world/interface/chart.gd")
+const Pace := preload("res://addons/anka_world/interface/pace.gd")
 const Fleet := preload("res://addons/anka_world/streets/fleet.gd")
 
 var keys := Keys.new([
@@ -28,6 +30,9 @@ var guide := Legend.new()
 var dial := Dial.new()
 var photo := Photo.new()
 var curtain := Curtain.new()
+# With a town and a car. More panels like them, and how they look, in addons/anka_world/interface/README.md.
+var chart := Chart.new()
+var pace := Pace.new()
 var notice := Label.new()
 var credit := Label.new()
 var game
@@ -43,7 +48,7 @@ func setup(for_game) -> void:
 	guide.columns = PackedFloat32Array([210, 210, 210, 210])
 	guide.show_rows(keys.guide())
 	guide.visible = false
-	for node in [hint, guide, dial, notice, credit]: add_child(node)
+	for node in [chart, pace, hint, guide, dial, notice, credit]: add_child(node)
 	dial.setup(game.clock)
 	dial.rain_changed.connect(func(amount): game.rain = amount)
 	dial.visible = false
@@ -53,6 +58,8 @@ func setup(for_game) -> void:
 		said.add_theme_constant_override("outline_size", 4)
 	# The map's licence asks for this wherever the town is shown.
 	credit.text = thanks()
+	chart.size = Vector2(210, 300)
+	if game.ride: chart.show_ground({"roads": Chart.lanes(game.ride.traffic.net)})
 	if game.ride: game.ride.stuck.connect(func(): curtain.across(game.ride.rescue))
 
 
@@ -79,7 +86,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match id:
 		"": return
 		"photo": photo.take([self])
-		"hide": hint.visible = not hint.visible
+		"hide":
+			hint.visible = not hint.visible
+			chart.visible = hint.visible
 		"guide":
 			guide.visible = not guide.visible
 			credit.text = thanks()
@@ -92,6 +101,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_: game.act(id)
 
 
+# Where one is, and how fast.
+func _guide_on(room: Vector2) -> void:
+	var driving: bool = game.state() == "car"
+	chart.visible = game.ride != null and hint.visible and not guide.visible
+	pace.visible = driving and not guide.visible
+	if not game.ride: return
+	var at: Vector3 = game.ride.car.position if driving else game.walker.body
+	chart.pins = [] if driving else [{"at": Vector2(game.ride.car.position.x, game.ride.car.position.z), "letter": "P", "colour": Chart.Look.route}]
+	chart.day = game.rig.day > 0.3
+	chart.show_place(Vector2(at.x, at.z), game.ride.car.rotation.y if driving else game.yaw, 0.0, ProjectSettings.get_setting("application/config/name"))
+	chart.position = Vector2(18, room.y - chart.size.y - 18)
+	var speed: float = absf(game.ride.driver.speed()) * 3.6
+	pace.show_pace(roundi(speed), "km/h", game.dash.gear(), speed / 200.0)
+	pace.position = Vector2(room.x - pace.size.x - 18, room.y - pace.size.y - 40)
+
+
 func show_now(dt: float) -> void:
 	_left = maxf(0.0, _left - dt)
 	notice.visible = _left > 0.0
@@ -99,6 +124,7 @@ func show_now(dt: float) -> void:
 	hint.show_rows(keys.hint(game.state(), [keys.cap("enter"), "Get in"] if near else []))
 	dial.show_now(game.rain)
 	var room := get_viewport().get_visible_rect().size
+	_guide_on(room)
 	hint.position = Vector2((room.x - hint.size.x) * 0.5, room.y - hint.size.y - 18)
 	guide.position = (room - guide.size) * 0.5
 	dial.position = Vector2(room.x - dial.size.x - 18, 18)

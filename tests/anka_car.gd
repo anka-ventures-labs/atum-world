@@ -186,6 +186,19 @@ func lamps(car: Car, name: String) -> void:
 		if car.lights.ticking: on += 1
 		check(power.call("turn-fl") == power.call("drl"), name + "the other side does not blink")
 	check(on > 400 and on < 450, name + "the indicator is lit for part of each beat, %d" % on)
+	# Default profile keeps daytime indicator glow lights; glow_day=false gates OmniLight3Ds to night > 0.05 while lamps still blink.
+	if car.lights.glows.has("fr"):
+		car.show_at(0.0, eye, {"turn": 0, "daylight": 1.0})
+		car.show_at(0.1, eye, {"turn": 1, "daylight": 1.0})
+		check(car.lights.glows["fr"].visible and power.call("turn-fr") > 2.5, name + "default profile keeps indicator glow by day")
+		var gated := Car.Lights.new()
+		root.add_child(gated)
+		gated.setup(car.sheet.get("lights", {}), 1, true, false)
+		gated.sync(car.body, 0.1, true, false, 1, 1.0, 0.0)
+		check(not gated.glows["fr"].visible and gated.lit["turn-fr"][0] > 2.5, name + "glow_day=false suppresses indicator OmniLight3D by day while lamp blinks")
+		gated.sync(car.body, 0.01, true, false, 1, 0.9, 0.0)
+		check(gated.glows["fr"].visible, name + "glow_day=false enables indicator OmniLight3D when night > 0.05")
+		gated.free()
 	car.show_at(1 / 60.0, eye, {"awake": false})
 	check(power.call("drl") == 0.0 and power.call("tail") == 0.0, name + "parked it is dark")
 	# The cut-off rises to the side of the kerb.
@@ -243,13 +256,21 @@ func glass(car: Car, name: String) -> void:
 
 func mirrors(car: Car, name: String) -> void:
 	var view: Dictionary = car.mirrors.views[0]
+	var original: int = view.pane.layers
 	car.show_at(0.0, eye, {"inside": true, "cut": true})
 	check(view.pane.material_override == view.glass, name + "from the seat a mirror shows what is behind")
+	for live in car.mirrors.views:
+		check((live.pane.layers & eye.cull_mask) != 0, name + "driver sees live glass")
+		for capture in car.mirrors.views:
+			check((live.pane.layers & capture.camera.cull_mask) == 0, name + "no mirror draws a live pane")
+			check((capture.camera.cull_mask & 1) != 0, name + "the road is still reflected")
+		check((live.pane.layers & car.probe.cull_mask) == 0, name + "the moving reflection excludes live panes")
 	var behind: Vector3 = -view.camera.global_basis.z
 	check(behind.dot(car.global_basis.z) > 0.85, name + "it looks back")
 	for i in 120: car.show_at(1 / 60.0, eye, {"inside": true, "reversing": true, "cut": i == 119})
 	check((-view.camera.global_basis.z).y < behind.y - 0.1, name + "and down to the kerb in reverse")
 	car.show_at(0.0, eye, {"inside": false})
+	check(view.pane.layers == original, name + "plain glass returns to its original layer")
 	check(view.pane.material_override == view.plain, name + "from the street it is a mirror like others")
 
 
@@ -495,7 +516,15 @@ func people() -> void:
 		root.add_child(drawn)
 		drawn.drivers = cast
 		drawn.dress([{"folder": "res://assets/cars/volvo_s90"}], rows)
-		seen.append(range(12).map(func(id): return drawn.cars[id].driver.mesh.get_rid()))
+		seen.append(range(12).map(func(id): return drawn.cars[id].driver.who))
+		if i == 0:
+			var first: Mesh = drawn.cars[0].driver.mesh
+			var kept: int = first.get_instance_id()
+			first = null
+			for car in drawn.cars.values(): car.free()
+			drawn.cars.clear()
+			drawn.dress([{"folder": "res://assets/cars/volvo_s90"}], rows)
+			check(drawn.cars[0].driver.mesh.get_instance_id() == kept, "who drove once is not read again while the fleet lives")
 		drawn.free()
 	check(seen[0] == seen[1], "the same people")
 	var different := {}
@@ -504,7 +533,7 @@ func people() -> void:
 	root.add_child(chosen)
 	chosen.drivers = cast
 	chosen.dress([{"folder": "res://assets/cars/volvo_s90", "driver": cast[1]}, {"folder": "res://assets/cars/volvo_s90", "driver": ""}], [rows[0], {"id": 1, "model": 1}])
-	check(chosen.cars[0].driver.mesh == Car.Seated._seen[cast[1]][0] and not chosen.cars[1].driver, "a place chooses who drives which car, or nobody")
+	check(chosen.cars[0].driver.who == cast[1] and not chosen.cars[1].driver, "a place chooses who drives which car, or nobody")
 	chosen.show_rows([rows[0].merged({"awake": false})], .04, .04, eye)
 	check(not chosen.cars[0].driver.visible, "a parked car has nobody at the wheel")
 	chosen.show_rows([rows[0]], .04, .04, eye)

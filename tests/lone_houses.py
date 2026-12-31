@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Polygon
+from shapely.ops import unary_union
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(HERE), str(HERE / "tests")]
@@ -208,7 +209,101 @@ def towers(work, dice):
         assert any(index["kinds"][int(n)] == "cone" for s in index["sections"] for n in np.fromfile(work / name / "records.bin", "<f4").reshape(-1, FIELDS)[s["blocks"][0]:s["blocks"][0] + s["blocks"][1], 12]), "no pointed roof"
 
 
+def bent(work, dice):
+    """An inn with two wings around its yard, and what is not one. Then a place without steep roofs, and a wall too short for its pattern."""
+    level = lambda x, z: 5.0 + 0 * np.asarray(x, float) + 0 * np.asarray(z, float)
+    # One wing along the road, the other at 35 degrees to it. They share a corner.
+    wings = [dict(at=[-14, -10], yaw=0.0, floor=5.0, parts=[part([-14, -4, 14, 4], "flat", 6.0)]), dict(at=[11.2, -2.5], yaw=-math.radians(35), floor=5.0, parts=[part([-15, -4, 15, 4], "flat", 6.0)])]
+    both = unary_union([Polygon(outline(w)) for w in wings])
+    assert both.geom_type == "Polygon"
+    ring = np.array(both.exterior.coords[:-1])
+    pieces = massing.wings(ring)
+    assert len(pieces) == 2 and abs(sum(Polygon(p).area for p in pieces) - both.area) < 0.01 and Polygon(pieces[0]).area >= Polygon(pieces[1]).area, pieces
+    # Walls look four ways, so that a heading is one within a quarter turn.
+    lies = [math.degrees(massing.heading(p)) for p in pieces]
+    assert all(min(abs((a - v + 45) % 90 - 45) for a in lies) < 3 for v in (0, -35)), lies
+    # Turned, moved and drawn the other way round, or from another corner, it is cut in the same place.
+    for turned in ((ring @ massing.basis(0.7).T + [300, -90])[::-1], np.roll(ring, 3, 0)):
+        assert np.allclose(sorted(Polygon(p).area for p in massing.wings(turned)), sorted(Polygon(p).area for p in pieces), atol=0.5), turned
+    square = lambda x0, z0, x1, z1: Polygon([(x0, z0), (x1, z0), (x1, z1), (x0, z1)])
+    for name, one in (("a box", square(0, 0, 20, 9)), ("an ell", square(0, 0, 20, 9).union(square(0, 0, 9, 24))), ("a cut corner", Polygon([(0, 0), (20, 0), (20, 6), (17, 9), (0, 9)])),
+                      ("too small", Polygon(massing.wings(ring)[0]).intersection(square(-28, -14, -20, -6)))):
+        assert len(massing.wings(one.exterior.coords[:-1])) == 1, name
+    (work / "bent").mkdir()
+    np.savez(work / "bent/points.npz", names=np.array(["none"]), **survey(wings, level, [], dice))
+    np.savez(work / "bent/ground.npz", height=np.full((81, 81), 5.0), at=np.array([-80.0, -80.0]), step=2.0)
+    plane = Plane(*AT)
+    plan = {"outlines": [{"id": "inn", "ring": ring.tolist()}], "ground": "ground.npz", "frame": {"at": [plane.lon, plane.lat], "is": [0, 0], "metres": [plane.east, plane.north]}, "streets": [[[-70, 20], [70, 20]]],
+            "surveys": ["none"], "points": "points.npz", "wings": True}
+    said = scattered.make(plan, work / "bent")["houses"]
+    whole = scattered.make({**plan, "wings": False}, work / "bent")["houses"]
+    assert [h["id"] for h in said] == ["inn", "inna"] and all(h["seen"] and h["off"] < 0.4 for h in said) and len(whole) == 1, said
+    built = lambda houses: unary_union([Polygon(massing.corners(h, p)) for h in houses for p in h["parts"]])
+    wrong = [built(h).symmetric_difference(both).area / both.area for h in (said, whole)]
+    assert wrong[0] < 0.12 and wrong[0] < 0.7 * wrong[1] and sum(len(h["parts"]) for h in said) < len(whole[0]["parts"]), (wrong, [len(h["parts"]) for h in said + whole])
+
+    # A wing never takes the name of another house, of the map or by hand.
+    other = {"id": "inna", "ring": [[40, 40], [50, 40], [50, 48], [40, 48]]}
+    hand = {"at": [45, 44], "yaw": 0.0, "parts": [part([-5, -4, 5, 4], "flat", 3.0)], "use": "yes"}
+    # Nor is half of an outline lost that is no simple ring: two squares that touch in a corner, and one around a yard.
+    for wrong, word in (({"outlines": [*plan["outlines"], other]}, "inna"), ({"given": {"inna": hand}}, "inna"),
+                        ({"outlines": [{"id": "eight", "ring": [[0, 0], [10, 0], [10, 10], [20, 10], [20, 20], [10, 20], [10, 10], [0, 10]]}]}, "eight"),
+                        ({"outlines": [{"id": "bow", "ring": [[0, 0], [10, 10], [10, 0], [0, 10]]}]}, "bow"),
+                        ({"outlines": [{"id": "line", "ring": [[0, 0], [10, 10]]}]}, "line")):
+        try: scattered.make({**plan, **wrong}, work / "bent")
+        except SystemExit as no: assert word in str(no), no
+        else: raise AssertionError(("taken without a word", word))
+    # A house that nobody saw has no steeper roof than the place allows.
+    pitch = lambda steep: max(p["rise"] / (min(p["box"][2] - p["box"][0], p["box"][3] - p["box"][1]) / 2) for p in scattered.guessed(other["ring"], 2.7, 9.0, steep)["parts"])
+    assert abs(pitch(0.4) - 0.4) < 0.01 and abs(pitch(1.2) - 0.7) < 0.01, (pitch(0.4), pitch(1.2))
+    cone = lambda steep: scattered.guessed(circle(0, 0, 4, 16), 2.7, 9.0, steep)["parts"][0]["rise"] / 4
+    assert abs(cone(0.1) - 0.1) < 0.02 and abs(cone(1.2) - 0.35) < 0.02, (cone(0.1), cone(1.2))
+
+    # What rises a metre in a metre is a roof in the Alps and a bough in a town of flat ones.
+    x, z = (v.ravel() for v in np.meshgrid(np.arange(-3.75, 4, 0.5), np.arange(-3.75, 4, 0.5)))
+    steep = 3.0 + (4 - np.abs(z))
+    assert massing._best(steep, x, z, 1.9)[1] == "gable" and massing._best(steep, x, z, 1.9, massing.usual({"roofs": {"steep": 0.6}}))[1] == "flat"
+    assert massing.usual({}) == massing.USUAL
+    try: massing.usual({"roofs": {"steeep": 1}})
+    except SystemExit as no: assert "steeep" in str(no)
+    else: raise AssertionError("a word that nobody knows is taken")
+
+    # A window, a window and a door are nine metres. On six there is a window, if the styles say so, and on one there is none.
+    row = {"repeat": [["window", 3.0], ["window", 3.0], ["door", 3.0]], "least": 0.95, "plain": "wall"}
+    house = lambda long: {"houses": [{"id": "s", "at": [0, 0], "yaw": 0.0, "parts": [part([-long / 2, -4, long / 2, 4], "flat", 2.9)]}]}
+    for fewer, long, windows in ((False, 6, 0), (True, 6, 2), (True, 3, 1), (True, 1, 0), (True, 9, 2)):
+        dress(house(long), {**STYLES, **({"fewer": True} if fewer else {}), "styles": {"house": {**STYLES["styles"]["house"], "zones": [{"rows": {"street": row, "front": "wall", "side": "wall", "back": "wall", "party": "wall"}}]}}, "choose": [], "named": {}}, work / "houses-short")
+        kinds = json.loads((work / "houses-short/index.json").read_text())["kinds"]
+        found = sum(kinds[int(r[12])] == "window" for r in np.fromfile(work / "houses-short/records.bin", "<f4").reshape(-1, FIELDS))
+        assert found == windows, (fewer, long, found)
+
+
+def in_a_town(work):
+    """A town whose ground is a coarse grid, on a slope to the east, and one that is level: its blocks lie a kerb over the street. And yards that hang together are not one box of points."""
+    for name, slope, wanted in (("slope", dict(cell=8.0, x=-16.0, z=-8.0, columns=5, rows=3, y=[2.0 + 0.5 * k for _ in range(3) for k in range(5)]), 2.0 + 0.5 * 2.5 + 0.13), ("level", None, 0.13)):
+        folder = work / ("town-" + name)
+        folder.mkdir(parents=True)
+        (folder / "town.json").write_text(json.dumps({"kerb": 0.13, **({"slope": slope} if slope else {})}))
+        assert abs(float(scattered.Ground(folder)([4.0], [0.0])[0]) - wanted) < 1e-6, name
+    ring = Polygon([(0, 0), (900, 0), (900, 900), (0, 900)], [[(20, 20), (880, 20), (880, 880), (20, 880)]])
+    boxes = scattered.cells(ring)
+    area = sum((c - a) * (d - b) for a, b, c, d in boxes)
+    assert ring.area <= area + 1e-6 < 1.2 * ring.area and scattered.cells(Polygon([(0, 0), (20, 0), (20, 10), (0, 10)])) == [(0, 0, 20, 10)], (area, ring.area)
+    assert unary_union([Polygon([(a, b), (c, b), (c, d), (a, d)]) for a, b, c, d in boxes]).buffer(1e-6).contains(ring)
+
+
+def between():
+    """A garden wall stands on its own ground with a level top, on a hill as on the flat."""
+    wall = {"from": [2, 0], "to": [8, 0], "high": 1.5}
+    for climbs, x in ((0.0, 0), (0.1, 0), (-0.2, 40)):
+        said = scattered.bordered({"edges": [{**wall, "from": [2 + x, 0], "to": [8 + x, 0]}], "hedges": [{"line": []}]}, lambda x, z: 5 + climbs * np.asarray(x))
+        (one,), rise = said["edges"], abs(climbs) * 6
+        low = 5 + min(climbs * (2 + x), climbs * (8 + x))
+        assert abs(one["base"] - low) < 0.011 and abs(one["high"] - 1.5 - rise / 2) < 0.011 and said["hedges"] == [{"line": []}], (climbs, one)
+
+
 def main(work):
+    in_a_town(work)
     dice = np.random.default_rng(11)
     # The ground climbs to the north, where z is negative. The road runs along z = 0.
     high = lambda x, z: 60 - np.asarray(z, float) * 0.25 + 0 * np.asarray(x, float)
@@ -223,6 +318,12 @@ def main(work):
     by = {h["id"]: h for h in said["houses"]}
     assert [by[f"way/{i}"]["seen"] for i in range(1, 6)] == [True, True, True, False, False], [(h["id"], h["seen"], h["off"]) for h in said["houses"]]
     for one in row[:2]: close(one, by[f"way/{one['id']}"], dice)
+    # Where the map has measured a house, what is seen far above that is a tree over it.
+    listed = work / "hill" / plan["town"] / "buildings.json"
+    kept = listed.read_text()
+    listed.write_text(json.dumps([{**r, "known": "height", "height": 1.0 if r["id"] == "way/1" else 5.0} for r in json.loads(kept)]))
+    assert [h["seen"] for h in scattered.make({**plan, "known": 1.6}, work / "hill")["houses"]][:2] == [False, True]
+    listed.write_text(kept)
     for h in said["houses"]:
         grounded(h, high)
         assert max(p["eave"] + p["rise"] for p in h["parts"]) < 8, ("a tree became a house", h)
@@ -231,6 +332,20 @@ def main(work):
         assert look[1] * h["at"][1] < 0, ("it turns its back on the road", h)
     # Above the road the hill lies against the back, below it against nothing, and there the wall goes down.
     assert by["way/1"]["parts"][0]["soil"][2] > 1.0 and by["way/1"]["parts"][0]["soil"][0] < 0.2 and by["way/2"]["deep"] > 1.0, (by["way/1"], by["way/2"])
+    # Twelve metres high, with a mast and a shaft that the laser looked down: a few points are far off, and it is a house all the same. Boughs over a roof are none.
+    tower = dict(id=9, at=[0, 0], yaw=0.0, floor=0.0, parts=[part([-7, -6, 7, 6], "flat", 12.0)])
+    level = lambda x, z: 0 * np.asarray(x, float) + 0 * np.asarray(z, float)
+    for what in ("whole", "shaft", "boughs"):
+        cloud = survey([tower], level, [], np.random.default_rng(5))
+        cloud = {k[:-1]: v.copy() for k, v in cloud.items() if k.endswith("0")}
+        x, z, on = cloud["x"], cloud["z"], np.maximum(np.abs(cloud["x"]) / 7, np.abs(cloud["z"]) / 6) < 0.9
+        thin = np.random.default_rng(6).random(len(x))
+        if what == "shaft": cloud["y"][on & (thin < 0.05)] -= 9
+        if what == "boughs": cloud["y"][on] += (6 * thin[on] - 3)
+        cloud["tree"] = scattered.cKDTree(np.c_[x, z])
+        one = scattered.seen(outline(tower), cloud, level, (0, 0), 20)
+        if what == "boughs": assert one is None, ("a tangle of boughs is a roof", one)
+        else: assert one and one["off"] < 0.5 and abs(max(p["eave"] for p in one["parts"]) - 12) < 0.5, (what, one)
     # A shed at the back of an inn, dug into the hill, leaves its floor where it was. A house that is all low goes down.
     slope = lambda x, z: np.where(np.asarray(z) > 4, 0.0, 1.0)
     inn, shed, low = part([-10, -5, 10, 5], "flat", 5.0), part([-2, -8, 2, -5], "flat", 2.8), part([-10, -5, 10, 5], "flat", 2.8)
@@ -277,6 +392,19 @@ def main(work):
     (work / "houses-hill.json").write_text(json.dumps(said))
     whole(said, STYLES, work / "houses-hill-whole")
     assert not scattered.shifts(plan, work / "hill"), "outlines that lie right are said to lie wrong"
+    # The same hill for a place that no map was made of: outlines, a grid of heights and the line of its road.
+    g, plane = np.arange(-80, 81, 2.0), Plane(*AT)
+    np.savez(work / "hill/ground.npz", height=high(*np.meshgrid(g, g)), at=np.array([-80.0, -80.0]), step=2.0)
+    rows = [{"id": f"way/{one['id']}", "ring": outline(one), **({"height": 3.2} if "known" in one else {})} for one in row]
+    # Counted from another place than the map's own.
+    frame = {"at": [plane.lon + 30 / plane.east, plane.lat - 50 / plane.north], "is": [30, 50], "metres": [plane.east, plane.north]}
+    bare = {**{k: v for k, v in plan.items() if k not in ("map", "town")}, "outlines": rows, "ground": "ground.npz", "frame": frame, "streets": [[[-70, 0], [70, 0]]]}
+    again = scattered.make(bare, work / "hill")
+    assert np.allclose(scattered.Frame(frame).metres(plane.lon, plane.lat), 0, atol=1e-6)
+    for one, two in zip(said["houses"], again["houses"], strict=True):
+        assert (one["id"], one["seen"], len(one["parts"])) == (two["id"], two["seen"], len(two["parts"])) and np.allclose([*one["at"], one["yaw"], one["base"], one["deep"]], [*two["at"], two["yaw"], two["base"], two["deep"]], atol=0.03), (one, two)
+        assert all(np.allclose([*p["box"], p["eave"], p["rise"], *p["soil"]], [*q["box"], q["eave"], q["rise"], *q["soil"]], atol=0.05) for p, q in zip(one["parts"], two["parts"])), (one, two)
+    assert not scattered.shifts(bare, work / "hill")
 
     # A plain by the sea. The survey counts from somewhere else, and whoever drew the map saw one house five metres east of itself.
     flat = lambda x, z: 12.0 + 0 * np.asarray(x, float) + 0 * np.asarray(z, float)
@@ -325,6 +453,9 @@ def main(work):
     assert abs(town.area("way/2").area - 144) < 2, "a house drawn anew has its old outline"
     scattered.main(work / "plain/plan.json", work / "houses-plain")
     (work / "houses-plain.json").write_text(json.dumps(said))
+    # One part of a town for itself: what it names, just as it stands in the whole.
+    all_, some = scattered.make(plan, work / "plain")["houses"], scattered.make({**plan, "only": ["way/2"]}, work / "plain")["houses"]
+    assert len(all_) > 1 and some == [h for h in all_ if h["id"].startswith("way/2")], [h["id"] for h in some]
     for wrong, words in (({"shift": {"way/9": [1, 1]}}, "way/9"), ({"outlines": {"way/9": ring}}, "way/9")):
         try: scattered.Map(work / "plain/map/map.osm", wrong).place([AT[0] - 0.002, AT[1] - 0.002, AT[0] + 0.002, AT[1] + 0.002])
         except SystemExit as no: assert words in str(no)
@@ -336,6 +467,8 @@ def main(work):
     except SystemExit as no: assert "way/2 is given without at" in str(no)
     else: raise AssertionError("a house without a place is taken")
     towers(work, dice)
+    bent(work, dice)
+    between()
     print("PASS houses that stand alone, round ones too, on a hill and on a plain")
 
 

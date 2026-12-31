@@ -430,12 +430,12 @@ func show_at(dt: float, camera: Camera3D, now := {}) -> void:
 		# A whole one waits out of sight, for it takes long to make.
 		if v.away and _sorts[v.kind.model].far: continue
 		var at := Transform3D() if v.away else _traffic.pose(v)
-		if _sorts[v.kind.model].far:
+		if _sorts[v.kind.model].far and not v.loose.has("flying"):
 			var away := at.origin.distance_to(eye)
 			if away > light_from:
 				light.append([v, at, away])
 				continue
-		var row := {"id": v.id, "model": v.kind.model, "away": v.away, "at": at, "v": v.v, "turn": v.blink, "slowing": v.brake}
+		var row := {"id": v.id, "model": v.kind.model, "away": v.away, "at": at, "v": v.v, "turn": v.blink, "slowing": v.brake, "flying": v.loose.has("flying")}
 		if v.has("doors"): row.doors = v.doors
 		rows.append(row)
 	if distant: _stand(rows, camera.global_position, now)
@@ -517,7 +517,7 @@ func _show(rows: Array, step: float, dt: float, camera: Camera3D, now: Dictionar
 		var sort: Dictionary = _sorts[row.model]
 		var far: bool = sort.far
 		var away: float = row.at.origin.distance_to(eye)
-		if row.get("away", false) or away > (far_reach if far else reach):
+		if row.get("away", false) or (away > (far_reach if far else reach) and not row.get("flying", false)):
 			if far: _free_car(id)
 			elif cars.has(id): cars[id].visible = false
 			_was.erase(id)
@@ -532,7 +532,7 @@ func _show(rows: Array, step: float, dt: float, camera: Camera3D, now: Dictionar
 		var parked: bool = sort.rider and row.get("empty", false)
 		var held: float = row.get("steer", LEFT) if parked else 0.0
 		if sort.rider: at.basis = at.basis * Basis(Vector3.BACK, lean)
-		if far and not whole.has(id):
+		if far and not whole.has(id) and not row.get("flying", false):
 			_free_car(id)
 			if sort.rider: at = _seat(row, at, away, lean, held)
 			_put_far(row, model, sheet, at, size, away, now)
@@ -548,6 +548,12 @@ func _show(rows: Array, step: float, dt: float, camera: Camera3D, now: Dictionar
 			made = true
 			_rests = pause
 		var car := _car(id, row.model)
+		if row.get("flying", false):
+			# FreeChassis owns the transform, suspension and wheel speed.
+			_was.erase(id)
+			car.visible = true
+			car.show_at(dt, camera, now.merged({"turn": 2, "slowing": true}, true))
+			continue
 		var speed: float = row.get("v", 0.0)
 		var drove: bool = _was.has(id) and at.origin.distance_to(_was[id].origin) < (absf(speed) + 15.0) * step + 0.3
 		if drove and step > 0.0:

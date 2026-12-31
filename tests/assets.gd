@@ -16,6 +16,7 @@ const Grove := preload("res://addons/anka_world/planting/grove.gd")
 const Paving := preload("res://addons/anka_world/paving/paving.gd")
 const Hands := preload("res://addons/anka_world/weapons/hands.gd")
 const Seated := preload("res://addons/anka_world/people/seated.gd")
+const Player := preload("res://addons/anka_world/people/player.gd")
 const Standing := preload("res://addons/anka_world/people/standing.gd")
 
 # What a light copy may differ from its body: see `calm`. A scooter has far more edges for its size than a car.
@@ -444,6 +445,9 @@ func people(at: String) -> void:
 		return
 	var credits := FileAccess.get_file_as_string(at + "CREDITS.md")
 	for name in DirAccess.get_directories_at(at):
+		if FileAccess.file_exists(at + name + "/player.json"):
+			player(at + name, credits)
+			continue
 		var recipe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://recipes/people/%s/%s/recipe.json" % [at.get_base_dir().get_file(), name]))
 		for what in [recipe.source.author, recipe.source.page, recipe.source.commit, "Permission is hereby granted"]: check(credits.contains(what), at + " does not credit " + what)
 		check(credits.contains(recipe.source.title.right(2)), at + " does not name " + name)
@@ -476,6 +480,23 @@ func people(at: String) -> void:
 		check(chair != null, name + " has no seat")
 		if chair: chair.free()
 		one.free()
+
+
+# Whoever is played, by tools/people/player.py. tests/anka_player.gd looks at how they move.
+func player(at: String, credits: String) -> void:
+	for what in ["Microsoft", "github.com/microsoft/Microsoft-Rocketbox/tree/", "Permission is hereby granted", "(%s)" % at.get_file()]: check(credits.contains(what), at + " does not credit " + what)
+	var weighs := 0
+	for file in DirAccess.get_files_at(at): weighs += FileAccess.get_file_as_bytes(at.path_join(file)).size()
+	check(weighs < 3500000, "%s weighs %d bytes" % [at, weighs])
+	var you := Player.new()
+	root.add_child(you)
+	if not you.open(at): check(false, at + " cannot be played")
+	else:
+		you.step(0.0, {"how": "foot", "at": Transform3D()})
+		var head: Vector3 = you.rig.to_global(you.rig.get_bone_global_pose(you.rig.find_bone("Bip01_Head")).origin)
+		check(head.y > 1.4 and head.y < 1.8, "%s is %.2f m high at the neck" % [at, head.y])
+		check(you.warm().size() <= 4, at + " takes too many draws")
+	you.free()
 
 
 func sounds(at: String) -> void:
@@ -614,4 +635,8 @@ func surfaces() -> void:
 	check(wall.uv1_scale.is_equal_approx(Vector3(0.5, 0.25, 0.5)) and wall.uv1_world_triplanar, "A scan is not laid at its true size")
 	check(scans.surface("wall") == wall and scans.surface("wall", Color.RED) != wall, "Equal surfaces are not shared")
 	check(not scans.surface("wall", Color.WHITE, true).uv1_triplanar, "A layout of its own is ignored")
+	var bright: StandardMaterial3D = scans.surface("wall", Color(1.4, 1.2, 1.0))
+	check(bright != scans.surface("wall", Color(1.9, 1.2, 1.0)) and bright.albedo_color.r > 1.3, "Two tints brighter than white share one surface")
+	var large: StandardMaterial3D = scans.surface("wall", Color.WHITE, false, 2.0)
+	check(large != wall and large.uv1_scale.is_equal_approx(Vector3(0.25, 0.125, 0.25)) and wall.uv1_scale.is_equal_approx(Vector3(0.5, 0.25, 0.5)), "A scan is not drawn larger")
 	check(Scanned.open("res://nowhere").rows.is_empty(), "A missing folder")

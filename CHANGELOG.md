@@ -1,5 +1,553 @@
 # Change log
 
+## Shared town traffic and vehicle impacts · 31 December 2026
+
+Atum World combines the town finish, riders, buses and VF cabins with journey, players, parking, free chassis and wrecks. A Ride can borrow Life's traffic and fleet together. Life keeps ownership of rendering, while Ride advances traffic and exposes the same model indices to collision hulls. The starter passes pedestrians to the physics tick too. Named views and legacy bonnet saves coexist.
+
+The vehicle renderer uses the town's mid and far meshes, shadow hulls and folder inheritance. Kept the six matching Ocean Park far binaries and generator for Defender 110, Model Y, Porsche 930, Volvo S90, VW T1 and Wrangler JK. Generating all six would repeat costly skinning work on a shared 8 GiB machine. Main's plain copies are not an extra rendering tier. The overnight suite and real places still need verification.
+
+Initial local checks passed for the street builder, streets, ride, street life, parking, bike, lot, car, vehicle, VF 7, trip, line, scripts and module boundaries. Extended tests exposed a rear impact measurement outside tolerance and different plant index widths. Follow-up verification is tracked with the integrated revision.
+
+## Live mirrors in a browser · 31 December 2026
+
+A rear-view camera could see the surface sampling the same texture it was drawing. Chrome rejected the draw on a bend in the Fort Point approach. Tracing the active sampler showed the rear view attached to the current 320 × 82 colour target. Live panes now use the separate mirror layer in Surroundings. Returning outside restores the original layer and finish. No new passes, textures or per-frame loops.
+
+The original Model Y and right-hand-drive van failed the layer isolation test. Both passed after the change in Godot 4.7.2 on the M2 Air. The same seated approach with a clean Chrome profile went from 58 WebGL errors in the instrumented run to zero. This correction belongs to all cars with mirrors. Custom driving cameras must include layer 19 when looking through the cabin.
+
+## Narrow strips set into streets · 29 December 2026
+
+- A survey can now specify a strip across several street finishes. The builder cuts the running surface once and keeps its height. A crossing over a raised island still needs the existing flush correction to lower the bed. An optional list of finish names keeps the texture slots steady between partial rebuilds.
+- Two test towns check the exported triangles, including a line across a change of level, overlapping strips and a sloping street. They also compare walking levels, walls and lanes with the same towns built without strips. The added work is at build time. There is no new texture or shader.
+
+## A steady view through row-house windows · 29 December 2026
+
+- Atum World now takes the curtain seed, lamp flag and type of glass once per triangle. The window maker already gives every corner the same value. Removing the tiny differences from interpolation keeps a blind in place as the camera moves.
+- The rendering check probes two windows from opposite angles. On the local Compatibility renderer, 328 of 576 samples on a lit sash and 197 of 576 on a shop disagreed with their own centre before the change. All now agree in the browser shader conversion and in Forward+. There is no new geometry or texture. Time on a target GPU is unmeasured.
+
+## Surf on bright shoals · 29 December 2026
+
+- Atum World now shows water between moving flecks of foam where a coastal survey caught a white breaker. The existing ripple and wave samples drive those gaps.
+- A fixed overhead camera checks 12 cm, 1.35 m and 24 m of water at two times. Both shallow marks lost the solid band in Compatibility and Forward+. Deep water and the oblique breaker test stayed unchanged on the local software renderers. Target GPU timing is still open.
+
+## Stone textures between visits · 29 December 2026
+
+- Atum World now releases stone colour and relief textures when the last user closes. The shared mesh cache keeps its levels of detail for return visits.
+
+## Street fronts, plants and parking beside a profile road · 29 December 2026
+
+- Atum World can now fit regional styles and surveyed roof elevations to mapped buildings. It projects surveyed parking and footways onto walkable terrain, can scatter plants within each cover type and shares a single moving Thicket between loaded profiles. The measurements, palettes, species, scans, and local corrections stay with the place.
+- Existing profile and terrain packets stay valid. Without appearance settings, earlier roads keep their simple finish.
+
+## Size key tables from their labels · 29 December 2026
+
+- A fourth group of shortcuts could extend past a three-column legend. The requested widths are now minima. On a change of rows, measure each label with its actual keycap and font. Panels can shrink back to the requested widths when labels change.
+
+## Browser startup errors · 29 December 2026
+
+- Atum World's web shell stops updating progress on failure. It keeps the reason visible when a required loader script is missing or a download fails before Godot starts, including a separate boot pack.
+
+## A shared finish gets one set of sky updates · 29 December 2026
+
+- Rebinding a live material while streaming the next tile no longer adds work to every future sky update. In a headless stress test with two climates and a separate run of 105 visits to nine materials, the latter went from 945 recipients to nine. There is no change to shaders or the render settings.
+
+## Local clocks and solar light · 29 December 2026
+
+- A place can supply the wall clock hour of noon from its longitude and time zone. The sun, horizon crossings, slow time near sunset and the next light to visit follow the same offset. Existing clocks still start on solar time.
+
+## Level floors on surveyed slopes · 29 December 2026
+
+- Atum World's venue tool accepts a bounded correction under a measured footprint. It grades the cells supporting a floor once for feet, wheels, paving and furnishings. The author supplies the footprint and height. The builder rejects work that would displace a deck, stair, water or another floor. The two example places test packed land and Godot footing.
+
+## Water on walking maps · 29 December 2026
+
+- Atum World's chart now derives the wet parts of a height grid from the same water level used by the land. It draws separate channels and islands as one mesh. Each place still supplies its own paths, decks and pins.
+
+## Keep rolling when assisted driving takes over · 29 December 2026
+
+- A driver who is already moving down the selected lane keeps speed, position and heading on a fresh route. Parking, misalignment and a turn that the rear has yet to clear retain the slower approach. Tests use a crossing with and without a signal, an estuary and a hairpin.
+
+## Access to a surveyed site · 29 December 2026
+
+- The streets module can fit two driveable lanes and a parked pose to a surveyed surface, retaining the driving side and clipping each road to the connected loaded terrain. The approach, aisle and departure are world data. A failed replacement leaves the old network intact.
+- Roads out of town and streets use the same pavement shader in landscape. The previous include paths still work.
+
+## Grading a long country road · 29 December 2026
+
+- The street compiler now clips work to the area that can touch a road, in small batches. It retains contacts at a corner and preserves the order of the original cells and survey points. Five fixture worlds yielded identical output before and after the change.
+
+## Vehicle poses across road restarts · 29 December 2026
+
+- Keep a still-occupied network valid for the last traffic handoff when a distant jump removes the old stretch. The old lanes free with their final owner.
+
+## Different lengths along one road · 29 December 2026
+
+- `tools/landscape/onward.py` accepts `lengths` by stretch id. Choose a shorter span to keep a village together and limit its transfer size without changing the default for a whole route. No new runtime data or dependency. Downstream cuts can move.
+- `tests/road.py` exercises mixed spans on invented eastbound and southbound routes, a return to the default, an unchanged prefix and invalid names and sizes.
+
+## Shared street and impact integration · 29 December 2026
+
+Atum World now coordinates assisted parking with collision and rollover control. A shunt preserves the velocity of a car pulling off the road and releases the parking controller. Airborne cars refuse new parking requests. The compatibility renderer keeps cabin intrusion, driver movement and lighting on the same per-car materials.
+
+The [impact lab](tools/impact/README.md#reproducing-the-contact-grid-after-asset-updates) retains the calibrated motorway grid independently of changes to distant vehicle models. The ordinary street keeps the foundation's current vehicles, glass measurements and handling options. Structural vehicle physics remains opt-in.
+
+## WebGL integer inputs · 29 December 2026
+
+- First-visit preparation now reads the linked program's active vertex inputs. For a disabled vertex array it temporarily supplies a matching float, signed or unsigned constant, restoring the game's original value and type after the draw. Incompatible enabled arrays are skipped.
+
+## Local photographs · 29 December 2026
+
+- `interface/shutter.gd` reads one frame while the overlays are hidden. A stopped renderer gives the player the screen back within two frames.
+- `interface/prints.gd` stores a bounded album beside a save using `Keep`. Stamps survive when newer photos take the place of older ones. The picture suite covers both modules.
+
+## Directions on a town's lanes · 29 December 2026
+
+- `streets/directions.gd` reports distance to a driver's stop and the next turn. `Driver.route_to()` uses the same search as driving, with no extra vehicle or second routing graph.
+- `tests/anka_directions.gd` follows a four-way crossing and a shallow fork after a bend. The streets suite runs it before the map tools.
+## Data-driven line of stops and contextual lessons (`feat/next-stop`) · 29 December 2026
+
+- `addons/anka_world/journey/line.gd`: added a pure `RefCounted` stop/step/lesson engine driven by plain-word conditions and results answered by the caller (`ask` / `perform`). Evaluates all playable stops and active steps in any order of arrival so work done early is never asked again, supports dormant data for unbuilt stops (`playable: false`) and capability-gated steps (`requires`), shows one contextual lesson at a time with `{action}` placeholders (zero key names or drawing), and persists progress and `lessons_enabled` in `snapshot()`/`restore()`.
+- `tests/anka_line.gd` (registered in `tests/run.sh`): verifies `line.gd` on two invented, unlike domains — a harbour ferry run and a pottery kiln workshop.
+## Serving a drink or a meal · 29 December 2026
+
+- `gestures/serving.gd` fits a right-hand reach to the live shoulder and mouth of either shared traveller. On foot the cup stays upright in the hand. Seated, it starts at the table or in a vehicle's holder. The two grasp sizes add 2,232 bytes per player to the earlier arm clips. The prop stays down until the fingers close.
+- `props/carry.gd` supplies a lidded cup and a diminishing sandwich in those grips. One mesh surface per item. Tests check the lid against the drinking point and the roll against the bite.
+- `journey/trip.gd` keeps takeaway portions across travel and reload. An order can still be applied at once. Packing it instead leaves its effects until each contact, including the final one.
+
+## A window down and an arm on its sill (`feat/hands`) · 29 December 2026
+
+- New module `gestures`: `window.gd` opens the glass beside whoever drives and lays their near arm on the sill or holds it out into the wind, while the other hand stays on the wheel. `limbs.gd` lays an arm's turns over any pose. Moved from Wanderlust's
+  native Malibu (`people.gd` `_window_pose`, `game.gd` `move_window`), where the man's elbow went through door and glass on the way. The way is new (`DriveRaise`), so are the arm in the wind and the soft start.
+- `tools/people/gestures.py` and `assets/people/players/*/gestures.bin`: 11 kB for each figure beside the 2 MB that are there.
+- `tests/anka_gestures.gd` measures the skin of forearm and hand against the drawn door in rest and in motion.
+## Opening a saved game while plants arrive · 29 December 2026
+
+- A first draw may now call `Thicket.fill` during `begin_bits`. The pending species stay in their queue until they can safely begin gathering. A missing species cannot cause a wait on an invalid task.
+- The browser now gives optional pipeline draws a 180 ms budget after early links are complete. The remaining work continues in the background. Long individual graphics calls can still overrun a slice. This limit does not include downloading or linking the required shaders.
+
+## Pre-warmed WebGL/Metal render pipelines in `ahead.js` (`feat/programs-and-screens`) · 29 December 2026
+
+- `tools/play/web/ahead.js`, `tools/play/web/shell.html`: records per-program `(FBO formats/samples, VAO layout, render state, mode)` pipeline tuples alongside `programs.json` v2 and pre-warms them via 0-pixel scissor degenerate draws behind curtains with full GL state preservation, quiet skipping of unsupported formats/attributes, `fenceSync`-paced batching, a `4 s` boot budget cap (`bootBudgetMs`), open-play throttling (`LATER = 2`, skipping ticks when `rAF > 22 ms`), `progress(names)`, and `prefer(name)` for mid-trip reloads. Covered by `tests/page.mjs`.
+- `addons/anka_world/display/ahead.gd`, `addons/anka_world/interface/curtain.gd`: added `ahead.progress()`, `ahead.prefer()`, `ahead.curtain_elapsed_ms()`, and `curtain.show_progress()` for >2 s scene transitions.
+- `addons/anka_world/vehicles/lights.gd`, `car.gd`: added optional `glow_day` (default `true`) to gate turn-signal `OmniLight3D`s to `night > 0.05` while keeping indicator lamps blinking identically. Covered by `tests/anka_car.gd`.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F1): stopped touching `READ_FRAMEBUFFER` during pipeline pre-warm and enforced the WebGL2 IDL `getParameter` pname allowlist in the fake GL test harness.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F8): skipped pipeline pre-warm while transform feedback is active and unpaused, and restored non-zero sampler uniforms back to `0` before handing programs to Godot.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F9): tagged each recorded pipeline tuple with its screen-density bitmask and filtered pipelines by active density before queueing while staying compatible with older 3-element lists.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F4): adapted open-play throttling threshold to the machine's steady rAF frame time, added bounded postponements (`MAX_PLAY_POSTPONE = 4`) so slow machines always make forward progress, and stopped scheduling timers while the tab is hidden (`visibilitychange` resumes).
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F5): called `gl.flush()` after `fenceSync()`, added a per-fence timeout (`syncTimeoutMs = 2000`) that gives up optional warming, deletes the fence, releases waiters, and stops polling timers cleanly.
+- `tools/play/web/steady.js`, `tools/play/web/shell.html`, `tests/page.mjs` (F7): added single-try `atumSteady.once()` with its own short deadline (`optionalPatience = 8000`) for optional `programs.json` so a 404 or hung fetch never enters the 40-try retry loop.
+- `tools/play/web/ahead.js`, `addons/anka_world/display/ahead.gd`, `tests/page.mjs`, `tests/anka_browser.gd` (F2/F3): kept `drive` rows in standby on fresh starts so they can be dropped and rebuilt on return, allowed urgent `ask()` and `drop()` on `base_name` in `Ahead`, and supported multi-occasion `prefer()` for evening/mid-trip reloads.
+- `tools/play/web/ahead.js`, `tests/page.mjs` (F6): hoisted GL state save/restore, scratch buffer/VAO setup, texture-unit unbinding, and `getError()` checks once per warm batch instead of per pipeline to eliminate warm-boot IPC overhead.
+## Connected survey sections · 29 December 2026
+
+- Terrain clearance respects the outgoing span of a bridge flag, leaving the bed clear up to the far bank. Painted lanes preserve odd totals, with the unassigned lane on the selected side.
+- `tools/landscape/profile_links.py` writes the short measured lane continuations and splits a surveyed guardrail at a change of origin.
+- At a join, a cut guardrail keeps its beam and collision wall. The player’s height selects the nearest deck when loaded roads cross. A restart leaves old traffic lanes alive through the last vehicle’s handoff.
+- Surveyed shores supply lengths and directional exposure for the sound of surf. Sound rays sample triangulated ground directly. The first listen shares the frame budget, and leaving the last coast stops its breakers.
+- Surveyed shores keep all four samples of the sea’s depth filter wet. The first seaside section prepares its moving water in the existing build queue and later sections reuse the lit material.
+- `onward/profile_road.gd` uses the shared road, street network, footing, traffic, driver, water and browser loader interfaces. It keeps at most two active sections and one pending request. Land, route data, vehicle selection and gameplay remain with the place.
+
+## Measured land beside a road · 29 December 2026
+
+- `tools/landscape/profile_land.py` joins measured ground in map space even where the road bends back on itself. The terrain is stored beside the original survey. Offsets that would coincide on conversion to 32 bits are refused.
+- Into Atum World went the ground and road builder, the colour option on scanned land, paint on the driving surface and the triangle contacts shared by walkers and cars. Tests use a winding mountain road and a bridge over an estuary. The place supplies its survey, plants, paint standard, materials and water.
+
+## Measured road sections · 29 December 2026
+
+- `tools/landscape/profile.py` packs a long surveyed road in sections and finds a station from a longitude and latitude. Adjacent sections include the same complete end row. The reader `landscape/profile.gd` keeps the deck separate from the ground, with samples of height, colour and cover to either side, road dimensions and building outlines.
+- Into Atum World went the converter, the reader and tests for a high dry road and a wet crossing of the date line. Actual surveys and their credits belong with each place.
+## Arrival, reversal and cancellation · 29 December 2026
+
+A road now chooses and replaces a neighbour against the same predicted position. Jumping clears the old speed. The road releases outstanding growth, ground and edge requests on cancellation, failed reads, departure and teardown. `Roadside.along` sets the eye before splitting a sheet, handles one rail, reports outstanding work and releases the last reference to its pump. A short or rejected survey stays on the retry queue until it arrives or its stretch leaves. A thicket no longer schedules a second copy of an active square. Clearing it resets both the job and its translation.
+
+`tests/anka_browser.gd` exercises early requests, replacement and cancellation with a local server. `tests/anka_planting.gd` checks repeated growth and a fresh visit. Both tests caught the old faults. Ring size defaults to 300 m pending evidence that a larger second ring is worth its extra temporary storage. The effects on page memory and frame time still need measurement on the target GPU.
+
+## Whoever arrives with a stretch · 29 December 2026
+
+A car that reaches a stretch's line before the stretch is whole stood on bare ground: no edge for 7 to 18 s and no plants for 3 to 6 s (Highway 1 in Chrome, at 55 and at 110 miles an hour alike). A slab of ground in the sky ahead was the same thing seen from the other side: the ground of the stretch behind, in its right place, over sky where the new stretch's own far ground was not drawn yet. The browser's page carries no far hills that could stand in.
+
+- `onward/road.gd` asks for the stretch in front by time and not by metres alone. Where only `max_stretches` may be held, the one behind is let go as soon as somebody will be nearer to the one in front in `ahead` seconds (30), going on as now: `Road.sooner()`. A stretch's own ground is a rectangle, the one left behind stays near beside a road that turns, and by metres alone the next one was asked for some hundred metres before its line. On foot, driving back or towards the stretch behind nothing changes.
+- New signal `coming(id)` when a stretch that travels begins to arrive. The survey of what grows is asked for then, and `Roadside.along` asks for its sheet then: both are there when the stretch is seen, not a second or two after.
+- `streets/roadside.gd` lays what is nearest first. With `near` set (by `Roadside.along`: the eye) a sheet is laid in rings, `rings[0]` metres beyond its nearest point first, and each ring's rails, verge and grass stand before the next is begun. `drawn` is asked with some of a ring's places and the ring waits while the ground under them is not drawn; before, all of a stretch waited for all of its ground.
+- Plants by their own reach: a planting that is seen for some hundred metres has a stretch's survey as soon as ground is drawn `near_plants` metres (128) around the eye. Only those that reach four times as far wait for all the ground they reach, since a tree on a ridge that is not drawn stands in the sky.
+- Tests: `tests/anka_onward.gd` (how fast somebody goes, a jump is no speed, who is asked for at 110 and 55 miles an hour, on foot and driving back), `tests/anka_roadside.gd` (the first ring stands alone while the next waits, and in the end it is the same edge).
+
+## The verge's colour from the photograph, place by place · 29 December 2026
+
+One tone of gravel for a whole road is a false note in every picture: the dirt beside a road is pale where the country is dry and dark where it is damp.
+
+- `tools/streets/verge_tone.py SHEET.json PLAN.json` reads the aerial photograph in the strip just beyond the asphalt, every 200 m of each edge, and writes `"tints"` into the sheet of `roadside.py`: what the verge's tone is to be multiplied with there. Leaves (by infrared), shade, burnt-out pixels and what is bluer than red are left out; bare pixels count alone where a place has enough of them. The light needs no dividing out on a level verge; how much brighter the photograph is than the ground's picture is taken from `colour.py`'s result beside the road. Brightness is bounded, hue stays.
+- `streets/roadside.gd` gives each square of verge the tints near it, weighed by nearness: a material of the same shader and pictures with another `tone`. No new program, no draw more.
+- Checked against two photographs from the ground at Bixby Creek, measured before as sRGB 150 130 100: the bare places there come out as 139 126 102.
+- Tests: `tests/roadside.py` (an invented photograph with red earth in the south, pale gravel in the north and leaves over a part, photographed twice as bright as the ground's picture) and `tests/anka_roadside.gd` (redder in the south, nothing but colours changes).
+
+## The yellow line by numbers · 29 December 2026
+
+`line_yellow` in `streets/sheet.gd` is now linear 0.541 0.358 0.045: chromaticity x 0.433, y 0.451, 0.37 of all light. The box that the United States set for yellow pavement markings by day (23 CFR 655, appendix to subpart F, table 5, read from Cornell's copy) is 0.560 0.440, 0.490 0.510, 0.420 0.440, 0.460 0.400, and it reaches well into orange. The old tone (x 0.448, y 0.445) lay inside it too, towards that side. A line photographed on Highway 1, measured against the white line beside it, lies at x 0.427, y 0.455, just beyond the box's yellow edge; the new tone is the nearest point inside. Green over red goes from 0.57 to 0.66. `tests/anka_sheet.gd` holds yellow and white inside their boxes and an orange outside.
+
+## Two things in the sky at a join · 29 December 2026
+
+Also: what `Roadside.along` and the road call later (a sheet that arrives, pieces to lay, a survey to plant) knows its stretch by its instance number. A lambda that holds a stretch which has left meanwhile was an error at every call (14 in one drive of 15 stretches), though nothing went wrong.
+
+Both were looked for as pieces begun before the world is moved and ended after it, and neither was: a roadside is laid in its stretch's own frame, and squares of plants that are half grown at a move are begun again. Tests now move the world in the middle of both (`tests/anka_roadside.gd`, `tests/anka_country.gd`).
+
+- Two brown bands in the sky ahead of a join: the verge of the stretch behind. Sheets of neighbours overlap as their grounds do, a ground is drawn only on its own part, and the heights of the part nobody sees need not be the neighbour's. `Roadside.only` (set by `Roadside.along` to the stretch's `own`) lays only what begins there: rails and their walls by their first point, verge, tufts, posts and stones each by its place. Two halves are the whole, once.
+- A slab of far ground hanging over nothing: the hills gave way over the whole box of a stretch as soon as it was shown, and in a browser a stretch is shown with its ground drawn 64 m around. `onward/road.gd` lets the hills give way only as far as `land.near_complete` says ground is drawn around the eye, and asks again in `follow()` until it is whole (`tests/anka_onward.gd`).
+
+## A survey of plants only where somebody comes · 28 December 2026
+
+A stretch's `growth.bin` held a byte for every cell of its whole ground: 20 MB in memory for a 5 by 6 km stretch, of which scrub and ferns are only ever asked within some hundred metres of the eye. In a browser two such surveys, and the copies made while one is read, pushed the heap up by two of its steps (344 to 495 MB), and a heap never shrinks.
+
+- `tools/landscape/thin.py`: writes the same survey as version 3, in squares of 32 cells, only those within `--keep` metres of the lines somebody travels (`--roadside` a sheet of `streets/roadside.gd`, `--line` points). All trees stay. Nepenthe: 20.6 MB to 7 MB at 640 m.
+- `planting/growth.gd` reads versions 1, 2 and 3 alike: `scrub()`, `under()`, `height()` say the same near the line and nothing far from it. Tested on the invented country (`tests/country.py` thins it along a line, `tests/anka_country.gd` compares).
+
+A place decides whether to thin: an app with memory to spare keeps the whole survey.
+
+`Roadside.along` lays a stretch that comes on the way only when its ground is whole (`land.complete()`): on ground still arriving the verge of Kirk Creek stood as two bands in the sky, since heights are not there before their piece is.
+
+## A stretch's plants and roadside arrive without holding a frame up · 28 December 2026
+
+Measured in a browser at 110 mph: one frame of 0.4 to 0.8 s at every join, and a median of 33 ms where squares of plants were grown six at a time. Natively the roadside of one 6 km stretch took 320 ms to lay, its survey 41 ms to open.
+
+- `onward/road.gd`: `road.bits` (`display/bits.gd`) does such work `road.spend` milliseconds a frame in `follow()`, all of it in `fill()`. The survey of a stretch that streams in is sorted there, and handed to the plants when it is whole.
+- `planting/growth.gd`: `open_bytes(..., bits)` sorts its trees 2,000 at a time.
+- `streets/roadside.gd`: `lay(sheet, ground, true)` lays nothing yet, `more(ms)` a piece: one rail, 40 points of a verge, the mesh of one square. `Roadside.along` lays a stretch that comes on the way among `road.bits`, and the one somebody stands on at once. Laid in pieces it is the same edge.
+- `planting/thicket.gd`: `"spend"` in the profile is the milliseconds a frame in which squares are grown on this thread, in pieces of 48 m, the nearest first, instead of `tasks` squares at once on others: for a browser. And the squares' zero moves with the world (`carry_over`), so squares of any width go along over any distance: `fits()` is always true, and a far ring may have squares of 384 m beside stretches whose middles lie 192 m apart.
+
+A survey that has come is planted when the ground under it is drawn as far as plants are seen (`land.near_complete`), so no tree stands in the air over ground that is still on its way. A roadside whose sheet arrives after somebody is on its stretch is laid in pieces as well: only what is there when `along` is called is laid at once.
+
+Checked by `tests/anka_country.gd` (scrub grown in pieces is the same, and moves by an odd distance without growing anew), `tests/anka_roadside.gd`, `tests/anka_browser.gd`.
+
+## Plants and the roadside on a stretch that streams in · 28 December 2026
+
+In a browser a stretch ahead is read piece by piece out of what travels (`road.incremental`, `Stretch.Reader.begin_remote`), and such a stretch came with its ground only: no plants, no picture of the forest's floor, no roadside. A page showed them on the stretch one began on and nowhere after it.
+
+- `onward/road.gd`: where the look has `plants` and the stretch's row of `manifest.json` names `growth.json` and `growth.bin`, both are asked for when the stretch is shown, the plants stand when they have come, and the floor's picture follows. A stretch that has gone meanwhile gets nothing. `road.brings(id, file)` tells whether a stretch that travels has such a file.
+- `planting/growth.gd`: `open_bytes(sheet, packed, ground, unpacked)` opens a survey out of what has travelled; `open(path, ground)` is the same from files.
+- `streets/roadside.gd`: `Roadside.along` asks `road.later` for `roadside.json` of a stretch that `road.brings` it.
+
+Checked by `tests/anka_browser.gd` (`streamed_growth`) on an invented road of two stretches.
+
+## Nobody drives through a steel rail · 28 December 2026
+
+`streets/roadside.gd`: `walls(sheet)` gives the rails as walls for `footing.add_walls`, one for each span between two posts, and `Roadside.along` hands them to each stretch's ground as it comes. They go with the stretch. Checked by `tests/anka_roadside.gd`.
+
+## Green and stone as photographs from the ground have them · 28 December 2026
+
+An aerial photograph looks straight down on lit crowns through the haze below the aeroplane. From a road the same scrub is seen from its side with its own shade in it, and was four times too bright beside a photograph from the same spot. Three words carry what a region's photographs say, each untold as before:
+
+- `landscape/ground.gd`: `"green": [r, g, b]` among the ground's names multiplies the photograph where it is green and `"dry"` where it is not; `"stone": [r, g, b]` or `[r, g, b, share]` is the region's own rock and how much of a cliff is that. Until now every cliff was half a grey stone. `"brightest": 0.42` caps what the ground reflects at dry sand, for the paint and glare that a photograph has beside a road.
+- `planting/grove.gd` and `thicket.gd`: `"tone": [r, g, b]` in the profile multiplies every leaf, near and far. Wood keeps its own.
+
+- `water/sea.gd`: `tint` takes `"white": [from, to]`, how bright the photograph is where white water lies. Pale sand under shallow water was taken for foam.
+
+Checked by `tests/anka_country.gd`, `tests/anka_planting.gd` and `tests/anka_swell.gd` with two invented regions each.
+
+## The edge of a country road, and plants in fewer draws · 28 December 2026
+
+`tools/streets/roadside.py` writes what stands and lies beside a country road from its lanes, the ground and a region's rules: a verge of gravel and grass, steel rails over a drop, delineators spaced by the curve, loose rock at the foot of a cut bank. `streets/roadside.gd` lays it in squares, one mesh a kind, and `Roadside.along(road)` gives it to every stretch of a long road as it comes. First used on Highway 1 at Bixby Creek. Checked on an invented pass with left-hand traffic by `tests/roadside.py` and `tests/anka_roadside.gd`.
+
+`planting/grove.gd` and `thicket.gd` take `variants` in their profile: no more than so many variants of each kind. Each variant is drawn by itself near, farther and as shade, so one of each is a third of the draws in a browser. Checked by `tests/anka_planting.gd`.
+## Keeping parked cars clear of turns · 29 December 2026
+
+- `tools/streets/envelope.py` now returns all wall indices that reduce lane clearance through `Way.obstructions`. That lets a place choose a shorter parked car or move a post before building. The town check and the new query share the same limits, including known tight lanes. The source survey, choice of car and curb placement stay with the place.
+
+## Joints of a bridge · 29 December 2026
+
+- `tools/kerbside/street.py`: a deck takes `joints`, how wide the gaps are that part its edge, its rail and the walls on it over every row of columns and at both ends, and `panels`, the lengths that those walls are laid in and the foot of concrete that they stand on. A wall without either is one grey plane from bank to bank. They are lines a centimetre off the face in a finish that the deck has already, so no draw is added. `tests/kerb_street.py` measures them on a straight and on a skewed bridge.
+
+## Homes on piers · 29 December 2026
+
+- `tools/houses/homes.py`: a kind of house `mobile`, for parks of mobile homes: the floor stands 0.62 m over the ground, small windows run along the sides, and `skirt` hides the piers with boards all the way round, from below the ground up to the floor. `eaves` is a look of its own now: a flat roof that ends in a board and has no parapet. No new shader. `tests/homes.py` draws one with a flat roof on level ground and one with a low gable on a slope.
+## Northern elephant seals · 29 December 2026
+
+The [shore module](addons/anka_world/shore/README.md#resting-elephant-seals) gains
+a measured elephant seal, breathing and flipper motion, and a colony that fits
+the survey. One terrain-following mesh shades the sand under the colony.
+Two invented beaches exercise placement, contact and the speaker.
+The optional [four calls](assets/sounds/elephant_seals/CREDITS.md) come from two
+CC0 field recordings. The place supplies the sand patches and visitor barriers.
+
+## Stops on surveyed ground · 29 December 2026
+
+- `tools/shore` builds a Land grid, colour field and batched foreground from measured outlines, lines and elevations. It reuses the terrain, street and kerbside tools. The map, profiles, stand-ins and their rights stay with the place.
+- `addons/anka_world/streets/venue.gd` opens that foreground from a folder or bytes. Land, Sea, Grove, Bench, street and beach props and the player's ground now share the same deck heights, steps, clear openings and seat transforms. Hands can pick up the centres of a plate and a cup resting on the table.
+- `tests/venue.py` and `tests/anka_venue.gd` try wheels and feet in a garden and at a pier. The [street guide](addons/anka_world/streets/README.md#a-stop-on-the-ground) records the measurements from nine further stops and what remains approximate.
+- Review caught a missing terrain header entry that could stall a load and invisible trunks when no plant collection was installed. The reader now checks the dimensions and contiguous ranges first. The writer groups trunks by species and the reader registers a trunk only with its model. Both cases have regression tests.
+- Shore venues distinguish leafy ground from bare soil in the map palette and pass the local water level to the landscape shader, including when another scene draws the sea.
+- The optional `flat_water_m` style fits a submerged bed where an elevation survey filled the open sea to its observed surface. Disconnected inland flats stay at their original height.
+- Given back to Atum World are the generic writer, runtime and footings, with two invented surveys. The place retains its cast, interiors, itineraries, datasets and geographic styling.
+
+## Data-driven line of stops and contextual lessons (`feat/next-stop`) · 29 December 2026
+
+- Atum World’s [journey module](addons/anka_world/journey/README.md#leave-a-stop-open) can leave unfinished stops open and revisit them. Guidance follows the chosen return destination across saves, then resumes in order. Progress stays intact and work done out of order still counts.
+- `addons/anka_world/journey/line.gd`: added a pure `RefCounted` stop/step/lesson engine driven by plain-word conditions and results answered by the caller (`ask` / `perform`). Evaluates all playable stops and active steps in any order of arrival so work done early is never asked again, supports dormant data for unbuilt stops (`playable: false`) and capability-gated steps (`requires`), shows one contextual lesson at a time with `{action}` placeholders (zero key names or drawing), and persists progress and `lessons_enabled` in `snapshot()`/`restore()`.
+- `tests/anka_line.gd` (registered in `tests/run.sh`): verifies `line.gd` on two invented, unlike domains — a harbour ferry run and a pottery kiln workshop.
+
+## Shops and offices on their outlines · 28 December 2026
+
+- `tools/houses/dress.py`: a house with a `ring` in place of `parts` is one block, with straight walls, courts, a flat roof and a parapet, on ground of its own. A laser survey cut into boxes makes dozens of walls two metres wide of a shop with one roof, and no shop window fits on those. It is dressed by the rules of `tools/fronts` (`unit`, `crown`, `corner`), and knows from `tools/houses` how deep its foot goes and where soil lies before a wall. `"block": true` in `choose` asks for them.
+- `tools/fronts/bake.py`: a kind that `says` "office" takes only those `signs` that are `for` one, so that no baker hangs over a clinic.
+- `tools/fronts/boards.py` and `fronts.written()`: the boards over the shops as one small picture, drawn beforehand, for a place that arrives while somebody drives. `fronts.signs()` draws them at the start and reads two pictures back from the graphics card.
+- `awning_plain`: an awning in the one colour of its shop, without stripes.
+- `tests/blocks.py`: five shops on a level road, and an office round a court on a street that climbs, half a storey in the bank.
+- A building with two roofs is two blocks side by side, each with the wall between them as a wall of its own. `tests/blocks.py` has one: the higher one opens only above the lower one's roof.
+- `tools/houses/homes.py`: what stands in the court of a house lies within its outline, and `told["outline"]` has no second one for it. `tests/homes.py` tries flats round a court with a shed in it, twice.
+
+## Disjoint parked-car shelves and deferred one-shot audio (`feat/textures-smaller`) · 28 December 2026
+
+- `streets/lot_cars.gd`: added `LotCars.car_dir(shelf, car)` and allowed `shelf` to be a folder `String` or an `Array` of folders so light parked-car parcels can live under their own disjoint path without overlapping destination vehicle parcels.
+- `audio/bank.gd`, `audio/voices.gd`: `Bank.prefetch()` accepts an optional `on_ready` callback and `Bank.take()` includes `index`; `Voices.play()` replays deferred one-shot clips automatically when their bytes arrive within `150 ms` (skipping stale arrivals).
+
+## ATEX lightmap loading and no-mipmap packing (`feat/textures-smaller`) · 28 December 2026
+
+- `interior/furnished.gd`: `_page()` now loads unpacked baked lightmaps via `Pictures.load_texture(path, false)` so lightmap parcels support GPU-compressed ATEX (BC7/S3TC) with automatic software decompression fallback on hosts without `bptc`/`s3tc`.
+- `pictures.gd`, `pictures_pack.gd`: added optional `mipmaps := true` / `--no-mipmaps` so UV2 lightmaps can be ATEX-packed without allocating unused mip levels. Covered by `tests/anka_pictures.gd`.
+## Sections that take their pictures along · 28 December 2026
+
+- `tools/streets/carry.py`: a page that fetches the far sections of a town on the way had still brought the colours and gardens of all of them with its first download, for they lie in one file each. Now each section that travels later carries its own, as two more blocks (`COLR`, `YARD`) behind the meshes of its glTF. `streets/town.gd` finds them, `streets/sheet.gd` draws them like the others and drops them when the section goes. Run it on the copy that is published, after the files of the sections were moved. An app and an older page notice nothing. `tests/traced.py` and `tests/anka_sheet.gd` compare both ways on an avenue with a photograph and on a lane without one.
+- `tools/houses/planes.py` `estates()`: which houses one builder put up at once, by their width, roof and gaps, so that a court of fifty bungalows gets one paint and not fifty. `tests/homes.py` tries it on a court of bungalows with a street through it and on cabins, each beside a street where everybody built for themselves.
+- `tools/houses/planes.py` `hipped()`: a house of an estate that trees hid from the survey, on its outline and under the roof that its fellows have. A row of plane trees had torn some of a court and made one of two others.
+- `planting/turf.gd` asks again for the picture of a section that was not there before, in place of remembering that it had none.
+## A road still ends before a stretch of its own that is broken · 28 December 2026
+
+`onward/road.gd`: since a stretch that failed is marked, `_next()` left out one that lies in the game's own files as well. Nobody tried it again on the way, so the road did not end before it and one could drive off the ground. Only a downloaded one is left out now; `tests/anka_onward.gd` (broken) had caught it.
+
+## A street that moves takes a look at what stands beside it · 28 December 2026
+
+Found by a second review of Wanderlust: alleys that had been put right by 1.1 m ran into the trees and poles that had been set by them as they were. Each has a test that failed first.
+
+- `tools/streets/envelope.py`: how far the body of a wide car stays from everything solid on every lane and turn. `posts`, `boxes` and `ribbon` make the same walls as `streets/footing.gd` and its callers. `Way.aside` finds the nearest place beside the cars for whoever sets a trunk or a post, `blocked` names lanes that have less room than they had, by place, for the numbers of lanes change with every build.
+- `tools/streets/build.py`: a rule `stands` names a file that `envelope.save` writes, with what stands in the town and which lanes were tight already. The town is built, and the build ends with an error that names lane, thing and place if a car has less room than before.
+- `tools/streets/build.py` `lost()`: compares with the map as it came, without `frame` and `roads`, so that it also sees outlines that were moved. A lane too narrow for a car counts too if its middle now leads through a house.
+- `tools/streets/town.py`: a third number 0 in `roads` holds the joints of a drive where they are. Moved by a metre, one had come so near to a crossing that both became one.
+- `tools/houses/homes.py` `lacking()`: of a wall that runs along a known house for a part of its way, the rest is left and not the whole.
+- `tests/anka_hedges.gd`: a hedge grows for 3 ms in a frame, so a slow machine takes more than nine steps. The test counted exactly nine and failed on a slow runner.
+
+## Houses that somebody measured, and the lanes beside them · 28 December 2026
+
+Found by a review of Wanderlust. Each has a test that failed first.
+
+- `tools/streets/build.py`: a build with `drawn` houses compares every lane and every turn with the houses of the map. Where a car had room (`ROOM`, 2.2 m) and has none any more, it stops and names lane, house and place. Two alleys had been closed that way.
+- `tools/streets/town.py`: corrections `roads`, whole roads that go so many metres aside with their joints, and `frame`, all outlines of buildings inside a ring at once. In Santa Monica 247 measured houses lie 0.73 m east and 0.81 m south of the map's, and so do its alleys.
+- A town with both a traced street and an outline that was shifted gave two points one number, and streets came apart. New corners are counted after the trace now.
+- `tools/houses/homes.py`: a bay stands on the ground like the rest of its house, in `outline` and in `walls`. One had been able to walk behind its glass. `lacking(walls, outlines)` leaves only what a town does not have that knows the outlines, so that no wall is told twice.
+- `tools/houses/planes.py` `standing()`: slopes that lie apart from a house and measure less than 9 m² are a bush or a bin.
+- `tools/streets/gardens.py`: what is checked against hedges and walls is the polygon that is drawn, also that over the strip at the kerb. Between two hedges a drive or path gets a little narrower before it is left out.
+- `planting/turf.gd`: does nothing before `setup()` and without pictures.
+- `streets/sheet.gdshader`, `weather/wet.gdshaderinc`: a square of a number below nought was a `pow`, which GLSL leaves open. `architecture/painted.gdshader` and `roofing.gdshader` ran `smoothstep` backwards. `tests/shader_names.py` finds both; eleven older shaders that run backwards stand on a list there.
+
+## Fronts, verges and grass as one sees them from a car · 28 December 2026
+
+- `tools/houses/homes.py`: a front has its windows in groups of one, two or three lights, as many as fit between doors and corners; over the door a small roof on two posts (`porch`: "shed", "gable", "slab"), a window that stands out (`bay`), shutters, awnings (`cloth`), brick or boards up to the sills (`base`), the ends of the rafters below the eaves. Sides that another street runs by have the windows of a front (`seen`). `room` says how far a porch may come out.
+- `tools/streets/gardens.py`: `plan(..., verge=, trees=)` lays the planted strip between a kerb and those who walk, grass or bed, or a bed round each trunk where it is paved. `streets/sheet.gdshader` draws it on the pavement, with soil and leaves on the stone beside it.
+- `planting/turf.gd`: blades on the lawns of a whole town, on its hills too, out of the same pictures. `planting/lawn.gd` has `lay()` for that and is otherwise as it was.
+- `tools/streets/ground.py`: with `"houses": false` the ground goes on below the outlines of the map. A house that was measured is smaller than its outline or lies beside it, and one saw the sky through the ring between them.
+- `plan(..., barriers=)`: hedges and garden walls that stand there already. A drive or a path that would go through one is left out. Found by a review: a drive went through a hedge.
+- `tools/streets/build.py`: `"drawn": "FILE"` among the rules names outlines that somebody measured, and those of the map that nobody draws any more. The ground is solid below the new ones and open where the old ones stood; houses that are not named stay as they are. Before, one ran into the outline of the map in a garden. `tests/streets.py` tries it, and `tests/homes.py` the hedge; both failed first.
+- The small roof over a door has the colour and the cover of its house. Its colour had stood two places too early in the file, and every such roof was signal red. `tests/homes.py` asks for the colour of every roof.
+- `planting/thicket.gd`: a sheet may say how much of a colour a plant takes (`takes`). Pale and blossoming shrubs had all come out the same green.
+- Lawns have dry patches and bare ones. `tests/homes.py`, `tests/anka_homes.gd` and `tests/traced.py` try all of it on a level avenue with a pavement of 3 m and on a lane without one, blades on a slope of one in five.
+## Astra review fixes (a–h) for browser staging, parcels, and town bytes · 28 December 2026
+
+- **P1 a (`onward/road.gd`, `onward/stretch.gd`)**: never trim an occupied stretch before the incoming destination validates in `Road.start()`; mark failed destinations unready in `ready_stretch()` and remove `Stretch.trim_heavy()`.
+- **P1 b (`onward/stretch.gd`)**: check `_preloaded_tex` for both `.webp` and `.atex` before disk in `Stretch.Reader` floor-only (Phase 3) and full-plants (Phase 5) paths so staged Highway 1 stretches keep `below` (forest floor).
+- **P2 c/f/h (`onward/later.gd`)**: inspect incoming `.pck` directory entries (`_pck_entries()`) before mounting so stale VFS entries after `drop_pack()` never accept a wrong parcel; track dropped state across all proofs (only when a parcel was actually mounted, leaving local desktop folders intact); collect all `bring()` waiters (queued, in-flight, and across retries) so every caller receives its callback; unlink half-written or rejected temporary `.pck` files immediately via `_unlink_temp()`, with chunk-boundary tests (`1`, `1 MiB`, `1 MiB + 1`, `2 MiB - 55`) in `tests/anka_browser.gd`.
+- **P2 d (`streets/footing.gd`)**: copy `plan.slope` (`duplicate(false)`) before erasing `y` so the caller's plan stays intact for reuse.
+- **P2 e (`onward/stretch.gd`, `streets/town.gd`)**: hand `net` to `town.set_network(net)` after `town.take()` in `Stretch.take()`, and keep `_preloaded_net` in `Town.network()` until `Town.close()` so `network()` works repeatedly and `Footing._find_streets()` works after `network.json` is consumed.
+- **P2 g (`streets/town.gd`)**: `Town.read_from_bytes()` accepts optional `land_bytes` and refuses clearly (`{}`) when `slope.over == "land"` without land bytes.
+
+## CPU-copy and WASM parsing-peak reductions · 28 December 2026
+
+Zero visual changes; reduces transient WASM linear-memory growth and retained CPU duplicates:
+- `display/glb_meshes.gd`: stream mesh buffers directly via `FileAccess.open()` / `seek()` / `get_buffer()` instead of loading whole `.glb.bin` files into WASM via `FileAccess.get_file_as_bytes()`.
+- `vehicles/car.gd`: read unique player `cabin.glb.bin` directly via `Bodywork.read()` in `_furnish()` instead of packing and pinning a `PackedScene` copy (shared `body.glb.bin` remains cached via `_part()`).
+- `planting/growth.gd`: index `_data` in place with offsets instead of `.slice()` copies for `_high`, `_tone`, and `_cover`, and drop `_data` when `cells == 0`.
+- `streets/footing.gd` and `streets/town.gd`: erase `slope.y` right after building `PackedFloat32Array`, clear `_net_ref` in `Footing.release_memory()`, and clear `_preloaded_net` in `Town.close()`.
+- `fronts/fronts.gd`: release `_walls`, `_grid`, and `_strips` at the end of `begin_boxes()` and clear `_kinds`, `_worn`, `_more`, `_styles`, `_stale`, and `_made` in `release_memory()`.
+- `people/player.gd`: clear `bytes`, `state`, and `doc` before loading rig textures.
+- `environment/scanned.gd`, `landscape/ground.gd`, `onward/stretch.gd`, and `onward/road.gd`: add `Scanned.put_texture()`, `Scanned.release_raw_names()`, `Ground.warm()`, and `Stretch.trim_heavy()`, free diffuse images before decoding normals in `Ground._pile()`, and in `Road.start()` release obsolete distant stretch buffers before opening remote stretches via `Stretch.Reader.begin(..., consume_staged=true)` so staged files in `/tmp` are deleted as each phase finishes.
+
+## Chunked 1 MiB parcel streaming in Later.bring() · 28 December 2026
+
+`tools/play/web/courier.js` and `addons/anka_world/onward/later.gd`: added `atumCourier.size(id)`, `atumCourier.slice(id, start, end)`, and `atumCourier.release(buf)` so `Later.bring()` pre-sizes `/tmp/*.pck` once, streams remote parcels in 1 MiB chunks, and immediately detaches each temporary chunk `ArrayBuffer` instead of copying the whole parcel into WASM linear memory or doubling MEMFS storage. Covered by `tests/page.mjs`.
+
+## Byte-streamed towns, sheet colours, and per-clip deferred audio banks · 28 December 2026
+
+`audio/bank.gd`: added `Bank.open_later(index, clips_dir, later)`, `is_deferred()`, `has_loaded()`, and `prefetch()` to stream individual QOA clips via `Later.ask()` without keeping `sounds.bin` in browser MEMFS or loading unused clips. `audio/bed.gd`: defers `bank.stream()` until first audible `set_level()` on deferred banks so silent beds (`rain`, `crickets`, `horn`, etc.) stay unloaded until needed. `audio/voices.gd`: guards against `null` stream while an uncached remote clip is in flight. `streets/town.gd`, `streets/footing.gd`, and `streets/sheet.gd`: added `Town.read_from_bytes()`, `Town.set_network()` / `Footing.set_network()` (so `standing()` / `_find_streets()` never needs `network.json` on disk), and `Sheet.set_colours()` so towns can open straight from `Later` buffers without staying in MEMFS. Covered by `tests/anka_audio.gd` and `tests/anka_streets.gd`.
+## Houses that stop whoever runs into them, and six faults of the way out of a drive · 28 December 2026
+
+- `architecture/homes.gd`: `open(folder, footing)` and `begin(folder, bits, footing)` tell the ground where the walls stand, before the first of them is drawn. Without a footing one walks through the houses, as before. `anka_homes.gd` walks and drives into one.
+- `streets/traffic.gd`: whoever was on the way into a lane when `stand()` closed it looks for another. Before, it drove in all the same.
+- Whoever stands in their lane where they want to go has arrived. The shortest way back into a lane is 1.9 m long and led past it, and the car said that it was stuck. Whoever comes into the lane up to 12 m past the place (`PAST`) stops there.
+- `streets/network.gd` `quickest()`: a lane named twice counts as the nearer. Costs are added in 64 bits, for a lane of 14 km could not be left in 32. The estimate rests on the fewest seconds for a metre between the ends of any two lanes one after the other, so that it holds for lanes that do not quite meet as well, and no town falls back to the slow search.
+- Each has a test that failed first (`anka_parking.gd`, `anka_homes.gd`). Found by a review of Wanderlust.
+
+## Out of the drive to the left · 28 December 2026
+
+A car that was told to drive itself took the lane that lay nearest, wherever it led: in Wanderlust it left the drive to the right, went round the planted island at the end of the street in a turn that no car can make, and came back past the drive. `streets/traffic.gd` weighs how near a lane is against how long the way is from there (`PER_SECOND`). Whoever stands in a lane and along it drives on as before. New `network.quickest(from, already, to)` finds that in one search from all of them at once: 4 to 15 ms in a city of 2,000 lanes, where the nearest lane alone had cost 13 to 24. `anka_driver.gd` compares it with a search from each lane and asks for the shorter way out of a drive.
+
+## The way back into a lane does not depend on the machine in a test · 28 December 2026
+
+`streets/traffic.gd` `patience`: the microseconds in a step for whoever looks for their way back, 3,000 with a picture and none without. The limit had been fixed. A slow runner then looked at fewer ways a step than a fast one, `anka_driver.gd` ended elsewhere each time, and on GitHub it did not end within its 240 s.
+
+## Coming and going without leaving traces · 28 December 2026
+
+- `streets/footing.gd`: `add_walls` counts the same rows once. A stretch of a street that is built again whenever somebody comes back added its railings and parked cars to the ground each time.
+- `onward/later.gd`: `leave(folder)` for a folder that somebody turned back from: it is not fetched on, and what came of it goes.
+- `tools/streets/fetch.py` keeps no addresses, telephone numbers, web sites or parcel numbers of a county in a map: no tool here reads them. `--clean FOLDER` does the same to a map that was fetched before. Only the tags go; the outlines stay as they are. In `map.json` only the checksum changes.
+- Each has a test that failed first. All three were found by a review of Wanderlust.
+
+## Fast A* street routing, lazy lane selection, budgeted WayBack and hedges · 28 December 2026
+
+`streets/network.gd`: replaced O(V²) linear-scan Dijkstra in `route()` with a binary min-heap A* using flat typed arrays and a strictly admissible Euclidean heuristic (`_end_at`, `_inv_max_speed`, guarded by edge-continuity and chord checks so synthetic/gapped graphs fall back cleanly to binary-heap Dijkstra). `streets/traffic.gd`: replaced repeated closure-allocating scans in `fits()` with an O(V+E) reverse-edge queue, sorted candidate lanes in `_lane_for()` before checking reachability (so first-try autopilot calls `route()` once instead of for every lane within 24 m), reused the route computed in `_stray()` on `_rejoin()`, and passed a 3 ms per-frame budget to `WayBack.think()`. `streets/driver.gd`: reused `_ends(to)` in `go()` -> `_aim(ends)`, stepped `_ends()` radii `[30, 80, 200, INF]`, and cached the chosen loose lane from `_finds()`. `vehicles/way_back.gd`: added optional `budget_usec` parameter to `think()`. `streets/footing.gd`: removed per-wall array allocations and per-block `sqrt` calls in `body_clear()`. `planting/hedges.gd`: split `_leaves_step()` incrementally across frames under a 3 ms budget in `follow()` while keeping `fill()` / `plant()` synchronous and emitting bit-for-bit identical meshes. Covered by `tests/anka_contact.gd`, `tests/anka_hedges.gd`, and `tests/anka_streets.gd`.
+## The eye on foot stays on its side of a wall and out of a car · 28 December 2026
+
+`camera/shoulder.gd` kept an arm of at least 0.48 m, so whoever stood with their back to a wall or a shut door was seen from behind it. There is no least arm any more: the eye comes up to the walker's own height as the arm goes, and `close()` says to draw a shadow only. `streets/ride.gd` told `footing.bodies` of the player's own car at height 0: in a town that lies higher, the eye went into the cabin. `anka_ride.gd` stands beside the car and against walls in both towns; both faults were seen to fail there first. Frames in a wall on foot went from 12 and 13 of 1,200 to 1 and 0. `ride.set_down()` shuts the door that somebody was getting through. Found by a review of Wanderlust.
+
+## Views: four in a car, over the shoulder on foot · 28 December 2026
+
+`streets/ride.gd` has `view` (`chase`, `wide`, `hood`, `seat`) and `next_view()` where it had one place behind the car; `outside` still works, and a save from before opens as it was. The eye hangs a little behind in a bend, sees along the slope of the road and opens with speed (`widens()`). New `camera/shoulder.gd` is the view of a game on foot, and `walker.gd` says which way the body faces. New `camera/sight.gd` tells a camera what stands round it, each thing as high as it is, so that a garden wall does not pull the eye in: `boom.gd` takes it in place of a function. `walking/ground.gd` and `streets/footing.gd` answer it with `sight()`. Covered by `anka_craft.gd` and `anka_ride.gd` in two invented towns: no frame in a wall in a car, at most 6 of 1,200 on foot, 0.04 to 0.18 ms a frame. `people/player.gd` is a figure for arm's length, with two people in `assets/people/players`: `anka_player.gd` runs in the suite, and `assets.gd` weighs them. `ride.swings_door` leaves the door to a figure, and `player.beside()` says where it stands for it. A player of Wanderlust had found the game stuck in first person: the only other view lay on a key that no hint named.
+## Streets of small houses with true roofs and gardens · 28 December 2026
+
+- `tools/houses/planes.py`: every slope of a roof out of a laser survey as a plane with straight edges, hips and valleys too, and chimneys. `tools/houses/homes.py`: a whole house below them, windows, doors, garages, steps, porches, gutters and vents, by kind.
+- `architecture/homes.gd` draws a square of such houses in at most six calls, bit by bit if asked. New shader: `architecture/roofing.gdshader`, five kinds of roof and no picture. `anka_architecture.gd` counts its roof shader with the others.
+- `tools/streets/gardens.py`: lawns, beds, straight drives and paths, lowered kerbs. `streets/sheet.gdshader` has one picture more for them, `yards`, and `sheet.gd` the folder `gardens`.
+- `tools/measuring/ground.py`: a street's bed no longer reaches through a bank (`banks`) to the ground above it. Seen from above, the park over a road in a cliff had hung down in teeth 15 m deep. Under the bank itself the bed goes on as far as it is wide, so that the road's kerb stays level. `tests/ground.py` lays a wide road below a bank in both of its settings and asks for both.
+- `planting/hedges.gd`: a clipped hedge ends square, its leaves lie differently on each pane with light and dark patches between, and no pale line runs from pane to pane. A hedge of four metres had looked like a loaf in a net.
+- `streets/sheet.gdshader`: asphalt has two dark, smooth wheel tracks in every lane, oil between them and worn paint where they cross it; pavements have slabs of unlike age, stains, dirt in the joints and leaves. `tools/streets/coloured.py` writes how far each place is from the middle of its lane into the alpha of `colours.bin`, and takes a second colour for a kind (`--known pavement=.32,.29,.25`), so that a photograph from the air does not decide how white concrete is.
+- `streets/sheet.gdshader`: a pool on the photograph is no blue ground where the town has gardens.
+- `tests/homes.py` and `tests/anka_homes.gd`: a level street under a dense survey and a slope under a thin one of another datum, gardens beside an avenue and a lane. `tests/traced.py` and `tests/anka_sheet.gd` existed but nobody ran them: they are in `tests/run.sh country` now.
+
+## What comes near a road, a few milliseconds at a time · 28 December 2026
+
+A browser without threads built the next stretch of a street in steps of 50 to 250 ms, one a frame, and the first sea of a game took 0.8 s. Whoever drove past saw each of them.
+
+- `display/bits.gd`: work put down in small pieces and done some milliseconds in each frame, or all at once behind a curtain. A piece may put down more. `drop()` forgets the rest when somebody leaves before it is done; without it half a place stayed in memory for good.
+- `display/glb_meshes.gd` reads the meshes of a file by `tools/kerbside/mesh.py` one at a time. Godot's reader takes such a file only as a whole and copies it several times.
+- `kerbside/street.gd`, `streets/bank.gd`, `streets/signals.gd`, `streets/lot_cars.gd` (`begin_beside`) and `fronts/fronts.gd` (also `begin_boxes`) have `begin`, which does what `open`, `setup` and `beside` do in such pieces. Those are `begin` and all of it at once, so nothing changes for who calls them.
+- `water/sea.gd`: `Sea.ahead(bits)` makes the sheet and the ripples that all seas share while the coast is still far off. The ripples are the same to the last dot.
+- `vehicles/distant.gd`: cars of a folder share their light meshes wherever they stand, and `Distant.kept(folder)` holds them while no car is there. `streets/signals.gd`: masts that are alike share a mesh.
+- `tests/anka_bits.gd` builds the streets, banks, signals and cars of a flat town and a hilly one both ways and compares them, and reads their files with both readers. `tests/anka_fronts.gd` does the same with two quarters of houses.
+
+## A road on a shelf in a bluff · 28 December 2026
+
+- `tools/streets/bank.py` and `streets/bank.gd` with `bank.gdshader`: a bank or bluff beside a street, drawn every metre and a half out of a laser survey in a hole that the town leaves for it. A town knows its ground every eight metres, which flattens whatever climbs twenty metres in ten. The slope meets the town's own ground along its rim, or ends upright against a wall that is built there and stops cars. `Bank.Heights` tells planting tools how high it is, without drawing it. The shader takes one picture.
+- `tools/measuring/ground.py`: streets with an `edge` divide the points of the grid between them by whose edge is nearest, so that a street on a shelf and one below it are both level across. `only` lays wide streets in wide beds, and `apart` allows two surveys to differ at a cliff. `banks` names the plans of `tools/streets/bank.py`: inside their outlines the ground goes on as it is outside, so that no cell of a coarse grid hangs over the edge of a cliff.
+- `streets/sheet.gdshader`: `concrete_road` is a kind of its own, lanes of concrete with joints between them and across, darkened by oil and rubber in the middle of a lane. `lanes` is the size of a slab. `rim` leaves out the joint that a scan of a pavement has at its own edge, which had drawn slanting lines over turned slabs. No picture more than before.
+- `tools/streets/traced.py`: a traced street may say its `surface`, such as `"concrete_road"`.
+- `tools/kerbside/rails.py`, called by `tools/kerbside/street.py`: `rails` along a line (a balustrade with round-headed openings, a low wall, bars of steel), `footbridges` with ramps that wind, and `viaducts` for trains, on columns or on earth between two walls, with concrete in shade on their undersides. All of it is hard, and one passes below what stands on columns.
+- `tools/houses/scattered.py`: `only` makes the houses of one part of a town, so that a game can fetch and leave a long town part by part.
+- `tools/streets/build.py` cuts a large town into blocks of eight by eight sections first. Before, each section was cut out of the outlines of the whole town. The ground is the same: on three towns no cell of the levels differs and no surface by more than a hundred-thousandth of a square metre.
+- `tests/bank.py` and `tests/anka_bank.gd` build a bank that climbs in a flat town and a hollow in a hilly one. `tests/ground.py`, `tests/kerb_street.py`, `tests/traced.py`, `tests/anka_sheet.gd` and `tests/lone_houses.py` cover the rest in two settings each.
+
+## Occupied-ground road eviction, cross-road trim, Keep.aside unshut, ordered needs, and native eviction timing · 28 December 2026
+
+`onward/road.gd`: added `occupy()` and `trim_to_current()` so eviction never drops a stretch whose `own` box holds the car or walker (promoting the occupied stretch in the 16 m seam band before dropping the other) and cross-road jumps trim non-current neighbours first; scoped `_evict_wait = 2` to incremental/capped roads so native threaded `cross()` waits cleanly without skipping `_next()` (`anka_onward.gd` / `country` and `streets` suites pass with zero skips). `interface/keep.gd`: `aside()` clears `_shut` for the safeguarded slot once the `.aside` copy is written so autosave can resume after deliberate travel. `journey/trip.gd`: added `urgent_needs()` returning all needs below `service_at` ordered by urgency for next-need fallback. Covered by `tests/anka_browser.gd`, `tests/anka_everyday.gd`, `tests/anka_trip.gd`, and `tests/run.sh country` / `streets`.
+
+## Safe road jumps, parking rescue, courier fallback, and opt-in web caps · 28 December 2026
+
+`onward/road.gd`: explicit `start()`, `fill()`, and `bring()` cancel any active remote `_reader` so `fill()` never spins on a remote download and `bring()` is never blocked by a paused reader's `Later` callback; added `cancel_bring()` to release superseded staging requests; `bring()` evicts non-current neighbours before fetching and `start()` evicts obsolete stretches before `fill()` so jumps stay within `max_stretches`. `streets/driver.gd`: `rescue()` handles `pull_off`/`parked`/`wait_gap`/`rejoin` when `me` is empty, clearing parking state and preserving the continuation goal. `tools/play/web/courier.js`: keeps raw `whole` bytes until `DecompressionStream` succeeds so invalid deflate falls back cleanly with `code: 200`. `landscape/land.gd` (`compress_vertices`) and `onward/road.gd` (`max_stretches`) now default to neutral opt-in (`false` / `0`). Covered by `tests/anka_browser.gd`, `tests/anka_parking.gd`, and `tests/page.mjs`.
+
+## A page at a third of the room · 28 December 2026
+
+`tools/play/web/publish.mjs PAGE PLACE --lean` lays only the Brotli copy of each file that has one, and `serve.mjs` hands such a page out, unpacking it on the way for whoever does not take packed files. Fifteen stretches of Highway 1 take 0.8 GB this way in place of 2.4 GB. For a place behind a slow line or with little room; an ordinary file server cannot serve it. Checked in `tests/page.mjs`.
+
+## Seam-free compressed terrain vertices in Compatibility · 28 December 2026
+
+`landscape/land.gd` now builds `gl_compatibility` terrain pieces with `Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES` (20 → 12 B/vert, -40% VBO) on a shared seam-free quantization grid (`X/Z` anchored to `[0, 257 * cell]` for exact `0.0 m` grid points, `Y` anchored to `[y0, y0 + 510]` on 2 m steps with bin-center snapping for `<= 0.03 mm` ULP border seams and `<= 3.9 mm` height quantization, while `custom_aabb` keeps frustum culling tight). `onward/stretch.gd` passes `look.compress_land` through to `Land.compress_vertices`. Covered by `tests/anka_underfoot.gd`.
+
+## Two-stretch cap, piecewise streaming, and 4 ms join budgeting · 28 December 2026
+
+`onward/road.gd` caps live stretches on web at two (`max_stretches = 2`), evicting the stretch behind and releasing its memory two frames before starting the stretch ahead, reveals incoming incremental stretches once near terrain (`1600 m`) and streets (`400 m`) are ready, and uses `Stretch.fill_near(64 m)` on incremental `cross()` instead of a synchronous full-stretch `fill()`. `onward/stretch.gd`, `onward/later.gd`, and `tools/play/web/courier.js` stream remote stretches piecewise directly to GPU textures and structs via `Later.ask_texture()` / `Later.ask_inflated()` (worker-side `DecompressionStream` for `land.bin`, worker-side ATEX split, immediate `ArrayBuffer.transfer(0)` release, zero MEMFS for big files), with a 4 ms per-frame CPU budget across `Heights.Decoder`, banded `bed` conversion, `Footing` wall sorting, `Network.Loader`, `Land._PieceBuilder` (inlined vertex emission), `Fronts` deferred far/box build, and 5 cm 2D collinearity pruning in `Dash._simplify_2d` and `interface/chart.gd`. `streets/footing.gd` stores sparse bridge overrides over `Heights` instead of duplicating the 20–35 MB height grid. Covered by `tests/anka_browser.gd`.
+
+## Compact triangle-strip terrain buffers for Compatibility · 28 December 2026
+
+`landscape/land.gd` now compacts piece vertices to only cells inside `own`, not `taken`, and with at least one corner above `water - 3 m`, and emits a stitched vertical `PRIMITIVE_TRIANGLE_STRIP` in `gl_compatibility` whose triangles, diagonals and winding match the triangle list bit-for-bit at ~3× smaller index buffers (~35–45% smaller GPU terrain buffers with zero visual change). Covered by `tests/anka_underfoot.gd`.
+
+## Unchanged parts keep their address across versions · 28 December 2026
+
+`tools/play/web/publish.mjs` now hashes each folder and `.pck` parcel under `parts/` into its own immutable `part-<hash>/` folder and publishes a map in `window.atumParts`, read by `onward/later.gd` (with string fallback preserved). Updating one place or script leaves unchanged stretches and parcels at the same URL and on-disk folder so browsers and mirrors do not re-download them. `tests/page.mjs` covers per-group reuse, hard-linking inside changed folders, expiry and URL resolution.
+## An anchorage that steps in, and the seams of a tower · 28 December 2026
+
+`tools/streets/suspension.py`: an anchorage takes `steps`, `lifts` (the bands of its pours, finish `concrete_b`) and `ribs`; a tower with `cells` shows the seams of its riveted plates on the legs that somebody stands near (finish `seam`), as strands that fade by themselves from afar. Checked on the invented strait of `tests/suspension.py`.
+
+## The murky water of a bay · 28 December 2026
+
+`sea.tint({"fades", "deep", "sand"})` makes a sea other than the clear one of an open coast, and a stretch passes on what `look.sea` says of them. First used below the Golden Gate, where the clear sea came out as a lagoon. Checked by `tests/anka_swell.gd`.
+
+## A hung bridge from a sheet of its measures · 28 December 2026
+
+`tools/streets/suspension.py` builds a suspension bridge from one sheet: towers with struts, ribs and crossed bracing, piers with a fender, two cables over their saddles with a sag for each span, hangers, the stiffening truss with the deck, an arch under the approach, pylons, the bents of a viaduct, anchorages, lamps. All solids are one painted surface. Ropes and far bars are strands: two triangles each, which the new `streets/strand.gdshader` turns to the eye, never draws thinner than a dot and a half of the screen and makes fainter instead, so a hanger at two kilometres is a steady line. Bars where somebody stands are boxes, with strands of their own for when the same place is seen from far off. Lamps are lit dots among the strands. `streets/suspension.gd` reads it. `tests/suspension.py` builds two invented bridges of unlike proportions, a footbridge over a gorge and a road bridge over a strait, and with `GODOT` set reads one as a game does (`tests/anka_suspension.gd`). First used for the Golden Gate Bridge in Wanderlust: 20,700 triangles, 2 MB, 14 draws in Chrome.
+## What stands beside a street, and is hard · 28 December 2026
+
+- `tools/kerbside/street.py`: `python3 -m tools.kerbside.street PLAN.json TOWN OUT` builds everything that stands beside the streets of a town from one plan of places: wooden poles with their cross-arms, the wires between them, lamps, stop signs, bus stops, bins, hydrants, and flat skewed bridges overhead with columns, beams, barriers, sound walls and paved banks. One mesh for each square of the town, all paint in one surface. New in `things.py`: `stop_sign`, `bus_stop`, `bin_`. `mesh.write` takes meshes without a picture layout.
+- `kerbside/street.gd` shows it and tells the ground what is hard. `kerbside/wire.gdshader` draws a wire at least a point and a half broad and thinner by fading, so that it neither breaks into dashes nor turns into a rope far off.
+- `streets/footing.gd`: `add_posts` for trunks, posts and columns, `add_boxes` for what has four sides. Both become walls of the ground, of which only those within a few metres are ever asked: 17,500 of them cost a car nothing. One may drive under a wall that hangs overhead.
+- `streets/driver.gd`: the first narrow thing that a car meets takes its speed at once, as a house does. Before, a car kept two thirds of it past a trunk.
+- `streets/lot_cars.gd`: `still` cars are walls too, for hundreds along a road, and a car without a whole model stays a light copy instead of asking for one. Whole ones that nobody is near are kept and painted anew for the next (`Car.repaint`), instead of being put together while somebody drives by. `cast` ends their shadows some way off and draws them with a tenth of the triangles, by `Distant.CAST`.
+- `display/rehearsal.gd`: `Rehearsal.of(things, eye)` shows one of each kind of what is below a node behind a curtain, so that its shaders are made before it comes near. `LotCars.rehearse` and `Street.rehearse` use it. `distant.gd`: `other(folder, how)` makes the plain copy ahead.
+- `planting/hedges.gd`: a noted hedge grows a third of a piece in each frame. One of sixty metres at once had held a browser up for a tenth of a second.
+- `streets/signal_cycle.gd`: lights that change by the clock where nobody drives but the player.
+- `tools/vehicles/far.py`: the light copy of a car no longer looks dented from ten metres. A thinned corner lies in the gap between two doors as often as not, and gave its direction and its shade to the whole door. Both are now read from the car's surface inside each triangle, and which side of a triangle is out from the order of its corners. The same triangles, a tenth fewer bytes. Every car on the shelf is made anew.
+- `plain.glb.bin`, a third file beside `far.glb.bin`: some 2,000 triangles for a car a few pixels high, made by the same tool. `distant.gd` had thinned the light copy itself, which took the wheels, glass and lamps of every car beyond some 45 to 90 m. A folder without that file is thinned as before, but no further than it keeps its size, and holds only the corners it uses.
+- `tools/kerbside/street.py`: the deep sides of beams under a bridge are the grey of concrete in shade, `deck.deep`.
+- `vehicles/wreck.gd`: a pane faces where its area does, not where most of its corners do, and a blast breaks the windows that face the blast instead of those that face the dent beside them. A side window bursts at 55 mm instead of 60, for the crash test it follows bends this model by 60.
+- `tests/anka_standing.gd` drives and walks into all of it in two towns, `tests/kerb_street.py` builds streets for them, one flat and driven on the left, one on hills.
+## Leaving a charger and coming back to a place · 28 December 2026
+
+Atum World counts the first moving frame of a trip even when the car began plugged in. A long frame only accelerates the clock for the part spent charging. Parcel overlays keep separate backing files, and a discarded parcel is fetched again. [Reproductions and scope](docs/trip-and-parcels.md).
+
+## The rest of a folder can follow its first part · 28 December 2026
+
+`Later.bring()` took a folder that was there for whole. With `proof`, a file in it, a page can carry the light copy of a car from the start and fetch the whole car for the street where one walks beside it. The browser test covers it.
+
+## A download that has no line can be told early · 28 December 2026
+
+`onward/later.gd` tries again for ever, which is right for what lies far off and wrong for somebody who waits behind a dark curtain. `silent()` gives the seconds in which nothing at all came although something failed. A slow line is never silent. The browser test covers it.
+
+## People are let go with their place · 28 December 2026
+
+People at the wheel and people who stand about were kept in memory for the whole game. They now go when nobody of that folder is left, about 56 MB for a café in a browser. A fleet keeps whoever drove one of its cars for as long as it exists, so that traffic that comes and goes reads nobody twice. `tests/anka_car.gd` holds both.
+
+## Retry a rejected download · 28 December 2026
+
+Atum World now forgets a remote stretch whose staged files could not be read. Both a direct start and an incremental neighbour load leave the manifest entry available for another `bring(id)`. Local roads retain their existing handling of unreadable stretches. The headless browser test covers both failures and checks that each retry requests fresh files.
+## Living physics 12.0 · 29 December 2026
+
+Atum World gains optional yielding front, cabin and rear members, moving wheel hubs, compliant tyres, breakable drive unit supports and bent shields that drag against static surfaces. The frame and panels share impact work and deform the same visual and collision geometry. The saved damage affects the next drive. The underlying chassis remains a single Jolt rigid body.
+
+The [structural trials](tools/impact/README.md#structural-vehicle-physics-120) add five launches and retain the six weight trials, with matched 11.0 settings, a dedicated save and 60 Hz readings. Test fixtures stay in the review scene. Five new tests cover the shared models and playable controller. No new third-party assets. Material strengths are estimates and the target frame rate remains unverified.
+
+## Living physics 11.0 · 28 December 2026
+
+Atum World gains optional vehicle inertia from mass and dimensions, progressive spring and damper loading, staged roof deformation, persistent floor rail bending and fitted compartments for three stock cars. The crush solver reuses strength profiles and integrates only load-bearing columns. Earlier vehicle options and saves remain available.
+
+The [weight trials](tools/impact/README.md#vehicle-weight-110) add six paired tests with a dedicated save and 60 Hz telemetry. The released-part damage listener stays in the review scene pending wider use. Five new tests cover the handling model, vertical impacts, internal geometry, secondary impacts and playable controls. The engine bay is visual, the vehicle is a single rigid body and the coefficients are estimates. Collision spikes can still exceed a frame budget.
+
+## Living physics 10.0 · 27 December 2026
+
+Atum World gained opt-in [vehicle destruction](addons/anka_world/vehicles/README.md#vehicle-destruction-100). Repeated loads buckle the skin, stress individual mounts, shed rigid panels and break the affected glass. Radiator and oil pan damage can cut propulsion. The Model Y cabin follows front bulkhead intrusion.
+
+The [wreck trials](tools/impact/README.md#vehicle-destruction-100) add a five-car rollover into a pillar, two direct pillar strikes and matched 9.0 replays. Existing drives keep their settings. No new third-party assets.
+
+## Living physics 9.0 · 27 December 2026
+
+Atum World can now load more than one contact on an upright vehicle at once. Sliding impacts update their contact location. Adjacent corner damage creases the body. A damaged front wheel can lose steering, seize or detach. Front occupants can brace and receive support from a side curtain. These are optional features of the free chassis and seated restraint model.
+
+The [motorway trials](tools/impact/README.md#motorway-90) place a five-car pileup and a three-car double impact on the service road. Detached wheels and roadside hardware can damage panels and glazing. The local avoidance policy and fixture rules stay in this test until another road needs the same behaviour. Five new test scripts cover contact balance, failures, occupants, debris and the playable controller. The simultaneous calculation saves some deformation work. Whole-scene timing can still exceed a frame budget.
+
+## Living physics 8.0 · 27 December 2026
+
+The [Mercado junction](tools/impact/README.md#mercado-junction-80) compares a moving side impact at matched launch speeds. The free chassis can now distribute crush between cars over successive updates and retain bent suspension links after a second strike or a reload. Reusing unchanged collision hulls and skipping empty deformation columns reduces the cost of repeated damage.
+
+The junction adds driver and passenger frontal airbags, a second driver, following traffic, pedestrian reactions to flying debris, a separate save and paired camera views. Mirror the approach, swap the cars or switch back to 7.0 for comparison. Five new tests cover collision order and momentum, suspension, restraints, debris and keyboard trials. Large impacts can still stall a frame.
+
+## Living physics 7.0 · 26 December 2026
+
+Atum World gained progressive fixed-barrier loading, continuous frontal contact weights, a two-mass seated restraint, configurable walker supports, planar window cuts, tempered and laminated fracture, and persistent local fatigue in timber and masonry. A new optional gain callback lets the game muffle an impact behind a wall. Tests cover mirrored strikes, repeat impacts on a post, a glancing blow, a second vehicle, two body contexts, material response, saved damage and releases.
+
+Mercado checks foot clearance and sound through changing gaps. Optional collision bits for held and loose pieces keep windows solid until they break and fallen masonry solid underfoot after reload. Mercado retains its three linked shop bays, test fixture markings, keyboard trials and fitted driver controls because the spans and rig are specific to this street. A second shop layout or seated rig would justify a shared authoring tool. See [impact lab](tools/impact/README.md) for controls, evidence and limits.
+
 ## Native foundation · 21 December 2026
 
 Extracted the independent chassis response and added a camera and image measurement lab. Godot 4.7.2 on Apple Silicon passed the headless chart, camera and two chassis fixtures. No world content included.
@@ -1449,3 +1997,439 @@ The wardrobe readers come from the existing people draft. Private outfits stay e
 Tested the rail and frontage fixtures, coordinate checks and fallback figures. A full
 game comparison at both quality settings and performance on player hardware remain
 open at this checkpoint. Keep the map outline and the underlying source licences intact.
+## A road below a roof of stone, and a girder one looks under · 26 December 2026
+
+- `tools/streets/gallery.py`: rock sheds and avalanche galleries, which stand wherever a road runs below a face that keeps falling, from California to the Alps, Norway and Japan. Open between pillars on one side, closed on the other, a roof with earth on it, and a
+  wall across each end that climbs in steps, with a gate. Its end walls can be laid stone by stone in several finishes, with a fan of stones over the gate, for walls whose stones are too large and too different for a picture that repeats.
+  It writes what `bridge.py` writes, so a game draws it and stops at its railings without a new line. The streets below it stay as the map and the ground give them.
+- `tools/landscape/growth.py`: `galleries` keeps plants off such roofs, which a laser takes for a wood of 12 metres.
+- `tools/streets/bridge.py`: `deck.box`, one hollow girder that is deepest over its piers, as most long bridges since 1970 have, `rail.bars` with `pipe`, a railing one looks through, and `finishes` for a bridge that is newer or darker than the others.
+- `tools/measuring/ground.py`: `moved` takes earth away that is gone since the survey: a road built anew above a landslide, with the slope cut above it. It is said once in the style of a road, and `onward.py` hands it to the stretches it touches. Highway 1 at Paul's Slide has such a new line since 2024, and on the
+  ground of 2018 it climbed 35 m in 100. `profile.py` found it.
+- `tools/streets/town.py`: a road that begins with two points in one place lost its joint, and with it the way on. Highway 1 ended for cars at Prewitt Creek, a centimetre from its bridge. The rule for such points knew every pair but the first.
+  All streets agree now on which of two such points stays, the one that others join.
+- `scanned.gd`: `surface(..., larger)` draws a scan at so many times its true size, for a stand-in. Two tints brighter than white were one and the same surface, because the name of a colour ends at white.
+- Known from the shed at Rain Rocks and Pitkins Curve Bridge on Highway 1 in Big Sur: roof, every step of both end walls, and the line, height and parapets of the bridge are off two laser surveys to about 0.1 m. What the roof hides comes from drawings' numbers and photographs.
+- `tests/country.py` builds two galleries that share nothing but their maker, open to the left and to the right, uphill and downhill, and a girder. It stands in them, beside, below and above, looks all around, and asks of the first thing on every line of sight whether it shows its
+  face. That found stones laid inside out in the first minute. It also asks for daylight on the open side alone, a whole roof, a free road, and stones that cover their wall once.
+- `onward.py`: `hills` plans a sheet of far hills for every stretch where the last one ends, and `onward/road.gd` finds it in the stretch's folder. The next sheet is read on another thread while one drives, drawn where nobody sees it, and shown once it is whole. The one sheet around Bixby Creek ended
+  24 km further south: from McWay Falls on the hills had an edge, and at Paul's Slide, where the road goes from one stretch to the next right at a corner, one looked through a hole in the mountain at the sea. `far.py` said in its first line how far it reaches, and nobody had asked.
+- `onward.py`: a stretch that a road enters on one side and leaves round a corner now draws the outer side of that bend as well. `beside` counts across the way out, so nobody drew it, and in six of fifteen stretches in Big Sur the fine ground ended 32 to 96 m from the road, with coarse hills or
+  nothing beyond. The maps knew some 600 m more all the time, so no map, model or photograph changes.
+- `profile.py` looks for the nearest lane within 12 m of the map's line, and not for any within 8: photographs move a road further than that, and it said that no way led through Lucia.
+- A review found thirteen things, eleven of them by running it. Whoever turned back while hills were on their way got the wrong ones. The first cure for doubled points moved the fault to the second point. Ground on the outer side of a bend was taken before later stretches had theirs, which stopped a road that comes
+  back along itself. A cut was planned by the ends of its line, so one right across a stretch was forgotten. The last stretch could reach beyond all hills, one bad sheet left a road without any, a girder could not stand on columns and hung a centimetre below its slab, a road that turns back above itself was
+  dug by whichever arm came first, `profile.py` took another road beside it for the road, a roof in a tight bend left holes for bushes, and two tests could not fail. Each has its test, and the old code fails them.
+- A second review found six more, most of them in the first repairs. A point just at the edge of a new bed belonged to it or to its slope as rounding had it. A ban on turning and a traffic light were lost with the point of a pair that went, and of
+  three points in one place the wrong one could stay. A lane six metres beside the road still passed for it: `profile.py` now follows the nearest lane, its other side and what touches them. A girder was drawn every 1.5 m and missed its own deepest place, so that columns
+  ended 4 to 6 cm below it. A sheet of hills with an odd frame broke the script instead of giving way. Each has its test, and the old code fails them. Nobody has read these last repairs a third time.
+- Stays out: the measures of a shed, the colours of its stone.
+
+## Shops, inns and villas up a hill · 26 December 2026
+
+- `tools/houses/scattered.py` works without a street map: `outlines`, `ground` as a grid of heights, and the `streets` that houses look at. A game that has its hills and its road already needs nothing else to get the true houses beside them.
+- `wings`: an outline whose walls run two ways is cut where it bends, and each piece measured in its own frame (`massing.wings`). A motel with two wings had been 29 boxes in steps with a roof each, and is now two houses with one long roof each.
+- `roofs` in a plan says how steep a roof can be where this is, and how low its eaves. `most` and the nearest nine tenths of the points decide about tall houses with shafts and machines on the roof, instead of all of them.
+- `tools/fronts`: `"fewer": true` fills a wall that is too short for its whole pattern with the beginning of that. Such walls stood blind, and nobody knew why some shops had no window.
+- Nothing changes for a place that says none of these words, but for one: houses that were refused for a few far points are now measured.
+- Known from 183 outlines on the hill side of Pacific Coast Highway in Malibu, 202 houses once those that bend are cut: a survey knows the roof of 191, half of them within 0.54 m.
+- A review held this back. A wing took the name of another house and pushed it out, half of an outline that touches itself was lost without a word, and a guessed roof could be steeper than `roofs` allows. The first two stop now and say which house it is. A second look found the same roof too steep over a round house, and lines of two points that nobody named. Each has its test.
+- `tests/lone_houses.py`: the wooded hill once more without a map, a tower with a shaft and one of boughs, an inn that bends, turned and drawn backwards, four outlines that do not, a steep gable in a country without, and walls of five lengths.
+- Stays out: the outlines, the rules of which house looks like what, and what had to go from the older game to make room.
+
+## Trees out of laser points · 26 December 2026
+
+`tools/measuring/canopy.py` measures how high plants stand from the points of a survey themselves, a metre a cell, each echo from the ground right below it. The ready-made 2 m sheet of Malibu had trees of
+twenty metres all along the foot of the bluff, where there is only earth. Four kilometres of coast take two and a half minutes and leave 6 MB.
+
+`tools/landscape/growth.py` reads it and knows more rules for kinds: `slender` for palms and narrow cypresses, `below`, `share` for kinds that nothing tells apart, `keeps` for those whose breadth and green are their own.
+`closed` finds trees along a hedge or in a wood where none is the highest, `walls` keeps crowns out of houses, `cliff` says from where on a height is rock. Without `scrub` only trees are written. `asphalt`
+measures how much light the crowns reflect by the lanes and the deepest shadows of the same photograph: in Malibu half as much as it shows. None of these words, nothing changes. `tools/landscape/ways.py` can write a map folder for a place that has none (`drawn()`).
+
+`tools/planting/grow.py`: a fan palm may wear a `skirt` of dead leaves. A bough that would leave the crown at once is left out: it stood as a tuft on the bare stem of every broad tree. **Trees grown again
+lose that tuft**; those already grown stay as they are.
+
+`tests/laser_trees.py` invents the echoes of two places, a bluff and a park on the other half of the earth, and finds each palm, cypress, hedge and lone tree again. Two squares of a survey agree with one that holds both,
+also about an echo right between two cells. A wood is filled to its end, however large. A crown far broader than high whose top is flat still passes for several trees. `growth.gd` tells how far its trees reach (`span()`).
+
+## Leaves that flashed · 26 December 2026
+
+- Now and then one pixel at the rim of a far leaf was many times brighter than anything around, and bloom made a disc of green light of it. `planting/leaf`, `planting/stem`, `vegetation/plant`, `vegetation/cover` and `environment/foliage.gdshaderinc` now clamp what the corners of a card bring. Nothing else changes.
+  **A shader of your own that draws leaves on cards and multiplies what its corners bring needs the same.** `anka_foliage_light()` clamps `crown` by itself.
+- `lab/flashes.gd` counts such moments. In Malibu, whose own bushes had the fault worst: 5 in 360 moments at six places, up to 102 of 255 steps bright, and none in 660 afterwards, with trees of the engine in sight.
+- `tests/anka_slivers_views.gd` needs a screen: 60,000 cards smaller than a pixel. The former leaves were up to four times as bright as the same leaves in the open, 15 pixels of them, and are not any more. The kits had no such pixel before either; their clamp is a precaution. `tests/anka_flashes.gd` needs none.
+
+## Lit shops · 26 December 2026
+
+- `fronts/glow.gd`: lit windows of `fronts` throw light on the street, a lamp without a shadow behind each lit pane near the ground and the eye. It works out in the script which rooms the shaders draw lit. With 64 to 118 lamps burning a frame of 1280 × 720 takes 0.2 to 0.8 ms more on an M2 (about 17 to 20 ms without), and a section that comes
+  into reach 5.5 ms at the most, once. Off until a place asks.
+- `signs_sight` in the styles: how far a name over a shop is read, for `signs`. 40 m as before without it. Looking for another name goes on longer now where there are many, so a place that has `signs` in its styles **may hang other names when its records are made again**. None on this branch does.
+- `tests/fronts.py` hangs names along an invented road; `tests/anka_fronts.gd` has the lamps of a brick row and a glass block; `tests/anka_glow_views.gd` needs a screen and compares lamps with panes, of homes, shops and houses with dark storeys: 422 of 426 agree, and on the whole panes show 0.96 to 1.07 of what the lamps are given.
+- A review found what the first tests had not: shops on a slope beside a lower house had no lamp, storeys that are dark from end to end had theirs, lamps stood before glass that is set back, and new ones were made all day after the first night. Each has its test now. Asking the wider test showed homes with one lamp under the ceiling at 2.7 times their brightness.
+- Stays out: the names and styles of a place. `architecture/window_light.gd` goes on for buildings with windows of their own.
+
+## Yards along a street · 26 December 2026
+
+- `tools/streets/yards.py` turns yards that were sketched over an aerial photograph into a plan for `lot.py`: it takes the houses, the hill and the trees out of them, leads their entrances down to the road, sets a low wall where a yard was dug into the hill, and keeps only the stalls in which a car has room.
+- `lot.py`: stalls that lie along the road (`across`), areas with `holes`, a number for `tone`. A needle of a triangle that turns over on a bend is left out instead of refusing the whole ground. A plan that says none of it gives the same ground, but for a needle turned over by less than 2 mm, which used to be drawn from below; the car park of Malibu comes out byte for byte.
+- `lot.gd` draws ground that is longer than 250 m in squares, since a drawing distance counts from the middle, and stays quick with many yards. Their nodes are named `ground_asphalt`, `ground_asphalt_1` and so on; shorter ground is one node as before. `lot.gdshader` lays its scan into upright faces: **kerbs no longer show streaks**.
+- `tests/yards.py`, two unlike streets. `tests/anka_lot.gd`, nine yards along two kilometres.
+- `lot.gd` finds the outlines near a point by a grid: `height` beside every yard and `walks` or `drives` cost the same for one yard and for a hundred.
+- Stays out: which yards there are and what they are paved with.
+
+## The real surface of a road · 26 December 2026
+
+- `tools/streets/worn.py` reads the surface of one road off an aerial photograph: patches, trenches, oil, tyre marks, lids, dark lanes and light shoulders. It takes out cars, shadows, cones and paint, reads on in the shade where it can, moves the photograph
+  under the painted lines, fills what was hidden from the same lane elsewhere, and says how much was seen. 2.7 km at 0.1 m a pixel are 0.5 MB and take 8 seconds once the photograph is there.
+- `streets/worn.gd` and `streets/worn.gdshaderinc` give it to any road shader; `streets/worn_road.gdshader` is one that is ready. Beyond the photograph the road goes on as its mirror image.
+- `streets/letters.json`: the letters that American roads are painted with, as strokes.
+- `tools/measuring/aerial.py` no longer refuses an area for the hair between two sheets that lie edge to edge. Whatever leaves a pixel without a known neighbour is still a gap, straight or aslant.
+- A photograph in which the plan's lines or a road in the light cannot be found is refused, and what the sideways shift brings in from beyond the photograph does not count as seen.
+- `tests/worn.py`, two invented roads. `tests/anka_worn.gd`; with `-- screen` it holds the shader to the same numbers.
+- `planting/grove.gd` and `thicket.gd` take `"scene_fog": true`: far plants then stand in the fog of the scene's `Environment` (`far_fogged.gdshader`). Without it nothing changes. A place that uses that fog and does not say so has far trees without any haze.
+- `lot.gdshaderinc` looks as before unless `LOT_WORN` is defined.
+- Stays out: which photograph, and how light asphalt is in a place's own light.
+
+## Traffic lights and street lamps · 27 December 2026
+
+- `streets/signals.gd`: masts with arms, heads, street lamps, walk signs and push buttons, set up from rows or for the crossings of a `town.gd` network. Sizes come from `streets/signal_standards.json`: Caltrans' Standard Plans, and a plain post for places without one of their own.
+- `streets/signal_clock.gd`: one set of lights with a button. Times follow from the speed, the width and the slope of the road. `must_stop` says whether a driver can still stop, and never lets one through at red who can. A driver who has begun to stop goes on stopping. `held` keeps all at red while somebody is on the road.
+- `streets/signal_lens.gdshader` draws every lens of a place in one go and keeps lit ones at least 1.5 pixels wide.
+- `streets/traffic.gd` tells what a crossing shows (`light`).
+- `props/street_lamp.gd`: the arm can be had by itself (`reach_out`).
+- `roadside/lamps.gd`, `pool.gdshader` and `star.gdshader` are taken unchanged from draft #26: light of many street lamps for the price of a few.
+- `beacons` and `warns` on a mast: amber lamps that blink and the sign with a walker, where a road warns and does not stop.
+- `tools/people/stand.py` takes `walk`: recorded steps out of the stance and back into it, kept with the way that they go. Six of `assets/people/lookout` can walk now, with Rocketbox's own steps. Meshes and pictures are the same bytes as before.
+- `people/walking.gd`: somebody who goes along a path. The foot that carries them slides 4 to 8 % of the way. `standing.gdshader` leads from one motion over into another.
+- `people/crossers.gd`: people who come along the pavement, press the button, wait, cross and go their way, and who do not step before a car that can no longer stop. They keep right on the pavement, go round no car that stands on the stripes but wait for it, and go round whoever stands in it on the road. A car that stands across it sends them back, a light that never comes sends them home, whoever is watched at the end of their way strolls back, `prepare()` does what takes long while the game loads, and `open` keeps their lines clear of masts.
+- `tools/measuring/shadow.py`: how high something is, from its shadow on an aerial photograph of a known day.
+- `tests/anka_signals.gd`, `tests/anka_crossers.gd`, `tests/shadow.py`: each repair of the review was taken out once to see that they notice, the kept decision of a braking driver among them.
+
+## Kerbs · 27 December 2026
+
+- `streets/kerb.gd`, `kerb.gdshader`: gutter, kerb and pavement along a line, lowered where one drives in and where people cross, with the bumps that a foot can feel, and painted with as much paint as is left. `height` says what one stands on. Sizes come from `streets/kerb_standards.json`: Caltrans' type A2-6 with its driveway.
+- `tools/streets/kerbs.py` reads both off an aerial photograph: a person marks the runs on straightened sheets, the tool finds their ends, measures the paint against the freshest on that road and names what it cannot find.
+- `tests/anka_kerb.gd`: a highway's kerb on a bend and a low granite edge without a gutter. `tests/kerbs.py`: two invented roads. `tests/invented_road.py` holds what draws those, for this test and for `tests/worn.py`.
+- Stays out: which kerbs a real road has. `town.gd` keeps its own pavements, whose corners this does not do.
+
+Review correction. The end of a run is closed along its real section, with the gutter, the slope of the face and the ramp of a lowered end, where a straight board stood out over the gutter. Bumps end with a narrow pavement. The paint reader compares colours
+at the same spot, takes no neighbour of another colour for the run it was asked about, leaves out what lies behind a gap of more than 0.35 m and mostly beyond the mark, and says so where two marks lie over each other or one within another.
+
+## Hedges and front walls · 27 December 2026
+
+- `tools/houses/bounds.py` follows walls and hedges along a street, out of the points of a laser survey and a photograph that knows green. A wall is one from end to end, with steps in its top, also where a hedge has grown over it for a while. A hedge has its breadth and height every half metre and its colour. What is
+  lower than a tree but round, a car behind a wall, and a garage that no map has are neither. `massing.py` asks it wherever a plan has `edges`.
+  **`edges` holds walls only now, and `hedges` the hedges.** Before, both came in pieces of a few metres that were cut wherever a height changed: along Malibu's beach 158 pieces, of which 98 were green boards and many of those the rim of a tree. `massing.edges()` and the style word `edges.hedge` are gone. Ask for `colour`, or clipped hedges
+  are missed.
+- `planting/hedges.gd` draws them: a body with leaves drawn on it, twigs that break its faces near by, shade, a tone from the photograph. A short one is round. It wears the page of a plant of form `hedge` from `tools/planting/grow.py`, which now also works for a book of nothing but hedges and writes down how long a twig is.
+- `planting/leaf.gdshader` takes `whole`, for one long body that changes its form where it is near and not all at once. Nothing else looks different.
+- `tools/houses/dress.py` gives no garage to a house with a hedge or a wall across its way out, up to nine metres before it, and no door within three.
+- `tools/landscape/growth.py` takes `hedges`: tops that stand in one of those are no trees.
+- `tests/bounds.py`, a coast road and a village lane. `tests/anka_hedges.gd`.
+- Stays out: which hedges a place has, of which kind they are, and what a walker bumps into.
+
+## Reversing camera · 27 December 2026
+
+- `vehicles/rear_camera.gd`, from Wanderlust: the picture behind a car for its screen, eighteen times a second and only in reverse, mirrored, with lines on the ground that turn with the wheels. For any car: lens, breadth of the way and distance to the rear axle are numbers. `tests/anka_vehicle.gd` checks the lines against the world for a saloon and a high van.
+- Costs what one more view of 480 x 320 costs. Lines lie on flat ground. The gear and what is in the way stay with the game.
+
+## First steps in a browser · 27 December 2026
+
+- `smaller.gdshaderinc`, `ANKA_SMALLER(map, uv)`: how small a picture is drawn, also in the simple renderer (Compatibility), which has no `textureQueryLod`. Leaves, far plants and hair cards use it. Before, they were white there. In Forward+ it is the same call as before.
+- Car glass leaves `PREMUL_ALPHA_FACTOR` out in the simple renderer, which does not know it.
+- **Open:** three ground shaders take 19 to 22 pictures where a browser allows 16. Per-instance numbers run out at 1024 / 16 = 64 things with WebGL 2. Tones of paving are too bright.
+
+## A browser build that looks like the full game · 27 December 2026
+
+- `display/simple.gd` turns every shader of a project for the Compatibility renderer, which takes colours for sRGB and leaves scans undecoded where the full one reckons in light. `Simple.tell` keeps a number per thing without instance uniforms, of which a browser has 64. `display/stack.gd` puts repeating scans into arrays, because a browser has 16 pictures for a surface.
+- `onward/later.gd` brings files after the game has begun, the nearest first, from beside the page or from the app itself.
+- `tools/play/join.py` and `slim.py` join the many small pieces of a scene and store them no finer than one can see. `tools/play/web` packs the page, serves it, and mends two faults of the renderer: the sun is added after the tone curve, and rows of instances without colour are black.
+- The seat, mirrors, people and far trees no longer rely on what only the full renderer can do.
+- `tools/play/web/ahead.js` makes shaders while the files travel, from a list that a run of the game wrote. No more freezes when the sun sets or a new thing comes into view.
+- `display/panel.gd` leaves the window's size to the page in a browser. On a Retina screen the game had filled only a part of it.
+- After a review: `later.gd` fetches again what is refused or falls silent, and `trouble()` tells a game that it should say so. `ahead.js` hands over only what is proven, in the picture it was made for. Seats keep their lighter copies for distance.
+- `ahead.js` no longer makes Safari stop. The list carries the mark of each shader, so Godot is not made to wait for the vertex part, the fragment part and the program one after another. What is wanted before its turn is taken over instead of made twice, and the list keeps the order of the last run that wrote it. `waited`, `hurried` and `missed` tell which came too late. A list from before today works, but counts all of its late shaders as before: write it again. If the graphics card forgets everything, the list stays whole. When a program fails, its log also has what the shader's compiler said.
+
+## Trees pulled across the screen, and white cars · 27 December 2026
+
+Two mistakes of Godot 4.7's Compatibility renderer that a player saw in a browser.
+
+- `display/simple.gd` has `pour(many, rows)` for all rows of a MultiMesh at once. With numbers of their own and no colour, the simple renderer left the bits of the first two numbers in the colour's place, and near trees swayed by thousands of metres. `planting/thicket.gd` uses it. The full renderer gets the same rows as before. `tests/anka_browser.gd` refuses scripts of the addon that go around it.
+- `tools/play/web/renderer.js` gives corners all four of their CUSTOM0 to CUSTOM3 when they come in bytes or halves. Only the first had arrived, so cars of `vehicles/distant.gd` were white and shrubs of `vegetation/` swayed and were shaded wrongly.
+- `interface/away.gd` tells a game in a browser that nobody looks at its page any more. `interface/photo.gd` hands a photograph over as a download there.
+- `planting/thicket.gd` lists the squares that it wants when the eye has moved a quarter of one, not in every frame: with 961 of them in reach that was one of the larger costs of a frame at rest.
+- `Keys.code(event)` in `interface/keys.gd` is the key itself for a game that has no list yet. A browser calls Shift and 4 "$" and Shift and / "?", so such a game's guide and shortcuts did nothing there.
+
+## Rings on a sunlit road, a grey sky and black poles · 27 December 2026
+
+A player saw rings on the road when driving toward a low sun. Laid beside the full renderer at the player's own window size, a browser had four more faults, all of Godot 4.7's Compatibility renderer.
+
+- `tools/play/web/renderer.js`, **shade:** the step that keeps a surface from shading itself went the wrong way on whatever is stored upside down and drawn from both sides. A road drew rings on itself. It now goes toward the eye.
+- **bright:** on a dense screen the world was kept in a picture that holds nothing brighter than white, before the tone curve. The sky near the sun was one flat grey and sunlit things were dull. That picture now has halves. A card that cannot draw into them keeps the old one.
+- `Simple.tinted(material)`: a standard material with colours at the corners of a mesh is read as sRGB there, and poles, rails and lamp posts were several times too dark. `props/`, `streets/signals.gd` use it. `Grounding.convert(…, plain)` makes the copy, without the field.
+- `Simple.shade(material)`: a soft dark print, such as the shade under a car, was mixed as the screen shows it: too dark, too wide and violet.
+- `tools/play/web/publish.mjs` lays a page out so that a new one never disturbs somebody who plays the old one: every version has a folder of its own, and equal files take their room once. A version goes only 30 days after it was replaced (`--days`), since nobody can know who still has it open. `later.gd` asks `window.atumParts` where its files are.
+- `later.gd` has `bring(folder, then)`: a whole folder that comes as one parcel (`tools/play/parcel.gd`) and then lies where it always was. For whatever is far off when somebody starts, such as people on a beach.
+- `interface/keep.gd` has `all(slots)`, every save that can be read with the newest first, for a game that finds out only when it tries whether a place is still there, and `aside(save)`, which keeps one that the game cannot go on with while it goes on saving. Saves now know when they were made to the millionth of a second. `foreign` reads files from before a game used it, and `Keep.stored_var` those of Godot's `store_var`.
+
+**Upgrading:** shaders have changed, so write the list for `ahead.js` again.
+
+## A shorter start in a browser · 27 December 2026
+
+- `tools/play/web/courier.js` fetches in a worker. A game that fetches by itself gets nothing while it sets itself up, which is ten seconds in Malibu. How much has come is told five times a second, beginning with the first bytes. `onward/later.gd` uses it if the page has it, and `hurry()` begins with what was asked for before the next frame.
+- `dressing/lighter.gd` keeps the lighter copies of a model's meshes in a file beside it, and `lighter_files.gd` writes them. `Bodywork.read` finds them by itself and makes them as before where there is none or the model has changed.
+- `Gathering.set_down(…, gently)` and `Crossers.prepare(gently)` bring one party or person in each frame, for people who arrive while somebody plays. Without it everything is as before.
+- `Simple.image_of(texture)` returns the picture that a script gave to a texture, if it kept it there, instead of reading it back from the graphics card.
+
+Before this landed, a review found and these tests now hold: a yesterday's save by hand that came before today's reserve; a file replaced while it is being sent (`serve.mjs`); a graphics card that samples halves less often (`renderer.js` then leaves all as it is); a damaged file of lighter copies, which took the mesh with it; a parcel without its folder and an answer that is not 200, both taken for success; and downloads that went on after their loader was gone.
+
+## A game that arrives over a bad line, and a ceiling with a shape · 27 December 2026
+
+- `tools/play/web/steady.js` with `pack.mjs`: the large files of a page come in pieces, and a piece that breaks off or falls silent goes on where it stopped. Before, one break while loading left the player with an error and no game. The page says that it is trying again.
+- The Model Y's lining under the windscreen's edge reflected 0.15 % of the light, less than any real black. It has 2.5 % now, as black plastic has, so that one sees its shape from the driver's seat. All dark channels of the cabin share it.
+
+## Sound without clicks · 27 December 2026
+
+- `tools/play/web/bridge.js`: without threads a game mixes between two pictures, and when one was late the sound broke off and came back in one sample. Now the last moment is played on, backwards from where it stopped, fades after a third of a second, and gives way within 5 ms, also when gaps follow each other. `pack.mjs` lays it before Godot's audio worklet. On a drive through Malibu 28 holes and 43 clicks in 34 s became none after the start, but for one stop of more than a second, which fades out.
+- `tools/sound_bank.py` lays loops so that Godot plays their seam without a step: a run-up of one QOA frame before the beginning (`lead` in the index, read by `audio/bank.gd`), since the packing starts from nothing, and 64 samples past the end, where Godot looks before it turns back. **Upgrading:** pack a bank again to gain by it. Old banks play as before.
+- `"mend": true` in a clip's recipe takes cracks and pops out of a recording and lays the sound beside them in their place.
+- `tools/play/clicks.py TAPE.wav` counts holes and clicks in a recording of a game.
+
+## Panels for the screen of a game · 27 December 2026
+
+- `interface/` has a status bar, round buttons, a cue for what comes next, a map that turns with the traveller, a card about the place and a speedometer, all in one look with its own fonts and icons: `gauges.gd`, `tools.gd`, `cue.gd`, `chart.gd`, `card.gd`, `pace.gd`, `look.gd`. They come from the browser game Wanderlust, where they were HTML. First used in Wanderlust's Malibu and, with map and speed, in the starter.
+- `tools/fonts.gd` turns a font file into a resource. A `.woff2` has to be imported first, and until then every script that shows words fails: in a fresh checkout, in a test's light copy, on a build machine.
+- `interface/chart.gd` draws hardly anything while one travels: streets are one mesh as houses are, pins move instead of being drawn anew, and the line of the way is drawn only as far as the window shows and only after eight points on the screen.
+
+## Less memory in a browser · 27 December 2026
+
+Wanderlust's Malibu took 4.6 GB in Chrome after half a minute of driving, tab and graphics process together.
+
+- `pictures.gd` reads pictures that were packed for the graphics card beforehand, and any PNG, JPEG or WebP as before: `Pictures.load_texture(path)`. `pictures_pack.gd` packs a folder of them. A card without that format gets them unpacked. Leave skies out (`--skip NAME`): clouds come out in shreds. All loaders of the addon use it.
+- `tools/play/web/ahead.js` and `display/ahead.gd`: tags recorded programs by screen density (`dpr <= 1` vs `dpr > 1`) and by occasion (`atumAhead.at(name)`). In play `ahead.js` filters out the other density, compiles only `early` and `drive` at startup, keeps remaining occasions in compact typed arrays (~1 MB), compiles an upcoming occasion on `atumAhead.soon(names[, urgent])` (resolving when `readyFor(names)` / `pending(names) === 0`), and deletes unclaimed programs from ended occasions on `atumAhead.over(names)`. Removes Chrome's `primed`/`again` pre-compile-and-delete pass, which did not eliminate synchronous relink stalls (`tests/page.mjs`). `display/ahead.gd` provides the reusable game-side coordinator (asking, dropping, cache, curtain wait, bounded sky holds, no place-specific rules; tested headless with a page stand-in across two settings in `tests/anka_browser.gd`).
+- `people/visitors.gd`, `people/gathering.gd`, and `people/crossers.gd`: spread `set_down(..., gently)` and `prepare(gently)` across frames (~10 ms budget per frame) so arriving browser parcels do not stall a single frame.
+- `tools/play/web/pack.mjs` and `shell.html`: a second pack, `boot.pck`, for what is read once at the start. The game loads it, and removes it when it has what it needs.
+- `onward/later.gd`: `drop_pack(folder)` removes a parcel once all in it has been read. `worn.gd`, `bodywork.gd` and `lot_cars.gd` keep less.
+
+## Titles over the picture · 27 December 2026
+
+- `interface/titles.gd`: a film's title with bars, how many follow, and a button to leave. A game moves its camera by the same number, so an opening is a list of shots. Made for the first morning of Wanderlust, tried with two other places in `tests/anka_panels.gd`.
+- `interface/keys.gd` no longer asks a browser what is printed on a key. It cannot tell, and complained each time.
+
+## Only the way between two places · 27 December 2026
+
+- `tools/streets/ways.py` finds how a car gets from one point of a built town to another and back, over the lanes that traffic takes. `strip.py` cuts the map down to what lies beside that way. `build.py` ends the ground there too.
+- `tools/measuring/ground.py`: `under` fills the small holes that a laser survey has below large roofs, `level` makes the ground flat where a place of its own stands and meets the old ground around it.
+- Made for the first drive of Wanderlust, 3.5 km through Santa Monica. Tried in `tests/streets.py` on the invented quarter that drives on the right and on the turned one on a slope that drives on the left. LESSONS: a survey may count a hall as ground.
+- `flush` among the corrections of a map: yards that lie as low as the street.
+- `holes` among them: a place that brings its own street, ground and houses. `footing.places` tells feet and wheels how high it is there, and `level` in the plan of the ground takes a better survey of that place as `heights`, so that town and place meet.
+- Floors of `walking/ground.gd` may be turned, for a house that does not stand on the compass. Tried in `tests/anka_walking.gd` on four bearings.
+- The plain colours of `streets/town.gd` are as light as worn asphalt and old concrete are. The darker ones before turned black in the shade of a house.
+## A guest room, and cloth that has fallen · 27 December 2026
+
+First used in the room where Wanderlust's road trip begins.
+
+- `tools/interior/guest.py`: eleven archetypes for guest rooms, inns and rented flats, among them a bed of boards on steel tube, slatted blinds, sliding closet doors, a chest of drawers, a task chair and a bath cabinet with an oval basin. `examples/inn.json` is a second, invented room with a narrow bed that uses them.
+- `tools/interior/cloth.py`: `drape` lets a sheet fall on boxes and gives back its folds, the same ones for the same seed. `hemmed` gives it thickness, `pillow` is a filled pillow.
+
+## The kerb of a street that somebody stands on · 27 December 2026
+
+First used at the bend before that room. [tools/streets](tools/streets/README.md) goes on building whole towns.
+
+- `tools/kerbside`: cycle lanes with their buffers, green paint, arrows and cyclists from lines traced over an aerial photograph, posts that give way, wooden poles with cross-arms and wires that sag, street lamps, and `light.py`, which bakes the sun of three hours and the open sky into the points of a place that is drawn without shadow maps.
+- `tools/houses/plain.py` draws the walls, eaves, windows, doors and garage doors of the few houses that somebody stands before, from the bodies of `massing.py`. `yard.py` adds what hangs on them and stands beside them: bins, downspouts, a gable vent, an electric meter, a lantern.
+- `tests/kerb_corner.py` draws a bend in California and a quay in a northern winter.
+- `planting/{far.gdshaderinc,leaf.gdshader,stem.gdshader}`: a plant that trades its near form for its far one gives up its pixels after its pictures are read, not before. In the simple renderer a rectangle of dots stood round the crown, since a pixel given up early leaves its neighbours without the step from which the size of the copy is found.
+
+## Streets as the photograph has them · 27 December 2026
+
+Made for the drive through Santa Monica with which Wanderlust begins.
+
+- `tools/streets/traced.py`: kerbs, pavements, islands and paint of a street as metres along a line, read off an aerial photograph. They take the place of what `build.py` guesses from the map's tags, and the map's ways, and with them traffic, move onto the real lanes.
+- `"sheet": true`: all ground of a section in one surface. `tools/streets/coloured.py` gives it the colours of a photograph without what stands and drives on it, `cracks.py` draws cracks, sealed seams and patches, and `streets/sheet.gd` shows it.
+- `"houses": false` leaves the plain boxes out.
+- Tried in `tests/traced.py` and `tests/anka_sheet.gd` on an avenue where one drives on the right, with a photograph, and on a bending lane on the left without one.
+- `tools/play/web/serve.mjs` hands out more than one game: a folder in the place with a page of its own, `publish.mjs PAGE PLACE/story`.
+## A café's inside, and cars in the Compatibility renderer · 27 December 2026
+
+- `tools/interior/cafe.py`: six more archetypes, 106 in all. `shelf_goods` (a row of cups, jars, bags and cans for the width of a shelf, ten to forty triangles a thing), `till`, `ceiling_fan`, `basket_lamp`, `skylight` and `pipe_run`. `service_counter` learned `returns` (a leg that turns the corner at the right end, with a `corner` to put things on), `slab` (how thick the top is), `handmade` and `tile_height` (tiles that stand out of line, in two glazes, square if wanted). Its old numbers draw what they drew.
+- `vehicles/distant.gd` and its shader: a far car's finish and colour are now eight bytes in its two pairs of texture coordinates. They were a custom channel and the corner's colour, and the Compatibility renderer hands neither to a shader that draws many instances: every far and parked car was black in a browser. `Distant.LOOKS` says which way a copy of the engine writes them. Forward+ draws what it drew (tests/anka_lot.gd, and a bus side by side in both renderers).
+
+## A café and its court · 27 December 2026
+
+- `tools/interior/cafe.py`: twelve archetypes for a place that sells coffee and for the yard before it. Inside: `service_counter` (a slab on a body whose front is tiled in running bond, with an `order` to use and four places to put things), `pastry_case`, `menu_board`, `espresso_machine`, `coffee_urn`, `bracket_shelf` and `longboard` (leaning or hung). Outside: `picnic_table` (A-frame, two benches, four seats), `director_chair`, `planter_box`, `glazed_pot` (tall, bowl, urn, drum) and `picket_fence`. All take their sizes in metres and their colours by finish, as the rest of the catalogue does. First used for a café in Santa Monica in Wanderlust, where the court is one wide room with `indoors: false` whose walls the game leaves out.
+- New roles in `finishes.py`: `accent.soil`, `accent.concrete`, `accent.grout`, `accent.bake`, `accent.crust`, `accent.board`.
+- Boards, pickets and tiles are plain boxes: a rounded edge of 3 mm cost 110 triangles a box and nobody saw it. A counter of 260 tiles went from 30,000 triangles to 3,300.
+
+## Review of streets, rooms and the browser · 27 December 2026
+
+- Atum World now cancels unfinished arrivals when a crowd changes and checks the ground after each wait. The headless test interrupts a party, replaces visitors and frees their ground.
+- Browser preparation releases cancelled waits and the last claimed source, hands refused links back to Godot and gives up a stalled parallel link after 60 seconds. The curtain uses the existing hold limit. Game folder redirects keep the requested name and query. A title can be edited in place or cleared.
+- Routes use the town's projection and the travelled parts of directed lanes. A strip keeps roads that cross between survey points, including both arms of a bend. Replacement ground excludes the town's trees. A sparse solve fills large roof gaps and missing values beside a second survey leave the old ground alone.
+- The walking grid uses the same turned floors as the walker, including edges thinner than a cell. A square hip roof has one peak. The kerb mesh writer accepts a filename and the room check refuses drawers that leave no width for the basin.
+
+## A town house in a row, its lobby and a second storey · 28 December 2026
+
+- `tools/houses/terrace.py`: `build(mesh, plan, at, along)` draws the front of a house that stands wall to wall with its neighbours: storeys, sash windows set into the wall with a room and curtains behind, three-sided bays with pointed or flat roofs, cornices, a railing, a stepped parapet, an iron fire escape, a porch, and a ground storey of doors, windows, shop fronts, garages or gaps for a room modelled on its own. It returns where door, porch and windows came to lie. The first one, a hotel of four storeys 7 m wide, is 4,900 triangles and 333 KB. `tests/terrace.py` builds an inn, a corner house with a shop turned by 130 degrees, and a bare wall.
+- `tools/houses/row.py`: plans for a whole street of such fronts from a town's `fronts`, heights and uses and a style of the region, each house seeded by its id; `detail: far` draws a front in about 2,100 triangles, and `palettes` folds everything painted into one finish that points into a small picture of the palettes. `tests/terrace.py` dresses a street that falls by a metre in ten and a level one with garages.
+- `tools/interior/hotel.py`: `reception_desk` (with an `order` to use), `key_rack`, `fireplace`, `stair_flight` (with a `climb`; `stair_steps()` gives the same treads to whoever makes floors of them), `lift_cage` and `wicker_chair`. New roles: `accent.shade`, `accent.tag`, `accent.marble`, `accent.soot`, `accent.log`, `accent.fire`, `accent.wicker`. 123 archetypes.
+- A room may name the finish of its own ceiling: `finishes.ceiling`. A stair well names one that the game leaves out.
+- `walking/ground.gd` knows storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so that a room may lie over another. `Ground.STOREYS` tells a host that it does. Floors without them are what they were. The way-finding grid still sees one storey: see the walking README.
+
+
+## Paint that knows what it lies on, and rooms behind glass · 28 December 2026
+
+A street of fronts read as a model in one flat paint. The mesh now tells the shader what it cannot know.
+
+- `tools/kerbside/mesh.py`: a point may say more than two map coordinates: columns 2 and 3 become a second layout, 4 to 7 its colour. `quad(extra=)` takes them for its corners.
+- `tools/houses/terrace.py`: a house that is not `far`, or is `shaded`, tells of each point of its wall how high it is over the foot and how far below the ledge that sheds rain on it; its glass is one quad a window with size, seed, lamp and kind. Doors in alcoves, garage doors of pressed panels (`marks["garages"]`), awnings, rain pipes, meters, a fire brigade's inlet, bells, blocks under the cornice, deeper reveals.
+- `tools/houses/row.py`: `near` names the houses one walks up to, `shaded` gives far ones the same paint and glass, `skins` and `skin_of` say what walls are rendered with (smooth, brick, stucco, boards), `fixed` what somebody saw of a house on a photograph. `painted()` folds a house's paint into one finish for the shader, and `build(..., near=)` puts those houses into a mesh of their own.
+- `architecture/painted.gdshader`, `sash.gdshader`, `painted.gd`: the wall (brick, scanned stucco, lapped boards, runoff under ledges, splash at the foot) and the window (curtains, blinds, slats, a room, a lamp, a mirror of the sky), one draw each for a street, three pictures between them.
+- `kerbside/pavement.gdshader`: a town's pavement scored into squares along its street, each of its own tone, with stains and gum, on a scan. Two pictures.
+- `tools/kerbside/mesh.py`: `plain()` folds finishes of one plain colour into one surface. A hotel's front and its row went from 24 surfaces to 6, each drawn again in every shadow map.
+- `tools/kerbside/things.py`: `strip`, `cover`, `lid`, `apron`, `hydrant`, `parking_meter`, `sign`.
+- `tools/interior/schema.py`: an arch may carry a `curtain`, for a bay that the house's front draws.
+- `tools/interior/build.py`: `save(knee=)` hands the bake's knee on. A lobby with a fire had walls of a dozen light steps and showed patches at night.
+- `tests/shader_names.py` found a uniform of `sash.gdshader` named like a parameter of `pane.gdshaderinc` (`daylight`); it is `day_share` now.
+- Checks: `tests/terrace.py` (two invented streets as the shaders want them, two fitted houses, the file read back), `tests/kerb_things.py` (a hill and a yard).
+
+## The houses of a town, and streets that lie in their bed · 27 December 2026
+
+- `tools/houses/scattered.py` measures the houses of a town in the city as well as those along a country road: it reads the `slope` grid and the kerb of a town that is no open country, or takes it as level. It asks the laser's archive for cells of 64 m, so that a town whose yards join up is not fetched as one box of 3 km. `known` holds a house to the height that the map has measured, or a tree over a shed becomes a windowless tower. `tests/lone_houses.py` does both kinds of town. First used for 1,028 houses of Santa Monica in Wanderlust.
+- `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
+- `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
+- `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
+## Judge the browser's light in the browser · 27 December 2026
+
+A lesson written down: desktop Compatibility burns out in the sun, the page does not. No code.
+
+## The car's map, laid once · 27 December 2026
+
+`streets/dash.gd` drew every street line by line each half metre, and one frame in twenty took two. The streets are a mesh now, made when the car gets its screen. Checked by `tests/anka_ride.gd`.
+
+## What is heard in a place · 27 December 2026
+
+`audio/place_sound.gd` plays a place's own list of sounds: a fridge that hums, a cup set down every so often at one of the tables. First used by a café and a guest room of the road trip. Checked by `tests/anka_audio.gd` with two invented places.
+
+## Threadless road streaming and disposable staging · 27 December 2026
+
+- `onward/stretch.gd`: added `Stretch.Reader` for multi-frame incremental stretch loading without `WorkerThreadPool`, and clean reference release on `_exit_tree()`.
+- `onward/road.gd`: added `incremental` mode (default on web) and optional `later` + `manifest.json` remote staging into a disposable temp directory outside `user://` (no PCK per stretch), with `bring()`/`ready_stretch()`/`failed_stretch()`, late-reply dropping, and full temp directory truncation/cleanup on `_leave()` and `_exit_tree()`. Native threaded behavior is unchanged.
+- `onward/later.gd`: added `cancel(path)` and `Later.clear_dir(path)` for Emscripten MEMFS buffer reclamation.
+- `streets/town.gd`: added optional `later` + `remote_folder` on-demand `.glb.bin` section streaming (1 section parsed per frame, cancelled when far) and `incremental` mode without `WorkerThreadPool`.
+- `landscape/land.gd`: added `batch_size` (2 on web, 8 native) and `incremental` inline piece building for threadless web exports.
+- `environment/scanned.gd`: falls back to `Pictures.load_texture()` when a scan file exists on disk without an editor `.import`.
+- `display/panel.gd`: skips setting `SCREEN_SPACE_AA_SMAA` in `gl_compatibility` (avoids spurious 2× console warning).
+
+## Street trees where a city counted them · 28 December 2026
+
+- `tools/landscape/growth.py`: `known` takes a list of counted trees with their kinds, finds the crown that the laser saw at each place and gives it height, breadth and tone. `floor: false` leaves out the search for ferns. `tests/laser_trees.py` has both in two places.
+- `lanes` and `shared` in the same tool. Counted trees in the island of a boulevard had been moved to the kerb, because the whole street counted as lanes: now whoever has drawn the streets says where asphalt is. And all crown that the laser saw is dealt out among the trees that are drawn. On 3.7 km of Santa Monica, within 20 m of the way, crowns had covered 70 % of what the laser's do, and now cover 78 %; part of the rest is the deck of a motorway bridge. A counted tree in the shade or in its dry season keeps its crown as well: 873 of 939 have one, 809 before. Without the two words nothing changes.
+- `tools/planting/grow.py`: `together` puts all kinds of leaves into one picture, `shapes` grows a kind in several proportions, `lie` turns twigs out of the level. Meshes are rounded to what anybody sees and go to a browser at two thirds of the size.
+- `planting/thicket.gd` picks the shape that is stretched least, and takes `level`, how flatly far plants are lit.
+- `planting/hedges.gd`: `note()`, `follow()` and `fill()` grow the hedges of a town as one comes near.
+- **Mended:** `grove.gd`, `thicket.gd` and `hedges.gd` told their shaders the eye in the node's frame, and the shaders took it for the world's. In a place away from the world's zero every plant was drawn as its picture from afar. And the pane of that picture which lies flat, for whoever looks down, stood in each
+  crown like a shelf for whoever looked along it: it now grows as the eye rises above it. `tests/anka_planting.gd` asks for the first at two poses.
+- `grove.gd`, `thicket.gd` and `hedges.gd` have `rehearse()`, as the fronts of houses do: their shaders are made behind the curtain.
+- `tools/houses/scattered.py`: `between` draws garden walls along streets that climb. `tests/lone_houses.py`.
+- `tools/streets`: `overtaking=no` paints a whole double line (`tests/along.py`), and `coloured.py --known` takes a colour (`tests/traced.py`).
+
+First used for 3.5 km of Santa Monica: 939 trees of the city's list, 1,548 more and 245 shrubs that the laser saw, 76 hedges and 117 garden walls.
+
+## Lighter browser roads: GPU-packed ground, streamed scans, zero-MEMFS staging, incremental dash · 28 December 2026
+
+- `pictures.gd` & `pictures_pack.gd`: added `--bptc`, `--pad4`, and `--out-ext` options; `load_image()`/`load_texture()` read ATEX payloads directly without duplicating via `slice()`, plus `supported_packed_file()` and `texture_from_bytes()`.
+- `landscape/ground.gd`: `Ground.picture()` loads ATEX (in-place or side-by-side `.atex` when supported by the GPU, falling back to `.webp`), covering `ground.webp`, `floor.webp`, and far hills; `Ground.surface()` requests only `diff`/`nor_gl` via `scans.picture()` instead of unused `arm` maps.
+- `environment/scanned.gd`: caches loaded `ImageTexture`s across tinted variants (eliminating duplicate 2048×2048 VRAM copies), adds `has()`, `image()`, `picture()`, `put_bytes()` (direct streaming from `later.ask()` without MEMFS parcels), and `release_raw()`.
+- `planting/growth.gd` & `onward/stretch.gd`: added `Growth.open_floor()` so roads without `"plants"` skip downloading and decompressing `growth.bin`; banded `Stretch.picture()` avoids a 74 MB float32 temporary copy; `Stretch.Reader` and `drop_staged_core()` truncate and unlink consumed staged files immediately.
+- `onward/road.gd`: skips staging `growth.bin` when `"plants"` is absent, picks `.atex` vs `.webp` fallback by GPU feature support, clears `_stage_failed` on explicit `bring()` retries, and passes `consume_staged` to `Stretch.Reader`.
+- `landscape/land.gd`: uses `piece_size = 128` (`batch_size = 1`) on web to cut WebGL buffer / Metal allocation count 4× with identical geometry.
+- `streets/dash.gd`: added `step_budget_ms` (4 ms on web, 0 synchronous native) so laying street map ribbons never stalls a crossing or boot frame.
+## The ground in a browser · 28 December 2026
+
+The open ground of `landscape/` was plain grey in a browser: with sixteen pictures of its own no room was left for the renderer's, and the shader did not compile. Its scans now lie in two layered pictures in every renderer, unchanged in size and packing (`Stack.piled`), shared by all stretches of a road. `tests/shader_pictures.py` counts the pictures of every shader, eleven at most.
+## The houses of a town, and streets that lie in their bed · 27 December 2026
+
+- `tools/houses/scattered.py` measures the houses of a town in the city as well as those along a country road: it reads the `slope` grid and the kerb of a town that is no open country, or takes it as level. It asks the laser's archive for cells of 64 m, so that a town whose yards join up is not fetched as one box of 3 km. `known` holds a house to the height that the map has measured, or a tree over a shed becomes a windowless tower. `tests/lone_houses.py` does both kinds of town. First used for 1,028 houses of Santa Monica in Wanderlust.
+- `tools/measuring/ground.py`: `streets` beds streets into the ground: level across, and evened along their own line. A model at 10 m, read every 8 m, carries the bank beside a street into its asphalt: 23rd Street in Santa Monica went from 3 % to 8 % and back every ten metres. `even` smooths a whole coarse model, and `model` may name a file beside the plan. `tests/ground.py` has a street along a bank and two that cross.
+- `tools/streets/ground.py` takes painted strokes off their neighbours only, not off everything painted so far. A town with 3 km of traced streets builds in a quarter of the time. A strip up to 0.8 m wide that two traces leave open between them is road, and no longer a kerb in the middle of a crossing.
+- `fronts.gd` gathers its near cells through `threads.gd`, so that it works in a browser without threads. `rehearse()` has the shaders of near cells made behind the curtain: on a drive in Chrome the first balcony had stopped the picture for 1.3 s.
+
+## Lower Compatibility heap and GPU buffer overhead · 28 December 2026
+
+- `landscape/land.gd`: in `gl_compatibility` (which does not render mesh LODs), builds `ArrayMesh` directly without `ImporterMesh` shadow copies or `generate_lods()`, cutting GPU buffer allocation and WASM `meshoptimizer` peaks with identical geometry; `close()` clears `_taken`, `_y`, and `heights` immediately.
+- `landscape/heights.gd`: clears compressed and temporary decode buffers immediately during `Heights.read()`.
+- `dressing/bodywork.gd`: skips `Lighter` LOD generation/loading in `gl_compatibility`.
+- `pictures.gd` & `pictures_pack.gd`: added optional `--raw` (`FLAG_RAW`) ATEX payload mode so large streamed GPU-compressed textures can rely on HTTP `.br` compression without holding a second compressed buffer in WASM during decode.
+- `people/standing.gd` & `people/seated.gd`: store weak references in `_seen` (matching `Grove`, `Pictures`, `Ground`, and `Fronts`) so person textures and meshes release when all instances of that person leave the scene (~56 MB VRAM freed when leaving a café).
+## Browser road jumps and eviction · 28 December 2026
+
+A jump cancels the previous stretch download, and a town leaving the tree releases its section requests. Otherwise Later kept the old callbacks and a return to the same path could wait forever. The shared fix covers every streamed road and town. Both failures were reproduced in the headless browser tests, which now pass.
+
+The country suite exposed two offline scan fixtures that still implemented the old material interface. They now supply images and test sharing both layered textures across independent readers with four scans and with the optional fifth.
+
+## A café at work · 28 December 2026
+
+`assets/sounds/cafe`: a small and a larger group talking, a full house, steam wand, grinder, table silver and plates, out of nine CC0 recordings of FSD50K, for `audio/place_sound.gd`. Bubuey's in Santa Monica needed them, and any café or restaurant can use them.
+## A town house in a row, its lobby and a second storey · 28 December 2026
+
+- `tools/houses/terrace.py`: `build(mesh, plan, at, along)` draws the front of a house that stands wall to wall with its neighbours: storeys, sash windows set into the wall with a room and curtains behind, three-sided bays with pointed or flat roofs, cornices, a railing, a stepped parapet, an iron fire escape, a porch, and a ground storey of doors, windows, shop fronts, garages or gaps for a room modelled on its own. It returns where door, porch and windows came to lie. The first one, a hotel of four storeys 7 m wide, is 4,900 triangles and 333 KB. `tests/terrace.py` builds an inn, a corner house with a shop turned by 130 degrees, and a bare wall.
+- `tools/houses/row.py`: plans for a whole street of such fronts from a town's `fronts`, heights and uses and a style of the region, each house seeded by its id; `detail: far` draws a front in about 2,100 triangles, and `palettes` folds everything painted into one finish that points into a small picture of the palettes. `tests/terrace.py` dresses a street that falls by a metre in ten and a level one with garages.
+- `tools/interior/hotel.py`: `reception_desk` (with an `order` to use), `key_rack`, `fireplace`, `stair_flight` (with a `climb`; `stair_steps()` gives the same treads to whoever makes floors of them), `lift_cage` and `wicker_chair`. New roles: `accent.shade`, `accent.tag`, `accent.marble`, `accent.soot`, `accent.log`, `accent.fire`, `accent.wicker`. 123 archetypes.
+- A room may name the finish of its own ceiling: `finishes.ceiling`. A stair well names one that the game leaves out.
+- `walking/ground.gd` knows storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so that a room may lie over another. `Ground.STOREYS` tells a host that it does. Floors without them are what they were. The way-finding grid still sees one storey: see the walking README.
+
+
+## Data-driven journey simulation (`journey/trip.gd`) · 28 December 2026
+
+- `addons/anka_world/journey/trip.gd`: pure `RefCounted` module in Basics (zero dependencies on other modules, zero place names or regional currencies). Models configurable biological needs, speed-scaled highway clock (`route_clock`), wallet and distance-based road pay, electric/fuel range with high-speed penalty, timed charging curve, consumables with capped caffeine decay, sleep/hotel breakfast, free empty-battery roadside assistance, edge-triggered low-need notices, deterministic `simulate_leg()` for riding ahead or assisted drives, and snapshot/restore.
+- `tests/anka_architecture.gd` knows the module's four shaders: `painted` and `sash` came with the brick and plaster street.
+- `trip.raise_to({id: level})`: after a road that was skipped, lifts needs and power that lie below a level and leaves the rest and the purse alone (28 December 2026).
+- `tests/anka_trip.gd`: 45 headless checks covering a coastal EV trip in USD, an invented Hokkaido winter trip in JPY with custom needs (`warmth`/`hydration`/`stamina`), and a 100 km assisted low-battery simulation starting at 12% charge.
+
+## Assisted pull-in and rejoin (`streets/parking.gd`) · 28 December 2026
+
+- `addons/anka_world/streets/parking.gd`: plain-data roadside stop representation and automatic kerb-side shoulder turnout search (`Parking.turnout()`), verified against `ground.body_clear()`, water, cross-slope, grade, `traffic.parked` bays, and traffic lanes. Declines (`no_shoulder`) rather than stopping in a lane with traffic behind.
+- `addons/anka_world/streets/driver.gd` & `ride.gd`: `pull_in()`, `rejoin()`, and `cancel_pull_in()` using $C^3$-smooth septic Frenet trajectories with bounded lateral acceleration (`<= 1.1 m/s²` base) and jerk (`<= 1.6 m/s³`), turn signals, TTC gap waiting, live `seen()` exposure so traffic behind passes without contact, and instant manual takeover.
+- `tests/anka_parking.gd`: headless verification across a right-hand straight road (with parked car and live passing/blocking traffic) and a left-hand winding 6%-sloped road with water hazards, manual takeover, and no-shoulder pass-by.
+## Vehicle impacts and destruction experiments
+
+- Street cars in hard mode exchange momentum and spin at first contact. The same collision can move loose traffic into a third car. A centred 14 m/s rear hit with a 5 cm gap now produces zero sideways displacement on the first 60 Hz tick, previously 40 cm.
+- Added an optional Jolt chassis, independent door release, vehicle blast impulse, bending supports, impact effects and synthesized sounds. An upright drop and a light fragment have regression tests. Automatic transitions between lane and free-body motion remain open.
+- The [impact lab](tools/impact/README.md) records matched collisions and three free-body experiments. Capture and target-device limitations are listed there.
+- Into Atum World go the reusable vehicle, street, breaking, weapons and audio changes, their tests and the capture tools.
+
+## Street damage, breakable windows and structural failure
+
+- A town with Solid and Wrecks hands severe impacts to Jolt, with automatic recovery on upright landing and rescue for a stranded car. The starter joins these systems and Ruins, saves dents and structural damage and enables spatial crash sounds when a bank is present.
+- The shell folds over a short interval, the suspension compresses and a side load can tear free a front door. A barrier hit spreads over its contact footprint. Repeated repair and despawn have their own tests.
+- Fracture can split wood on contact with moving props and divide unsupported masonry along weaker joints. The town releases upper slabs progressively. Direct hits on registered windows crack the glass before releasing physical shards. A held sheet continues blocking a ray across every crack. A six-window check bounds worker completions to one sheet per physics tick.
+- The [impact lab](tools/impact/README.md) records seven more shots in two reels. It includes synchronous capture and a worker timing check. Large simultaneous fractures can still hitch. Individual pane damage, loose doors and debris are outside the saved state.
+- Into Atum World go these engine changes, the starter wiring, generated-town checks and reproducible review scenes.
+
+## Mercado collision and destruction block
+
+- FreeChassis tracks impacts by target, sweeps mirrors against other vehicles and scenery, and accounts for steering and grip loss from wheel displacement. Detached panel names can be saved. Roadside lamps, signs, bins and fences have breakaway mounts with saved debris poses.
+- Added a [playable test street](tools/impact/README.md) with a two-storey market, six panes, stock, an impulse-triggered drum and a central bay that can lose support. The lab tests controlled approaches and settled saves, including a five-minute run. The two cameras record the same simulation. The starter and existing towns retain their layouts.
+- Into Atum World go the shared vehicle and roadside changes, fixtures, tests, recorder and example scene. The fictional street and its gameplay settings stay in the lab.
+
+## Crash Lab 4.0
+
+- Added [six playable collision trials](tools/impact/README.md) and a chaptered recorder. A second view inside the shop is accepted only when its recorded state matches the street run through the replay.
+- Cars can lose a latch before a hinge, drag a torn bumper, burst a tyre and drive on a displaced suspension. A higher contact limit on breakable streets preserves the next heavy collision through loose glass. The street handoff prepares the player's damage meshes while joining the ride.
+- The market can shed smaller masonry, lose fixtures on one side, expose steel and break the rear lining behind displaced cases. The revised Mercado layout uses a separate save name. Heat, directional shielding, a secondary drum, tyre marks and reduced debris settings are exercised in the lab.
+- Into Atum World go the shared vehicle response, street preparation, silent recording option, playable examples and tests. The fictional sites, trial drivers, blast settings and camera cues stay in the lab.
+
+## Crash Lab 5.0
+
+- Added a seventh trial with a second powered approach to the same post, a live version switch, driver camera and local save slot. The [comparison recorder](tools/impact/README.md#reproduce-the-comparison) checks the timing of alternate camera takes.
+- Nearby cars can use damage-shaped contacts, reduced wheel and drive response, a detachable wheel and load transferred through trapped objects. New tests probe the contact geometry and verify repair, mass and saved damage.
+- Added a restrained driver pose, earlier pedestrian reactions, separate pier fatigue, folding shades and breakable sign panels. The shop can retain cracked windows, damaged supports and a bounded scatter of fragments after reload.
+- Into Atum World go the opt-in vehicle behavior, playable examples, recorder and tests. The market layout, estimated loads, response timings and scripted driver inputs stay in the lab.
+
+## Mercado 6.0
+
+- Connected a glancing collision, shop entry, powered reverse and return in one [playable street](tools/impact/README.md#mercado-60). Two braking controls show how different inputs change the damage.
+- Added tyre load and slip, separate axle losses, a detachable front cover and optional damage retention between lane traffic and free bodies. Drivers can brake for a wreck or hit it when there is too little room.
+- Added load-sensitive glass remnants, buckled cold cases, cumulative vehicle damage to shop piers, heat transfer through stock and a separate settled save. The shared fracture solver skips redundant cuts while preserving cell geometry.
+- Into Atum World go the opt-in vehicle and street behavior, faster cuts, tests and review tools. The junction, shop layout, damage thresholds and driver inputs stay in the example.
