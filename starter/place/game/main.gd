@@ -340,7 +340,7 @@ func _physics_process(dt: float) -> void:
 	ride.step(dt, wish, seated and hud.keys.held("brake", "car"), rain, walker.body, life.on_the_road() if life else [])
 	wrecks.sync(ride)
 	var rows := Hulls.driving(ride.traffic, ride.models)
-	rows.append({"id": "own", "folder": ride.folder, "at": ride.car.transform})
+	rows.append_array(ride.hull_rows())
 	hulls.sync(rows, camera.position)
 
 
@@ -405,8 +405,9 @@ func restore(from: Dictionary) -> void:
 	rain = from.rain
 	yaw = from.yaw
 	if ruins and from.get("ruins") and ruins.state().is_empty(): ruins.restore(from.ruins)
-	if ride and wrecks: wrecks.restore(from.get("wreck", {}), ride.folder)
 	if ride: ride.restore(from.ride, from.at)
+	if ride and wrecks and ride.folder and from.ride.get("folder", ride.folder) == ride.folder:
+		wrecks.restore(from.get("wreck", {}), ride.folder)
 	# Streets may have changed since, or be gone.
 	var at: Vector3 = town.footing.standing(from.at) if town else from.at
 	if at.is_finite() and not is_nan(walker.ground.floor_height_at(at)): walker.place(at)

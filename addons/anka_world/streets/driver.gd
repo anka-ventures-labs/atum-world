@@ -104,6 +104,13 @@ func setup(on, among: Traffic, sheet := {}, size := {}) -> void:
 	traffic = among
 	traffic.ground = on
 	drive = Drive.new(sheet)
+	_hit.clear()
+	_met.clear()
+	_struck = 1.0
+	_rubs = false
+	_blunt = false
+	worn = {}
+	wheel_angle = 0.0
 	kind = Traffic.kind(size.merged({"length": 4.75, "width": 1.92, "axles": drive.car.axle}))
 	_half = Vector2(kind.width, kind.length) * 0.5
 	if not traffic.lost.is_connected(_lost): traffic.lost.connect(_lost)

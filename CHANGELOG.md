@@ -1,5 +1,11 @@
 # Change log
 
+## Taking and riding vehicles · 31 December 2026
+
+Atum World now swaps a stopped traffic vehicle or a standing one into Ride, with parked returns, livery and damage snapshots. Life suppresses claimed slots across refreshes. The starter supplies returned hulls and restores the model before damage. Cabinless cars, buses and two-wheelers use exterior cameras. Player fits the seat, steering and foot contacts from the scooter sheet. Wrecks keeps the bike on the ground and emits a handoff through Ride for the host's fall controller.
+
+The invented right-hand town preserved two independently dented cars through a swap and reload. The left-hand shared fleet went from a VF 7 to a bus and an Evo200 at 40.08 km/h with 0.177 radians of bank. Additional adapter and pose checks covered the VF 9, EC Van, Klara S and Theon S. Headless checks passed for riding, player, street life, wrecks, bikes, line, gameplay, fighting, scripts and layers. Model opening and parking updates are synchronous. Bike dynamics use estimates. Real-place input, rendered fit and fall recovery still need host testing.
+
 ## Wrist orientation · 31 December 2026
 
 Atum World now folds fingers toward the thumb side on the close Bip01 and both normalized rigs. The elbow plane controls the forearm and the middle knuckle follows its length. The 60 Hz baker preserves contact keys, optional roll and blend metadata. The headless fighting test failed against the old curl, then passed on all three rigs, including a deliberately inverted wrist as a negative control. Rendered review remains open.

@@ -1,5 +1,7 @@
 # People
 
+See [Player](PLAYER.md) for the close figure, boarding and sheet-driven scooter rider and passenger poses.
+
 Skin, hair, eyes and cloth for a skinned character that arrives as a few
 painted atlases, and garments cut to its body. Forward+. No character
 assets are included.

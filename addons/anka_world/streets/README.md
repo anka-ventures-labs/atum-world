@@ -105,6 +105,16 @@ More that a game may want: `ride.indicate(-1)` for its stalk, which goes back by
 `ride.bonnet` looks from over the bonnet, `ride.walk_out(dt, from, to)` brings the eye out of the car as softly as it went in, `ride.rescue(point)` sets it down where a
 way leads there, for when `go` found none. A game with traffic of its own gives it as `traffic`, with `models` [] if something else draws the others. In reverse the screen shows what is behind.
 
+## Changing vehicles on foot
+
+Call `ride.take(v, opts)` with the actual Traffic vehicle or Fleet standing row. Use the same Fleet instance as Life. For a separate parking system pass a stable `id`, `folder`, axle transform `axles`, optional `paint`, `plate` and a no-argument `remove` callback. It must leave the owner unchanged on false, or detach its controller and reservations and return true. Use that id for the block in Footing. A Fleet row's `at` is the body centre. Options can supply the callback, a drive dictionary and the maximum boarding speed `max_speed` in m/s (default 0.6). The place decides reach, permission, occupant behaviour and input.
+
+A successful take leaves the player on foot beside the new vehicle. Call `enter()` to board. The previous vehicle becomes an empty Fleet row, a Footing block and a traffic reservation. `give_up()` returns that row or an empty dictionary on refusal. With no own vehicle, `folder` is empty and traffic continues. Seated players, flight, pending launches, moving donors, blocked footprints and missing detailed bodies refuse before removal. Taking a vehicle loads its body synchronously and changing reservations can recompute lane access. Prewarm nearby models and hulls. The drive uses the sheet wheelbase and its optional `drive` block. Unspecified values use Drive's family car defaults, or estimates for a 115 kg electric scooter.
+
+Join Wrecks once. Save both `ride.state()` and `wrecks.state()`. Call `ride.restore(saved, walker)` first, then `wrecks.restore(damage, ride.folder)` when the saved model is available and owned. The Ride save includes claimed slots, remaining parked vehicles, their damage and plate pixels. Use stable slot ids across streaming. A third-party adapter must also honour `fleet.claimed` on repopulation.
+
+Exterior-only vehicles have chase and wide views. For `ride.bike`, use [Player astride](../people/PLAYER.md) after stepping. `ride.anchor(true)` gives the pillion hip frame or an infinite origin if absent. Steering and banking use the Fleet lean filter and Scooter tyre settlement. With Wrecks joined, a collision closing at 5 m/s or a blast delta-v of 5 m/s (estimates) ejects once at the end of the step. Connect `fell(at, kick)` to your on-foot fall controller. The position is the hip and the kick is world delta-v, so convert by rider mass for an impulse API. The bike keeps road damage and bypasses the four-wheel chassis. The host owns the fall, recovery and passenger behaviour. See `tests/anka_take_ride.gd` for both traffic sides.
+
 ## Shadows of vehicles
 
 Every vehicle that is drawn throws exactly one shadow, by a copy that is not seen itself (`vehicles/distant.gd`): a light one up to `plain_shade` (45 m), past that a hull of 140 triangles at most in twelve slices, out to `far_shade` (400 m).
@@ -196,12 +206,12 @@ wrecks.breakable_mask = 4         # optional, match the layers used by props
 # Once per physics tick
 ride.step(dt, wish)
 wrecks.sync(ride)
-hulls.sync(Hulls.driving(ride.traffic, ride.models) + [{"id": "own", "folder": ride.folder, "at": ride.car.transform}], eye)
+hulls.sync(Hulls.driving(ride.traffic, ride.models) + ride.hull_rows(), eye)
 ```
 
 A blast that changes speed by at least 5 m/s or a hard collision at a closing speed of 17 m/s or more with that much kick transfers the affected cars to Jolt. These are estimates. The transfer needs a visible model and a static road directly below it. Other vehicles keep their lane simulation. `wrecks.flying` maps the active IDs to their rigid bodies. Ride and Fleet pause their movement of those models. Hulls withdraws the duplicate bullet bodies. Four wheel rays, the road and the remaining velocity determine how the car lands. Doors can separate under a lateral load. The estimated suspension and tyre forces live in `vehicles/free_chassis.gd`.
 
-A car resting upright on the street for 0.35 s returns to the road simulation with its dents. Steering, entry and assisted parking pause during the tumble. A seated driver’s `ride.pull_in()` returns the reason `in_flight` until handoff. A shunt during a pull-in cancels the manoeuvre and preserves the car’s current velocity before applying the impulse. A stranded player car emits `ride.stuck` after 2.5 s at rest. Connect that signal to a transition calling `ride.rescue()`, which works even for an empty overturned car. A stranded traffic car waits for removal. A save restores a road pose and the damage. It does not replay a tumble or recover loose parts. Static lot displays and riders lack a driveable body. During a tumble a lane car's bullet hull acts as a static obstacle until that car itself changes to Jolt.
+A car resting upright on the street for 0.35 s returns to the road simulation with its dents. Steering, entry and assisted parking pause during the tumble. A seated driver’s `ride.pull_in()` returns the reason `in_flight` until handoff. A shunt during a pull-in cancels the manoeuvre and preserves the car’s current velocity before applying the impulse. A stranded player car emits `ride.stuck` after 2.5 s at rest. Connect that signal to a transition calling `ride.rescue()`, which works even for an empty overturned car. A stranded traffic car waits for removal. A save restores a road pose and the damage. It does not replay a tumble or recover loose parts. Static lot displays and two-wheelers do not enter four-wheel flight. During a tumble a lane car's bullet hull acts as a static obstacle until that car itself changes to Jolt.
 
 `tests/anka_street_flight.gd` exercises a small blast, a missing road, automatic landing, a rollover, a rescue and a two-car handoff on an invented street. Pass `-- /path/to/town_right` to exercise a generated street instead. With a warm wreck on Linux, the launch and damage call took typically 5–20 ms with one 51 ms outlier in shared headless runs across right-driving, left-driving and elevated streets. This can hitch. GPU and target-device costs remain unmeasured. See also the [impact lab](../../../tools/impact/README.md).
 
@@ -313,7 +323,7 @@ step of all of them took about 5 ms on one core of a busy server. Not measured o
 
 ## Not here
 
-Overtaking on the other side, changing lanes between junctions, roundabout manners beyond giving way, parking manoeuvres, trams, riders who fall. No lights or wheels
+Overtaking on the other side, changing lanes between junctions, roundabout manners beyond giving way, parking manoeuvres, trams, physical falls for traffic riders. No lights or wheels
 are drawn: see `vehicles/`. A tap on the ground (`walker.go`) needs the grid of `tools/walking`, which is made for rooms, not for towns.
 
 ## A car park

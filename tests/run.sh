@@ -559,6 +559,9 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d to
   ride=
   grep '^ANKA RIDE OK' "$work/ride.log"
   if grep 'ERROR:' "$work/ride.log"; then exit 1; fi
+  "${GODOT:-godot}" --headless --path . --script tests/anka_take_ride.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA TAKE RIDE OK' "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   # The starter in a town, with the shared car and sounds.
   play="$work/play"
   mkdir -p "$play/addons" "$play/assets/cars" "$play/assets/sounds"

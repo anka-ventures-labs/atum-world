@@ -94,6 +94,33 @@ func heal(id) -> void:
 	if _hulls: _hulls.bend(id, null)
 
 
+func busy(id) -> bool: return flying.has(id) or _pending.has(id)
+
+
+# Transfer snapshots, never instances with callbacks bound to the old id.
+func release_vehicle(id, ride) -> Dictionary:
+	var saved := snapshot(id)
+	_forget(id, ride)
+	_places.erase(id)
+	if _hulls:
+		_hulls.suspend(id, true)
+		_hulls.suspend(id, false)
+	return saved
+
+
+func receive_vehicle(id, folder: String, at: Transform3D, saved: Dictionary) -> void:
+	place(id, at)
+	if id is String and id == "own":
+		restore(saved, folder)
+		if all.has(id):
+			var ride = _ride.get_ref()
+			ride.car.wear(all[id])
+			ride.driver.worn = _limits(id)
+	elif saved:
+		of(id, folder).restore(saved)
+		if saved.has("running_gear"): _landed[id] = saved.running_gear.duplicate(true)
+
+
 ## The player's car and the traffic of a ride.gd.
 func join(ride) -> void:
 	# The player's model is already loaded. Build its panel index buffers
@@ -157,6 +184,7 @@ func _shove(id, blow: Dictionary, ride) -> void:
 	var mass: float = ride.driver.drive.car.mass
 	if id is String and id == "own":
 		if impulse.length() >= mass * LAUNCH and _launch(ride, id, {}, mass, impulse, blow.at): return
+		if ride.bike and impulse.length() >= mass * LAUNCH: ride.unseat(impulse / mass)
 		ride.driver.shunt(impulse/mass, turn/(mass*1.69))
 		_shock(ride.car, ride.car.global_basis.inverse() * impulse/mass)
 	elif id is int:
@@ -214,7 +242,7 @@ func _crashed(what: Dictionary, ride) -> void:
 	var at: Vector3 = to * what.at
 	var kick: Vector3 = what.get("kick", what.normal * what.closing)
 	_shock(car, to.basis * kick)
-	_consider("own", {}, what.closing, kick)
+	if not ride.bike: _consider("own", {}, what.closing, kick)
 	if what.has("kick"):
 		# A car can be struck from behind while travelling forward.
 		press("own", own, car.transform * at, hill * what.normal, what.energy,
@@ -224,6 +252,7 @@ func _crashed(what: Dictionary, ride) -> void:
 		# All along it, from the corner on: it comes to lie flat against it.
 		at.z = move_toward(at.z, 0.0, GRAZES)
 		press("own", own, car.transform * at, car.transform.basis.x * signf((to.basis * what.normal).x), what.energy, low.merged({"wide": GRAZES}), what.closing)
+	if ride.bike and what.closing >= LAUNCH: ride.unseat(kick)
 	if not what.has("id"): return
 	var v: Dictionary = what.vehicle
 	if not v.kind.has("model"): return
@@ -336,6 +365,12 @@ func sync(ride) -> void:
 		if car and car.wreck != all[v.id] and all[v.id].folder == ride.models[v.kind.model].folder:
 			car.wear(all[v.id])
 			if _landed.has(v.id): _dress(v.id, car)
+	for row in ride._returned.values():
+		if not all.has(row.id): continue
+		var parked: Car = ride.fleet.cars.get(row.id)
+		if parked and parked.wreck != all[row.id]:
+			parked.wear(all[row.id])
+			if _landed.has(row.id): _dress(row.id, parked)
 	for id in all.keys():
 		if id is String or id is Array or there.has(id): continue
 		_forget(id, ride)
@@ -474,15 +509,18 @@ func _resume(id, body: Flight) -> void:
 
 
 ## The traffic is made anew by a place, so only the player's own is kept.
-func state() -> Dictionary:
-	var result: Dictionary = all.own.state() if all.has("own") else {}
-	if living and (flying.has("own") or _landed.has("own")):
-		var saved: Dictionary = _snapshot(flying.own) if flying.has("own") else _landed.own.duplicate(true)
+func state() -> Dictionary: return snapshot("own")
+
+
+func snapshot(id) -> Dictionary:
+	var result: Dictionary = all[id].state() if all.has(id) else {}
+	if living and (flying.has(id) or _landed.has(id)):
+		var saved: Dictionary = _snapshot(flying[id]) if flying.has(id) else _landed[id].duplicate(true)
 		# The controller and loose objects return at rest after a load.
 		for key in saved.mechanical.loose:
 			var row: Array = saved.mechanical.loose[key]
-			if _loose.has("own") and is_instance_valid(_loose.own.get(key)):
-				row[0] = _loose.own[key].global_transform
+			if _loose.has(id) and is_instance_valid(_loose[id].get(key)):
+				row[0] = _loose[id][key].global_transform
 			row[1] = Vector3.ZERO
 			row[2] = Vector3.ZERO
 		for key in saved.mechanical.pending: saved.mechanical.pending[key] = Vector3.ZERO
@@ -551,7 +589,7 @@ func _chassis(car: Car, v: Dictionary, speed: Vector3, mass: float) -> Flight:
 func _launch(ride, id, v: Dictionary, mass: float, impulse: Vector3, at: Vector3, kick := Vector3.ZERO) -> bool:
 	if not flight_mask or flying.has(id) or not is_inside_tree(): return false
 	var car: Car = ride.fleet.cars.get(id) if v else ride.car
-	if not is_instance_valid(car) or not car.is_inside_tree(): return false
+	if not is_instance_valid(car) or not car.is_inside_tree() or car.sheet.has("rider"): return false
 	var t: Transform3D = Hulls.axles_of(all[id].folder, ride.traffic.pose(v)) if v else car.transform
 	var exclude: Array[RID] = []
 	if _hulls and _hulls.bodies.has(id): exclude.append(_hulls.bodies[id].get_rid())

@@ -73,6 +73,8 @@ var sign_reach := 60.0
 ## Rows as for show_rows() that show_at() draws besides the traffic, such as cars at the kerb. Whoever stands without a driver, `awake` false, is written once and looked at again only when the
 ## eye has come near enough to change something. So give a new row for one that has moved.
 var standing := []
+# Stable slots removed from the ambient population by Ride.
+var claimed := {}
 ## After show_at() or show_rows(): whoever sits on two wheels, as people/crowd.gd wants them.
 var riders := []
 ## Folders of people, one of whom sits at the wheel of each car: see `people()`. Set it before `setup` or `dress`. Empty for dark glass.
@@ -272,17 +274,36 @@ func dress(models: Array, rows := []) -> void:
 	if distant: distant.plates(signs)
 	for one in drivers: Car.Seated.know(one)
 	for model in models:
-		var sheet: Dictionary = _sheets[model.folder]
-		var size := _scale(model)
-		var ends := Car.ends(sheet) if sheet.has("size") else Vector2.ZERO
-		# The tread measurements apply to a scooter at its own dimensions.
-		var tread: Scooter
-		if sheet.has("rider") and size == Vector3.ONE:
-			tread = Scooter.new()
-			if not tread.fit(sheet): tread = null
-		_sorts.append({"sheet": sheet, "tread": tread, "size": size, "off": Vector3(0, 0, (ends.x - ends.y) * 0.5 * size.z), "far": distant != null and distant.models.has(model.folder), "rider": sheet.has("rider"), "day": sheet.get("lights", {}).get("day", true)})
+		_sort_model(model)
 	for row in rows:
 		if not _has_far(row.model): _car(row.id, row.model)
+
+
+# Returning an own model absent from the ambient fleet must not rebuild
+# the existing model array, change indices or release other live views.
+func standing_model(folder: String, traffic: Traffic) -> int:
+	if not _traffic:
+		_traffic = traffic
+		kerb = -1 if traffic.net.side == "left" else 1
+	for i in _models.size():
+		if _models[i].folder == folder and _sorts[i].size == Vector3.ONE: return i
+	var model := {"folder": folder}
+	_models.append(model)
+	_sheets[folder] = Car.sheet_of(folder)
+	_sort_model(model)
+	return _models.size() - 1
+
+
+func _sort_model(model: Dictionary) -> void:
+	var sheet: Dictionary = _sheets[model.folder]
+	var size := _scale(model)
+	var ends := Car.ends(sheet) if sheet.has("size") else Vector2.ZERO
+	# The tread measurements apply to a scooter at its own dimensions.
+	var tread: Scooter
+	if sheet.has("rider") and size == Vector3.ONE:
+		tread = Scooter.new()
+		if not tread.fit(sheet): tread = null
+	_sorts.append({"sheet": sheet, "tread": tread, "size": size, "off": Vector3(0, 0, (ends.x - ends.y) * 0.5 * size.z), "far": distant != null and distant.models.has(model.folder), "rider": sheet.has("rider"), "day": sheet.get("lights", {}).get("day", true)})
 
 
 # Whether that model is one of many in a single draw where it is far.
@@ -391,17 +412,23 @@ func _scale(row: Dictionary) -> Vector3:
 	return Vector3(row.size[1] / own[1], row.size[2] / own[2], row.size[0] / own[0])
 
 
-func _car(id, model: int) -> Car:
-	if cars.has(id):
-		if _model_of[id] == model: return cars[id]
-		_drop(id)
+func livery(id, model: int) -> Dictionary:
 	var row: Dictionary = _models[model]
-	var with := {"throws": false, "kerb": kerb, "plate": row.get("plate"), "plate_size": row.get("plate_size"), "paint": _paint(id, row)}
+	var with := {"plate": row.get("plate"), "plate_size": row.get("plate_size"), "paint": _paint(id, row)}
 	if row.get("plates"):
 		var own = _plate(id, row.plates)
 		with.plate = own
 		if row.get("fronts"): with.merge({"front": row.fronts[row.plates.find(own)], "front_size": row.front_size})
 	if row.has("shows"): with.shows = row.shows
+	return with
+
+
+func _car(id, model: int, overrides := {}) -> Car:
+	if cars.has(id):
+		if _model_of[id] == model: return cars[id]
+		_drop(id)
+	var row: Dictionary = _models[model]
+	var with := {"throws": false, "kerb": kerb}.merged(livery(id, model)).merged(overrides, true)
 	if row.has("driver"): with.driver = row.driver
 	elif drivers: with.driver = drivers[hash([id, "who"]) % drivers.size()]
 	var car := Car.new()
@@ -426,7 +453,7 @@ func show_at(dt: float, camera: Camera3D, now := {}) -> void:
 	var light := []
 	var light_from := maxf(sign_reach * 2.0, near * 1.25)
 	for v in _traffic.vehicles:
-		if not v.kind.has("model"): continue
+		if not v.kind.has("model") or v.kind.model >= _models.size(): continue
 		# A whole one waits out of sight, for it takes long to make.
 		if v.away and _sorts[v.kind.model].far: continue
 		var at := Transform3D() if v.away else _traffic.pose(v)
@@ -547,7 +574,7 @@ func _show(rows: Array, step: float, dt: float, camera: Camera3D, now: Dictionar
 				continue
 			made = true
 			_rests = pause
-		var car := _car(id, row.model)
+		var car := _car(id, row.model, row.get("livery", {}))
 		if row.get("flying", false):
 			# FreeChassis owns the transform, suspension and wheel speed.
 			_was.erase(id)
@@ -797,15 +824,17 @@ func _leans(row: Dictionary, step: float, sheet: Dictionary) -> float:
 	return _rolling_lean(row.id, row.at.basis, step, row.get("v", 0.0))
 
 
+static func rolling_lean(lean: float, turned: float, step: float, speed: float) -> float:
+	if step <= 0.0 or absf(turned) >= 0.5: return lean
+	return lerpf(lean, clampf(atan(turned / step * speed / 9.81), -0.6, 0.6), 1.0 - exp(-6.0 * step))
+
+
 func _rolling_lean(id, facing: Basis, step: float, speed: float) -> float:
 	var yaw := facing.get_euler().y
 	var turned := angle_difference(_yaw.get(id, yaw), yaw)
 	_yaw[id] = yaw
-	var lean: float = _lean.get(id, 0.0)
-	if step > 0.0 and absf(turned) < 0.5:
-		lean = lerpf(lean, clampf(atan(turned / step * speed / 9.81), -0.6, 0.6), 1.0 - exp(-6.0 * step))
-		_lean[id] = lean
-	return lean
+	_lean[id] = rolling_lean(_lean.get(id, 0.0), turned, step, speed)
+	return _lean[id]
 
 
 # The same pose for both riders and the machine. Moving light copies
