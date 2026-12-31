@@ -134,6 +134,42 @@ func climbs() -> void:
 	fronts.free()
 
 
+# A long list of names, and letters that wear two marks.
+func names() -> void:
+	var street := Fronts.new()
+	root.add_child(street)
+	street.goods("res://assets/goods/shops")
+	var said := range(Fronts.Boards.MOST).map(func(i): return {"say": str(i), "trade": "books" if i % 2 else "cafe"})
+	street.signs(said)
+	var trades: PackedInt32Array = street._solid.get_shader_parameter("anka_front_trade")
+	check(said.size() >= 96 and trades.size() == said.size() and range(said.size()).all(func(i): return trades[i] == street._trades.find(said[i].trade)), "%d names, and %d of them are known" % [said.size(), trades.size()])
+	check(("anka_front_trade[%d];" % said.size()) in FileAccess.get_file_as_string("res://addons/anka_world/fronts/front.gdshaderinc"), "the shader has room for another number of them")
+	for file in ["front.gdshaderinc", "spill.gdshader"]:
+		check("anka_front_trade.length() - 1" in FileAccess.get_file_as_string("res://addons/anka_world/fronts/" + file), file + " has a number of its own for the last one")
+	street.free()
+	# Each letter is one glyph of its face, or its marks lie on top of each other. And all ink stays in its row, where the next board does not cover it.
+	var faces := Fronts.Boards.fonts("res://assets/finish/common/fonts")
+	check(faces.size() >= 8, "only %d faces" % faces.size())
+	var hard := ["\u1ea4\u1ea6\u1ed0\u1ec6\u1ea2\u1eb6", "\u1ed4NG \u1ee4G", "GQ\u1ea8Y"]
+	var row := 40 * Fronts.Boards.HIGH
+	for name in faces:
+		var line := TextLine.new()
+		line.add_string(hard[0], faces[name], 96)
+		var glyphs := TextServerManager.get_primary_interface().shaped_text_get_glyphs(line.get_rid()).size()
+		check(glyphs == hard[0].length(), "%s sets %d letters together from %d pieces" % [name, hard[0].length(), glyphs])
+		for look in Fronts.Boards.LOOKS:
+			for word in hard:
+				var board := Fronts.Boards.new()
+				root.add_child(board)
+				board._board({"say": word, "look": look, "font": name, "tones": ["000000", "ffffff"]}, row, faces)
+				for one in board.get_children():
+					if not one is Label or one.text == "": continue
+					var high: int = one.get_theme_font_size("font_size")
+					var ink: Vector2 = Fronts.Boards._ink(one.text, faces[name], high) + Vector2.ONE * (one.position.y + maxf(0.0, one.size.y - faces[name].get_height(high)) * 0.5 - row)
+					check(ink.x >= 3.9 and ink.y <= Fronts.Boards.HIGH - 3.9 and ink.y - ink.x > 20.0, "%s on a %s board in %s has ink from %.1f to %.1f" % [one.text, look, name, ink.x, ink.y])
+				board.free()
+
+
 func _initialize():
 	climbs()
 	var work: String = OS.get_cmdline_user_args()[0]
@@ -201,6 +237,7 @@ func _initialize():
 			# Where no sign has words, a lot is drawn among those that have shelves.
 			check(int(street._solid.get_shader_parameter("anka_front_goods_kinds")) == street._trades.find("restaurant"), "Rooms among the shelves")
 		street.free()
+	names()
 	for part in ["a", "b"]:
 		var fronts := Fronts.new()
 		root.add_child(fronts)

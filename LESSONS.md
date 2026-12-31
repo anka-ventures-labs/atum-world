@@ -6,6 +6,7 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 
 ## Looks
 
+- **Read the accents on a sign, not only its letters.** Boards said CÔNG TRƯƠNG for CỔNG TRƯỜNG for days. A web font comes in parts, and the plain part has loose marks. Asked first, it sets a letter with two marks together from pieces that lie on each other, and nothing warns. Ask the part with the whole letters first, and check that each letter is one glyph. Marks also reach out of the height that a face says of itself: measure the ink.
 - **Judge rows from the driver's seat.** A planting passed cover and clearance checks yet the bushes followed the survey lines in parallel. Move estimates within each cell, then sample the floor and check cover, paving and buildings again. Preserve surveyed crowns and the same positions when returning.
 - **Measure the street wall at its door.** A six-metre building on a hillside looked four storeys high. Starting its ridge above the highest corner put a whole bank under the shop. Register the real outline and its elevation survey, keep the eaves clear of coarse terrain, and sample the ground under the entrance for the layout. Compare at driver height. Looking down at the roof hid the error.
 - **Check the plant parcel and the view together.** A road could know thousands of plausible roots and draw no leaves. Ask for roots in the active world frame, share one renderer and check the actual near and far batches at a join. Use the packed plant atlas when measuring memory. With loose source pictures the same view charged the card many times as much for the leaves.
@@ -162,6 +163,8 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 
 ## Speed
 
+- **A thread that asks the card stops the game too.** Light copies of cars were read on another thread, and the street was slow for five to eight seconds all the same. `generate_scene()` puts every part on the card, and `surface_get_arrays()` asks it back, for which the card first finishes all its work: 0.4 to 1.2 ms, thirty times for each car. The clock of the main thread showed it under whatever call to the card came first in the frame, there the light. Read parts with `GLTFState.get_meshes()` and `ImporterMesh.get_surface_arrays()`, and give the card only what will be drawn.
+- **What has been drawn makes the next upload wait.** With one finer car after the other, each new mesh waited 26 ms for the picture that still used the one before. The same meshes given in one frame cost next to nothing. Measure the frame in which something arrives, not only the thread that reads it.
 - **Count each frame once.** A timer that counted two frames as one blamed 8 ms on mirrors that cost nothing. Use `lab/pace.gd`.
 - **Swap one thing at a time.** 3.6 ms in the driver's seat was one shader working out each window twice. Fewer triangles saved 0.3 ms.
 - **Look at draw calls after adding a second face.** Backs meant for road signs also went on 981 contact shadows and doubled the café's count.

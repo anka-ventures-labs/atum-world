@@ -347,13 +347,14 @@ func open_shops(share: float, bills := 0.0) -> void:
 	tell("anka_front_bills", bills)
 
 
-## Boards over the shops, in whatever language the place speaks: texts, or entries as boards.gd wants them, 48 at the most. `trade` in an entry names what is sold
+## Boards over the shops, in whatever language the place speaks: texts, or entries as boards.gd wants them, 96 at the most (Boards.MOST). `trade` in an entry names what is sold
 ## there, one of the pictures given to goods(), and goes with its sign. Without it the room behind that sign is bare. `faces`: Boards.fonts(folder). `tones`: pairs of ground and ink that a place's signs wear. Drawn once, when the engine has drawn two frames.
 func signs(words: Array, faces := {}, tones := []) -> void:
 	if words.is_empty(): return
-	words = words.slice(0, 48)
+	if words.size() > Boards.MOST: push_warning("%d names for shops, and only the first %d are drawn" % [words.size(), Boards.MOST])
+	words = words.slice(0, Boards.MOST)
 	var trades := PackedInt32Array()
-	trades.resize(48)
+	trades.resize(Boards.MOST)
 	trades.fill(-1)
 	for i in words.size():
 		if words[i] is Dictionary and words[i].has("trade"):

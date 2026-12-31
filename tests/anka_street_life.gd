@@ -45,6 +45,7 @@ func run(args: PackedStringArray) -> void:
 	standing(args[0])
 	mirrored(args[0])
 	looked_at(args[0])
+	coming(args[0])
 	without_copies()
 	if failed == 0: print("ANKA STREET LIFE OK")
 	quit(mini(failed, 1))
@@ -797,6 +798,41 @@ func looked_at(work: String) -> void:
 	check(fleet.cars.has("behind") and fleet.cars.has("behind too") and fleet.waits == 0, "all whole for a picture: " + names.call())
 	check(is_equal_approx(fleet.distant.models.values()[0].node.material_override.get_shader_parameter("coat_rough"), 0.35), "the coat of copies")
 	for node in [fleet, eye, back]: node.free()
+
+
+# What another thread reads at the start: the finer forms together, then the bodies, those nearest to the eye first. `waits` says so until the last one is there.
+func coming(work: String) -> void:
+	var shelf := work.path_join("shelf")
+	# A folder with a light copy and no body, which nobody ever waits for.
+	DirAccess.make_dir_recursive_absolute(shelf.path_join("light"))
+	DirAccess.copy_absolute(shelf.path_join("plain/far.glb.bin"), shelf.path_join("light/far.glb.bin"))
+	FileAccess.open(shelf.path_join("light/sheet.json"), FileAccess.WRITE).store_string(FileAccess.get_file_as_string(shelf.path_join("plain/sheet.json")))
+	DirAccess.copy_absolute(shelf.path_join("plain/far.glb.bin"), shelf.path_join("plain/mid.glb.bin"))
+	var folders := ["light", "plain", "repainted", "taxi"].map(func(name): return shelf.path_join(name))
+	var fleet := Fleet.new()
+	root.add_child(fleet)
+	fleet.near = 1.0
+	var eye := Camera3D.new()
+	root.add_child(eye)
+	var rows := [[0, -4.0], [1, -40.0], [2, -9.0], [3, -20.0], [1, -60.0]].map(func(spot): return {"id": spot[1], "model": spot[0], "at": Transform3D(Basis(), Vector3(0, 0, spot[1])), "v": 0.0})
+	fleet.dress(folders.map(func(folder): return {"folder": folder, "paints": ["#203070"]}))
+	var came := []
+	var finer := []
+	var silent := 0
+	var frames := 0
+	while frames < 200 and (frames == 0 or fleet.waits > 0):
+		frames += 1
+		var before := folders.filter(func(folder): return fleet.distant.models[folder].mid != null).size()
+		fleet.show_rows(rows, 0.0, 1.0 / 60, eye)
+		finer.append(folders.filter(func(folder): return fleet.distant.models[folder].mid != null).size() - before)
+		for folder in folders: if fleet._ready.get(folder) != null and folder.get_file() not in came: came.append(folder.get_file())
+		if came.size() < 3 and fleet.waits == 0: silent += 1
+		OS.delay_msec(1)
+	check(came == ["repainted", "taxi", "plain"], "bodies come in another order than their distance: %s" % [came])
+	check(silent == 0 and frames < 200, "it says that nothing is to come while bodies are read, %d times in %d frames" % [silent, frames])
+	check(finer.max() == finer.reduce(func(sum, n): return sum + n) and finer.max() == 2, "finer copies come one by one: %s" % [finer])
+	DirAccess.remove_absolute(shelf.path_join("plain/mid.glb.bin"))
+	for node in [fleet, eye]: node.free()
 
 
 # Who has no light copy is not there at all until he is whole, so he does not wait: one a frame, without a pause.

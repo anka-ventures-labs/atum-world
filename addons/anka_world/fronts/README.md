@@ -113,7 +113,9 @@ pixels away, which costs a graphics card something everywhere, so it is off. Wha
   gave invalid colours on Vulkan llvmpipe. One bad pixel can spread across a vehicle via the street
   reflection probe. Very oblique lettering can look softer. Check the atlas with a graphics device
   from the project root using `godot --audio-driver Dummy --script tests/atlas_colours.gd`.
-- Signs are lettered in one font, drawn once at the start, and without a list they are plain boards. The same word may hang twice in a street.
+- Signs are drawn once at the start, 96 at the most (`Boards.MOST`, and the length of `anka_front_trade` in `front.gdshaderinc`), and without a list they are plain boards. The rest of a longer list is left out with a warning. The same word may hang twice in a street.
+- Names cost memory and nothing in a frame: a row of 1024 by 128 each, 0.7 MB on the card with mipmaps, so 32 MB for 48 names and 60 MB for 90. The picture is put together on another thread, and handing it over took one frame of about 0.1 s on an M2 with 90 names.
+- `Boards.fonts(folder)` wants the files as `face.part.bin`. The part named `vietnamese` is asked first, because the plain one would set letters with two marks together from pieces. Ink that would leave its row is moved or made smaller.
 - Goods, bills, mended render and the street in the panes are invented.
 - A room behind glass is one cell wide, and its lamps throw light on the street with `glow.gd` only. They have no shadow, so a wall or a hedge does not stop it. A shop behind a shutter that is up throws none. About one room in three hundred is lit without its lamp, or the other way round, as compilers round the dice differently.
 - Glass mirrors the sky, not the house across the street.

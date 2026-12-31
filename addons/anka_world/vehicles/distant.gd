@@ -247,12 +247,22 @@ func _wait() -> void:
 func _exit_tree() -> void: _wait()
 
 
+# The parts of a file by name, in main memory. A scene made of them would put each part on the card, only for whole() to ask for it back: the card finishes all its work before each
+# answer, and a game stood still for 0.4 to 1.2 ms some thirty times for every vehicle that another thread read.
 static func _read(path: String) -> Node:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	var error := doc.append_from_buffer(FileAccess.get_file_as_bytes(path), "", state)
 	assert(error == OK, path)
-	return doc.generate_scene(state)
+	var root := Node.new()
+	var meshes := state.get_meshes()
+	for one: GLTFNode in state.get_nodes():
+		if one.mesh < 0: continue
+		var part := ImporterMeshInstance3D.new()
+		part.name = one.resource_name
+		part.mesh = meshes[one.mesh].mesh
+		root.add_child(part)
+	return root
 
 
 static func lamp_kind(finish: String, own_turns: Array, separate_stop := false) -> int:
@@ -271,13 +281,13 @@ static func lamp_kind(finish: String, own_turns: Array, separate_stop := false) 
 ## Every part and finish of a light copy in one surface, for distant.gdshader: of one file, or of a car's and what another adds to it.
 static func whole(files: PackedStringArray, sheet: Dictionary, slots := []) -> ArrayMesh:
 	var root := _read(files[0])
-	Folder.fit(root, sheet, _read(files[1]) if files.size() > 1 else null)
+	Folder.fit(root, sheet, _read(files[1]) if files.size() > 1 else null, "ImporterMeshInstance3D")
 	var at := PackedVector3Array()
 	var out := PackedVector3Array()
 	var shade := PackedColorArray()
 	var looks := PackedByteArray()
 	var index := PackedInt32Array()
-	for part: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+	for part: ImporterMeshInstance3D in root.get_children():
 		var finish := String(part.name).get_slice("_", 1)
 		var row: Dictionary = sheet.finishes.get(finish, {"kind": "trim"})
 		if row.kind == "inside": continue
@@ -289,7 +299,7 @@ static func whole(files: PackedStringArray, sheet: Dictionary, slots := []) -> A
 		if row.kind == "glass" and finish != "windscreen" and sheet.get("lights", {}).has("saloon"): kind = 11
 		# Clear covers of lamps would hide them.
 		if row.kind == "glass" and (row.get("lamp", false) or row.get("passes", 0.0) > 0.8): continue
-		var arrays := part.mesh.surface_get_arrays(0)
+		var arrays := part.mesh.get_surface_arrays(0)
 		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var seen = arrays[Mesh.ARRAY_COLOR]
 		var own := Color(row.get("pigment", "#202020")) if row.get("pigment", "#202020") is String else Color(0.1, 0.1, 0.1)
@@ -438,8 +448,9 @@ static func sealed(mesh: ArrayMesh, filled := false, inside: ArrayMesh = null) -
 ## shadow maps, were two thirds of all shadows in a street, and most of them stood 100 m away.
 static func hull(mesh: ArrayMesh) -> ArrayMesh:
 	const MANY := 12
-	var at: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var index: PackedInt32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	var body := mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = body[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = body[Mesh.ARRAY_INDEX]
 	var box := mesh.get_aabb()
 	var high := box.position.y + box.size.y * 0.55
 	# Of each slice: foot, top, half width below and half width above.

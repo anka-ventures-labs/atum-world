@@ -70,7 +70,7 @@ func small_things() -> void:
 	check(one == Boards.filled({"say": "CAFE", "look": "split"}, 3, ["anton", "lobster"]) and one.look == "split" and one.has("font") and one.has("tones"), "Boards: %s" % one)
 	var faces := Boards.fonts("res://assets/finish/common/fonts")
 	check(faces.size() >= 8, "%d fonts" % faces.size())
-	for name in faces: check(faces[name].get_string_size("PHỞ Ộ Ử ß é", HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x > 60.0 and faces[name].has_char("P".unicode_at(0)) and faces[name].fallbacks.any(func(f): return f.has_char("Ở".unicode_at(0))) , name + " cannot write Vietnamese")
+	for name in faces: check(faces[name].get_string_size("PHỞ Ộ Ử ß é", HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x > 60.0 and ["P", "Ở"].all(func(c): return ([faces[name]] + faces[name].fallbacks).any(func(f): return f.has_char(c.unicode_at(0)))), name + " cannot write Vietnamese")
 
 
 	things()

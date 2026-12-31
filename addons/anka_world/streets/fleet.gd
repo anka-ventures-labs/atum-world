@@ -65,7 +65,7 @@ var pause := 5
 const LINGER := 1.0
 var _seen := {}
 var _rests := 0
-## Whole ones that are still to come: their bodies are being read, or their turn has not come. A picture waits until there are none, or it shows what a player sees for a moment only.
+## Above 0 as long as something is still to come: finer forms or bodies that are not read yet, and whole ones whose turn has not come. A picture waits until there are none, or it shows what a player sees for a moment only.
 var waits := 0
 ## Metres past which far ones are not drawn, and past which they have no number.
 var far_reach := 900.0
@@ -117,8 +117,10 @@ var _sheets := {}
 var _ready := {}
 var _tasks := {}
 var _shelf := Shelf.new()
-# Folders whose richer light copy is not there yet: nothing, or the task that makes it.
-var _richer := {}
+# Folders whose richer light copy is not there yet, the task that makes them, and what it has made.
+var _richer := []
+var _task := -1
+var _made: Array[ArrayMesh] = []
 
 
 # Where the other thread puts what it has made.
@@ -265,7 +267,7 @@ func dress(models: Array, rows := []) -> void:
 	var signs := []
 	for model in models:
 		_sheets[model.folder] = Car.sheet_of(model.folder)
-		if distant and distant.add(model.folder, true) and Distant.richer(model.folder): _richer[model.folder] = null
+		if distant and distant.add(model.folder, true) and Distant.richer(model.folder) and model.folder not in _richer: _richer.append(model.folder)
 		for key in ["plates", "fronts"]:
 			for one in model.get(key, []):
 				if one not in signs: signs.append(one)
@@ -321,46 +323,65 @@ func prepare() -> void:
 		_tasks.clear()
 
 
-# One of the richer light copies after the other, on another thread: ten milliseconds each, at the start of a game. Until then the light one stands there. False if there are no more. `now` waits for it.
+# All richer light copies, read by another thread at the start of a game: ten milliseconds each. Until then the light ones stand there. False if there are none to come. `now` waits for them.
+# They come together: when one has been drawn, the card makes the next that is put on it wait for the end of that picture, 26 ms for each make in a street.
 func _bring_richer(now := false) -> bool:
-	for folder: String in _richer.keys():
-		if _richer[folder] == null:
-			var made: Array[ArrayMesh] = [null]
-			var path := Distant.richer(folder)
-			var sheet: Dictionary = Car.sheet_of(folder)
-			var slots: Array = distant.models[folder].slots
-			_richer[folder] = [Threads.loading(func() -> void: made[0] = Distant.whole(PackedStringArray([path]), sheet, slots)), made]
-			if not now: return true
-		if not now and not WorkerThreadPool.is_task_completed(_richer[folder][0]): return true
-		Threads.finish(_richer[folder][0])
-		distant.give(folder, _richer[folder][1][0])
-		_richer.erase(folder)
-		# Those that stand are looked at again.
-		for one in _stood.values():
-			if _models[one.row.model].folder == folder and one.form != CLOSE: one.form = AWAY
-		_due.fill(0.0)
-		return true
-	return false
+	if _richer.is_empty(): return false
+	if _task < 0:
+		var folders := _richer.duplicate()
+		var slots := folders.map(func(folder): return distant.models[folder].slots)
+		var made := _made
+		made.resize(folders.size())
+		_task = Threads.loading(func() -> void:
+			for i: int in folders.size(): made[i] = Distant.whole(PackedStringArray([Distant.richer(folders[i])]), Car.sheet_of(folders[i]), slots[i]))
+		if not now: return true
+	if not now and not WorkerThreadPool.is_task_completed(_task): return true
+	Threads.finish(_task)
+	for i in _richer.size(): distant.give(_richer[i], _made[i])
+	_task = -1
+	_drop_richer()
+	# Those that stand are looked at again.
+	for one in _stood.values(): if one.form != CLOSE: one.form = AWAY
+	_due.fill(0.0)
+	return true
+
+
+# Whichever of these folders has a vehicle closest to the eye, or the first if none has any.
+func _nearest(folders: Array, rows: Array, eye: Vector3) -> String:
+	var out: String = folders[0]
+	var least := INF
+	for row in rows + _stood.values().map(func(one): return one.row):
+		if row.get("away", false) or _models[row.model].folder not in folders: continue
+		var away: float = row.at.origin.distance_to(eye)
+		if away >= least: continue
+		least = away
+		out = _models[row.model].folder
+	return out
 
 
 func _drop_richer() -> void:
-	for folder in _richer:
-		if _richer[folder]: Threads.finish(_richer[folder][0])
+	if _task >= 0: Threads.finish(_task)
+	_task = -1
 	_richer.clear()
+	_made = []
 
 
-# True while there is something to read.
-func _read_on() -> bool:
+# True while there is something to read. The makes closest to the eye come first.
+func _read_on(rows := [], eye := Vector3.ZERO) -> bool:
 	if _bring_richer(): return true
 	for folder in _tasks.keys():
 		if not WorkerThreadPool.is_task_completed(_tasks[folder]): return true
 		Threads.finish(_tasks[folder])
 		_ready[folder] = _shelf.take(folder)
 		_tasks.erase(folder)
-	for model in _models:
-		var folder: String = model.folder
-		if _ready.has(folder) or not distant.models.has(folder) or not FileAccess.file_exists(Car.Folder.files(folder, "body.glb.bin")[0]): continue
+	var unread := {}
+	for model in _models: if not _ready.has(model.folder) and distant.models.has(model.folder): unread[model.folder] = true
+	while unread:
+		var folder := _nearest(unread.keys(), rows, eye)
+		unread.erase(folder)
 		_ready[folder] = null
+		# A folder may have light copies alone.
+		if not FileAccess.file_exists(Car.Folder.files(folder, "body.glb.bin")[0]): continue
 		# Putting together what was read took 3 to 18 ms in the frame that got it.
 		var shelf := _shelf
 		_tasks[folder] = Threads.loading(func():
@@ -530,9 +551,8 @@ func _show(rows: Array, step: float, dt: float, camera: Camera3D, now: Dictionar
 		else: _drop(id)
 	var whole := {}
 	if distant:
-		_read_on()
 		_rests = maxi(_rests - 1, 0)
-		waits = int(not _tasks.is_empty()) + int(not _richer.is_empty())
+		waits = int(_read_on(rows, eye))
 		whole = _chosen(rows, camera)
 		distant.begin()
 	_beat += dt
