@@ -3,6 +3,7 @@
 
     [GODOT=godot] python3 tests/suspension.py
 """
+from copy import deepcopy
 import json
 import os
 import struct
@@ -143,6 +144,50 @@ def one(name, sheet, out):
     return book
 
 
+def curved(source, end, plan, dest):
+    """One end turns beyond the cable. Check the file, including the tiny lamp and strand geometry."""
+    sheet = deepcopy(source)
+    deck = sheet["deck"]
+    deck["ends"][end] = plan[end][0]
+    deck["approach_offsets"] = plan
+    sheet["lamps"] = {"step": 9.5, "high": 4}
+    if end == 0:
+        sheet["near"][0] = deck["ends"][0]
+    book = build(sheet, dest)
+    files = glb(dest / book["file"])
+    s, t = plan[end]
+    solid = np.concatenate([files[k]["plain"]["POSITION"] for k in ("near", "far")])
+    # There must be an edge-to-edge pair centred on the measured end, even
+    # when its section no longer runs parallel to the original x axis.
+    centre = np.array([t, -s])
+    delta = solid[:, [0, 2]] - centre
+    outer = delta[np.isclose(np.linalg.norm(delta, axis=1), deck["edge"], atol=.001)]
+    check(len(outer) >= 2 and np.min(np.linalg.norm(outer + outer[0], axis=1)) < .001, "deck reaches the offset at full width")
+    check(abs(outer[0, 1]) > .1, "end section turns with the survey")
+    for name in ("strands", "bars_far"):
+        rows = files[name]["strand"]
+        pos = rows["POSITION"]
+        chords = pos[2::4] - pos[::4]
+        unit = chords / np.linalg.norm(chords, axis=1, keepdims=True)
+        check(np.max(abs(rows["NORMAL"] - unit.repeat(4, axis=0))) < .002, "strand directions follow the bent endpoints")
+    lamps = files["strands"]["strand"]
+    lit = lamps["TEXCOORD_1"][::4, 1] > .5
+    dots = ((lamps["POSITION"][::4] + lamps["POSITION"][2::4]) * .5)[lit]
+    for at in book["lamps"]:
+        check(np.linalg.norm(dots - at, axis=1).min() < .01, "reported lamp is on its strand")
+    check(max(abs(v[0]) for v in book["lamps"]) > abs(t) - deck["edge"], "the lamps follow the approach")
+    all_points = np.concatenate([row["POSITION"] for node in files.values() for row in node.values()])
+    check(np.allclose(book["box"], [all_points.min(0), all_points.max(0)], atol=.006), "bounds match every transformed mesh")
+    for k in ("near", "far", "bars"):
+        q, normals, faces = (files[k]["plain"][part] for part in ("POSITION", "NORMAL", "faces"))
+        tri = q[faces.reshape(-1, 3)]
+        cross = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        check(np.allclose(np.linalg.norm(normals, axis=1), 1, atol=1e-4), "finite unit surface normals")
+        check(np.all(np.einsum("ij,ij->i", cross, normals[faces.reshape(-1, 3)[:, 0]]) >= -1e-5), "surface still faces out")
+    check(book["beacons"] == Hung(source).make().beacons, "aircraft beacons remain on the original towers")
+    return sheet
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         gorge = one("gorge", GORGE, Path(tmp) / "gorge")
@@ -150,9 +195,21 @@ if __name__ == "__main__":
         check(gorge["measures"]["hangers"] == 29 and gorge["lamps"] == [] and len(strait["lamps"]) > 30, "29 hangers over the gorge, lamps over the strait only")
         check(strait["measures"]["hangers"] == 59 + 2 * 19, "59 hangers in the strait's main span and 19 in each side span")
         check(strait["triangles"] < 60000 and strait["bytes"] < 2_500_000, f"light: {strait['triangles']} triangles, {strait['bytes']} bytes")
+        ramp = curved(GORGE, -1, [[-70, 0], [285, 0], [310, 3], [344, 19]], Path(tmp) / "ramp")
+        curved(STRAIT, 0, [[-810, -64], [-710, -18], [-600, 0], [1200, 0]], Path(tmp) / "turn")
+        for invalid in ([[0, 1], [344, 3]], [[-70, 0], [100, 3], [344, 8]],
+                        [[-70, 0], [300, 0], [300, 8]], [[-70, 0], [280, 0], [344, np.nan]]):
+            ramp["deck"]["approach_offsets"] = invalid
+            try:
+                build(ramp, Path(tmp) / "invalid")
+            except ValueError:
+                continue
+            check(False, "reject ambiguous, non-finite or suspended bends")
         # The same bridge as a game reads it, where there is a Godot to read it with.
         if os.environ.get("GODOT"):
             root = Path(__file__).resolve().parents[1]
-            ran = subprocess.run([os.environ["GODOT"], "--headless", "--path", str(root), "--script", "tests/anka_suspension.gd", "--", str(Path(tmp) / "strait")], capture_output=True, text=True, timeout=300)
-            check(ran.returncode == 0 and "ANKA SUSPENSION OK" in ran.stdout, "the game reads it: " + (ran.stdout + ran.stderr)[-600:])
+            for case in ("strait", "turn"):
+                ran = subprocess.run([os.environ["GODOT"], "--headless", "--path", str(root), "--script", "tests/anka_suspension.gd", "--", str(Path(tmp) / case)], capture_output=True, text=True, timeout=300)
+                check(ran.returncode == 0 and "ANKA SUSPENSION OK" in ran.stdout and "ERROR:" not in ran.stderr,
+                      f"the game reads {case}: " + (ran.stdout + ran.stderr)[-600:])
         print("SUSPENSION OK", json.dumps({k: [b["triangles"], b["strands"], b["bytes"]] for k, b in (("gorge", gorge), ("strait", strait))}))
