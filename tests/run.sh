@@ -162,6 +162,10 @@ grep '^ANKA GATHERING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
 fi
 if part things; then
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script res://tests/anka_fighting.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q "^ANKA FIGHTING OK" "$log"
+if grep -q "ERROR:" "$log"; then exit 1; fi
 if command -v node >/dev/null; then
   node tests/stream.mjs
   node tests/page.mjs

@@ -1,5 +1,9 @@
 # Change log
 
+## Unarmed fighting · 31 December 2026
+
+Atum World gained [fighting](addons/anka_world/fighting/README.md) for boxing and Muay Thai, with data-driven clips, host-controlled consequences, shared turns, aimed throws and optional impact effects. Godot 4.7.2 exercised a flat four-opponent fight and two southpaw NPCs on a 6° grade. The first bake exposed different shoulder and hip parents on the close rig. All three rig variants now reach the centreline on a jab. Allow roughly 140–250 ms per library bake on the M2 mini. Rendered motion, per-cast spacing, fall handoff and GPU cost still need in-place verification.
+
 ## Live mirrors in a browser · 31 December 2026
 
 A rear-view camera could see the surface sampling the same texture it was drawing. Chrome rejected the draw on a bend in the Fort Point approach. Tracing the active sampler showed the rear view attached to the current 320 × 82 colour target. Live panes now use the separate mirror layer in Surroundings. Returning outside restores the original layer and finish. No new passes, textures or per-frame loops.

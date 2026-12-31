@@ -39,6 +39,7 @@ What stands, grows, moves or is met, each for itself.
 | --- | --- |
 | [architecture](architecture/README.md) | Frames, panes, walls and lit windows for buildings whose shape is known |
 | [breaking](breaking/README.md) | Panes, crates and walls that come apart where they are hit |
+| [fighting](fighting/README.md) | Unarmed forms, freeflow strikes and counters, crowd turns and aimed throws |
 | [fronts](fronts/README.md) | Fronts and roofs for every building of a town |
 | [gestures](gestures/README.md) | What hands do beside driving, walking and sitting: a window, an arm on the sill |
 | [handling](handling/README.md) | Doors, curtains, taps, seats and small things to pick up |
