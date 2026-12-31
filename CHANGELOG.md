@@ -1,5 +1,17 @@
 # Change log
 
+## Resolve overlapping elevation readings before triangulation · 31 December 2026
+
+The first version let an earlier section's extra observation beat a later section's own cross section. A review also reproduced a distant sample landing on the wrong arm of a folded road. Atum World now gives existing readings priority across the whole window, checks the closest centreline stations and accepts empty sets. The optional index costs one two-dimensional tree over the route's stations at build time. Roads without infill skip it. Bare earth under an elevated deck remains an input requirement. A single planar survey cannot represent overlapping layers.
+
+A four-section river crossing verifies that a new bank is shared across windows without losing an original return at the boundary. A dry bend and a sounding under a raised span now run through the native ground reader. On the M2 Air the ground checks passed 9,805 assertions and the drive checks passed 7,915. The original fixture failed when the readings were omitted. The first seam probe fell wholly within the downstream tile. Moving it to the shared edge exercised both windows. Ground and drive compiler tests passed again before this commit.
+
+## Local elevation readings on a long road · 31 December 2026
+
+Atum World now accepts extra measured ground in `tools.landscape.profile_land.prepare`. A broad survey smoothed away the rock beside a coastal cutting. The optional `infill` callback adds only the missing observations in section coordinates. The existing triangulator, clearance pass and ground reader serve them. A place still owns the map projection, density, vertical fit, cover classification and rights to its data.
+
+The dry hairpin and estuary tests lose their outcrop and sounding when the callback is deliberately ignored. With it they keep both readings, reject an obstructing return and preserve the lane packets. A separate four-section measurement adding 90 readings raised ground storage from 5,972 to 6,366 bytes for the hairpin and from 8,244 to 8,676 for the estuary. A trial on a coastal cutting grew one 52,969 byte ground file to 204,040 bytes and restored the two rock faces in WebGL. The extra triangles cost memory and preparation time, so keep the 65,535 vertex limit in view. The browser and native readers are unchanged.
+
 ## Keep optional images behind road downloads · 31 December 2026
 
 A withheld orthophoto could repeatedly occupy a queue slot and count as lost connectivity. Later.ask_optional now defers these extras to ordinary downloads, never takes a required request over and drops an unavailable picture after one attempt. A missing photo leaves the per-vertex colour intact. The new priority assertion failed before the change. Both survey fixtures now pass 7,915 checks on the Air. Rendering the profile uses the same photo derivatives on both sides of its border and accepts a digest in either case.

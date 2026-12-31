@@ -160,11 +160,81 @@ def shared_grid():
     assert left == right and len(left)>300, "inconsistent choices of diagonal"
 
 
+def infill(folder, wet):
+    # A sounding under the estuary bridge and an outcrop beside the hairpin.
+    # Use different local origins. Neither survey can move a point of the road.
+    survey(folder, wet, pieces=4 if wet else 2)
+    before = profile_land.prepare(folder)
+    wanted = "c" if wet else "a"
+    observed = []
+
+    def detail(section):
+        if section["id"] != wanted: return []
+        anchor = section["points"][6]
+        x, _, z = anchor
+        if wet:
+            assert section["base_x"] != 0 and section["flags"][6] & 1
+            point = [x + 1.25, -7.25, z + 2.5, 0x397181, ord("O")]
+        else:
+            point = [x - 27.75, 1267.5, z + .25, 0xafa069, ord("R")]
+        observed.append(np.array(point[:3]) + [section["base_x"], 0, section["base_z"]])
+        # A spurious high return on the approach must be cleared, unlike the
+        # measured bed under a raised span.
+        approach = section["points"][-6] if wet else anchor
+        readings = [point, [approach[0], 9999, approach[2], 0, ord("Q")]]
+        if wet:
+            # C ends where D begins. Keep a new sounding beside that seam,
+            # but never overwrite D's own sample at its first cross section.
+            edge = section["points"][-1]
+            readings += [[edge[0], 5000, edge[2] - 16, 0, ord("Q")],
+                         [edge[0] - 2.5, 1.5, edge[2] + 12, 0x746332, ord("Z")]]
+        return readings
+
+    after = profile_land.prepare(folder, infill=detail)
+    assert len(observed) == 1
+    found = False
+    joins = []
+    for old, row in zip(before["segments"], after["segments"]):
+        assert old["sha256"] == row["sha256"]
+        tile = profile_land.unpack((folder / row["land"]).read_bytes())
+        world = tile["points"].astype(float) + [row["base_x"], 0, row["base_z"]]
+        assert np.max(world[:, 1]) < 2000 and ord("Q") not in tile["cover"]
+        if wet and ord("Z") in tile["cover"]:
+            joins.append(world[tile["cover"] == ord("Z")][0])
+        hits = np.flatnonzero(np.linalg.norm(world - observed[0], axis=1) < .04)
+        if len(hits):
+            found = True
+            assert len(hits) == 1 and tile["cover"][hits[0]] == ord("O" if wet else "R")
+    assert found, "the extra observation did not reach the terrain"
+    if wet: assert len(joins) == 2 and np.array_equal(*joins)
+    assert after == profile_land.prepare(folder, infill=detail)
+    assert before == profile_land.prepare(folder, infill=lambda section: None)
+    original = (folder / "index.json").read_bytes()
+    for wrong in ([0, 1, 2], [0, math.nan, 0, 0, 75], [0, 1, 0, 2**24, 75],
+                  [0, 1, 0, 1, 128], [0, 1, 0, 1, 71.5], [2e6, 1, 0, 1, 75],
+                  [0, 1, 0, 1, ord("X")], [0, 1, 900, 1, 75], ["0", 1, 0, 1, 75]):
+        try: profile_land.prepare(folder, infill=lambda section: [wrong])
+        except ValueError: pass
+        else: raise AssertionError("invalid survey accepted")
+        assert (folder / "index.json").read_bytes() == original
+    if wet:
+        def wrong_arm(section):
+            if section["id"] == "a":
+                return [[500 - section["base_x"], 70, 16 - section["base_z"], 0, ord("R")]]
+        try: profile_land.prepare(folder, infill=wrong_arm)
+        except ValueError as error: assert "non-adjacent" in str(error)
+        else: raise AssertionError("infill reached a non-neighbouring road")
+    # Leave the detailed version for the native ground reader too.
+    profile_land.prepare(folder, infill=detail)
+
+
 def test(path):
     shoreline()
     crossing()
     bridge_boundaries()
     shared_grid()
+    infill(path / "soundings", True)
+    infill(path / "outcrop", False)
     inspect(path / "hairpin", False)
     inspect(path / "estuary", True)
     print("PROFILE TERRAIN OK: no reversed triangles or overlapping joins")
