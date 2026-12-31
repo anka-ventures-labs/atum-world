@@ -170,6 +170,19 @@ func lamps(car: Car, name: String) -> void:
 	for i in 40: car.move(1 / 60.0, 14.0, 0.0)
 	for i in 60: car.show_at(1 / 60.0, eye, {"daylight": 0.0})
 	check(is_equal_approx(power.call("tail"), tail) and car.lights.beam.visible and power.call("beam") > 1.0, name + "at night the headlamps")
+	var beam := car.lights.beam
+	var full := beam.light_energy
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var top := rad_to_deg(beam.rotation.x) + beam.spot_angle
+		check(beam.light_projector == null and beam.spot_angle > 60. and top > 0. and top < 12., name + "low and broad without a projector")
+		check(full > 0. and full < Car.Lights.LOW_BEAM * .5, name + "balance the wider throw")
+	else:
+		check(beam.light_projector != null and is_equal_approx(deg_to_rad(beam.spot_angle), .59), name + "projected cut-off intact")
+		check(is_equal_approx(full, Car.Lights.LOW_BEAM), name + "normal projected lamp power")
+	car.lights.out["fr"] = true
+	car.show_at(1 / 60.0, eye, {"daylight": 0.0})
+	check(is_equal_approx(beam.light_energy, full * .5), name + "one remaining lamp halves the throw")
+	car.lights.out.erase("fr")
 	car.show_at(1 / 60.0, eye, {"daylight": 0.0, "lamps": 2})
 	check(not car.lights.beam.visible, name + "switched off")
 	var on := 0
@@ -193,10 +206,11 @@ func lamps(car: Car, name: String) -> void:
 		gated.free()
 	car.show_at(1 / 60.0, eye, {"awake": false})
 	check(power.call("drl") == 0.0 and power.call("tail") == 0.0, name + "parked it is dark")
-	# The cut-off rises to the side of the kerb.
-	var image: Image = car.lights.beam.light_projector.get_image()
-	var kerb := 1 if car.sheet.id == "model_y" else -1
-	check((image.get_pixel(128 + 70 * kerb, 122).r - image.get_pixel(128 - 70 * kerb, 122).r) > 0.2, name + "the lamps do not dazzle the oncoming side")
+	# A projected cut-off rises to the side of the kerb. The fallback has no texture.
+	if beam.light_projector:
+		var image: Image = beam.light_projector.get_image()
+		var kerb := 1 if car.sheet.id == "model_y" else -1
+		check((image.get_pixel(128 + 70 * kerb, 122).r - image.get_pixel(128 - 70 * kerb, 122).r) > 0.2, name + "the lamps do not dazzle the oncoming side")
 
 
 func seat(car: Car, name: String) -> void:
@@ -462,8 +476,14 @@ func people() -> void:
 			check(at.is_equal_approx(Vector3(-absf(eyes[0]) * kerb, eyes[1], eyes[2])), folder + " seats them at %s" % at)
 			var size := AABB(Vector3(-sheet.size[1] / 2, 0, -10), Vector3(sheet.size[1], sheet.size[2], 20))
 			check(size.encloses(car.driver.transform * car.driver.get_aabb()), folder + " has room for them")
-			var chairs := car._model.get_children().filter(func(n): return n is MeshInstance3D and n.material_override == car.driver.material_override and n != car.driver)
+			# Compatibility gives each seat its own material for the cabin's shade.
+			var chairs := car._model.get_children().filter(func(n): return n is MeshInstance3D and n.mesh == car.driver._chair_mesh)
 			check(chairs.size() == 2 and is_equal_approx(chairs[0].position.x, -chairs[1].position.x), folder + " has two seats in front")
+			for chair in chairs:
+				var seat_skin: ShaderMaterial = chair.material_override
+				check(seat_skin and seat_skin.shader == car.driver.material_override.shader and
+					seat_skin.get_shader_parameter("map") == car.driver.material_override.get_shader_parameter("map"),
+					folder + " seats and driver share the same cloth")
 			var pass_: Variant = car.body.finishes[glass].get_shader_parameter("ahead")
 			check(car.body.finishes[glass].get_shader_parameter("passes") > 0.1 or pass_ is Vector2 and pass_.y > 0.5 and pass_.x > eyes[2], folder + " lets one see them")
 			# Straight on they look ahead between two glances, and into a bend.

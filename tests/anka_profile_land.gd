@@ -21,7 +21,8 @@ func front(profile: Profile, bytes: PackedByteArray, plain: Land, host: Node3D, 
 			"canopy":.78, "balcony":.85, "sash":wet}
 	var fronts := {"styles":[{"wall":"#332233"},style],"known":{profile.id + "_0":1}}
 	var gain := {"T":[.62,.74,.48], "O":[1.], "Q":[NAN,-.5,.0]}
-	expect(land.build(profile, {"land":bytes,"fronts":fronts,"plants":{"T":8.},"reflectance":gain}), "styled section")
+	var level := .95 if wet else 1.3
+	expect(land.build(profile, {"land":bytes,"fronts":fronts,"plants":{"T":8.},"reflectance":gain,"window_light":level}), "styled section")
 	var drawn := land.draw(host)
 	var trees := plain._terrain.cover.find("T".unicode_at(0))
 	var tone_at_tree: Color = land._terrain.ground.colors[trees]
@@ -36,6 +37,8 @@ func front(profile: Profile, bytes: PackedByteArray, plain: Land, host: Node3D, 
 		break
 	expect(land.blocks == plain.blocks, "new facade moved the contact box")
 	var wall: MeshInstance3D = drawn.get_node("Walls")
+	var power = wall.material_override.get_shader_parameter("window_light")
+	expect(power != null and is_equal_approx(power, level), "window light of this section")
 	var roof: MeshInstance3D = drawn.get_node("Roofs")
 	var recipe: ImageTexture = wall.material_override.get_shader_parameter("recipes")
 	expect((recipe.get_image().get_pixel(3,1).a > .5)==wet, "mullion layout lost")
@@ -172,6 +175,7 @@ func check(folder: String, wet: bool) -> void:
 		expect(not land.begin(profile, {"land": bytes.slice(0, -1)}), "short packet")
 		if count: expect(not land.begin(last, {"land": bytes}), "wrong road")
 		var options := {"land": bytes, "side":"left" if wet else "right", "plants": {"T": 8.0}, "paint": {"line_centre": {"width": .14, "apart": .1}}}
+		if wet: options.window_light = .55
 		if count == 0:
 			expect(land.begin(profile, options), "incremental build")
 			var steps := 0
@@ -204,6 +208,8 @@ func check(folder: String, wet: bool) -> void:
 					expect(left-right == (1 if wet else -1), "unassigned lane on wrong side")
 				else: expect(left == right, "unbalanced lane paint")
 			var facade: MeshInstance3D = shown.get_node("Walls")
+			var room = facade.material_override.get_shader_parameter("window_light")
+			expect(room != null and is_equal_approx(room, .55 if wet else 0.), "plain windows are unlit by default")
 			expect(facade.material_override is ShaderMaterial and facade.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2].size() == 16, "missing facade layout")
 			front(profile,bytes,land,host,wet)
 			apron(profile,bytes,host)
