@@ -248,13 +248,21 @@ func glass(car: Car, name: String) -> void:
 
 func mirrors(car: Car, name: String) -> void:
 	var view: Dictionary = car.mirrors.views[0]
+	var original: int = view.pane.layers
 	car.show_at(0.0, eye, {"inside": true, "cut": true})
 	check(view.pane.material_override == view.glass, name + "from the seat a mirror shows what is behind")
+	for live in car.mirrors.views:
+		check((live.pane.layers & eye.cull_mask) != 0, name + "driver sees live glass")
+		for capture in car.mirrors.views:
+			check((live.pane.layers & capture.camera.cull_mask) == 0, name + "no mirror draws a live pane")
+			check((capture.camera.cull_mask & 1) != 0, name + "the road is still reflected")
+		check((live.pane.layers & car.probe.cull_mask) == 0, name + "the moving reflection excludes live panes")
 	var behind: Vector3 = -view.camera.global_basis.z
 	check(behind.dot(car.global_basis.z) > 0.85, name + "it looks back")
 	for i in 120: car.show_at(1 / 60.0, eye, {"inside": true, "reversing": true, "cut": i == 119})
 	check((-view.camera.global_basis.z).y < behind.y - 0.1, name + "and down to the kerb in reverse")
 	car.show_at(0.0, eye, {"inside": false})
+	check(view.pane.layers == original, name + "plain glass returns to its original layer")
 	check(view.pane.material_override == view.plain, name + "from the street it is a mirror like others")
 
 
