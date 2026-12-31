@@ -7,6 +7,9 @@ Atum World combines the town finish, riders, buses and VF cabins with journey, p
 The vehicle renderer uses the town's mid and far meshes, shadow hulls and folder inheritance. Kept the six matching Ocean Park far binaries and generator for Defender 110, Model Y, Porsche 930, Volvo S90, VW T1 and Wrangler JK. Generating all six would repeat costly skinning work on a shared 8 GiB machine. Main's plain copies are not an extra rendering tier. The overnight suite and real places still need verification.
 
 Initial local checks passed for the street builder, streets, ride, street life, parking, bike, lot, car, vehicle, VF 7, trip, line, scripts and module boundaries. Extended tests exposed a rear impact measurement outside tolerance and different plant index widths. Follow-up verification is tracked with the integrated revision.
+## Unarmed fighting · 31 December 2026
+
+Atum World gained [fighting](addons/anka_world/fighting/README.md) for boxing and Muay Thai, with data-driven clips, host-controlled consequences, shared turns, aimed throws and optional impact effects. Godot 4.7.2 exercised a flat four-opponent fight and two southpaw NPCs on a 6° grade. The first bake exposed different shoulder and hip parents on the close rig. All three rig variants now reach the centreline on a jab. Allow roughly 140–250 ms per library bake on the M2 mini. Rendered motion, per-cast spacing, fall handoff and GPU cost still need in-place verification.
 
 ## Live mirrors in a browser · 31 December 2026
 
