@@ -1,5 +1,9 @@
 # Change log
 
+## Wrist orientation · 31 December 2026
+
+Atum World now folds fingers toward the thumb side on the close Bip01 and both normalized rigs. The elbow plane controls the forearm and the middle knuckle follows its length. The 60 Hz baker preserves contact keys, optional roll and blend metadata. The headless fighting test failed against the old curl, then passed on all three rigs, including a deliberately inverted wrist as a negative control. Rendered review remains open.
+
 ## Integrated town and impact checks · 31 December 2026
 
 Atum World now loads grouped town sections inline as well as on the worker path. The two paths produce the same triangle counts on the street fixture. Remote loading preserves original section names. Plant export keeps the unrounded coordinates of narrow lagoon triangles, and the wall test executes both trace and name checks.

@@ -2,7 +2,7 @@ extends RefCounted
 ## Bake the hand-authored targets in +Z model space, once per rest skeleton.
 const Book := preload("book.gd")
 const STAND := {"hip": Vector3(0, -0.07, 0), "turn": -0.55, "lean": 0.10, "twist": 0.10, "L": Vector3(0.10, 1.40, 0.36), "R": Vector3(-0.12, 1.36, 0.22), "le": Vector3(0.5, -1, -0.1), "re": Vector3(-0.6, -1, -0.2),
-	"lf": Vector3(0.13, 0.10, 0.25), "rf": Vector3(-0.19, 0.10, -0.25), "fist": 1.0, "nod": 0.0, "tilt": 0.0, "lt": 0.0, "rt": 0.0}
+	"lf": Vector3(0.13, 0.10, 0.25), "rf": Vector3(-0.19, 0.10, -0.25), "fist": 1.0, "nod": 0.0, "tilt": 0.0, "lt": 0.0, "rt": 0.0, "lr": 0.0, "rr": 0.0}
 const CORE := ["Pelvis", "Spine", "Spine1", "Spine2", "Neck", "Head"]
 const LIMBS := ["Clavicle", "UpperArm", "Forearm", "Hand", "Thigh", "Calf", "Foot"]
 
@@ -43,11 +43,9 @@ static func teach(library: AnimationLibrary, skeleton: Skeleton3D, hands := {}, 
 	if not solver._bind(skeleton, hands, bone_names, root): return false
 	if book == null: book = Book.new()
 	solver.mirror = book.mirrored
-	var receives := []
-	for hit in book.hits.values(): receives.append(hit.receive)
 	for id in book.moves:
-		var fast: bool = book.contact.has(id) or id in receives
-		var clip: Animation = solver._make(book.moves[id], 60.0 if fast else 30.0, book.contact.get(id, -1.0))
+		var clip: Animation = solver._make(book.moves[id], 60.0, book.contact.get(id, -1.0))
+		if book.blend_s.has(id): clip.set_meta("blend_s", book.blend_s[id])
 		if library.has_animation(id): library.remove_animation(id)
 		library.add_animation(id, clip)
 	return true
@@ -93,13 +91,14 @@ func _bind(bones: Skeleton3D, hands: Dictionary, names: Dictionary, root: Node) 
 		if hands.has(s): palms[s] = hands[s].palm
 		elif rest.has(s + " Finger1") and rest.has(s + " Finger4"):
 			var palm: Vector3 = rest[s + " Finger1"].cross(rest[s + " Finger4"])
-			if palm.length_squared() > 1e-10: palms[s] = palm.normalized() * (1 if s == "L" else -1)
+			if palm.length_squared() > 1e-10: palms[s] = palm.normalized() * (-1 if s == "L" else 1)
 	return true
 
 
 func _make(move: Array, rate: float, contact: float) -> Animation:
 	var a := Animation.new()
 	a.length = move[0]
+	a.step = 1.0 / rate
 	a.loop_mode = Animation.LOOP_LINEAR if move[1] else Animation.LOOP_NONE
 	var hips := a.add_track(Animation.TYPE_POSITION_3D)
 	a.track_set_path(hips, paths.Pelvis)
@@ -111,7 +110,7 @@ func _make(move: Array, rate: float, contact: float) -> Animation:
 	for t in times:
 		var p := _between(move, t)
 		if mirror:
-			for pair in [["L", "R"], ["lf", "rf"], ["le", "re"], ["lt", "rt"]]:
+			for pair in [["L", "R"], ["lf", "rf"], ["le", "re"], ["lt", "rt"], ["lr", "rr"]]:
 				var swap = p[pair[0]]
 				p[pair[0]] = p[pair[1]]
 				p[pair[1]] = swap
@@ -221,11 +220,24 @@ func _solve(p: Dictionary, rest: Dictionary) -> Dictionary:
 		var base: Vector3 = at + chest * rest.Neck if arms_on_neck else at
 		var clav: Vector3 = base + collar * (rest[s + " Clavicle"] as Vector3)
 		var shoulder: Vector3 = clav + collar * (rest[s + " UpperArm"] as Vector3)
-		var arm := _limb(shoulder, p[s], rest[s + " Forearm"], rest[s + " Hand"], p[s.to_lower() + "e"], Vector3(0, 0, -1))
+		var upper: Vector3 = rest[s + " Forearm"]
+		var lower: Vector3 = rest[s + " Hand"]
+		var pole := upper.slide((upper + lower).normalized())
+		var arm := _limb(shoulder, p[s], upper, lower, p[s.to_lower() + "e"], pole if pole.length() > 0.001 else Vector3.FORWARD)
+		# In model space the elbow hinge points into a neutral left palm.
+		# Roll the forearm about its length, keeping the middle knuckle in line.
+		var fore: Vector3 = (arm[1] * lower).normalized()
+		var hinge: Vector3 = (arm[0] * upper).cross(fore).normalized()
+		var roll: float = -mine * p[s.to_lower() + "r"]
+		var hand: Basis = Basis(fore, roll) * arm[1]
+		if palms.has(s) and rest.has(s + " Finger2"):
+			var target := _frame(fore, (hinge * mine).rotated(fore, roll))
+			arm[1] = target * _frame(lower, palms[s]).transposed()
+			hand = target * _frame(rest[s + " Finger2"], palms[s]).transposed()
+		else: arm[1] = hand
 		out[s + " UpperArm"] = (collar.inverse() * (arm[0] as Basis)).get_rotation_quaternion()
 		out[s + " Forearm"] = ((arm[0] as Basis).inverse() * (arm[1] as Basis)).get_rotation_quaternion()
-		# A straight wrist behind the knuckles, and sleeves that hang as cloth does.
-		out[s + " Hand"] = Quaternion(Vector3.BACK, mine * 0.16 * p.fist) * Quaternion(Vector3.RIGHT, 0.10 * p.fist)
+		out[s + " Hand"] = ((arm[1] as Basis).inverse() * hand).get_rotation_quaternion()
 		var hang := Quaternion.IDENTITY.slerp((arm[1] as Basis).get_rotation_quaternion().inverse(), 0.75)
 		out["Sleeve " + s] = hang
 		out["Cuff " + s] = Quaternion.IDENTITY.slerp(hang, 0.5)

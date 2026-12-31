@@ -17,6 +17,23 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void: run.call_deferred()
 
 
+# Use the tucked thumb and the actual curl of the middle finger as independent
+# witnesses. The wrist frame alone cannot tell a fist from a backwards curl.
+func aligned(sk: Skeleton3D, names: Dictionary, side: String, roll := 0.0) -> bool:
+	var points := {}
+	for bone in ["UpperArm", "Forearm", "Hand", "Finger0", "Finger1", "Finger2", "Finger21", "Finger4"]:
+		points[bone] = sk.get_bone_global_pose(sk.find_bone(names[side + " " + bone])).origin
+	var fore: Vector3 = (points.Hand - points.Forearm).normalized()
+	var knuckle: Vector3 = (points.Finger2 - points.Hand).normalized()
+	var palm: Vector3 = (points.Finger1 - points.Hand).cross(points.Finger4 - points.Hand).normalized()
+	if palm.dot(points.Finger0 - points.Hand) < 0: palm = -palm
+	var curl: Vector3 = (points.Finger21 - points.Finger2).normalized()
+	var hinge: Vector3 = (points.Forearm - points.UpperArm).cross(fore).normalized()
+	var sign_ := 1.0 if side == "L" else -1.0
+	var expected := (hinge * sign_).rotated(fore, -sign_ * roll)
+	return knuckle.dot(fore) > 0.98 and palm.dot(expected) > 0.95 and curl.dot(palm) > 0.8
+
+
 func rig(file: String, names: Dictionary, book, fighter = null) -> void:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
@@ -28,13 +45,27 @@ func rig(file: String, names: Dictionary, book, fighter = null) -> void:
 		root.add_child(actor)
 	var sk := actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	var library := AnimationLibrary.new()
+	book.moves.roll_probe = [0.24, false, [0.0, {}], [0.13, {"lr": PI / 2, "rr": -0.6}], [0.24, {}]]
+	book.contact.roll_probe = 0.13
+	book.blend_s.roll_probe = 0.05
 	var start := Time.get_ticks_usec()
 	check(Motions.teach(library, sk, {}, names, book, actor), "bind " + file)
-	print(file, " ", library.get_animation_list().size(), " clips in ", (Time.get_ticks_usec() - start) / 1000.0, " ms")
+	book.moves.erase("roll_probe")
+	book.contact.erase("roll_probe")
+	book.blend_s.erase("roll_probe")
+	print(file, " ", library.get_animation_list().size() - 1, " clips in ", (Time.get_ticks_usec() - start) / 1000.0, " ms")
 	check(library.has_animation("jab") and library.has_animation("tipped"), "both books")
 	var player := AnimationPlayer.new()
 	actor.add_child(player)
 	player.add_animation_library("", library)
+	for id in library.get_animation_list():
+		var clip := library.get_animation(id)
+		check(is_equal_approx(clip.step, STEP) and clip.track_get_key_count(0) >= roundi(clip.length / STEP) + 1, "60 Hz " + id)
+	player.play("roll_probe")
+	player.seek(0.13, true)
+	var probe := library.get_animation("roll_probe")
+	check(probe.get_meta("blend_s") == 0.05 and probe.track_find_key(0, 0.13, Animation.FIND_MODE_EXACT) >= 0, "short blend and exact contact")
+	check(aligned(sk, names, "L", -0.6 if book.mirrored else PI / 2) and aligned(sk, names, "R", PI / 2 if book.mirrored else -0.6), "mirrored roll " + file)
 	player.play("jab")
 	player.seek(book.contact.jab, true)
 	var lead: String = names[book.hits.jab.feel[2]]
@@ -44,6 +75,17 @@ func rig(file: String, names: Dictionary, book, fighter = null) -> void:
 	for id in book.hits:
 		var clip := library.get_animation(id)
 		check(clip.track_find_key(0, book.contact[id], Animation.FIND_MODE_EXACT) >= 0, "missing extension " + id)
+	for id in ["fists", "block", "jab", "cross", "hook"]:
+		player.play(id)
+		player.seek(book.contact.get(id, 0.0), true)
+		for side in ["L", "R"]:
+			check(aligned(sk, names, side), file + " inverted wrist or curl " + side + " " + id)
+	var wrist := sk.find_bone(names["L Hand"])
+	var saved := sk.get_bone_pose_rotation(wrist)
+	var axis := sk.get_bone_rest(sk.find_bone(names["L Finger2"])).origin.normalized()
+	sk.set_bone_pose_rotation(wrist, saved * Quaternion(axis, PI))
+	check(not aligned(sk, names, "L"), "inverted wrist escapes check " + file)
+	sk.set_bone_pose_rotation(wrist, saved)
 	if fighter:
 		fighter.player = player
 		player.stop()

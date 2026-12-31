@@ -5,6 +5,7 @@ const FORMS := "res://addons/anka_world/fighting/forms/"
 var moves := {}
 var hits := {}
 var contact := {}
+var blend_s := {}
 var rules := []
 var mirrored: bool
 
@@ -32,6 +33,7 @@ func _init(southpaw := false):
 			moves[id] = move
 		hits.merge(data.hits)
 		contact.merge(data.contact)
+		blend_s.merge(data.get("blend_s", {}))
 		rules = data.rules + rules
 	for rule in rules:
 		var sequence: Array = rule.use if rule.use is Array else [rule.use]
