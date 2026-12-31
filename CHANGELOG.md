@@ -1,5 +1,11 @@
 # Change log
 
+## Local elevation readings on a long road · 31 December 2026
+
+Atum World now accepts extra measured ground in `tools.landscape.profile_land.prepare`. A broad survey smoothed away the rock beside a coastal cutting. The optional `infill` callback adds only the missing observations in section coordinates. The existing triangulator, clearance pass and ground reader serve them. A place still owns the map projection, density, vertical fit, cover classification and rights to its data.
+
+The dry hairpin and estuary tests lose their outcrop and sounding when the callback is deliberately ignored. With it they keep both readings, reject an obstructing return and preserve the lane packets. A separate four-section measurement adding 90 readings raised ground storage from 5,972 to 6,366 bytes for the hairpin and from 8,244 to 8,676 for the estuary. A trial on a coastal cutting grew one 52,969 byte ground file to 204,040 bytes and restored the two rock faces in WebGL. The extra triangles cost memory and preparation time, so keep the 65,535 vertex limit in view. The browser and native readers are unchanged.
+
 ## Keep optional images behind road downloads · 31 December 2026
 
 A withheld orthophoto could repeatedly occupy a queue slot and count as lost connectivity. Later.ask_optional now defers these extras to ordinary downloads, never takes a required request over and drops an unavailable picture after one attempt. A missing photo leaves the per-vertex colour intact. The new priority assertion failed before the change. Both survey fixtures now pass 7,915 checks on the Air. Rendering the profile uses the same photo derivatives on both sides of its border and accepts a digest in either case.

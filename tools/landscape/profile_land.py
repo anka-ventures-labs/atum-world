@@ -311,8 +311,24 @@ def unpack(packet):
                 frame=frame, level=level, bed=read("f2",h,w), digest=digest)
 
 
-def prepare(folder, sea_level=0., ocean="O"):
-    """Build beside an existing packed road. The previous catalogue stays valid until the end."""
+def _infill(section, points):
+    """Move local X/Y/Z survey readings into the plane of the shared triangulation."""
+    p = np.asarray(points, dtype=float)
+    _check(p.ndim == 2 and p.shape[1] == 5 and np.isfinite(p).all(), "expected finite X Y Z RGB cover rows")
+    _check(np.all(np.abs(p[:, :3]) < 100000), "infill coordinates outside local range")
+    rgb, cover = p[:, 3], p[:, 4]
+    _check(np.all((rgb >= 0) & (rgb <= 0xffffff) & (rgb == np.floor(rgb))), "invalid infill RGB")
+    _check(np.all((cover >= 32) & (cover <= 126) & (cover == np.floor(cover))), "invalid infill cover")
+    return np.column_stack((p[:, 0] + section["base_x"], p[:, 2] + section["base_z"],
+                            p[:, 1], rgb, cover, np.zeros(len(p))))
+
+
+def prepare(folder, sea_level=0., ocean="O", *, infill=None):
+    """Build beside a packed road. Optional infill(section) returns local X Y Z RGB cover rows or None.
+
+    Extra readings go through the same verge cut, bridge clearance, joins and water
+    masks as the cross sections. The previous catalogue stays valid until the end.
+    """
     folder = Path(folder)
     index = _index(folder)
     entries = index["segments"]
@@ -325,7 +341,13 @@ def prepare(folder, sea_level=0., ocean="O"):
             entry = entries[k]
             data = _file(folder, entry["file"]).read_bytes()
             _check(hashlib.sha256(data).hexdigest() == entry["sha256"], "different road from catalogue")
-            cache[k] = (*_samples(road(data), widths[k], k, k == len(entries) - 1), data[4:36])
+            section = road(data)
+            line, points = _samples(section, widths[k], k, k == len(entries) - 1)
+            if infill is not None:
+                extra = infill(section)
+                if extra is not None:
+                    points = np.vstack((points, _infill(section, extra)))
+            cache[k] = line, points, data[4:36]
         return cache[k]
 
     with TemporaryDirectory(dir=folder) as staging:
