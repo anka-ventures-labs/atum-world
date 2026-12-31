@@ -121,7 +121,8 @@ func take(got: Dictionary) -> bool:
 	plan = got.plan
 	for row in plan.sections:
 		if own.has_point(Vector2(row.at[0], row.at[1])): _rows[row.id] = row
-	if block > 0.0: _in_blocks()
+	# Remote files are addressed by their original section names.
+	if block > 0.0 and later == null: _in_blocks()
 	footing = got.footing
 	ground = got.get("land", {})
 	return true
@@ -267,12 +268,17 @@ func _follow_later(at: Vector3) -> void:
 
 
 func _load_inline(id: String) -> void:
-	var path := folder.path_join(id + ".glb.bin")
-	_mount_section(id, _read(path, bool(plan.get("packed", false))))
+	var packed := bool(plan.get("packed", false))
+	if _rows[id].has("of"):
+		var paths: Array = _rows[id].of.map(func(one): return folder.path_join(one + ".glb.bin"))
+		_mount_section(id, _join(paths, together.get("marks", {}), without, throws, packed))
+	else:
+		_mount_section(id, _read(folder.path_join(id + ".glb.bin"), packed))
 
 
 ## Everything within reach at once: for a first picture, behind a curtain.
 func fill(at: Vector3) -> void:
+	_asked = Vector3.INF
 	if later != null:
 		# Remote sections stream via follow(); load any already-local ones now.
 		if is_inside_tree(): at -= global_position
@@ -300,6 +306,7 @@ func complete_near(at: Vector3, near_reach: float) -> bool:
 
 ## Begins to read all that is within reach there on another thread, while the rest of a place is made ready. fill() takes it. Not before `together` and `without` are set, by finish.gd for instance.
 func ahead(at: Vector3) -> void:
+	if incremental or later != null: return
 	_wait()
 	if is_inside_tree(): at -= global_position
 	var ids := _rows.keys().filter(func(id): return not shown.has(id) and distance(id, at) < reach)

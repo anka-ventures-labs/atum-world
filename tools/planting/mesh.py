@@ -60,7 +60,9 @@ def save(path, meshes):
             if not mesh.count: continue
             p, n, uv, c, t = mesh.arrays()
             # To a millimetre, a degree and a tenth of a pixel: nobody sees more, and numbers with an end pack to half the size on their way to a browser.
-            p, n, uv = np.round(p * 1024) / 1024, np.round(n * 64) / 64, np.round(uv * 16384) / 16384
+            # Shorelines use the same writer. Rounding can flip narrow shore triangles.
+            if surface in ("wood", "leaf"):
+                p, n, uv = np.round(p * 1024) / 1024, np.round(n * 64) / 64, np.round(uv * 16384) / 16384
             if surface == "wood": t = outwards(p.astype(float), n.astype(float), t)
             if surface not in names: names.append(surface)
             parts.append({"attributes": {"POSITION": put(p.astype("<f4"), 5126, "VEC3", True), "NORMAL": put(n.astype("<f4"), 5126, "VEC3"),

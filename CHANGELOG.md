@@ -1,5 +1,13 @@
 # Change log
 
+## Integrated town and impact checks · 31 December 2026
+
+Atum World now loads grouped town sections inline as well as on the worker path. The two paths produce the same triangle counts on the street fixture. Remote loading preserves original section names. Plant export keeps the unrounded coordinates of narrow lagoon triangles, and the wall test executes both trace and name checks.
+
+The 83 kJ rear impact on the Model Y measured 185.57 mm on both the original Ocean Park solver and the merged one, just outside the existing 160 ± 25 mm check. Halving the spacing between samples on long triangles gave 183.39 mm with the same far mesh and no tolerance change. This costs additional samples during the first cached shape build per car. The two-town wreck suite passed. GPU cost and the complete parallel suite remain unmeasured.
+
+Focused verification passed across 42 modules in three layers, 313 scripts, 108 shaders, fight replays, gameplay, spatial queries, journey, player boarding, rides using a shared fleet, vehicles, parking, street life, plant and frontage fixtures. Only synthetic headless runs and builder checks were performed here. Consumer pinning and rendered verification are separate steps.
+
 ## Shared town traffic and vehicle impacts · 31 December 2026
 
 Atum World combines the town finish, riders, buses and VF cabins with journey, players, parking, free chassis and wrecks. A Ride can borrow Life's traffic and fleet together. Life keeps ownership of rendering, while Ride advances traffic and exposes the same model indices to collision hulls. The starter passes pedestrians to the physics tick too. Named views and legacy bonnet saves coexist.

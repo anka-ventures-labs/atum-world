@@ -129,10 +129,6 @@ def traced():
     print("PASS a measured wall, a reversed ring, two bands and ten bad traces")
 
 
-def main(work):
-    traced()
-
-
 def names():
     """Two rows of shops along a road, which draw their names by chance: none twice within sight, as far as the road lets one see."""
     styles = {"palettes": {"red": {}}, "kinds": {"shop": {"hood": 0.6, "hood_slot": "sign", "room": 9.0}}}
@@ -152,6 +148,7 @@ def names():
 
 
 def main(work):
+    traced()
     names()
     work = Path(work)
     row = []

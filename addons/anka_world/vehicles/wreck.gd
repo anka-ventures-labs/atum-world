@@ -929,6 +929,8 @@ static func _said(path: String) -> Dictionary:
 
 
 # Its corners, and places between them where they lie far apart: the side of a van is two triangles.
+# Sample at least three times per grid cell along a long edge. Sparse bumper
+# triangles otherwise leave holes in the contact surface of the far copy.
 static func _cover(all: PackedVector3Array, points: PackedVector3Array, index: PackedInt32Array) -> void:
 	all.append_array(points)
 	for t in range(0, index.size(), 3):
@@ -936,8 +938,8 @@ static func _cover(all: PackedVector3Array, points: PackedVector3Array, index: P
 		var u := points[index[t + 1]] - a
 		var v := points[index[t + 2]] - a
 		var long := maxf(maxf(u.length(), v.length()), (u - v).length())
-		if long < STEP * 0.6: continue
-		var n := ceili(long / (STEP * 0.6))
+		if long < STEP * 0.3: continue
+		var n := ceili(long / (STEP * 0.3))
 		for i in n + 1: for j in n + 1 - i: all.append(a + u * (float(i) / n) + v * (float(j) / n))
 
 

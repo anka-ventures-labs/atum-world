@@ -59,8 +59,10 @@ func joined(work: String) -> void:
 	for finish in ["road", "pavement", "kerb", "ground", "line_centre", "line_lane", "line_stop", "zebra", "grass", "path"]:
 		marks[finish] = Color8(i + 1, i % 3, 0, 0)
 		i += 1
-	for whole in [false, true]:
+	for mode in ["single", "joined", "inline"]:
+		var whole: bool = mode != "single"
 		var town := Town.new()
+		town.incremental = mode == "inline"
 		root.add_child(town)
 		town.reach = 5000.0
 		if whole:
@@ -97,6 +99,7 @@ func joined(work: String) -> void:
 		town.follow(Vector3(9000, 0, 0))
 		check(town.shown.is_empty(), "and gone")
 		town.free()
+	check(counts[2] == counts[1] and meshes[2] == meshes[1], "inline loading changes joined blocks")
 	check(counts[1].get("shadow", 0) == counts[0].kerb and not counts[1].has("roof"), "a kerb's shadow, and no roofs")
 	for finish in counts[0]:
 		if finish != "roof": check(counts[0][finish] == counts[1].get(finish, 0), "%s: %d triangles, joined %d" % [finish, counts[0][finish], counts[1].get(finish, 0)])
