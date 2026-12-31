@@ -4,6 +4,10 @@
 
 **A fence of thin bars no longer breaks into dashes when the eye moves.** A bar of 18 mm is narrower than a pixel from some twenty metres on. Some lines of the picture hit it and others missed it, and an upscaler that gathers pictures lost what was left as soon as the eye rode past. Each bay of an edge now has its bars twice: as steel near by (`Grounds.bars()`, `roadside/bars.gdshader`), and as one pane (`Grounds.pane_of_bars()`, `roadside/bars_far.gdshader`) whose shader reckons how much of each pixel the bars cover, their front and the side that turns to the eye, each in its own light. A bar changes from one to the other where it is 0.7 pixels wide (`thinnest`), bar by bar, and is never drawn by both. Shadows are always those of the steel. `finish.gd` does this for every edge with bars, so a place need not change anything.
 
+Light that is thrown from the screen (SSIL) darkens thin steel and never reaches a clear pane, which was therefore paler by day. `finish.light()` tells the pane how strong that light is (`thrown`), and the two are now within 4 of 255 of each other.
+
+Cost in a town with 92 bays more to draw: 0.1 ms with MetalFX Temporal at half the lines, with a control between 0.2 less and 0.1 less, and nothing that could be told from the noise with four samples and no such light.
+
 Went into Atum World: all of it. Not done: the bars of gates, which are hinged, and `kit.gd`'s `fence` and `railing`. `tests/anka_gardens.gd` holds steel and pane against each other. It was seen failing with a wrong distance between the bars and with a colour that was not turned into light, a fault which made the first pane too pale.
 
 ## An even start, ninety names and whole accents · 1 January 2027

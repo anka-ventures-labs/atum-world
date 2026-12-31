@@ -6,6 +6,8 @@ render_mode cull_disabled, depth_draw_never;
 // that turns to it, each in its own light.
 // UV: metres from the middle of the bay and up. UV2: from bar to bar, and their thickness. CUSTOM0: heights of the lower and the upper rail and of the bars' top, and half the bay.
 const float RAIL_HIGH = 0.04, RAIL_DEEP = 0.03;
+// Light that is thrown from the screen takes some of the sky from thin steel. A clear pane has none of it: how strong it is, 0 to 1, so that both look the same.
+uniform float thrown = 0.0;
 varying vec3 at;
 varying flat float dice;
 varying flat vec4 rails;
@@ -77,7 +79,7 @@ void fragment() {
 	NORMAL = normalize(axes * shares);
 	// The bars stand before and behind the pane and throw shadows. A little before them there is none of their own.
 	LIGHT_VERTEX = VERTEX + axes[2] * 0.04;
-	AO = anka_field_surface(at, (INV_VIEW_MATRIX * vec4(axes[2], 0.0)).xyz).x;
+	AO = anka_field_surface(at, (INV_VIEW_MATRIX * vec4(axes[2], 0.0)).xyz).x * (1.0 - 0.24 * thrown * all * all);
 	float low = anka_bar_low(at.y);
 	ALBEDO = anka_bar_paint(COLOR.rgb, dice, shares.y * step(0.0, sides.y), low);
 	ROUGHNESS = clamp(COLOR.a + 0.15 * low, 0.2, 1.0);

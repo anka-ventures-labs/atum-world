@@ -560,6 +560,7 @@ static func between(table: Array, hour: float) -> float:
 
 
 func light(rig: Node3D, hour: float) -> void:
+	bars[1].set_shader_parameter("thrown", rig.environment.ssil_intensity / 1.25 if rig.environment.ssil_enabled else 0.0)
 	var high: float = rig.sun_direction.y
 	var night := smoothstep(0.05, -0.05, high)
 	var up := maxf(high, 0.0)
