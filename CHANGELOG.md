@@ -1,5 +1,9 @@
 # Change log
 
+## Through drives past side roads · 31 December 2026
+
+An automatic service break could choose the tight loop closest to a restroom, reach it and lose assistance while rejoining. An optional route now limits the search for a bay and its merge point. Default stop choice and explicit bays are unchanged. The regression failed three ways on each traffic side before the change. The M2 Air now passes all 83 parking checks in Godot 4.7.2, including manual takeover and traffic behind a stopped car.
+
 ## Photographed pavement across profile boundaries · 31 December 2026
 
 A streamed road can take the existing Worn surface survey in its look. Each section now keeps the same longitudinal alignment even when the local origin and dash coordinates change. The old and new shaders share the marks and finish. The optional sampler affects only the asphalt.
