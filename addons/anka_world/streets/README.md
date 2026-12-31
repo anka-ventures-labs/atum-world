@@ -82,6 +82,8 @@ For example, a deck from −70 to 344 with its last saddle at 280 can turn onto 
 
 The converter uses SciPy's shape-preserving cubic interpolation. Put samples at each change of curvature. Each sample adds a cross section of the slab and edges. The converter turns those cross sections with the centreline, carries over the local normals, and computes each thin bar's direction from the final endpoints. Lamp positions, the box used for culling and the near to far change all use the built geometry. Keep footing levels and the height of the roadway in their existing fields. Check them against the ground at the **new** positions.
 
+Keep the zero portion of the table through any rigid anchorage, cable tail or pylon beyond a saddle. Only the interval between the saddles is checked automatically. Structures outside that interval follow the survey, including the spaces between lamps measured along the old axis. The physical gaps between posts can therefore lengthen on a bend. Check the new truss joints when changing deck length, since that length determines the panel count. Keep approach hardware within the deck ends to avoid extrapolation.
+
 The axis must run forward throughout, with enough radius for the inside edge. A loop, an S bend within one straight sample interval or a turning suspension span needs another model. This is a visual bridge. The tool supplies no new traffic lanes or collision. Omitting the table keeps the original build path and does not require SciPy.
 
 ## A car to get into
