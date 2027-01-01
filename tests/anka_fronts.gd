@@ -161,11 +161,15 @@ func names() -> void:
 			for word in hard:
 				var board := Fronts.Boards.new()
 				root.add_child(board)
+				# With a second sheet letters are cut in a few sizes and made smaller, as for names.
+				board._shines = SubViewport.new()
+				board.add_child(board._shines)
 				board._board({"say": word, "look": look, "font": name, "tones": ["000000", "ffffff"]}, row, faces)
 				for one in board.get_children():
 					if not one is Label or one.text == "": continue
 					var high: int = one.get_theme_font_size("font_size")
-					var ink: Vector2 = Fronts.Boards._ink(one.text, faces[name], high) + Vector2.ONE * (one.position.y + maxf(0.0, one.size.y - faces[name].get_height(high)) * 0.5 - row)
+					check(high in Fronts.Boards.CUT, "letters are cut in %d, a size of their own" % high)
+					var ink: Vector2 = (Fronts.Boards._ink(one.text, faces[name], high, high) + Vector2.ONE * maxf(0.0, one.size.y - faces[name].get_height(high)) * 0.5) * one.scale.y + Vector2.ONE * (one.position.y - row)
 					check(ink.x >= 3.9 and ink.y <= Fronts.Boards.HIGH - 3.9 and ink.y - ink.x > 20.0, "%s on a %s board in %s has ink from %.1f to %.1f" % [one.text, look, name, ink.x, ink.y])
 				board.free()
 

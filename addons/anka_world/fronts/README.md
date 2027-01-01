@@ -114,7 +114,8 @@ pixels away, which costs a graphics card something everywhere, so it is off. Wha
   reflection probe. Very oblique lettering can look softer. Check the atlas with a graphics device
   from the project root using `godot --audio-driver Dummy --script tests/atlas_colours.gd`.
 - Signs are drawn once at the start, 96 at the most (`Boards.MOST`, and the length of `anka_front_trade` in `front.gdshaderinc`), and without a list they are plain boards. The rest of a longer list is left out with a warning. The same word may hang twice in a street.
-- Names cost memory and nothing in a frame: a row of 1024 by 128 each, 0.7 MB on the card with mipmaps, so 32 MB for 48 names and 60 MB for 90. The picture is put together on another thread, and handing it over took one frame of about 0.1 s on an M2 with 90 names.
+- Names cost memory and nothing in a frame: a row of 1024 by 128 each, 0.7 MB on the card with mipmaps, so 32 MB for 48 names and 60 MB for 90. They are set two in a frame and hang together when the last one is done, 46 frames after the start for 90. Everything stays on the card. Without a RenderingDevice it goes through main memory and is handed over in one frame.
+- On Metal, giving back a uniform set, or a texture that is bound in one, waits for the card: one picture took 45 ms longer. So `signs()` hangs the picture while it is still empty, and keeps the two small sheets (2 MB) and what binds them. Fonts are the same: each keeps textures of its letters, and the last one to let go of them makes the picture wait, be it one font or all. Names are therefore cut in four sizes (`Boards.CUT`) and scaled, 72 MB for ninety names where a size for each took 430, and those stay until `fronts.signs_done()`. Call it where the view cuts to another.
 - `Boards.fonts(folder)` wants the files as `face.part.bin`. The part named `vietnamese` is asked first, because the plain one would set letters with two marks together from pieces. Ink that would leave its row is moved or made smaller.
 - Goods, bills, mended render and the street in the panes are invented.
 - A room behind glass is one cell wide, and its lamps throw light on the street with `glow.gd` only. They have no shadow, so a wall or a hedge does not stop it. A shop behind a shutter that is up throws none. About one room in three hundred is lit without its lamp, or the other way round, as compilers round the dice differently.
@@ -123,6 +124,7 @@ pixels away, which costs a graphics card something everywhere, so it is off. Wha
 
 ## Checked
 
+`tests/anka_boards_views.gd`, with a screen: the picture of the names made on the card and in main memory, and all of its sizes.
 `tests/fronts.py` and `tests/anka_fronts.gd`: a terrace on a slope and a turned glass block with a yard, both invented. Strips cover the walls to a thousandth, look away
 from their house, repeat byte for byte, have no window against a neighbour, every triangle of every kind shows its face at three sizes, and far sections go.
 `glow.gd`: `tests/anka_fronts.gd` without a screen, and `tests/anka_glow_views.gd` with one, which looks straight at 426 panes of homes, shops and houses with dark storeys, and asks whether those that are drawn lit are those with a lamp, and as bright.
