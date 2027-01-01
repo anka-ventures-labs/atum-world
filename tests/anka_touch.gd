@@ -92,6 +92,7 @@ class Game extends Node:
 	var stepped := {}
 	var mice := 0
 	var opens := Callable()
+	var ends := Callable()
 	func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouse: mice += 1
 		var on: String = keys.pressed(event, state)
@@ -105,6 +106,7 @@ class Game extends Node:
 			heard.append("-" + off)
 			latched.erase(off)
 			if Keys.lost(event): gone.append(off)
+			if ends.is_valid(): ends.call()
 			get_viewport().set_input_as_handled()
 	func _process(_dt: float) -> void: for row in keys.rows: if keys.held(row.id, state): seen[row.id] = seen.get(row.id, 0) + 1
 	func _physics_process(_dt: float) -> void: for row in keys.rows: if keys.held(row.id, state): stepped[row.id] = stepped.get(row.id, 0) + 1
@@ -140,7 +142,12 @@ func check(good: bool, what: String, got = null) -> void:
 func _initialize() -> void: run.call_deferred(OS.get_cmdline_user_args())
 
 
-func frames(many := 3) -> void: for i in many: await process_frame
+# So many pictures, and until a quick tap has ended: without a display a picture is over sooner than a step of physics.
+func frames(many := 3) -> void:
+	for i in many: await process_frame
+	for i in 2000:
+		if not is_instance_valid(touch) or touch._ending.is_empty(): return
+		await process_frame
 
 
 func run(args: PackedStringArray) -> void:
@@ -377,9 +384,6 @@ func every() -> void:
 				if not waits: check(keys.held(b.id, state) and keys.strength(b.id, state) == 1.0 and game.heard == ["+" + b.id], what + ": not pressed", game.heard)
 				finger(1, b.rect.get_center(), false)
 				await frames(1)
-				for i in 30:
-					if not touch._began: break
-					await frames(1)
 				check(game.heard == ["+" + b.id, "-" + b.id] and game.gone.is_empty(), what, game.heard)
 				# Both came in one picture, as on a slow phone. Who asks once a picture, or once a step, must have seen it all the same.
 				check(game.seen.has(b.id) and game.stepped.has(b.id), what + ": too short for a game that asks", [game.seen, game.stepped])
@@ -491,7 +495,6 @@ func gestures() -> void:
 			finger(1, middle("jump"))
 			finger(1, middle("jump"), false)
 			await frames()
-		for i in 20: if touch._began: await frames(1)
 		check(game.heard == ["+jump", "-jump", "+dive", "-dive"], "twice", game.heard)
 		game.clean()
 		for i in 2:
@@ -771,6 +774,18 @@ func others() -> void:
 	# Another word and picture for the moment.
 	now("foot", {"shows": {"use": {"short": "Ask", "icon": "book"}}, "calls": ["use"]})
 	check(touch.buttons.filter(func(b): return b.id == "use")[0].word == "Ask" and keys.cap("use") == "Ask" and touch._cells.has("icon book"), "another word for the moment")
+	# A game that answers the end of one with the end of all.
+	now("foot")
+	finger(0, thumb())
+	drag(0, thumb() + Vector2(0, -points(200)))
+	finger(1, middle("map"))
+	finger(2, middle("pause"))
+	game.ends = func(): touch.show_state("")
+	finger(1, Vector2.ZERO, false, true)
+	game.ends = Callable()
+	nothing_held("a game that ends all of it")
+	for i in 3: finger(i, Vector2.ZERO, false)
+	await frames()
 	# A world that stands still without a screen: the end is heard once it goes on.
 	now("foot")
 	await frames(2)

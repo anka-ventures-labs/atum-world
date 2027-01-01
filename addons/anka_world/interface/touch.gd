@@ -323,7 +323,7 @@ func _input(event: InputEvent) -> void:
 		_lands_on(event.index, here.position, seen)
 	if not is_inside_tree(): return
 	# What was pressed may have opened a screen.
-	if _fingers and not _plays(): let_go()
+	if (_fingers or _ending) and not _plays(): let_go()
 	# At the very end: every event that was sent meanwhile has begun this anew.
 	get_viewport().set_input_as_handled()
 
@@ -339,8 +339,8 @@ func _is_taken(at: Vector2) -> bool: return taken.any(func(part): return part.ha
 
 
 func _lands_on(index: int, at: Vector2, seen: bool) -> void:
-	# `on` is the button, `id` what this finger holds down, `done` that it has already done what it came for.
-	var finger := {"kind": "free", "on": "", "id": "", "from": at, "at": at, "since": Time.get_ticks_msec(), "far": false, "done": false, "edge": false}
+	# `on` is the button, `id` what this finger holds down, `done` that it has already done what it came for. The one that wakes us came for nothing but the stick or a look.
+	var finger := {"kind": "free", "on": "", "id": "", "from": at, "at": at, "since": Time.get_ticks_msec(), "far": false, "done": not seen, "edge": false}
 	_fingers[index] = finger
 	var on := _hit(at) if seen else ""
 	if on:
@@ -353,7 +353,7 @@ func _lands_on(index: int, at: Vector2, seen: bool) -> void:
 		_steer(finger)
 		return
 	else: tapped = at
-	if _twice_for.has(finger.on) and _last.id == finger.on and finger.since - _last.at < TWICE and (on or _last.where.distance_to(at) < LEAST * _unit):
+	if seen and _twice_for.has(finger.on) and _last.id == finger.on and finger.since - _last.at < TWICE and (on or _last.where.distance_to(at) < LEAST * _unit):
 		finger.done = true
 		# A third tap is a first one again.
 		_last.at = -9999
@@ -381,6 +381,8 @@ func _moved(finger: Dictionary, at: Vector2) -> void:
 
 
 func _end(index: int, lost: bool) -> void:
+	# A game that hears one end may have ended all the others.
+	if not _fingers.has(index): return
 	var finger: Dictionary = _fingers[index]
 	_fingers.erase(index)
 	if finger.kind == "stick":
@@ -736,7 +738,7 @@ func _name_in(at: String, caps: Dictionary) -> void:
 			if ":" in seat: on[row.id] = seat.split(":")
 			elif MOST.has(seat): caps[row.id] = _word_of(row) if _word_of(row) else Words.say(loc, row.says)
 			else: caps[row.id] = Words.say(loc, {"move": "ui.touch.stick", "edge": "ui.touch.edge", "look": "ui.touch.look", "tap": "ui.touch.tap", "twice": "ui.touch.tap_twice", "hold": "ui.touch.tap_hold"}.get(seat, ""))
-	for id in on: caps[id] = Words.say(loc, "ui.touch." + on[id][0], {"what": caps.get(on[id][1], "")})
+	for id in on: caps[id] = Words.say(loc, {"hold": "ui.touch.hold", "twice": "ui.touch.twice"}.get(on[id][0], ""), {"what": caps.get(on[id][1], "")})
 
 
 # --- what it looks like
