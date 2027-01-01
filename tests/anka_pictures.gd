@@ -71,6 +71,20 @@ func _initialize() -> void:
 	Pictures.one([source], make)
 	check(Pictures.tidy() == 1 and Array(DirAccess.get_files_at(Pictures.folder)).filter(func(f): return f.ends_with(".bin")).size() == 1, "old files stay")
 	check(JSON.parse_string(FileAccess.get_file_as_string(Pictures.folder.path_join("packed.json"))).from == {source: FileAccess.get_md5(source)}, "nobody knows what it was made from")
+	# A page puts a pack away as soon as all in it is read. Whoever asks again gets what is held, and nobody looks for the file.
+	var packer := PCKPacker.new()
+	packer.pck_start(work.path_join("leaves.pck"))
+	packer.add_file("res://in_a_pack/scan.png", source)
+	packer.flush()
+	Pictures.packing = false
+	check(ProjectSettings.load_resource_pack(work.path_join("leaves.pck")), "no pack")
+	var from_pack := func():
+		var image := Image.new()
+		image.load_png_from_buffer(FileAccess.get_file_as_bytes("res://in_a_pack/scan.png"))
+		return image
+	var held := Pictures.one(["res://in_a_pack/scan.png"], from_pack)
+	DirAccess.remove_absolute(work.path_join("leaves.pck"))
+	check(held != null and Pictures.one(["res://in_a_pack/scan.png"], from_pack) == held, "it is read again though its pack is gone")
 	# ATEX BC7 without mipmaps (for baked lightmaps) + Furnished._page() reading ATEX lightmaps cleanly.
 	var lm_img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	lm_img.fill(Color(0.6, 0.5, 0.4, 0.9))

@@ -70,6 +70,12 @@ void fragment() {
 	var halves := "shader_type spatial;\n#ifdef FINE\nuniform sampler2D paint : source_color, filter_nearest;\n#else\nuniform sampler2D paint : source_color;\n#endif\nvoid fragment() {\n\tALBEDO = texture(paint, UV).rgb;\n}\n"
 	expect(Simple.turned(halves).count("anka_to_light(") == 1, "A picture with two declarations is turned twice")
 	# What it writes must be a shader. The headless renderer reads none, so its uniforms are asked of the file it is given.
+	# A render_mode in one half of an #if: both halves need the functions, so they stand behind it.
+	var ways := "shader_type spatial;\n#if CURRENT_RENDERER == RENDERER_COMPATIBILITY\nrender_mode unshaded;\n#else\n#if 1\nrender_mode blend_mul;\n#endif\n#endif\nvoid fragment() {\n	ALBEDO = vec3(.1);\n}\n"
+	out = Simple.turned(ways)
+	expect(out.find(Simple.HELP) > out.rfind("#endif") and out.contains("anka_to_screen(ALBEDO)"), "The functions stand in one half of an #if")
+	out = Simple.turned(FileAccess.get_file_as_string("res://addons/anka_world/lighting/foot.gdshader"))
+	expect(out.find(Simple.HELP) > out.find("#endif"), "The dark at the foot of things does not compile in a browser")
 	expect(Simple.adapt(wall) == wall or Simple.needed(), "The full renderer was given a turned shader")
 
 
