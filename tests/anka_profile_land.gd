@@ -85,6 +85,7 @@ func front(profile: Profile, bytes: PackedByteArray, plain: Land, host: Node3D, 
 		var normal := (points[indices[k+2]] - a).cross(points[indices[k+1]] - a)
 		expect(normal.length_squared() > 1.e-9 and normal.dot(trim[Mesh.ARRAY_NORMAL][indices[k]]) > 0.,
 			"folded roof or trim")
+	variety(profile,bytes,host,box)
 	var measured := Land.new()
 	var id := profile.id + "_0"
 	var top: float = box.high - .6
@@ -96,6 +97,58 @@ func front(profile: Profile, bytes: PackedByteArray, plain: Land, host: Node3D, 
 	var made := measured.draw(host)
 	var cap: MeshInstance3D = made.get_node("Roofs")
 	expect(absf(cap.mesh.get_aabb().end.y - bound.high) < .003, "roof and contact height disagree")
+
+
+# A town from a few styles: heights where the survey has only its stand-in, several tenants in a long block, a hipped roof, and trees beside the walls.
+func variety(profile: Profile, bytes: PackedByteArray, host: Node3D, box: Dictionary) -> void:
+	var id := profile.id + "_0"
+	var stand_in := profile.buildings[5]
+	var block := {"pattern":"shop","walls":["#aa3322","#22aa33","#2233aa","#aaaa22"],"spread":.1,"accents":["#123456","#654321"],"board":true,"canopy":.8,
+			"unit":4.,"bay":1.6,"form":"hip","tiles":true,"rise":1.1,"eave":.3,"roofs":["#a5583a"],"tall":[stand_in+2.,stand_in+3.]}
+	var yards := {"trees":["spire"],"shrubs":["bush"],"height":[4,6],"breadth":[2,3],"low":[1,2],"low_breadth":[1,2],"every":3.,"share":1.,"near":-4.,"far":45.,"reach":1e6}
+	var growth := {"kinds":["spire","bush"],"cover":{"T":{"kind":"spire"}},"yards":yards}
+	var fronts := {"styles":[{"wall":"#332233"},block],"unknown":stand_in,"rules":[{"pick":[0]}],"sets":{"row":[{"pick":[1]}]},"sections":{profile.id:"row"}}
+	var land := Land.new()
+	expect(land.build(profile,{"land":bytes,"fronts":fronts,"growth":growth}),"a town of several styles")
+	var tall: Dictionary = land.blocks[id]
+	expect(tall.high > box.high+1.95 and tall.high < box.high+3.05,"a building %.1f m above its stand-in for a style of 2 to 3" % (tall.high-box.high))
+	expect(tall.size.x == box.size.x and tall.size.z == box.size.z,"another footprint")
+	var drawn := land.draw(host)
+	var body: Array = (drawn.get_node("Walls") as MeshInstance3D).mesh.surface_get_arrays(0)
+	var tenants := {}
+	var doors := 0
+	for k in range(0,body[Mesh.ARRAY_VERTEX].size(),4):
+		if body[Mesh.ARRAY_TEX_UV2][k].x <= 0.: continue
+		doors += 1
+		tenants[body[Mesh.ARRAY_COLOR][k]] = true
+	expect(doors >= 2 and tenants.size() >= 2,"%d tenants in %d colours" % [doors,tenants.size()])
+	var cap: Array = (drawn.get_node("Roofs") as MeshInstance3D).mesh.surface_get_arrays(0)
+	var ridge := PackedVector3Array()
+	var tiled := 0
+	for k in cap[Mesh.ARRAY_VERTEX].size():
+		if cap[Mesh.ARRAY_TEX_UV2][k].y < -1.5: tiled += 1
+		if absf(cap[Mesh.ARRAY_VERTEX][k].y-tall.high) < .01: ridge.append(cap[Mesh.ARRAY_VERTEX][k])
+	expect(tiled > 8,"no tiles on the roof")
+	for p in ridge:
+		var local: Vector3 = Basis(Vector3.UP,-tall.rotation)*(p-tall.at)
+		expect(absf(local.x) < .5*tall.size.x-.5 and absf(local.z) < .5*tall.size.z-.5 and minf(absf(local.x),absf(local.z)) < .02,"the ridge of a hipped roof runs out to its eave")
+	var rows := PackedFloat32Array()
+	land.growth._append(land.growth._bounds,Vector2.ZERO,{},rows)
+	expect(rows.size() >= 8*4,"%d plants beside the house" % (rows.size()/8))
+	var kinds := {}
+	for k in range(0,rows.size(),8):
+		var p := Vector3(rows[k+1],rows[k+2],rows[k+3])
+		kinds[int(rows[k])] = true
+		for by: Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+			expect(not is_finite(land.road_height(p.x+by.x*1.9,p.z+by.z*1.9)),"a plant at the edge of the road")
+		expect(not is_finite(land.road_height(p.x,p.z)) and land.body_clear(Transform3D(Basis.IDENTITY,p),Vector2.ONE*.5),"a tree on the road or in the house")
+		expect(absf(p.y-land.terrain_height(p.x,p.z)) < .01,"a tree in the air")
+	expect(kinds.size() == 2,"only one kind beside the house")
+	var again := Land.new()
+	expect(again.build(profile,{"land":bytes,"fronts":fronts,"growth":growth}) and again.blocks == land.blocks,"a town looks different the second time")
+	var other := PackedFloat32Array()
+	again.growth._append(again.growth._bounds,Vector2.ZERO,{},other)
+	expect(other == rows,"plants moved between two visits")
 
 
 func apron(profile: Profile, bytes: PackedByteArray, host: Node3D) -> void:

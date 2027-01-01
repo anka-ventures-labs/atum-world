@@ -504,6 +504,12 @@ fi
 if part country; then
 python3 tests/shader_names.py
 python3 tests/shader_pictures.py
+"${GODOT:-godot}" --headless --path . --quit-after 2400 --script tests/anka_far_land.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA FAR LAND OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_middle.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA MIDDLE OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 python3 tests/circles.py
 if python3 -c 'import numpy, shapely' 2>/dev/null; then
   python3 tests/land_profile.py "$work/profile"

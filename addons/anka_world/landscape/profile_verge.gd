@@ -79,6 +79,18 @@ func add(code: int, p: Vector3, cell: Vector3i) -> void:
 	_store(kind,p,turn,height,breadth)
 
 
+## One that somebody has planted beside a house. Neighbours of another survey leave it its place.
+func garden(rule: Dictionary, shrub: bool, p: Vector3, seed: int) -> void:
+	var use: Array = rule.get("shrubs" if shrub else "trees",[])
+	if use.is_empty(): return
+	var twist := hash(Vector2i(seed,31))
+	var kind := _names.find(use[posmod(twist,use.size())])
+	if kind < 0: return
+	var tall: Array = rule.get("low" if shrub else "height",[1.,2.])
+	var wide: Array = rule.get("low_breadth" if shrub else "breadth",[1.,2.])
+	_store(kind,p,TAU*float(twist & 65535)/65536.,lerpf(tall[0],tall[1],float((seed>>4)&4095)/4095.),lerpf(wide[0],wide[1],float((twist>>12)&4095)/4095.))
+
+
 ## Measured roots take precedence over estimates in the area of the crown.
 func fix(species: String, p: Vector3, turn: float, height: float, breadth: float) -> void:
 	var kind := _names.find(species)
