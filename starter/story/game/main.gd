@@ -136,7 +136,10 @@ func capture(folder: String, hands := "keys", lang := "en") -> void:
 	player.position = walker.body
 	player.rotation.y = 0.45
 	view.yaw = 0.45
-	step_world(0.05)
+	# The strip has its place after the first picture, and the notice keeps clear of it in the next.
+	for i in 3:
+		step_world(0.05)
+		await get_tree().process_frame
 	await shot.call("22_evening")
 	print("story views in %s" % folder)
 	get_tree().quit()

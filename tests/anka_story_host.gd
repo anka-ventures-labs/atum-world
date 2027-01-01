@@ -1156,7 +1156,8 @@ func _shape_once(scene: RoverStory, what: String) -> void:
 	for i in 2:
 		scene.step_world(0.016)
 		await process_frame
-	_fault(scene.lesson_card.visible, "a tip is shown", what)
+	# The smallest window has room for one of the two.
+	_fault(scene.lesson_card.visible or scene.notice_label.visible and what.begins_with("small"), "a tip is shown", what)
 	_hud_fine(scene, what + ", fingers, tip", unit, safe)
 	scene.keys.notice(_key(KEY_W))
 	scene.keys.notice(_key(KEY_W, false))
@@ -1185,6 +1186,26 @@ func _shape_once(scene: RoverStory, what: String) -> void:
 		scene.cinema.hurry()
 	_fault(lines >= 3, "every line of the talk was seen", "%s: %d" % [what, lines])
 	skipped_handovers += handed
+	if scene.cinema.playing(): scene.cinema.skip()
+	await process_frame
+	# The same talk with keys, whose legend stands below the subtitles.
+	scene.keys.notice(_key(KEY_W))
+	scene.keys.notice(_key(KEY_W, false))
+	scene.cast_host.play_dialogue(scene.dialogues["briefing_talk"], "radio_hut", scene.place_frame, func(tok): return scene.ui.say(tok), scene.sight, {"astrid": scene.cast_nodes["astrid"]}, Callable())
+	var read := 0
+	for i in 60:
+		scene.step_world(0.05)
+		await process_frame
+		if not scene.cinema.playing(): break
+		if scene.cinema.speaker_tag == "" or scene.subtitle_box.get_child_count() == 0: continue
+		read += 1
+		_hud_fine(scene, what + ", talk with keys", unit, safe)
+		for box in scene.ui.laid_out().filter(func(one): return one[0] == "subtitle"):
+			_fault(not scene.hint.visible or not box[1].intersects(Rect2(scene.hint.position, scene.hint.size)), "a subtitle lies over the keys", "%s: %s %s" % [what, box[1], scene.hint.position])
+		if read >= 3: break
+		scene.cinema._hurry_wait = 0.0
+		scene.cinema.hurry()
+	_fault(read >= 2, "the talk was seen with keys", "%s: %d" % [what, read])
 	if scene.cinema.playing(): scene.cinema.skip()
 	await process_frame
 	# Screens of the story, as they stand over it here.

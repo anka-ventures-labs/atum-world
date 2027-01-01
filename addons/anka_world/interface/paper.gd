@@ -302,6 +302,8 @@ func _tools(can_read: bool) -> Control:
 		var button := maxf(maxf(u(48), least()), u(20) * Look.text_scale + 2.0 * u(8.0 if tight() else 16.0))
 		# Two beside each other at the side of a phone that lies, where seven would not fit below each other. Below, as many in a row as the width has room for.
 		row.columns = 2 if low() else clampi(floori((safe(16.0).size.x - u(16) + u(4)) / (button + u(4))), 1, many)
+		# Full rows, where that is possible, and not one button alone below the others.
+		if not low(): while row.columns > 1 and row.columns < many and many % row.columns == 1: row.columns -= 1
 		row.add_theme_constant_override("h_separation", roundi(u(4)))
 		row.add_theme_constant_override("v_separation", roundi(u(4)))
 	plate.add_child(row)

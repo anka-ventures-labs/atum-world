@@ -69,6 +69,10 @@ func _build() -> void:
 				box.set_corner_radius_all(roundi(minf(rect.size.x, rect.size.y) * 0.5))
 				box.content_margin_left = u(6)
 				box.content_margin_right = u(6)
+				# Seen also on a dark ground, where a plate alone is lost.
+				if state in ["normal", "hover", "pressed", "hover_pressed"]:
+					box.border_color = Look.legible(Look.quiet, Look.lift(), 3.0)
+					box.set_border_width_all(maxi(1, roundi(u(1.5))))
 				if one.slot == _chosen and _held and state in ["normal", "focus", "hover"]:
 					box.border_color = Look.legible(Look.accent, Look.lift(), 3.0)
 					box.set_border_width_all(roundi(u(3)))

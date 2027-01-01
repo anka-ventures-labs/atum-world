@@ -96,7 +96,8 @@ func _build() -> void:
 		# A name that is longer than the row itself, with large letters in a small window, goes on in a second line.
 		if stacked:
 			var most := plate.custom_minimum_size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x
-			if button.get_combined_minimum_size().x > most:
+			# Reckoned from the letters, for a button that is not in the tree yet does not know its own.
+			if Look.inter(750).get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, theme.get_font_size("font_size", "Row")).x + theme.get_stylebox("normal", "Row").get_minimum_size().x + 2.0 > most:
 				button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				button.custom_minimum_size.x = floorf(most)
 	if stacked:
@@ -130,9 +131,12 @@ func _build() -> void:
 	gap.custom_minimum_size.y = u(8)
 	inside.add_child(gap)
 	# The sign alone in a window that has no room for the words. Whoever cannot see it is told them.
-	var all_back := press_icon("reset", "undo", "ui.set.reset_page", _ask_reset, "") if tight() else press("reset", "ui.set.reset_page", _ask_reset, "", "undo")
+	var all_back := press_icon("reset", "undo", "ui.set.reset_page", _ask_reset, "") if cramped() else press("reset", "ui.set.reset_page", _ask_reset, "", "undo")
 	all_back.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	inside.add_child(all_back)
+	# In line with the names of the rows above it.
+	var in_line := Look.panel("Line")
+	in_line.add_child(all_back)
+	inside.add_child(in_line)
 	var clear := MarginContainer.new()
 	clear.add_theme_constant_override("margin_right", roundi(u(8 if tight() else 14)))
 	clear.add_theme_constant_override("margin_left", roundi(u(2)))
@@ -218,7 +222,7 @@ func _row(one: Dictionary, narrow: bool) -> Control:
 	sample.name = "Sample"
 	sample.size_flags_horizontal = SIZE_SHRINK_CENTER
 	# Never wider than the rows, less the ramp around it.
-	sample.custom_minimum_size.x = minf(u(260 if low() or narrow() else 420), safe(edge()).size.x - u(64))
+	sample.custom_minimum_size.x = minf(u(260 if low() or narrow() else 420), safe(edge()).size.x - u(78 if tight() else 114))
 	# On something bright and something dark, for that is what subtitles stand on.
 	var behind := PanelContainer.new()
 	var ramp := Gradient.new()

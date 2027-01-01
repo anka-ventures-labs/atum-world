@@ -125,6 +125,10 @@ func narrow() -> bool: return _room().x / unit() < 600.0
 func tight() -> bool: return _room().x / point(self, _room()) < 360.0
 
 
+## So little width for the letters that the player chose that pictures and longer words on buttons make way.
+func cramped() -> bool: return tight() or _room().x / (unit() * Look.text_scale) < 360.0
+
+
 func _room() -> Vector2: return size if size.x > 1.0 and size.y > 1.0 else Vector2(get_viewport_rect().size) if is_inside_tree() else Vector2(1280, 720)
 
 
@@ -255,7 +259,7 @@ func entry(id: String, says: String, under: String, barred: bool, does: Callable
 	var across := Look.stack(u(6 if tight() else 14), true)
 	inside.add_child(across)
 	# In a very narrow window, or a narrow one with large letters, the words need all of the width.
-	if picture and _room().x / (unit() * Look.text_scale) >= 360.0:
+	if picture and not cramped():
 		var image := TextureRect.new()
 		image.texture = picture
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

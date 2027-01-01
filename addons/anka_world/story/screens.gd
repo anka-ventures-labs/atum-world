@@ -77,6 +77,8 @@ var screen_layer := CanvasLayer.new()
 
 var _owner: Node3D
 var _notice_left := 0.0
+# There was no room for the notice in this picture.
+var _notice_waits := false
 var _sub_key := ""
 var _sync_fn: Callable
 
@@ -121,7 +123,6 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 	for lbl in [clock_label, notice_label]:
 		lbl.add_theme_font_override("font", Look.PLAIN)
 		lbl.add_theme_color_override("font_color", Look.ink)
-		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_letters(1.0)
 	for node in [marks, hint, lesson_card, clock_label, notice_label]: hud_layer.add_child(node)
@@ -235,7 +236,7 @@ func sync_layers(started: bool, in_scene: bool) -> void:
 
 
 func sync_hud(dt: float, ctx: Dictionary) -> void:
-	_notice_left = maxf(0.0, _notice_left - dt)
+	if not _notice_waits: _notice_left = maxf(0.0, _notice_left - dt)
 	var started: bool = bool(ctx.get("started", false))
 	var in_scene: bool = bool(ctx.get("in_scene", false))
 	sync_layers(started, in_scene)
@@ -274,6 +275,7 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 	var strip := card.strip()
 	if strip.has_area(): taken.append(strip)
 	notice_label.visible = _notice_left > 0.0 and not in_scene
+	_notice_waits = false
 	if in_scene:
 		marks.show_marks(ctx.camera, [])
 		lesson_card.visible = false
@@ -297,7 +299,7 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 	hint.show_rows(rows)
 	var lrow: Dictionary = ctx.get("lesson", {})
 	var ltext := say(lrow.get("text", ""), {}, keys.cap) if not lrow.is_empty() else ""
-	lesson_card.present(lrow, ltext, keys.cap, keys.cap("use"), say("hud.hide_tips"))
+	lesson_card.present(lrow, ltext, _tip_cap, keys.cap("use"), say("hud.hide_tips"))
 	# One thing at a time at the upper edge: the strip of a new mission goes first, and the tip waits.
 	if strip.has_area(): lesson_card.visible = false
 	if lesson_card.visible:
@@ -315,6 +317,13 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 	if strip.has_area(): pressed.append(strip)
 	touch.taken = pressed
 	_place_notice(taken, safe, room, gap)
+	# In a very small window there is room for a tip or a notice. The notice is soon gone, so the tip makes way for it.
+	if _notice_waits and lesson_card.visible:
+		lesson_card.visible = false
+		taken.erase(_rect_of(lesson_card))
+		touch.taken = []
+		notice_label.visible = true
+		_place_notice(taken, safe, room, gap)
 	if notice_label.visible: taken.append(_rect_of(notice_label))
 	marks.taken = taken
 	marks.inside = safe
@@ -340,6 +349,10 @@ func laid_out() -> Array:
 	return out
 
 
+# A finger taps the tip itself to hide it, so it is told no key for that.
+func _tip_cap(id: String) -> String: return "" if id == "tips" and keys.device == "touch" else keys.cap(id)
+
+
 static func _rect_of(node: Control) -> Rect2: return Rect2(node.position, node.size)
 
 
@@ -352,20 +365,33 @@ static func _beside(one: Rect2, others: Array, room: Rect2, gap: float) -> Vecto
 # A legend that is wider than the room gets smaller letters, down to 11 points.
 static func _fit_width(legend: Legend, letters: float, room: float) -> void:
 	legend.unit = letters
+	if legend.size.x <= room: return
+	legend.unit = maxf(letters * Screen.SMALLEST / float(legend.text_size), letters * room / legend.size.x)
+	# Still too wide, in a small window or with large letters: each key has a row of its own.
+	if legend.size.x <= room + 0.5: return
+	var rows := []
+	for row in legend.rows: for item in row: rows.append([item])
+	legend.show_rows(rows)
+	legend.unit = letters
 	if legend.size.x > room: legend.unit = maxf(letters * Screen.SMALLEST / float(legend.text_size), letters * room / legend.size.x)
 
 
 func _place_notice(taken: Array, safe: Rect2, room: Vector2, gap: float) -> void:
+	_notice_waits = false
 	if not notice_label.visible: return
 	# One line where it fits, several lines in a narrow window. It always wraps, and is as wide as its words or the room.
 	notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var font := notice_label.get_theme_font("font")
-	var wide := minf(safe.size.x, ceilf(font.get_string_size(notice_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, notice_label.get_theme_font_size("font_size")).x) + 2.0)
+	var wide := minf(safe.size.x, ceilf(font.get_string_size(notice_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, notice_label.get_theme_font_size("font_size")).x) + notice_label.get_theme_stylebox("normal").get_minimum_size().x + 2.0)
 	notice_label.custom_minimum_size = Vector2(wide, 0.0)
 	notice_label.size = Vector2(wide, notice_label.size.y)
 	notice_label.size = Vector2(wide, notice_label.get_minimum_size().y)
-	notice_label.position = _beside(Rect2(Vector2((room.x - notice_label.size.x) * 0.5, room.y * 0.22), notice_label.size), taken, safe, gap)
+	notice_label.position = _beside(Rect2(Vector2((room.x - notice_label.size.x) * 0.5, room.y * 0.22), notice_label.size), taken, safe, gap * 2.0)
+	# Where nothing is left for it, it waits until there is, and its time with it.
+	var at := _rect_of(notice_label)
+	_notice_waits = not safe.grow(1.0).encloses(at) or taken.any(func(r: Rect2) -> bool: return r.intersects(at))
+	notice_label.visible = not _notice_waits
 
 
 # Letters of the clock and the notices, in pixels, when they change.
@@ -374,7 +400,8 @@ func _letters(letters: float) -> void:
 	for lbl in [clock_label, notice_label]:
 		if lbl.has_theme_font_size_override("font_size") and lbl.get_theme_font_size("font_size") == size: continue
 		lbl.add_theme_font_size_override("font_size", size)
-		lbl.add_theme_constant_override("outline_size", maxi(2, roundi(4.0 * letters)))
+		# On the plate of the other panels, for an outline alone is lost on a bright sky.
+		lbl.add_theme_stylebox_override("normal", Look.padded(Look.plate, 9.0 * letters, 10.0 * letters, 5.0 * letters))
 
 
 func eval_card_rows(raw_rows: Array, line, regard) -> Array:
@@ -416,7 +443,9 @@ func _sync_subtitle(speaker: String, words: String, room: Vector2, more := []) -
 		return
 	var who_name := say(speaker) if speaker != "" else ""
 	var text := "%s: %s" % [who_name, words] if who_name != "" else words
+	# Smaller in a very small window, so that the face stays in sight, and never under 11 points.
 	var unit := Screen.point(touch, room)
+	unit *= maxf(Screen.compact(room / unit), Screen.SMALLEST / (21.0 * float(settings.of("subtitle_size"))))
 	var area := subtitle_area(room, more)
 	var key := "%s|%s|%s|%s|%s" % [text, settings.of("subtitle_size"), settings.of("subtitle_ground"), area, unit]
 	if key == _sub_key: return
@@ -429,7 +458,15 @@ func _sync_subtitle(speaker: String, words: String, room: Vector2, more := []) -
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# As wide as the words, and no wider than the room: they break into lines there, inside their box.
 	var one_line := Look.inter(600).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(21 * unit * size)).x + panel.get_theme_stylebox("panel").get_minimum_size().x + 2.0
-	panel.custom_minimum_size.x = minf(area.size.x, ceilf(one_line))
+	var wide := minf(area.size.x, ceilf(one_line))
+	if one_line > wide:
+		# Lines of about the same length, and never one word alone on the last: as narrow as it gets without another line.
+		var face := Look.inter(600)
+		var letters := roundi(21 * unit * size)
+		var around := panel.get_theme_stylebox("panel").get_minimum_size().x + 2.0
+		var high := face.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, wide - around, letters).y
+		while wide > area.size.x * 0.5 and face.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, wide * 0.97 - around, letters).y <= high: wide *= 0.97
+	panel.custom_minimum_size.x = ceilf(wide)
 	subtitle_box.add_child(panel)
 
 

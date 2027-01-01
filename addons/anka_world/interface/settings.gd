@@ -83,7 +83,7 @@ static func standard(with := {}) -> Array:
 	var touch = with.get("touch")
 	if touch:
 		# A game may ask for more than these in `on`, and nobody without a touch screen has to read them.
-		var there := func() -> bool: return Screen.touch or DisplayServer.is_touchscreen_available()
+		var there := func() -> bool: return Screen.touch or touch.keys != null and touch.keys.device == "touch" or DisplayServer.is_touchscreen_available()
 		out.append({"id": "touch_size", "page": "controls", "kind": "pick", "of": [0.85, 1.0, 1.15, 1.3], "value": 1.0, "on": there, "apply": func(to: float) -> void: touch.large = to})
 		out.append({"id": "touch_clear", "page": "controls", "kind": "slide", "from": 0.0, "to": 1.0, "step": 0.1, "value": 0.5, "help": "ui.set.touch_clear.help", "on": there, "apply": func(to: float) -> void: touch.clear = to})
 		out.append({"id": "touch_left", "page": "controls", "kind": "switch", "value": false, "help": "ui.set.touch_left.help", "on": there, "apply": func(on: bool) -> void: touch.left_handed = on})
