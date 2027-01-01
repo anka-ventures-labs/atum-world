@@ -561,7 +561,8 @@ func _frame(to: String, at: Vector3, side: String, one := {}) -> Array:
 			var mouth: float = smoothstep(0.40, 0.74, at.y - (skeleton.get_bone_global_pose(_bones.Hips).origin.y - 0.115))
 			var shift: float = -float(_fit.sits) * mouth
 			if is_finite(table_at):
-				var wrote: float = float(one.get("table", 0.46 if one.get("seat", 0.5) is float and float(one.seat) < 0.30 else 0.74))
+				var seat_v = one.get("seat", 0.5)
+				var wrote: float = float(one.get("table", 0.46 if seat_v is float and float(seat_v) < 0.30 else 0.74))
 				shift += (table_at - wrote) * (1.0 - mouth)
 			return [at + Vector3(0, shift, 0), Basis.IDENTITY]
 		"knees":

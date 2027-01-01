@@ -537,6 +537,8 @@ func _step_contact_or_transfer(_dt: float, mode: String) -> void:
 
 	a.wrists.limit()
 	b.wrists.limit()
+	_settle_palm(a, a_hand, target_a, _last_a, _wa)
+	_settle_palm(b, b_hand, target_b, _last_b, _wb)
 	a.look(b.eyes())
 	b.look(a.eyes())
 
@@ -601,9 +603,9 @@ func _step_throw(dt: float) -> void:
 	var sa := _shoulder_world(a, a_hand)
 	var sc_a := _body_scale(a)
 	var side_a := (-Vector3.UP.cross(fwd) if a_hand == "right" else Vector3.UP.cross(fwd)).normalized()
-	var p_wind := _fit_single_hand(a, a_hand, sa + side_a * (0.14 * sc_a) - fwd * (0.14 * sc_a) - Vector3.UP * (0.34 * sc_a), fwd)
-	var p_rel := _fit_single_hand(a, a_hand, sa + side_a * (0.04 * sc_a) + fwd * (0.36 * sc_a) - Vector3.UP * (0.14 * sc_a), fwd)
-	var p_fol := _fit_single_hand(a, a_hand, sa + side_a * (0.02 * sc_a) + fwd * (0.38 * sc_a) + Vector3.UP * (0.04 * sc_a), fwd)
+	var p_wind := _fit_single_hand(a, a_hand, sa + side_a * (0.28 * sc_a) - fwd * (0.08 * sc_a) - Vector3.UP * (0.26 * sc_a), fwd)
+	var p_rel := _fit_single_hand(a, a_hand, sa + side_a * (0.06 * sc_a) + fwd * (0.36 * sc_a) - Vector3.UP * (0.14 * sc_a), fwd)
+	var p_fol := _fit_single_hand(a, a_hand, sa + side_a * (0.04 * sc_a) + fwd * (0.38 * sc_a) + Vector3.UP * (0.04 * sc_a), fwd)
 
 	var target_a := p_rel
 	if t <= wind_t:
@@ -617,7 +619,7 @@ func _step_throw(dt: float) -> void:
 	var sb := _shoulder_world(b, b_hand)
 	var sc_b := _body_scale(b)
 	var side_b := (-Vector3.UP.cross(-fwd) if b_hand == "right" else Vector3.UP.cross(-fwd)).normalized()
-	var catch_spot := _fit_single_hand(b, b_hand, sb + side_b * (0.04 * sc_b) - fwd * (0.36 * sc_b) - Vector3.UP * (0.08 * sc_b), -fwd)
+	var catch_spot := _fit_single_hand(b, b_hand, sb + side_b * (0.06 * sc_b) - fwd * (0.36 * sc_b) - Vector3.UP * (0.08 * sc_b), -fwd)
 	if not _released:
 		_p_catch = catch_spot
 	var p_cush := _fit_single_hand(b, b_hand, _p_catch + fwd * (0.08 * sc_b) - Vector3.UP * (0.10 * sc_b), -fwd)
@@ -632,11 +634,15 @@ func _step_throw(dt: float) -> void:
 	var shape_b := Wrists.between(Wrists.SHAPES[_spec.get("shape_b", "open")],
 		Wrists.SHAPES[_hold_fingers if is_instance_valid(thing) else String(_spec.get("after_b", "grip"))], smoothstep(t_catch - 0.04, t_catch + 0.06, t))
 
-	_last_a = _pose_arm(a, a_hand, target_a, ori_a[0], ori_a[1], shape_a, _wa, lean_a, twist_a)
+	var sign_a := 1.0 if a_hand == "left" else -1.0
+	var wind_u := smoothstep(wind_t, rel_t, t)
+	var elbow_a := Vector3(sign_a * 0.55, -0.35, -0.85).lerp(Vector3(sign_a * 0.62, -1.0, -0.22), wind_u)
+	_last_a = _pose_arm(a, a_hand, target_a, ori_a[0], ori_a[1], shape_a, _wa, lean_a, twist_a, elbow_a)
 	_last_b = _pose_arm(b, b_hand, target_b, ori_b[0], ori_b[1], shape_b, _wb, lean_b, twist_b)
 
 	a.wrists.limit()
 	b.wrists.limit()
+	_settle_palm(b, b_hand, target_b, _last_b, _wb)
 
 	# Release into ballistic flight on the exact release tick, starting from A's real palm position.
 	if not _released and t >= rel_t:
@@ -825,16 +831,17 @@ func _clear_torso(point: Vector3, who: Controller, prefer_world: Vector3) -> Vec
 	if absf(local.x) >= half.x or absf(local.y) >= half.y or absf(local.z) >= half.z:
 		return point
 	var pref_local := xf.basis.inverse() * prefer_world
-	# Push forward out of the chest first if partner is in front, else nearest horizontal face.
-	if pref_local.z >= -0.1:
+	# Push forward out of the chest when in the front half; push sideways/back if behind the chest
+	# so a winding arm never teleports across the torso depth.
+	if local.z >= 0.0 and pref_local.z >= -0.1:
 		local.z = half.z + 0.015
 	else:
 		var dx := half.x - absf(local.x)
 		var dz := half.z - absf(local.z)
-		if dz <= dx:
-			local.z = (half.z + 0.015) * (1.0 if local.z >= 0.0 else -1.0)
-		else:
+		if dx <= dz:
 			local.x = (half.x + 0.015) * (1.0 if local.x >= 0.0 else -1.0)
+		else:
+			local.z = (half.z + 0.015) * (1.0 if local.z >= 0.0 else -1.0)
 	return xf * local
 
 
@@ -946,29 +953,49 @@ func _hand_orient(who: Controller, hand: String, target_world: Vector3, fwd_worl
 			palm_w = (Vector3.UP * 0.78 + fwd_world * 0.45 + inward * 0.35).normalized()
 		"catch":
 			palm_w = (Vector3.UP * 0.48 + fwd_world * 0.80 + inward * 0.25).normalized()
-	# Keep fingers aligned with the arm reach direction projected perpendicular to the palm,
-	# so wrist flex/side stay well within limits at every height difference.
+	# Let Wrists.place align the fingers naturally along the forearm (ahead = Vector3.ZERO),
+	# so wrist flex and side deviation stay near zero at every height difference.
 	var palm_perp := palm_w.slide(reach_dir)
 	if palm_perp.length() > 0.15:
 		palm_w = palm_perp.normalized()
-	var ahead_w := reach_dir.slide(palm_w)
-	ahead_w = ahead_w.normalized() if ahead_w.length() > 0.1 else fwd_world.slide(palm_w).normalized()
-	return [palm_w, ahead_w]
+	return [palm_w, Vector3.ZERO]
 
 
-func _pose_arm(who: Controller, hand: String, target_world: Vector3, palm_world: Vector3, ahead_world: Vector3, shape: Array, share: float, lean: float, twist: float) -> Dictionary:
+func _pose_arm(who: Controller, hand: String, target_world: Vector3, palm_world: Vector3, ahead_world: Vector3, shape: Array, share: float, lean: float, twist: float, elbow_override := Vector3.ZERO) -> Dictionary:
 	var rig := who.skeleton
 	var into := rig.global_transform.affine_inverse()
 	var turn := into.basis.orthonormalized()
 	var at_local := into * target_world
 	var palm_local := (turn * palm_world).normalized()
-	var ahead_local := (turn * ahead_world).normalized()
+	var ahead_local := (turn * ahead_world).normalized() if ahead_world != Vector3.ZERO else Vector3.ZERO
 	var sign_ := 1.0 if hand == "left" else -1.0
-	var elbow_local := Vector3(sign_ * 0.62, -1.0, -0.22)
+	var elbow_local := elbow_override if elbow_override != Vector3.ZERO else Vector3(sign_ * 0.62, -1.0, -0.22)
 	if share > 0.001:
 		who.wrists.place(hand, at_local, elbow_local, palm_local, ahead_local, 0.0, share)
 		who.wrists.shape(hand, shape, share)
 	return {"at": at_local, "elbow": elbow_local, "palm": palm_local, "ahead": ahead_local, "shape": shape, "lean": lean, "twist": twist}
+
+
+# Compensates any small palm offset introduced when Wrists.limit() clamps forearm/wrist roll,
+# keeping the final post-limit palm at target_world while preserving Wrists.limit() as final.
+func _settle_palm(who: Controller, hand: String, target_world: Vector3, snap: Dictionary, share: float) -> void:
+	if share < 0.999 or snap.is_empty():
+		return
+	var rig := who.skeleton
+	var into := rig.global_transform.affine_inverse()
+	var goal_local := into * target_world
+	var corrected: Vector3 = snap.at
+	for _pass in 2:
+		var got_world := who.palm(hand)
+		var err_world := target_world - got_world
+		if err_world.length() < 0.0015:
+			break
+		var delta_local := goal_local - (into * got_world)
+		corrected += delta_local.limit_length(0.05)
+		who.wrists.place(hand, corrected, snap.elbow, snap.palm, snap.ahead, 0.0, 1.0)
+		who.wrists.shape(hand, snap.shape, 1.0)
+		who.wrists.limit()
+	snap.at = corrected
 
 
 func _replay_local(who: Controller, hand: String, snap: Dictionary, share: float) -> void:
