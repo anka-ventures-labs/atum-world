@@ -6,7 +6,9 @@ What a game needs between its world and the player. The starter uses all of it: 
 | --- | --- |
 | `keys.gd` | One list of what every key does. The game asks it what was pressed, and the hints and the full guide are drawn from the same list. Two things on one key at one time are an error at the start. `code(event)` is the key itself, also in a browser, which calls Shift and 4 "$" |
 | `legend.gd` | Rows of keys and what they do as one panel. `show_rows([[["E", "Order"]], [["WASD", "Walk"]]])`. Set `columns` to minimum widths for a table, including inter-column gaps. Use `PackedFloat32Array([0])` to fit any number of columns to their contents. Only a change of rows measures the items. Long labels can make the panel wider than the window, so check `size` after `show_rows` and scale it to fit. `text` holds the same words for checks |
-| `marks.gd` | Marks over things that can be used. `show_marks(camera, [{"at": point, "key": "E", "label": "Order", "near": 1.0}])`. Below 1 a mark is a dot that fades with distance |
+| `marks.gd` | Marks over things that can be used. `show_marks(camera, [{"at": point, "key": "E", "label": "Order", "near": 1.0}])`. Below 1 a mark is a dot that fades with distance. Set `edges = true` to keep off-screen or behind-camera goals at the screen edge with `←`/`→` arrows (holding their side across a two-degree dead band straight behind so they do not flicker) and vertical clamping when looking down or up while ahead; order is preserved. Set `taken` to screen-space `Rect2`s of panels to stay clear of via `plate_of()` and `Marks.beside(one, others, room)`. Leaving `edges = false` and `taken = []` keeps the original on-screen-only behaviour |
+| `spots.gd` | What can be done where the player stands: one key, one label, one thing at a time. `offer(id, at, radius, label, does, vars, more)` accepts a `Vector3` or a `Node3D` (followed live, pruned if freed), `more.car` (`"no"`, `"only"`, `"also"`) and `more.first` for priority. `near(at, seated)`, `use(at, seated)`, `drop(id)`, `clear(prefix)` |
+| `loc.gd` | Languages as data, with live `changed(lang)` signal. Pass config: `languages`, `tables` (path template with `%s`, folder of `<lang>.json`, or Dictionary), `variables`, `money`, `grouping` (per-language separator string or `{separator, size}` / `{separator, first, rest}`), `caps` (such as `{"[E]": "use"}`), `default_name`, `name_pattern` (tested on `value.to_lower()`), and `saving` (mapping `keep.gd` trouble strings to table keys). `t()`, `pick()`, `format_number()`, `set_language()`, `valid_name()`, `set_player_name()`, `saving()`. Tokens are resolved in one pass over the template only, so inserted text and missing variables never become key bindings |
 | `dial.gd` | A small panel for the time of day and the rain, over `lighting/clock.gd` |
 | `photo.gd` | Photographs without the panels, into the player's pictures, written on another thread. In a browser each is a download |
 | `shutter.gd` | One clean frame of this viewport. Hides overlays for the exposure and puts them back even if the renderer stops |
@@ -51,7 +53,7 @@ like and draws only when they have changed. None knows a place, a stage or a fil
 
 | File | Is handed |
 | --- | --- |
-| `look.gd` | One look for all: colours, fonts and icons, which are paths of an SVG. Change `Look.accent` and the others, or add to `Look.icons`, before you make the panels |
+| `look.gd` | One look for all: colours, fonts (Barlow, Barlow Condensed and Inter with Vietnamese and Latin-extended fallbacks) and icons, which are paths of an SVG. Change `Look.accent` and the others, add to `Look.icons`, or call `Look.add_fallback(font)` for other scripts before you make the panels |
 | `gauges.gd` | `show_state("8:06 AM", [["food", 0.77], ["battery", 0.4]], "$50.00")` |
 | `tools.gd` | `show_tools([{"id": "auto", "icon": "wheel", "label": "Autopilot", "key": "G", "on": false}])`. Tells `pressed(id)`. Let a button call what its key calls |
 | `cue.gd` | `show_cue("right", "300 ft", "Harbour Street", "Coast road")`. Without an icon it hides |
@@ -59,10 +61,24 @@ like and draws only when they have changed. None knows a place, a stage or a fil
 | `chart.gd` | `show_ground` once: route, water, sand, parks, houses, streets, in metres as x and z. `show_place(at, yaw, along, title, state, below)` every frame. `pins`, `head_for`, `day`, `zoom_by`. `Chart.lanes(net)` makes the streets out of a town's network. The ground is one mesh for each colour, so 2,700 houses cost as much as ten, and nothing is fetched while one plays |
 | `titles.gd` | `show_title({"kicker", "title", "body", "grand"}, 0, 3, 0.4)`: a film's title over the picture, with bars, how many follow and a button to leave. The game moves its camera by the same number |
 | `card.gd` | `show_card({"kicker", "title", "story", "photo", "credit", "focus"}, "3 / 12 visited")`. Tells `asked("next")` and `asked("back")`. The player folds it to a tab |
+| `lesson_card.gd` | A small optional key card (`292` pt wide) that wraps text and emits `dismissed` on click. `present(row, full, cap, fallback_key := "Look", hide_label := "Hide tips")` redraws only when text, key cap or dismiss text changes; `fits()` checks every wrapped line and header against the card width |
 
-`tests/anka_panels.gd -- FOLDER` draws all of them for two invented places. Whoever shows map data writes its credit beside the map: OpenStreetMap asks for it.
-The fonts are Barlow, Barlow Condensed and Inter, Latin letters only, under the SIL Open Font License: each lies beside its `LICENSE`, which `tools/play/package_mac.py` puts into the notices. They are resources made by `tools/fonts.gd`, so that
-they need no import and a fresh checkout runs at once. A language with other letters needs its own font in `look.gd`.
+`tests/anka_panels.gd -- FOLDER` draws all of them for two invented places. `tests/anka_story_shell.gd` checks `spots.gd`, `marks.gd`, `loc.gd`, `lesson_card.gd` and Vietnamese/Latin-extended glyph coverage in `look.gd` across two invented settings. Whoever shows map data writes its credit beside the map: OpenStreetMap asks for it.
+
+### Fonts and other scripts
+
+The fonts are Barlow, Barlow Condensed and Inter under the SIL Open Font License 1.1: each family lies beside its `LICENSE`, and `fonts/CREDITS.md` records maker, source address, date, licence and SHA-256 of every cut. `tools/play/package_mac.py` puts both into the notices. They are resources made by `tools/fonts.gd`, so that they need no import and a fresh checkout runs at once.
+
+Each of the five Latin base faces (`TITLE`, `STORY`, `LOGO`, `NUMBER`, `PLAIN`) attaches its Vietnamese and Latin-extended cuts from the same family as fallbacks at load time (193,984 bytes added across ten `.res` files), and `Look.inter(weight)` applies the requested `wght` variation to Inter's Vietnamese and Latin-extended fallbacks as well. Latin text hits the base face first and renders unchanged.
+
+For another script (Japanese, Arabic, Korean, Devanagari, and so on), load your own `FontFile` and call `Look.add_fallback(font)` once at startup: it appends the fallback to all five base faces and to every cached or future `Look.inter(weight)` face. `marks.gd` still draws with `ThemeDB.fallback_font`.
+
+### Story shell cost and limits
+
+- `spots.gd`: linear scan over active rows on `near()` / `use()` in the XZ plane (`FLAT`); vertical distance is ignored, so stacked floors need separate spot sets or caller filtering.
+- `marks.gd`: `beside()` checks `O(N^2)` candidate corners against `taken` plus earlier marks; fine for a handful of HUD panels and a few goal marks, not for dozens of marks at once. If no free spot fits inside the viewport, `beside()` keeps the clamped starting point.
+- `loc.gd`: loads every configured JSON table once at `_init()`. Token rendering scans the template string once with a single compiled `RegEx`; nested placeholders inside substituted values are never expanded. `name_pattern` is matched against `value.to_lower()`, and `format_number()` formats integers only.
+- `lesson_card.gd`: fixed width (`292` pt), splits on ASCII spaces (`split(" ", false)`), and skips redraw when text, key cap and dismiss text are unchanged. Scripts without spaces between words need explicit line breaks or a custom wrapper.
 
 ### Water on the chart
 
