@@ -487,4 +487,308 @@ func _init() -> void:
   }
 }
 
-console.log('PASS web phone pipeline (lighten, regions, shelf, thin.gd)')
+// --- 5. shell.html: desktop streaming vs phone chapters (DPR cap, safe areas, landscape, audio, pointer lock, progress bar, watchdog, volumes) ---
+{
+  const shell = readFileSync(join(web, 'shell.html'), 'utf8')
+  assert.ok(!/veil|lingzhou|Zhao|Ghost/i.test(shell), 'shell.html must contain zero game-specific names')
+  assert.ok(shell.includes('$GODOT_PROJECT_NAME'), 'shell.html must use $GODOT_PROJECT_NAME')
+  assert.ok(shell.includes('<link rel="preload" as="fetch" href="index.wasm" crossorigin>'))
+  assert.ok(shell.includes('<script src="horizon.js"></script>'))
+  assert.ok(shell.includes('<script src="shelf.js"></script>'))
+  assert.ok(shell.indexOf('horizon.js') < shell.indexOf('$GODOT_URL'))
+  assert.ok(shell.indexOf('renderer.js') < shell.indexOf('$GODOT_URL'))
+  const envMatch = shell.match(/<script id="env">([\s\S]*?)<\/script>/)
+  assert.ok(envMatch, 'shell.html must define <script id="env"> before loader scripts')
+  const envScript = envMatch[1]
+  const bootScript = shell.match(/<script>([\s\S]*?)<\/script>/)[1]
+    .replace('$GODOT_THREADS_ENABLED', 'false')
+
+  // Context A: Desktop without phone options -> behaves as today (no DPR cap, no landscape override, no audioSession, atumMobile=false).
+  {
+    let dpr = 3, w = 400, h = 800
+    const audioSession = {}
+    const desk = {
+      navigator: { maxTouchPoints: 5, audioSession },
+      matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }),
+      document: { getElementById: () => ({}), documentElement: { classList: { toggle() { throw new Error('desktop must not toggle upright') } } } },
+      addEventListener() {},
+      getComputedStyle: () => ({ paddingTop: '0px', paddingRight: '0px', paddingBottom: '0px', paddingLeft: '0px' }),
+    }
+    Object.defineProperty(desk, 'devicePixelRatio', { configurable: true, get: () => dpr })
+    Object.defineProperty(desk, 'innerWidth', { configurable: true, get: () => w })
+    Object.defineProperty(desk, 'innerHeight', { configurable: true, get: () => h })
+    desk.window = desk
+    runInNewContext(envScript, desk)
+    assert.equal(desk.atumMobile, false, 'desktop without phone option must leave atumMobile false')
+    assert.equal(desk.devicePixelRatio, 3, 'desktop without phone option must not cap DPR')
+    assert.equal(desk.innerWidth, 400, 'desktop without phone option must not force landscape')
+    assert.equal(audioSession.type, undefined, 'desktop without phone option must not touch audioSession')
+  }
+
+  // Context B: Phone options enabled -> coarse pointer detection, DPR cap <=2, safe areas, landscape lock, audioSession, Android fullscreen once, custom copy.
+  for (const [coarse, points, expected] of [[true, 5, true], [true, 0, false], [false, 10, false]]) {
+    const screen = {
+      atumWeb: { phone: true },
+      navigator: { maxTouchPoints: points },
+      matchMedia: (q) => ({ matches: coarse && q === '(pointer: coarse)' }),
+      document: { getElementById: () => ({}), querySelectorAll: () => [] },
+    }
+    screen.window = screen
+    runInNewContext(envScript, screen)
+    assert.equal(screen.atumMobile, expected)
+  }
+  {
+    const heard = {}, asked = [], toggled = [], uprightStates = []
+    let w = 402, h = 874
+    const soundEl = { textContent: '' }, turnEls = [{ textContent: '' }, { textContent: '' }], headingEl = { textContent: '', append(el) { this.child = el } }
+    const page = {
+      atumWeb: { phone: true, title: 'Harbor Tale', subtitle: 'Chapter One', text: { turnPhone: 'Rotate device', soundTouch: 'Touch for audio' } },
+      console,
+      navigator: { maxTouchPoints: 5, audioSession: {}, vibrate() {} },
+      matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }),
+      getComputedStyle: () => ({ paddingTop: '0px', paddingRight: '62px', paddingBottom: '21px', paddingLeft: '62px' }),
+      addEventListener: (name, act) => { heard[name] = act },
+      screen: { orientation: { lock: async (way) => { asked.push(way) } } },
+      document: {
+        getElementById: (id) => ({ sound: soundEl, title: headingEl })[id] ?? {},
+        querySelectorAll: (sel) => (sel === '.turned' ? turnEls : []),
+        createElement: (tag) => ({ tag, textContent: '' }),
+        fullscreenElement: null,
+        documentElement: {
+          classList: { toggle: (cls, val) => toggled.push([cls, val]) },
+          requestFullscreen: async () => { asked.push('full') },
+        },
+      },
+    }
+    Object.defineProperty(page, 'devicePixelRatio', { configurable: true, get: () => 3 })
+    Object.defineProperty(page, 'innerWidth', { configurable: true, get: () => w })
+    Object.defineProperty(page, 'innerHeight', { configurable: true, get: () => h })
+    page.window = page
+    runInNewContext(envScript, page)
+    assert.equal(page.atumMobile, true)
+    assert.equal(page.devicePixelRatio, 2, 'phone must cap devicePixelRatio at 2')
+    assert.equal(page.innerWidth, 874, 'phone landscape must report max side as innerWidth')
+    assert.equal(page.innerHeight, 402, 'phone landscape must report min side as innerHeight')
+    assert.equal(page.atumScreen(), '0,62,21,62,874,402')
+    assert.equal(page.atumCanShake, true)
+    assert.equal(page.navigator.audioSession.type, 'playback')
+    assert.equal(soundEl.textContent, 'Touch for audio')
+    assert.equal(turnEls[0].textContent, 'Rotate device')
+    assert.equal(headingEl.textContent, 'Harbor Tale')
+    assert.equal(headingEl.child?.textContent, 'Chapter One')
+    page.atumUpright((isUp) => uprightStates.push(isUp))
+    assert.deepEqual(uprightStates, [true])
+    w = 874; h = 402
+    heard.resize()
+    assert.deepEqual(uprightStates, [true, false])
+    heard.touchend()
+    await new Promise((r) => setTimeout(r, 0))
+    assert.deepEqual(asked, ['full', 'landscape'])
+    heard.touchend()
+    assert.equal(asked.length, 2, 'fullscreen request must run at most once')
+  }
+
+  // Context B runtime: phone chapter shell boot, progress bar + rolling digit wheels, watchdog, stderr split, pointer lock denial, audio unlock, volume fetch & evict.
+  {
+    const synthSize = 64
+    const synthPieces = [['index.pck.00', synthSize], ['index.pck.01', synthSize]]
+    const harborPieces = [['harbor.pck.00', synthSize]]
+    const islandPieces = [['island.pck.00', synthSize]]
+    const stages = [], warnings = [], errors = [], widths = [], mounts = [], shelfFilled = []
+    const style = { set transform(v) { widths.push(100 + parseFloat(v.match(/translateX\((.+)%\)/)[1])) } }
+    const fill = { style, getBoundingClientRect() {} }
+    const bar = { clientWidth: 200, setAttribute() {}, hidden: false }
+    const say = { textContent: '' }
+    const retry = { hidden: true }
+    const much = { style: {} }
+    const rows = [[], []]
+    const wheels = rows.map((list) => ({ style: {}, animate(frames) { list.push(...frames); return { cancel() {} } } }))
+    const wait = { remove: () => stages.push('ready') }
+    const canvas = { requestPointerLock: () => Promise.reject(new Error('inactive document')) }
+    const hint = { hidden: true }
+    const docClasses = new Set()
+    const events = {}
+    let savedPace = null
+    let watchdogFn = null, watchdogMsSeen = 0
+
+    class Engine {
+      static getMissingFeatures() { return [] }
+      constructor(options) { this.options = options }
+      init(name) { stages.push('init:' + name); return Promise.resolve() }
+      copyToFS(path, data) { mounts.push([path, data]) }
+      start({ args }) {
+        stages.push(...args)
+        ctx.atumWarming = true
+        ctx.atumProgress(0, 0.4)
+        setTimeout(() => {
+          ctx.atumProgress(0.4, 1)
+          stages.push('warmed')
+          ctx.atumReady()
+        }, 5)
+        for (const line of ['WARNING: nav overlap', 'details', '   at: bake', 'unclassified', 'SCRIPT ERROR: bad']) {
+          this.options.onPrintError(line)
+        }
+        return Promise.resolve()
+      }
+    }
+
+    const ctx = {
+      Engine,
+      atumWeb: { phone: true, bootVolume: 'harbor', volumePrefix: '/tmp/harbor-', warmVolumes: ['island'], watchdogMs: 180000 },
+      atumMobile: true,
+      atumAhead: { all: 0, done: 0, ready: Promise.resolve(), begin() {} },
+      atumSteady: { waits: false, once: async () => null },
+      atumPieces: { 'index.pck': synthPieces },
+      atumVolumes: { harbor: harborPieces, island: islandPieces },
+      atumShelf: {
+        async fill(parts, prog, soon) { shelfFilled.push([parts.length, soon?.length ?? 0]); prog(0.5); prog(1) },
+        book(parts, opts) { return { shelfParts: parts, shelfOpts: opts } },
+        clear() { stages.push('shelf:clear') },
+      },
+      localStorage: { getItem: () => null, setItem: (k, v) => { savedPace = [k, v] } },
+      document: {
+        getElementById: (id) => ({ wait, bar, 'bar-fill': fill, say, retry, much, canvas, sound: hint })[id] ?? null,
+        querySelectorAll: (sel) => (sel === '#much span' ? wheels : []),
+        body: { append: (el) => assert.equal(el, wait) },
+        documentElement: { classList: { add: (c) => docClasses.add(c) } },
+      },
+      getComputedStyle: () => ({ transform: (widths.at(-1) ?? 0) * 2 - 200 }),
+      DOMMatrix: class { constructor(x) { this.m41 = x } },
+      addEventListener(name, fn) { events[name] = fn },
+      performance, setInterval, clearInterval,
+      setTimeout(fn, ms) {
+        if (ms >= 60000) { watchdogFn = fn; watchdogMsSeen = ms; return 999 }
+        return setTimeout(fn, ms)
+      },
+      clearTimeout(id) { if (id === 999) watchdogFn = null; else clearTimeout(id) },
+      requestAnimationFrame(fn) { stages.push('frame'); fn() },
+      console: { warn: (l) => warnings.push(l), error: (l) => errors.push(l) },
+    }
+    ctx.window = ctx
+    const cfg = JSON.stringify({ executable: 'index', fileSizes: { 'index.pck': synthSize * 2 }, args: ['--mobile'] })
+    runInNewContext(bootScript.replace('$GODOT_CONFIG', cfg), ctx)
+    for (let i = 0; i < 80 && !docClasses.has('playing'); i++) await new Promise((r) => setTimeout(r, 5))
+    assert.ok(docClasses.has('playing'), 'shell must add playing class after ready')
+    assert.deepEqual(stages, ['init:index', 'frame', '--main-pack', 'index.pck', '--mobile', 'warmed', 'shelf:clear', 'frame', 'ready'])
+    assert.equal(shelfFilled[0][0], 3, 'shelf.fill loads index + bootVolume together')
+    assert.equal(shelfFilled[0][1], 1, 'bootVolume passed as soon pieces')
+    assert.equal(mounts[0][0], 'index.pck')
+    assert.equal(mounts[1][0], '/tmp/harbor-harbor.pck')
+    assert.equal(mounts[1][1].shelfOpts?.warmCoreOnUnlink, true, 'bootVolume sets warmCoreOnUnlink')
+    assert.deepEqual(mounts[2], ['/tmp/harbor-harbor.pck', null], 'bootVolume evicted once game signals atumReady')
+    assert.equal(watchdogMsSeen, 180000, 'watchdog armed with 3-minute timeout')
+    assert.equal(watchdogFn, null, 'watchdog cleared after ready')
+    assert.equal(savedPace?.[0], 'atum-pace')
+    assert.ok(widths.length >= 3 && widths.every((w, i) => !i || w >= widths[i - 1]), 'progress bar must never go backwards')
+    assert.equal(widths.at(-1), 100)
+    const row = (frame) => -parseFloat(frame.transform.match(/translateY\((.+)px\)/)[1]) / 30
+    const numbers = rows[0].map((frame, i) => Math.round(row(frame) * 10 + row(rows[1][i])) + 0)
+    assert.ok(numbers.every((n, i) => !i || n === numbers[i - 1] || n === numbers[i - 1] + 1), 'rolling wheels never jump or reverse')
+    assert.deepEqual([numbers[0], numbers.at(-1)], [0, 100])
+    assert.deepEqual(warnings, ['WARNING: nav overlap', 'details', '   at: bake'])
+    assert.deepEqual(errors, ['unclassified', 'SCRIPT ERROR: bad'])
+    // On-demand chapter volume fetch + warm flag + evict.
+    assert.equal(ctx.atumHasVolume('island'), true)
+    assert.equal(ctx.atumHasVolume('unknown'), false)
+    assert.equal(ctx.atumFetchVolume('island'), false)
+    assert.equal(ctx.atumFetchVolume('island'), false)
+    for (let i = 0; i < 40 && mounts.length < 4; i++) await new Promise((r) => setTimeout(r, 5))
+    assert.equal(ctx.atumFetchVolume('island'), true)
+    assert.equal(mounts[3][0], '/tmp/harbor-island.pck')
+    assert.equal(mounts[3][1].shelfOpts?.warm, true, 'warmVolumes marks deferred volume for warming')
+    ctx.atumEvictVolume('island')
+    assert.deepEqual(mounts[4], ['/tmp/harbor-island.pck', null])
+    // Pointer lock denial warning.
+    await canvas.requestPointerLock()
+    assert.equal(warnings.at(-1), 'Pointer lock denied:')
+    // AudioContext unlock inside user gesture.
+    let resumes = 0
+    const sound = {
+      state: 'suspended',
+      addEventListener(name, fn) { events[name] = fn },
+      async resume() { resumes++; this.state = 'running'; events.statechange() },
+    }
+    ctx.atumAudio(sound)
+    for (const ev of ['pointerdown', 'keydown', 'touchend', 'click']) {
+      sound.state = 'suspended'; events.statechange()
+      assert.equal(hint.hidden, false)
+      events[ev]()
+      assert.equal(hint.hidden, true)
+      events[ev]()
+    }
+    assert.equal(resumes, 4)
+  }
+
+  // Context A runtime: open-world streaming desktop (boot.pck + programs.json shader warm-up + readPack, no phone options, no shelf).
+  {
+    const stages = [], preloaded = []
+    let aheadText = null, resolveAhead
+    const aheadReady = new Promise((r) => { resolveAhead = r })
+    const wait = { remove: () => stages.push('wait:removed') }
+    const bar = { hidden: false, setAttribute() {} }, fill = { style: {} }, say = { textContent: '' }, canvas = {}
+    class Engine {
+      static getMissingFeatures() { return [] }
+      init(name) { stages.push('init:' + name); return Promise.resolve() }
+      preloadFile(src, name) { preloaded.push([name, src instanceof ArrayBuffer ? src.byteLength : src]); return Promise.resolve() }
+      start({ args }) { stages.push('start:' + args.join(' ')); return Promise.resolve() }
+    }
+    const ctx = {
+      Engine,
+      atumAhead: { all: 2, done: 0, ready: aheadReady, begin(_c, txt) { aheadText = txt } },
+      atumSteady: {
+        waits: false,
+        once: async (url) => (url === 'programs.json' ? '{"programs":[]}' : null),
+        readPack: async (_p, size, prog) => { prog(1); return new ArrayBuffer(size) },
+      },
+      atumPieces: { 'index.pck': [['index.pck.00', 128]], 'boot.pck': [['boot.pck.00', 32]] },
+      document: { getElementById: (id) => ({ wait, bar, 'bar-fill': fill, say, canvas })[id] ?? null },
+      performance, setInterval, clearInterval, setTimeout, clearTimeout,
+      requestAnimationFrame(fn) { stages.push('frame'); fn() },
+      console: { warn() {}, error(e) { throw e } },
+    }
+    ctx.window = ctx
+    runInNewContext(bootScript.replace('$GODOT_CONFIG', JSON.stringify({ executable: 'index', fileSizes: { 'index.pck': 128 }, args: [] })), ctx)
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(aheadText, '{"programs":[]}', 'desktop shell must feed programs.json to atumAhead.begin')
+    assert.ok(!stages.includes('wait:removed'), 'shell must wait for atumAhead.ready before engine.start')
+    resolveAhead()
+    for (let i = 0; i < 40 && !stages.includes('wait:removed'); i++) await new Promise((r) => setTimeout(r, 5))
+    assert.deepEqual(preloaded, [['boot.pck', 'boot.pck'], ['index.pck', 128]])
+    assert.deepEqual(stages, ['init:index', 'frame', 'start:--main-pack index.pck', 'wait:removed'])
+  }
+
+  // Watchdog fires with plain English slow-start message and unhides Retry button if game stalls during warming.
+  {
+    const say = { textContent: '' }, retry = { hidden: true }, bar = { hidden: false, setAttribute() {} }, fill = { style: {} }, wait = { remove() {} }
+    let fireWatchdog = null
+    class Engine {
+      static getMissingFeatures() { return [] }
+      init() { return Promise.resolve() }
+      preloadFile() { return Promise.resolve() }
+      start() { ctx.atumWarming = true; return Promise.resolve() }
+    }
+    const ctx = {
+      Engine,
+      atumWeb: { phone: true, watchdogMs: 5000, text: { slow: 'Still loading, please wait or retry.' } },
+      atumAhead: { all: 0, done: 0, ready: Promise.resolve() },
+      atumSteady: { waits: false, once: async () => null, readPack: async (_p, size, prog) => { prog(1); return new ArrayBuffer(size) } },
+      atumPieces: { 'index.pck': [['index.pck.00', 64]] },
+      document: { getElementById: (id) => ({ wait, bar, 'bar-fill': fill, say, retry, canvas: {} })[id] ?? null },
+      performance, setInterval, clearInterval, clearTimeout,
+      setTimeout(fn, ms) { if (ms === 5000) { fireWatchdog = fn; return 77 } return setTimeout(fn, ms) },
+      requestAnimationFrame(fn) { fn() },
+      console: { warn() {}, error(e) { throw e } },
+    }
+    ctx.window = ctx
+    runInNewContext(bootScript.replace('$GODOT_CONFIG', JSON.stringify({ executable: 'index', fileSizes: { 'index.pck': 64 }, args: [] })), ctx)
+    for (let i = 0; i < 40 && !fireWatchdog; i++) await new Promise((r) => setTimeout(r, 5))
+    assert.ok(fireWatchdog, 'watchdog timer must be armed during warming')
+    assert.equal(retry.hidden, true)
+    fireWatchdog()
+    assert.equal(say.textContent, 'Still loading, please wait or retry.')
+    assert.equal(retry.hidden, false, 'watchdog must reveal retry button')
+    ctx.atumReady()
+  }
+}
+
+console.log('PASS web phone pipeline (lighten, regions, shelf, thin.gd, shell)')
