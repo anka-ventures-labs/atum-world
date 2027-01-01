@@ -21,6 +21,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 2 | Story shell, small parts: what can be done here, marks at the edge of the screen, languages, lesson card | Novino `game/place/spots.gd`, `marks.gd`, `loc.gd`. Wanderlust `story/lesson.gd` | A font with Vietnamese and other letters in `look.gd` | Novino | building |
 | 2a | The arrow for a goal behind the player stays on one side | Novino `marks.gd`, six lines, not public yet | | Novino | open, Novino sends the commit |
 | 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | building |
+| 3a | Phones: fewer WebGL calls, shaders compiled side by side, walls redone less often | Veil `tools/web/renderer.js`, `occlusion.js` on `perf/phone-ladder` (0d57173) | Needs a switch: it reports every shader as compiled, so a broken one is no longer seen on a phone. Measured only in a slowed Chrome: a fight from 23.5 to 32.6 pictures a second | Veil | open, after 3, when Veil has merged it and tried it on an iPhone |
 
 ## A story game from a command
 
@@ -77,7 +78,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open, after 1 |
 | 32 | Mirasa, 526 behind | open, after 1 |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
-| 34 | Quality that follows the device, and touch controls. Veil's `game/pace.gd` and `ui/touch.gd` are the best, and read Veil's game directly, so they need a small seam | open, after 3 |
+| 34 | Quality that follows the device, and touch controls. Veil's `game/pace.gd` and `ui/touch.gd` are the best, and read Veil's game directly, so they need a small seam. Take `pace.gd` from `perf/phone-ladder` or later: the one before stayed at the top quality while a phone fell to 15 pictures a second | open, after 3, when Veil has merged it |
 | 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | open |
 
 ## Last
