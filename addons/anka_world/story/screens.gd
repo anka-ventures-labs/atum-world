@@ -211,7 +211,7 @@ func clear_subtitle(reset_key := true) -> void:
 
 
 func clear_screens() -> void:
-	if presenting: presenting._token = ""
+	if presenting: presenting.cancel()
 	card.drop()
 	if journal.paper: journal.paper.shut()
 	if journal._card: journal._card.drop()
@@ -324,7 +324,7 @@ func dispose() -> void:
 	clear_screens()
 	if presenting:
 		presenting._ways.clear()
-		presenting._token = ""
+		presenting.cancel()
 	presenting = null
 	settings = null
 

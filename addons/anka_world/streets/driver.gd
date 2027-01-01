@@ -258,9 +258,9 @@ func turn_round(opts := {}) -> bool:
 	var cfg := _manoeuvre_opts(opts)
 	if not cfg.has("side") and traffic != null and traffic.net != null:
 		cfg["side"] = traffic.net.side
-	_begin_manoeuvre()
-	manoeuvre.turn_round(pose, cfg)
-	return manoeuvre.active() or manoeuvre.state == Manoeuvre.State.DONE
+	var turn := _begin_manoeuvre()
+	turn.turn_round(pose, cfg)
+	return turn.active() or turn.state == Manoeuvre.State.DONE
 
 
 ## Drives into a parking bay (nose-in, reverse-in, angled or parallel).
@@ -268,9 +268,9 @@ func park_in_bay(bay: Transform3D, opts := {}) -> bool:
 	if ground == null: return false
 	if _stops_for(park_in_bay.bind(bay, opts)): return true
 	var cfg := _manoeuvre_opts(opts)
-	_begin_manoeuvre()
-	manoeuvre.park_in(pose, bay, cfg)
-	return manoeuvre.active() or manoeuvre.state == Manoeuvre.State.DONE
+	var turn := _begin_manoeuvre()
+	turn.park_in(pose, bay, cfg)
+	return turn.active() or turn.state == Manoeuvre.State.DONE
 
 
 ## Drives out of a bay onto an aisle or lane exit pose.
@@ -278,12 +278,12 @@ func leave_bay(exit: Transform3D, opts := {}) -> bool:
 	if ground == null: return false
 	if _stops_for(leave_bay.bind(exit, opts)): return true
 	var cfg := _manoeuvre_opts(opts)
-	_begin_manoeuvre()
-	manoeuvre.leave_bay(pose, exit, cfg)
-	return manoeuvre.active() or manoeuvre.state == Manoeuvre.State.DONE
+	var turn := _begin_manoeuvre()
+	turn.leave_bay(pose, exit, cfg)
+	return turn.active() or turn.state == Manoeuvre.State.DONE
 
 
-func _begin_manoeuvre() -> void:
+func _begin_manoeuvre() -> Manoeuvre:
 	release()
 	manoeuvre = Manoeuvre.new({
 		"length": kind.length,
@@ -291,8 +291,25 @@ func _begin_manoeuvre() -> void:
 		"axles": kind.axles,
 		"max_steer": drive.car.turn,
 	})
-	manoeuvre.finished.connect(func(ok: bool, why: String) -> void:
-		manoeuvre_finished.emit(ok, why))
+	manoeuvre.finished.connect(_turn_ended, CONNECT_ONE_SHOT)
+	return manoeuvre
+
+
+func _follow_turn() -> void:
+	pose = manoeuvre.flat_pose
+	drive.speed = manoeuvre.speed
+	drive.heading = pose.basis.get_euler().y
+	drive.slide = 0.0
+	drive.steer = manoeuvre.steer
+	wheel_angle = manoeuvre.wheel_angle
+
+
+func _turn_ended(ok: bool, why: String) -> void:
+	# The listener can place the car or start another turn before step() returns.
+	if manoeuvre != null:
+		_follow_turn()
+		manoeuvre = null
+	manoeuvre_finished.emit(ok, why)
 
 
 func _manoeuvre_opts(opts: Dictionary) -> Dictionary:
@@ -551,15 +568,9 @@ func step(dt: float, pedal := 0.0, wheel := 0.0, hand := false, wet := 0.0) -> v
 			release()
 			_calm()
 		else:
-			var res := manoeuvre.step(dt, traffic.patience if traffic != null else 0)
-			pose = res.flat_pose
-			drive.speed = res.speed
-			drive.heading = pose.basis.get_euler().y
-			drive.slide = 0.0
-			drive.steer = res.steer
-			wheel_angle = res.wheel_angle
-			if not manoeuvre.active():
-				manoeuvre = null
+			var turn := manoeuvre
+			turn.step(dt, traffic.patience if traffic != null else 0)
+			if manoeuvre == turn: _follow_turn()
 			return
 	if me:
 		if pedal == 0.0 and wheel == 0.0 and not hand:

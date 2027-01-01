@@ -144,7 +144,18 @@ func test_modes_and_interruptions() -> void:
 	v.pitch = 0.9
 	for _k in 60: v.step(dt, state)
 	check(v.pitch <= 0.36, "fight tilt limit respected: %.3f" % v.pitch)
+	state.position = Vector3(127, 0, 0)
 	actor.free()
+	v.step(dt, state)
+	check(v.transform.origin.distance_to(state.position) < 10.0, "A freed subject does not block the supplied camera position")
+	state.erase("subject")
+	var scene := _Scene.new()
+	scene.camera.free()
+	state.cinema = scene
+	state.position.x += 100.0
+	v.step(dt, state)
+	check(v.transform.origin.distance_to(state.position) < 10.0, "A removed cinema camera gives play back immediately")
+	scene.free()
 
 
 func test_narrow_street_swordfight() -> void:

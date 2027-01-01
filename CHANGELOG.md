@@ -1,5 +1,20 @@
 # Change log
 
+## What the review of the second round changed · 2 January 2027
+
+- An older save could remember stops, facts and lessons from the game that was open. A line now starts clean when it reads a slot. An empty scene token cannot hold up the queue.
+  A bad time in a save no longer costs the player the next errand, meeting or piece of news. A damaged list of people or rumours can take new entries again.
+- A late skip could finish the same scene in a newly loaded game. Each showing of the queue now has its own callbacks. The story starter closes the old paper without opening the next card,
+  brings both people back when a conversation is cut short, and resumes without scheduling the same reminder twice. It checks the campaign and the player's position before leaving the live game.
+- A person who leaves the world frees the pipe, the horse or the other hand in a handshake. A rope that comes loose lets its climber fall to the ground.
+  If the horse disappears, the rider can get down at once. If a subject or a film camera disappears, the player's camera carries on.
+- A driver finishes placing the car before telling the game the turn is over. The game can move it again straight away, even when already in the right bay.
+  Putting a bow away and taking it out again no longer loses the next arrow when it hits.
+- Each fault seen first in a failing test. Headless Godot 4.7.2 on Linux, including both ways through the starter. Four turns of 600 pictures took 150–160 µs per walking camera step before
+  and 149–151 after, 274–302 and 272–274 in a fight. Noise on a shared computer. No browser, phone or judgement of the motion here.
+
+The fixes went into Atum World and its story starter.
+
 ## A journal for stories · 2 January 2027
 
 Atum World gained [a journal](addons/anka_world/interface/README.md#the-journal), `interface/journal.gd`: a book that the player opens during a story, with missions, people, papers, a map and lessons. Row 8. Off until a game adds it.
@@ -55,7 +70,7 @@ Moved the remaining build and test helpers from *Veil* (`b904774bf96641cd735c638
 Verified in `tests/play_tools.py` (wired into `tests/run.sh` `light`), `tests/store.py`, `tests/starter.py` and `tests/circles.py`, with hand-injected faults each seen failing: changed engine file, older engine than `places.lock.json`, missing addon file referenced by game code, missing module in export list failing when opening the `.pck`, blank rendered picture rejected by `verify_views.py`, software speed measurement refused, wrong hash in local and `https://` mirror, script parse/type/warning errors, and addon warning ignored in a game. At the merge the linter was run over this repository and told 285 problems. 13 were worth a change and are changed (a value that is
 given none at the start, a type taken from a Variant), the rest were a name used again further down in a function, which is no fault and is no longer asked for (`--warning
 confusable_local_declaration` does), and the scripts that use a script with a fault, now told only when nothing else is. The repository is clean, 681 scripts in 5 s, and `tests/run.sh light` keeps it so. `tests/play_tools.py` passes on a Mac.
-**Unproven:** real game switch in *Veil*, *Novino* and *Mirasa*, and CI `ubuntu-latest` package check (`xvfb` + `mesa-vulkan-drivers`).
+**Unproven:** real game switch in *Veil*, *Novino* and *Mirasa*. The hosted machine installs `xvfb` and `mesa-vulkan-drivers` for the part `light`, and the test skips drawing where they are missing.
 
 What each game can delete after switching:
 - *Veil*: `tools/workshop/lint.sh`, `tools/workshop/draw.sh`, and its hand-maintained `addons/anka_world/*` exclusions in `export_presets.cfg`.

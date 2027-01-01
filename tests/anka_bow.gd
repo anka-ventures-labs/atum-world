@@ -309,6 +309,9 @@ func test_stick_moving_target_pickup_and_wall_between() -> void:
 	# Between-ends wall guard: place thin wall right between archer's eye (z=0) and bow rest (z=-0.65)!
 	var thin_wall := make_phys_box(stage, Vector3(0.0, 1.4, -0.35), Vector3(4.0, 3.0, 0.12))
 	for _i in 2: await physics_frame
+	# Put the bow away and take it back without replacing its flight or ammunition.
+	stage.remove_child(bow)
+	stage.add_child(bow)
 	bow.state = Bow.HOLDING
 	bow.draw = 1.0
 	bow.sway = Vector2.ZERO
@@ -321,6 +324,7 @@ func test_stick_moving_target_pickup_and_wall_between() -> void:
 		if not bow.stuck_arrows.is_empty(): break
 	check(bow.stuck_arrows.size() == 1 and bow.stuck_arrows[0].collider == thin_wall,
 		"arrow passed through wall between eye and bow rest! hit=%s" % [bow.stuck_arrows])
+	check(bow.flying_arrows.is_empty() and bow.flight.shots.is_empty(), "A re-equipped bow retires its arrow on impact")
 	stage.free()
 	await process_frame
 

@@ -979,6 +979,13 @@ func load_slot(slot: String) -> bool:
 	var like := Saves.template(default_hour, def_player, str(manifest.get("title", "game.title")))
 	var data := save_host.read_slot(slot, like)
 	if data.is_empty(): return false
+	var line_data: Variant = data.get("line")
+	var player_data: Variant = data.get("player")
+	var raw_at: Variant = player_data.get("at") if player_data is Dictionary else null
+	if not (line_data is Dictionary) or line_data.is_empty() or (raw_at is Array and raw_at.size() != 3):
+		keep.refuse(slot, Keep.SHUT)
+		notice(loc.saving(keep.trouble))
+		return false
 	restore(data)
 	notice(ui.say("hud.loaded"))
 	return true

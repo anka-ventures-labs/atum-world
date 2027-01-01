@@ -14,6 +14,7 @@ signal unknown(entry: Dictionary)
 var _queue
 var _ways: Dictionary
 var _token := ""
+var _run := 0
 
 
 func _init(queue, ways: Dictionary) -> void:
@@ -27,9 +28,15 @@ func _init(queue, ways: Dictionary) -> void:
 func _queued(_entry) -> void: go_on.call_deferred()
 
 
-## `anew` after a save has been read, when the screens were cleared with `drop()` or `shut()`.
+## Before shutting screens to replace a save. Their callbacks must not advance the old queue.
+func cancel() -> void:
+	_run += 1
+	_token = ""
+
+
+## `anew` after a save has been read, even when the same token is waiting again.
 func go_on(anew := false) -> void:
-	if anew: _token = ""
+	if anew: cancel()
 	var entry: Dictionary = _queue.presentation()
 	# What is on the screen now stays until it is done.
 	if entry.is_empty():
@@ -40,11 +47,11 @@ func go_on(anew := false) -> void:
 	if not _ways.has(entry.kind):
 		unknown.emit(entry)
 		return
-	_ways[entry.kind].call(entry, _done.bind(entry.token))
+	_ways[entry.kind].call(entry, _done.bind(entry.token, _run))
 
 
-func _done(token: String) -> void:
-	if token != _token: return
+func _done(token: String, run: int) -> void:
+	if run != _run or token != _token: return
 	_token = ""
 	_queue.finish(token)
 	go_on()

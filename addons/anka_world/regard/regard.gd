@@ -687,7 +687,7 @@ class Circle extends RefCounted:
 
 	func _init(rules_by_id: Dictionary = {}, state: Dictionary = {}, opts := {}, make := Callable()) -> void:
 		_rules = rules_by_id
-		_state = state
+		rebind(state)
 		_make = make
 		if opts is Dictionary:
 			if opts.get("clock") is Callable:
@@ -742,6 +742,12 @@ class Circle extends RefCounted:
 	func rebind(new_state: Dictionary) -> void:
 		_state = new_state
 		_cache.clear()
+		if _state.has("people") and not _state.people is Dictionary: _state.erase("people")
+		if _state.has("pending") and not _state.pending is Array: _state.erase("pending")
+		# A damaged time must not stop delivery of every later message.
+		if _state.has("pending"):
+			_state.pending = _state.pending.filter(func(row):
+				return row is Dictionary and (row.get("at") is float or row.get("at") is int) and is_finite(row.at))
 
 	## Tells `who` directly: remembers `key` on them, applies optional shifts, and cancels any
 	## pending delayed rumour about `key` bound for `who`. Returns how many rumours were cancelled.
