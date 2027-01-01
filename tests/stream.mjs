@@ -215,8 +215,11 @@ connect(port('--stream-relay'), '127.0.0.1').on('close', () => process.exit()).o
   await serve(join(work, 'starter'))
   const walker = come()
   await on(walker)
+  // The host can be descheduled after announcing readiness. Count two seconds of delivered pictures at 30 fps.
+  const pictures = () => walker.got.filter((g) => g[0] === 1 || g[0] === 2).length
+  const before = pictures()
   walker.say({ key: 'W', down: true })
-  await wait(2)
+  await until(() => pictures() >= before + 60, 'the starter delivers 60 more pictures while walking')
   walker.socket.close()
   await until(() => log.includes('AT '), 'the starter ends')
   const [, at, hour] = /AT (\S+) HOUR (\S+)/.exec(log) ?? []

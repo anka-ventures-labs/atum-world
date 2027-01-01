@@ -1,5 +1,9 @@
 # Change log
 
+## Walking over a busy stream · 1 January 2027
+
+Went into Atum World. The starter stream test now holds the key for 60 delivered pictures at the host's 30 fps, with the existing bounded wait. A busy host had advanced the walker just 5 cm during a two-second wall-clock delay. The stream trial passed with its original distance and clock checks.
+
 ## Shipped bike and palm costs · 1 January 2027
 
 Went into Atum World. The asset audit reads both planting recipes and compares each near and middle mesh with the counts in its book. Six existing bike bodies and three palm files have individual ceilings at their current counts, listed in [the asset guide](assets/README.md). All other files keep the general limits. Negative checks reject growth in a listed file and an over-budget new file. The headless audit passed. Lighter bike bodies remain to be made and checked against the fitted originals. No bike or palm meshes changed.
