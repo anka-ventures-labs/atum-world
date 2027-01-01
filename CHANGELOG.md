@@ -1,5 +1,39 @@
 # Change log
 
+## One step for a person on foot · 2 January 2027
+
+Atum World gained the engine half of [slice 4](docs/plans/one-person.md#slice-4-the-step).
+`People.figure` supplies a still library actor. Give it and fitted clips to `People.Controller.setup`,
+move the −Z root and call `step(dt)` once. On return the bones are final. Visitors still run themselves.
+The gesture table moved beside wrists, with the previous path inheriting it. The only new input to
+`feet.step` is the optional `joining` share after a crowd change.
+
+- Godot 4.7.2, M2. Compared against Novino `6d14387a3fd987d353d53ddd926ccd06e0af8bed`
+  with its original actor, feet, wrists and gestures. A minimal wardrobe figure wrapped the mannequin.
+  A clip provider supplied the fixture library with a walk copy for the required, unused run.
+  Seed 1341321469, 600 steps at 60 Hz per size, walk, quarter turn, stand, look, wave, hold,
+  talk and point. All 75,600 figure-relative bone positions and bases matched exactly.
+- Front and side at 16 moments on the taller mannequin, neutral material and game shoe shadows hidden.
+  Old and new pixels matched in Forward+ and in Compatibility. The feet alternated, the body turned
+  through profile and the raised right hand rocked and came down. The clip has no arm swing.
+- Headless CPU cost for one talking figure, with shoe shadows on both via a temporary game subclass,
+  two old/new/new/old rounds of 2,400 steps each run after warmup. Before 0.175–0.300 ms per step,
+  after 0.180–0.280 ms. Both drifted up together. No clear difference.
+- `tests/anka_person_walk.gd` on sizes 0.8 and 1.1 at 20, 60 and 144 Hz under a turned parent.
+  Flat and 4% uphill, 12 m in ten seconds, 9.958–10.031 strides, max bearing slide 0.271 mm.
+  At all 24 phases the first step after `goes_on` stayed within 11.429 mm of a separately sampled
+  distant clip. Peak slide over the next 0.2 s was 1.713 mm. The complete pose at `skeleton_updated`
+  equalled the pose on return, with palm error below 0.001 mm. Picture, gestures and module checks passed.
+- Faults injected and removed. Two steps per tick produced 11.802–13.730 strides. Moving late missed
+  the first walk tick at all rates. Dropping the half turn gave a toe dot of −0.956. Omitting pose
+  reset bent the back by 0.243–1.765 rad. Ignoring the incoming phase missed by up to 635 mm.
+  Blending whole leg poses failed 133 handoffs. A late contact solver changed bones even when the
+  palm stayed put. Returning the wrist missed the palm by 68–88 mm. Solving with poses off and
+  leaving a held sit frozen after release also failed.
+- The game still owns its wardrobe, clips, shoe shadows, words and caller migration. Compare again
+  after release seven for the tray and table changes. No game build, private assets, actual crowd swap,
+  phone/WebGL timing or independent review here.
+
 ## Somebody who is hit may face -Z · 2 January 2027
 
 - `reacting/body.gd` takes the front of its character as a last argument, `Vector3.BACK` unless said. It decides two things: which way a walker turns, and whether the clip plays forwards. Old callers change nothing.

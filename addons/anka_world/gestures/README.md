@@ -65,7 +65,7 @@ The original Microsoft Rocketbox figures and their right-hand skeletons supply t
 
 ## Keyed gestures
 
-`play.gd` holds everyday keyed gestures authored once for a 1.8 m reference body (`WROTE`) in +X left, +Y up, +Z ahead coordinates, and interpolates positions, directions, scalars and `people/wrists.gd` finger shapes smoothly between keys.
+`play.gd` extends [the shared player](../people/gestures.gd) so the person and callers here use the same table without a circular dependency. It holds everyday keyed gestures authored once for a 1.8 m reference body (`WROTE`) in +X left, +Y up, +Z ahead coordinates, and interpolates positions, directions, scalars and `people/wrists.gd` finger shapes smoothly between keys.
 
 ```gdscript
 const Play := preload("res://addons/anka_world/gestures/play.gd")

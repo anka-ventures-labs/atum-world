@@ -289,6 +289,18 @@ func spawn(look: Dictionary) -> Controller:
 	return Controller.new(figure)
 
 
+## A +Z body for a host that supplies its own poses. Keep the rig, clothes and clips,
+## but leave the actor's animation, blinking and late contact solver switched off.
+func figure(look: Dictionary) -> Actor:
+	var body := person(look)
+	if not body: return null
+	body.player.stop()
+	# Godot enables _process on first entry, even if stopped before add_child.
+	body.ready.connect(body.set_process.bind(false), CONNECT_ONE_SHOT)
+	body.rig.get_node("Contacts").active = false
+	return body
+
+
 func _person(look: Dictionary) -> Actor:
 	for word in look:
 		if not word in WORDS: push_warning("A person's description does not know \"%s\"" % word)
