@@ -264,6 +264,7 @@ func _test_live_keyboard_and_save_reload(saves: String, branch: String) -> void:
 	check(scene.walker.body.distance_to(start_pos) > 0.25 and scene.moved, "Synthetic keyboard W moves the player")
 
 	# Move beside Linh and press E to start Cinema.talk.
+	var before_talk: Dictionary = scene.snapshot()
 	scene.walker.place(scene.cast_nodes["linh"].position + Vector3(0, 0, 1.0))
 	scene.player.position = scene.walker.body
 	scene.step_world(0.05)
@@ -272,6 +273,19 @@ func _test_live_keyboard_and_save_reload(saves: String, branch: String) -> void:
 	scene.step_world(0.05)
 	await process_frame
 	check(scene.cinema.playing(), "Pressing E beside Linh starts Cinema.talk")
+	check(scene.keep.write("2", {"clock": {"day": 99, "hour": 8.0}}), "Wrote a slot without a campaign")
+	check(not scene.load_slot("2") and scene.cinema.playing() and scene.clock.day == 0,
+		"A slot without a campaign cannot overwrite the live story")
+	var torn := before_talk.duplicate(true)
+	torn.player.at = [1.0]
+	check(scene.keep.write("3", torn) and not scene.load_slot("3") and scene.cinema.playing(),
+		"A truncated player position cannot displace a live conversation")
+	var in_talk: Dictionary = scene.snapshot()
+	scene.restore(before_talk)
+	check(scene.player.visible and scene.cast_nodes.linh.visible and not scene.cinema.playing(),
+		"Loading a walk during a conversation brings both walkers back")
+	scene.restore(in_talk)
+	check(scene.cinema.playing(), "Loading mid-conversation shows the pending scene")
 
 	# Advance and hurry through the conversation with Space.
 	for i in 20: scene.step_world(0.05)
@@ -302,6 +316,7 @@ func _test_live_keyboard_and_save_reload(saves: String, branch: String) -> void:
 	await process_frame
 	check(scene.line.has_fact("chose." + branch), "Reloaded save remembered choice '%s'" % branch)
 	check(scene.line.current_step().get("id", "") == "check_spot", "Reloaded save resumed at check_spot")
+	check(scene.line.pending_later().size() == 1, "Loading after the choice keeps only the original reminder")
 
 	# Finish Mission 1: notice board -> paper -> mission card.
 	scene.walker.place(scene.place_point("notice_board"))
@@ -312,6 +327,8 @@ func _test_live_keyboard_and_save_reload(saves: String, branch: String) -> void:
 	scene.step_world(0.05)
 	await process_frame
 	check(scene.paper.is_open(), "Notice board opens Paper screen")
+	scene.restore(scene.snapshot())
+	check(scene.paper.is_open() and scene.card.showing().is_empty(), "Restoring an open paper does not start the next card")
 	scene.paper.shut()
 	await process_frame
 	check(not scene.card.showing().is_empty(), "Mission 1 Complete StoryCard opens")

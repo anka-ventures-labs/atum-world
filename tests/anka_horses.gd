@@ -100,7 +100,8 @@ func run() -> void:
 	test_reins_round_the_neck()
 	test_low_country()
 	test_many_walls()
-	test_boxed_dismount_and_free()
+	test_boxed_dismount_and_free(false)
+	test_boxed_dismount_and_free(true)
 	test_audio_hoof_callback()
 	test_cart()
 	test_road_troop()
@@ -460,7 +461,7 @@ func test_mount_dismount_and_cancel(hz: int) -> void:
 
 # Player always has the upper hand: getting off works even boxed in on both sides,
 # and freeing the mount returns the rider cleanly to standing.
-func test_boxed_dismount_and_free() -> void:
+func test_boxed_dismount_and_free(immediate: bool) -> void:
 	var dt := 1.0 / 60.0
 	var g := Ground.new()
 	g.floors = [{"min_x": -10.0, "max_x": 10.0, "min_z": -10.0, "max_z": 10.0, "y": 0.0}]
@@ -490,11 +491,16 @@ func test_boxed_dismount_and_free() -> void:
 
 	# Mount again, then free the horse mid-ride: rider must return cleanly to feet with no error.
 	rider.mount(-1.0)
+	var boarded_at := p.global_position
 	for _i in 90:
 		m.step(dt)
 		rider.step(dt)
 	check(rider.seated(), "free test: did not mount")
 	m.free()
+	if immediate:
+		rider.dismount_now()
+		check(not rider.active() and not p.seat.is_valid() and p.global_position.is_equal_approx(boarded_at),
+			"Immediate dismount after the horse disappears returns to the boarding spot")
 	rider.step(dt)
 	check(not rider.active() and not p.seat.is_valid(), "free test: rider did not recover after mount freed")
 	p.free()
@@ -562,7 +568,9 @@ func test_cart() -> void:
 	check(creaks[0] >= 3, "cart: creak callback fired %d times" % creaks[0])
 	check(max_bench_err < 0.01, "cart: driver hip error %.2f mm" % (max_bench_err * 1000.0))
 
+	rider.dismount()
 	p.free()
+	check(not rider.active() and not m.halt and m._rider_cap.disabled, "A disappearing driver must release the stopped horse and rider collision")
 	cart.free()
 	m.free()
 

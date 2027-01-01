@@ -460,6 +460,20 @@ func test_driver_on_the_move_and_dead() -> void:
 	var traffic := Traffic.new()
 	traffic.setup(net, 9)
 	traffic.ground = ground
+	var valet := Driver.new()
+	valet.setup(ground, traffic, {}, {"length": 4.2, "width": 1.8, "axles": 2.6})
+	valet.place(Vector3(1.8, 0, 0), 0.0)
+	var next := Vector3(1.8, 0, -50)
+	var park_again := func(ok_f: bool, _why: String) -> void:
+		if ok_f: valet.place(next, 0.0)
+	valet.manoeuvre_finished.connect(park_again)
+	valet.turn_round({"lane_shift": 3.6, "reach": 0.65})
+	for _i in 2400:
+		valet.step(1.0 / 60.0)
+		if not valet.manoeuvring(): break
+	check(valet.pose.origin == next, "A finished turn cannot overwrite a placement made by its listener")
+	check(valet.park_in_bay(valet.pose), "A bay already reached can hand control back inside the signal")
+	valet.manoeuvre_finished.disconnect(park_again)
 	for hz: float in [20.0, 60.0]:
 		for way: float in [15.0, -3.0]:
 			var driver := Driver.new()

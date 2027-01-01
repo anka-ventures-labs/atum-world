@@ -793,15 +793,16 @@ func restore(from: Dictionary) -> void:
 		for raw in from.meetings:
 			if not (raw is Dictionary) or not raw.has("who") or not raw.has("place") or not raw.has("at"):
 				continue
-			var order := int(raw.get("order", _seq))
+			if not (raw.at is int or raw.at is float) or not is_finite(raw.at): continue
+			var order := int(raw.order) if raw.get("order") is int or raw.get("order") is float else _seq
 			_meetings.append({
 				"id": str(raw.get("id", "%s@%s#%d" % [str(raw.who), str(raw.place), order])),
 				"who": str(raw.who),
 				"place": str(raw.place),
 				"at": float(raw.at),
-				"early": float(raw.get("early", default_early)),
-				"grace": float(raw.get("grace", default_grace)),
-				"late": float(raw.get("late", default_late)),
+				"early": _window(raw.get("early"), default_early),
+				"grace": _window(raw.get("grace"), default_grace),
+				"late": _window(raw.get("late"), default_late),
 				"do": (raw.get("do", []) as Array).duplicate(true) if raw.get("do") is Array else [],
 				"on_attend": (raw.get("on_attend", []) as Array).duplicate(true) if raw.get("on_attend") is Array else [],
 				"on_late": (raw.get("on_late", []) as Array).duplicate(true) if raw.get("on_late") is Array else [],
@@ -814,5 +815,9 @@ func restore(from: Dictionary) -> void:
 	if from.get("last_place") is Dictionary:
 		for k in from.last_place:
 			_last_place[str(k)] = str(from.last_place[k])
-	if from.has("seq"):
+	if from.get("seq") is int or from.get("seq") is float:
 		_seq = maxi(_seq, int(from.seq))
+
+
+static func _window(value, fallback: float) -> float:
+	return maxf(0.0, value) if (value is float or value is int) and is_finite(value) else fallback
