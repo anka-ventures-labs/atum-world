@@ -65,7 +65,7 @@ else
 fi
 fi
 if part picture; then
-for test in prints shutter; do
+for test in prints shutter story_shell; do
   "${GODOT:-godot}" --headless --path . --quit-after 60 --script "tests/anka_$test.gd" -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
   cat "$log"
   grep -qi "^ANKA $test OK" "$log"
