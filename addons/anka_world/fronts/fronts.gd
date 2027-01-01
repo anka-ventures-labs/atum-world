@@ -72,6 +72,8 @@ var _task := -1
 ## What tools/fronts/beside.py wrote for these records, before setup(): how far the neighbours of each strip stand out before it. A wall past `shade` gets their shadow then.
 var beside := PackedByteArray()
 var _trades := PackedStringArray()
+# Those of them that have whole rooms, in the order of the pictures.
+var _roomy := PackedStringArray()
 var _more: Array[ShaderMaterial] = []
 var _loading: Dictionary
 var _shaded := Vector3.INF
@@ -490,10 +492,31 @@ func _rooms(folder: String) -> void:
 		scenes[i] = book.kinds.find(_trades[i])
 		var up: Array = UPPER.get(_trades[i], ["plain", 2])
 		uppers[i] = maxi(over.find(up[0]), 0) + 4 * int(up[1])
+	_roomy = PackedStringArray(book.kinds)
 	tell("anka_front_rooms", layers)
 	tell("anka_front_scene", scenes)
 	tell("anka_front_upper", uppers)
 	tell("anka_front_rooms_at", Vector3i(book.kinds.size(), book.kinds.size() * 3, book.kinds.size() * 3 + over.size()))
+
+
+## People with faces in the rooms of goods(), after it. Those are drawn with a coarse crowd at 160 pixels a metre, which is enough across a road and not from the footway. `folder` holds for
+## every kind of room KIND.near.bin and KIND.mid.bin, WebP with nothing round what stands there, 4.8 by 2.4 m like those of recipes/goods/rooms.py but of any size, all alike: the rows 1.5 and
+## 3.2 m behind the pane. They are looked up in place of the others, so they cost their memory and no time. Says whether it took them: not if one is missing, nor on a plain look.
+func guests(folder: String) -> bool:
+	if plain or _roomy.is_empty(): return false
+	var paths := []
+	for kind in _roomy: paths.append_array([folder.path_join(kind + ".near.bin"), folder.path_join(kind + ".mid.bin")])
+	if not paths.all(FileAccess.file_exists): return false
+	var layers := Pictures.layers(paths, func(): return paths.map(func(path):
+		var image := Image.new()
+		if image.load_webp_from_buffer(FileAccess.get_file_as_bytes(path)) != OK: return null
+		image.convert(Image.FORMAT_RGBA8)
+		image.generate_mipmaps()
+		return image))
+	if layers == null: return false
+	tell("anka_front_guests", layers)
+	tell("anka_front_guests_kinds", _roomy.size())
+	return true
 
 
 ## How far years and rain show on the walls (0 to 1, a wet city up to 2), by a picture of streaks from an edge above. Dirty feet and streaks under roofs need the

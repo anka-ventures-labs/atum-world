@@ -324,6 +324,11 @@ uniform int anka_front_eats = 0;
 // hangs from the ceiling, two in a picture: alpha 1 shines. x: how many kinds, 0 for none, y: the first picture of those over 2.4 m, z: the first of those that hang.
 uniform sampler2DArray anka_front_rooms : source_color, filter_linear_mipmap, repeat_disable;
 uniform ivec3 anka_front_rooms_at = ivec3(0);
+#ifndef ANKA_PLAIN
+// Finer pictures of the two rows with people in them, twice as many pixels a metre, that a place brings itself: fronts.gd, guests. How many kinds of room have them.
+uniform sampler2DArray anka_front_guests : source_color, filter_linear_mipmap, repeat_disable;
+uniform int anka_front_guests_kinds = 0;
+#endif
 // For each trade: which kind of room it is, below zero for shelves, and what is over its head: the picture over 2.4 m, and four times that of what hangs.
 uniform int anka_front_scene[16];
 uniform int anka_front_upper[16];
@@ -734,7 +739,12 @@ vec3 anka_shop(vec2 p, vec3 d, vec3 size, float seed, float share, float shelves
 				float u = anka_room_along(q.x, size.x, fract(turned * (hangs ? 1.0 : 5.0) + float(i) * 0.37), whole);
 				if (whole < 0.5) continue;
 				float v = hangs ? (float((upper >> 2) & 1) + down / 1.2) * 0.5 : 1.0 - q.y / 2.4;
-				vec4 one = textureLod(anka_front_rooms, vec3(u, v, float(hangs ? anka_front_rooms_at.z + (upper >> 3) : scene * 3 + 1 + i / 2)), max(level - 1.0, 0.0));
+				vec4 one;
+#ifndef ANKA_PLAIN
+				if (!hangs && scene < anka_front_guests_kinds) one = textureLod(anka_front_guests, vec3(u, v, float(scene * 2 + i / 2)), max(level, 0.0));
+				else
+#endif
+				one = textureLod(anka_front_rooms, vec3(u, v, float(hangs ? anka_front_rooms_at.z + (upper >> 3) : scene * 3 + 1 + i / 2)), max(level - 1.0, 0.0));
 				if (one.a < 0.42) continue;
 				vec3 there = anka_front_outside * anka_shop_day(size.xy, z) + lamp_ * anka_shop_fall(q, size) * 0.9;
 				if (hangs) return one.rgb * there * 0.9 + (on ? one.rgb * lamp_ * 2.4 * smoothstep(0.82, 0.95, one.a) : vec3(0.0));

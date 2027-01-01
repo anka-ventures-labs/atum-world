@@ -328,8 +328,23 @@ func _initialize():
 			var scenes: PackedInt32Array = street._solid.get_shader_parameter("anka_front_scene")
 			check(scenes[trades[0]] == 1 and scenes[trades[2]] == -1 and scenes[street._trades.find("cafe")] == 0, "The wrong rooms: %s" % scenes)
 			check((int(street._solid.get_shader_parameter("anka_front_eats")) >> 15) & 1 == 1 and scenes[15] == -1 and street._trades.size() < 16, "A sign that names no trade has goods behind it")
+			# Guests come only when all their pictures are there.
+			var guests := ProjectSettings.globalize_path("user://guests")
+			DirAccess.make_dir_recursive_absolute(guests)
+			for file in DirAccess.get_files_at(guests): DirAccess.remove_absolute(guests.path_join(file))
+			var kinds: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/goods/shops/rooms/rooms.json")).kinds
+			check(not street.guests(guests) and street._solid.get_shader_parameter("anka_front_guests_kinds") == null, "Guests without a picture")
+			for i in kinds.size() * 2:
+				var one := Image.create_empty(64, 32, false, Image.FORMAT_RGBA8)
+				FileAccess.open(guests.path_join("%s.%s.bin" % [kinds[i / 2], ["near", "mid"][i % 2]]), FileAccess.WRITE).store_buffer(one.save_webp_to_buffer())
+				if i < kinds.size() * 2 - 1: check(not street.guests(guests), "Guests though some are missing")
+			check(street.guests(guests), "No guests though all are there")
+			for mat in [street._solid, street._clear]:
+				var drawn_: Texture2DArray = mat.get_shader_parameter("anka_front_guests")
+				check(mat.get_shader_parameter("anka_front_guests_kinds") == kinds.size() and drawn_ and drawn_.get_layers() == kinds.size() * 2, "A wall has not heard of the guests")
 			# Where no sign has words, a lot is drawn among those that have shelves.
 			check(int(street._solid.get_shader_parameter("anka_front_goods_kinds")) == street._trades.find("restaurant"), "Rooms among the shelves")
+		else: check(not street.guests("user://guests"), "Guests on a plain look")
 		street.free()
 	names()
 	neighbours(styles, work.path_join("fronts-a"))
