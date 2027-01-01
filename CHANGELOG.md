@@ -1,5 +1,15 @@
 # Change log
 
+## Guests behind shop windows with faces · 1 January 2027
+
+**A place can bring its own people into the rooms behind panes.** Cafés, restaurants, salons and clinics show two rows of guests, drawn at 160 pixels a metre from the coarse crowd. A head is thirty pixels high there, which is enough across a road; from the footway it is a brown oval with black hair. `fronts.guests(folder)` after `goods()` takes finer pictures of the two rows, `KIND.near.bin` and `KIND.mid.bin`, of any size. The walls look them up in place of the coarse ones, at the same two depths, so they still shift against each other and no wall looks up more than before.
+
+They cost memory: eight of 1536 by 768 take 12.6 MB on the card packed by `tools/play/pack.gd`, and 50 MB where nobody has packed them. A picture missing leaves the room as it was, and a `plain` front has neither the pictures nor the room for them in its program, since a browser gives a shader sixteen at the most.
+
+Not done: who stands at the counter on the back wall is still one of the coarse crowd, 5 to 6 m behind the pane. And all shops of a trade have the same guests, turned or shifted.
+
+Went into Atum World: the call, off until a place makes it. The pictures stay with the place. `tests/anka_fronts.gd` asks for guests while pictures are missing, on a plain look, and whether walls and panes have heard of them once all are there. Which guest sits in which shop has to be looked at: without a screen nothing is drawn.
+
 ## No white spots before the leaves on a wet road · 1 January 2027
 
 **Litter can keep out of what is mirrored on the screen.** On a wet road by day every fallen leaf had a white spot before it. The spot is not on the leaf: where a ray of the reflections on the screen passes behind a leaf, it finds nothing there, and the road takes the bare sky in its place. With `finish.litter_last = true` before `dress()` leaves and twigs are drawn after the reflections and write no depth, so no ray meets them. They wear `finish.fallen`, which hears of the same lamps and the same shade as `ware`. A place that gives `ware` numbers of its own gives them to `fallen` too.
