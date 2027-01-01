@@ -140,6 +140,9 @@ func _test_reachability_and_languages(saves: String) -> void:
 	scene.loc.set_language("en")
 	scene.step_world(0.05)
 	check(scene.touch.faults(true).is_empty(), "Touch labels fit in en: %s" % [scene.touch.faults(true)])
+	var lesson_en := scene.loc.t("lesson.move", {}, scene.keys.cap)
+	check(not lesson_en.contains("{move}") and lesson_en.contains("WASD"),
+		"Action cap placeholder resolved in lesson text ('%s')" % lesson_en)
 	var en_mark: String = scene.marks.marks[0].label if scene.marks.marks.size() > 0 else ""
 	scene.loc.set_language("vi")
 	scene.step_world(0.05)

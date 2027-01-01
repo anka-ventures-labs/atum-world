@@ -798,6 +798,9 @@ func _test_rover_extensions_journal_and_touch(data_dir: String, saves_path: Stri
 	await process_frame
 	scene.touch.refresh()
 	scene.loc.set_language("fr")
+	# Lesson action token {move} must resolve via keys.cap, never stay literal "{move}"
+	var tip_fr := scene.ui.say("tip.drive", {}, scene.keys.cap)
+	check(not tip_fr.contains("{move}") and tip_fr.contains("WASD"), "Lesson action placeholder resolved ('%s')" % tip_fr)
 	# No opening hours -> wait button is hidden in touch state
 	scene.step_world(0.05)
 	var wait_btn := scene.touch.buttons.filter(func(b): return b.id == "wait")
@@ -994,7 +997,7 @@ func _test_saves_versioning_junk_and_safe_transitions(data_dir: String, saves_pa
 		"regard": snap.regard.duplicate(true),
 		"schedule": "not_a_dict",
 		"clock": {"day": -5, "hour": NAN},
-		"player": {"at": "corrupt", "yaw": INF},
+		"player": {"at": [NAN, 0.0, 0.0], "yaw": INF},
 		"moved": "yes",
 		"extra": {"battery": "broken"},
 	}
@@ -1002,7 +1005,7 @@ func _test_saves_versioning_junk_and_safe_transitions(data_dir: String, saves_pa
 	check(scene.load_slot("junk"), "Loaded partial-junk save without crashing")
 	check(scene.line.has_fact("freq.low") and scene.regard.person("astrid").bond() == 2,
 		"Partial-junk save kept valid line and regard progress")
-	check(is_finite(scene.clock.hour) and scene.player_position().is_finite() and is_equal_approx(scene.battery, 100.0),
+	check(scene.clock.day >= 0 and is_finite(scene.clock.hour) and scene.player_position().is_finite() and is_equal_approx(scene.battery, 100.0),
 		"Partial-junk save replaced corrupt clock/player/battery with safe defaults")
 
 	# 5. Completely unreadable garbage file returns false and leaves current state intact!

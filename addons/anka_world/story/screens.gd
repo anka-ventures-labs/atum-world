@@ -86,11 +86,13 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 	_sync_fn = cfg.get("sync_layers", Callable())
 	var manifest: Dictionary = cfg.get("manifest", {})
 	var data_root := str(cfg.get("data_root", "res://data"))
-	loc = _make_loc(manifest, data_root)
 	var key_rows := default_keys()
 	var extra_k: Array = cfg.get("extra_keys", [])
 	for row in extra_k: key_rows.append(row)
 	keys = Keys.new(key_rows)
+	var key_ids := {}
+	for row in key_rows: key_ids[str(row.id)] = true
+	loc = _make_loc(manifest, data_root, key_ids)
 
 	var keep = cfg.get("keep")
 	var lang_names := _language_names(manifest, loc.languages)
@@ -389,14 +391,16 @@ func _build_menu(manifest: Dictionary, keep, cfg: Dictionary) -> void:
 	menu.pages = pages
 
 
-static func _make_loc(manifest: Dictionary, data_root: String) -> Loc:
+static func _make_loc(manifest: Dictionary, data_root: String, key_ids := {}) -> Loc:
 	var langs: Array = []
 	for l in manifest.get("languages", []):
 		if l is String and l != "": langs.append(l)
 	if langs.is_empty(): langs = ["en"]
 	var vars_set := {}
 	for v in STANDARD_VARS: vars_set[v] = true
-	for v in manifest.get("placeholders", []): vars_set[str(v)] = true
+	for v in manifest.get("placeholders", []):
+		var pname := str(v)
+		if not key_ids.has(pname): vars_set[pname] = true
 	var tables_cfg: Variant = {}
 	var files: Variant = manifest.get("files", {})
 	var texts_spec: Variant = files.get("texts") if files is Dictionary else null
