@@ -6,6 +6,11 @@ jobs:
   godot:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The parts of tests/run.sh share nothing. On one machine together they came to fourteen and a half minutes.
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [things, streets, picture country, light copies]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,4 +24,4 @@ jobs:
           unzip -q "$RUNNER_TEMP/engine.zip" -d "$RUNNER_TEMP/engine"
           python3 -m pip install --quiet --user --break-system-packages numpy==2.3.5 pillow==11.3.0 embreex==4.4.0.post1 scipy==1.16.3 shapely==2.1.2 mapbox_earcut==2.0.0 meshoptimizer==0.2.30a0 rasterio==1.5.2 pyproj==3.8.0 opencv-python-headless==5.1.0.95
           npm ci --prefix tools/streets --ignore-scripts --no-audit --no-fund
-          GODOT="$RUNNER_TEMP/engine/$file" tests/run.sh
+          GODOT="$RUNNER_TEMP/engine/$file" tests/run.sh ${{ matrix.parts }}

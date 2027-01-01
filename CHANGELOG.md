@@ -6,6 +6,8 @@
 - Five files were changed by both sides. Drivers keep both gifts: `Seated.know` reads them beforehand, a cabin with its own wheel gets a driver without one, and all of it is given back when nobody holds it.
 - Git saw no clash where there was one: in `streets/fleet.gd` both sides had a `_known`, one for what people are made of and one for the numbers of cars. Put together, each redraw forgot the drivers. They are `_people` and `_known` now. `tests/anka_car.gd` found it.
 - `stealth/pursuit.gd` could show a star nobody gave: three stars over 119.9 seconds came out a hair above three and rounded up to four, and a second alert then kept it. 346 of 3,000 search lengths did it. *Novino* had caught it with a clamp of its own and read private fields to do so. The limit is here now, with `recognised(outfit)`, and that clamp can go.
+- [docs/BACKLOG.md](docs/BACKLOG.md) is the one list of what a game solved better than the engine, what moves, and who switches first. It replaces the table under "Not here yet" in the playbook, where parking, charging, people, lakes and lamps were still listed as missing.
+- The checks run their parts on four machines instead of one. Together they had come to fourteen and a half of fifteen minutes.
 
 ## A long coast road, drawn for less and worn by use · 1 January 2027
 

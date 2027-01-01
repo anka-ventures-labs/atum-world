@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 # Six parts that share nothing run beside each other, each in a folder of its own. `tests/run.sh streets` runs one.
+# A new part goes into .github/workflows/native.yml too, which runs them on separate machines.
 parts='picture things streets country light copies'
 if [ -z "${ANKA_PART:-}" ]; then
   for p in "$@"; do

@@ -91,20 +91,11 @@ one: a street full of stand-ins passes. That judgement needs the photographs.
 
 ### Not here yet
 
-These work in Wanderlust (Malibu) and are on their way here. Until a row is gone, do not write a second one from nothing: read the first, and move
-the general part here with the place that needs it. Say so in a pull request first, since several projects build here.
+[docs/BACKLOG.md](docs/BACKLOG.md) lists what a game solved better than the engine, where it is and who switches first. Until a row is gone, do not write a second one from nothing: read the
+first, and move the general part here with the game that needs it. Take the row in a pull request first, since several projects build here.
 
-| Need | Where it works today | What must change on the way |
-| --- | --- | --- |
-| Parking by itself in a bay, turning round in a narrow road, battery and charging (the reversing camera is `vehicles/rear_camera.gd` here) | `godot/malibu/motor.gd`, `road.gd`, `game.gd` | Bays are written into the one road |
-| Ground under shoes baked from any drawn mesh, such as rocks or a pier | `godot/footing.gd` | Rows along one road. `streets/footing.gd` reads a grid, `walking/plant.gd` sets the shoes |
-| People: bodies, clothes, captured clips, sitting, buying, getting in and out | `godot/people.mjs`, `boarding.mjs`, `godot/malibu/people.gd` | Seats and counters are written in the code. The bake needs Node |
-| Café and pier props, wild plants of a dry hillside | `src/assets/trees/`, `godot/malibu/flora.gd`, `waterfront.gd` | Cut for one coast. Street trees and shrubs are here: `tools/planting`, `assets/finish` |
-| Street lamps, wires and roadside of a highway, hills behind a town | `godot/malibu/roadside.gd`, `scenery.gd`, `landscape.gd` | Written along one road |
-| Lakes among streets, fields and villages out to the horizon | `hanoi/game/place/ground.gd`, `delta.gdshader`, `village.gdshader` in Wanderlust | Tones and distances of one delta |
-| Signs, courts and bus stops out of the map | `hanoi/tools/furniture.py`, `furniture_signs.py` | Rules of one country |
-
-Nobody has made street stalls, steps that lead to the very door, flags, or people who buy.
+Here already, though it was listed as missing for long: pulling in beside a road and out again (`streets/parking.gd`), battery and charging (`journey/trip.gd`), people with clothes and clips
+(`people`), lakes among streets (`lagoon`), lamps, wires and roadside (`roadside`, `kerbside`), props of a pier and plants of a dry hillside (`props`, `vegetation`).
 
 ## 1. Define a small playable route
 
