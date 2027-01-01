@@ -1,5 +1,12 @@
 # Change log
 
+
+## Two stops in a browser · 2 January 2027
+
+Wanderlust played its new build in a browser before the release, and it stopped after nine seconds. Both faults are in no headless test of a game, since there nothing is turned for the simple renderer or put away:
+
+- A pack that is put away once all in it is read no longer stops the game when somebody asks for one of its pictures again. Whoever holds the picture has it, and its file is not looked for. Hedges that grow later did so. In `tests/anka_pictures.gd`.
+- A shader with its `render_mode` in one half of an `#if` gets the functions for the browser's colours behind the `#endif`. The dark at the foot of cars, posts and trunks did not compile there, and there was none. In `tests/anka_browser.gd`.
 ## Somebody at arm's length · 2 January 2027
 
 `people/performer.gd` [draws a person who holds up at a metre and a half](addons/anka_world/people/PERFORMER.md), in Forward+ and in a browser: a pictured face that blinks, looks and speaks, hair of single strips, woven clothes that take a dye. `people/player_close.gd` lays one over `player.gd`, which goes on doing all the work. `tools/people/performer.py` makes the packs. Wanderlust has them as the host, as the traveller and at a café.
