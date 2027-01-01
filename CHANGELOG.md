@@ -1,5 +1,9 @@
 # Change log
 
+## Stock car panels after repacking · 1 January 2027
+
+Went into Atum World. The three stock bodies had new triangle counts, so the old guards refused to separate the bonnet, bumper and exhausts or fit the compartment. Rejoined corners to 0.1 mm on each shipped body and matched the connected parts to the bounds of the previous ones. The Model Y bumper paint now occupies six runs. `anka_severe_damage`, `anka_parts10` and `anka_bay11` exercise the splits, repairs and independent wear.
+
 ## Ordered shader fades and grove uploads · 1 January 2027
 
 Went into Atum World. Nineteen fades on water, paving, people, leaves and roadside objects now subtract an ascending smoothstep from one. The widths and endpoints are unchanged. Grove uploads use `Simple.pour`, which passes ordinary transforms through and supplies white for custom rows on the simple renderer. The shader name and position checks passed.
