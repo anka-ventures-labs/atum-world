@@ -58,6 +58,8 @@ get there from `start`, which must be a point where somebody can stand. `setup()
 | `stride.gd` | Momentum, gait, turning and the jump, from Wanderlust. `walker.jump()` starts one, `lift` and `vertical` are its height and rate |
 | `plant.gd` | Shoes of an animated body on uneven ground, by bending the knees |
 | `vault.gd` | A throw from one place to stand to another: over a rail, onto a roof and down |
+| `climb.gd` | Climbing ledges, walls, ladders (any rung spacing & lean), pipes and ropes over `ground.gd` and/or 3D physics, driving `people/controller.gd` via `person.seat` |
+| `rope.gd` | Grappling-hook throw (whirl, fly, bite) and anchored/free-hanging ropes with catenary sag from length, pendulum swing and mid-span obstacle checks |
 
 ## What it takes care of
 
@@ -102,6 +104,31 @@ var sole := ground.sole_at(feet, forward, 0.10)  # bridges narrow expansion join
   - For a single player character inside an already-active physics tick where colliders already match rendered geometry.
   Use `ground.gd` + `surface.gd` when querying two feet of dozens or hundreds of walkers per frame, when running in `_process` or headless tests without a physics world, or when soles must match rendered meshes (slabs, kerbs, stairs, beaches) directly without duplicating them as static physics shapes.
 
+## Climbing, ladders, pipes and ropes (`climb.gd`, `rope.gd`)
+
+`Climb` finds holds from declared climbs (`add_climb`), `walking/ground.gd` `blocks`, and/or Godot 3D physics (`space`), drives any `people/controller.gd` via `person.seat` so hands and feet meet the edge, rung, pipe or live rope, and takes plain numeric inputs (no key names, no absolute heights). `vault.gd` stays for low jumps and vaults.
+
+```gdscript
+const Climb := preload("res://addons/anka_world/walking/climb.gd")
+const Rope := preload("res://addons/anka_world/walking/rope.gd")
+
+var climb := Climb.new(person, ground)
+climb.add_collision_exception_with(player_body)
+climb.add_climb({"kind": "ladder", "id": "house_lad", "at": base, "height": 3.8, "normal": Vector3.BACK, "rung_spacing": 0.29, "lean": 0.1})
+
+var found := climb.find_hold(person.global_position, forward) # {ok, reason, hold}; refusals name why
+if found.ok: climb.start(found.hold, person.global_position, yaw, velocity)
+# Each tick: climb_y [-1, 1], strafe_x [-1, 1], fast [0, 1]
+climb.step(dt, climb_y, strafe_x, fast)
+# Cancel halfway without jumping: climb.cancel() or climb.drop()
+```
+
+- **Refusals and preconditions.** `find_hold()` and `start()` return why a climb was refused (`"busy"`, `"no_hold"`, `"too_high"`, `"too_low"`, `"too_far"`, `"too_steep"`, `"blocked_overhead"`, `"no_room"`, `"wall_in_way"`, `"low_stamina"`, `"occupied"`, `"cooldown"`, `"forbidden"`, `"no_ceiling_room"`, `"rope_obstructed"`, or any string returned by `can_climb`). Supply `allow_hold` to forbid specific surfaces (such as watchtower legs) and share one `registry` dictionary across climbers so two people never share a ladder's rungs.
+- **Ladders, pipes and ledges.** Ladders accept any `rung_spacing` and `lean`, support top and bottom entry, pull up cleanly at the top onto a re-verified landing, and settle all four limbs onto exact rungs when paused. Low-headroom ledges (`1.15–1.78 m`) set `ended_crouched = true`. Cancelling `PULL_UP` or `CLIMB_DOWN` reverses smoothly without a jump; `drop()` pushes clear of the wall and falls safely to the floor below.
+- **Ropes (`rope.gd`).** `Rope.find_anchor()` searches up (checking overhead room to whirl the hook, eaves, and full rope/shoulder clearance) or down over an edge. `rope.throw(anchor, hand_pos)` runs `WHIRLING -> FLYING -> ANCHORED`; `rope.attach(top, bottom, length_m, outward, land, free_hang)` attaches a fixed or free-swinging cliff rope whose sag follows `sqrt(3/8 * (L^2 - d^2))`. `rope.verify_clear()` checks every interior polyline segment against walls.
+- **Cost (Apple M2, Godot 4.7.2 headless, 6 alternating turns):** `Climb` shimmy 9.7–11.0 µs/step (1 wall) and 92.6–112.6 µs/step with 4,001 walls in `ground.blocks` (spatial near-cache within 18 m; 9,481 µs without cache); ladder climb + `people/controller.gd` skeleton pose 81.3–127.9 µs/step; swinging `Rope` + 3D tube mesh rebuild 45.7–48.0 µs/step.
+- **Limits:** Ledge shimmy assumes a planar wall segment (no rounded corners); `Rope` renders a procedural 4-sided tube and iron 3-claw hook (replace or hide via `show_hook = false` for bespoke meshes); mid-air rope-to-rope transfers and camera framing stay in the game. Verified in `tests/anka_climbing.gd` (417 checks across stone courtyard and `-400 m` / `+2000 m` physics cliffs at 20, 60 and 144 Hz; worst rung hand/foot 10.25/0.00 mm, ledge hand 0.54 mm, rope hand 0.75 mm).
+
 ## Costs and limits
 
 - Storeys: a floor or a block with `low` and `high` counts only for feet between those heights, so a room may lie over another and a flight of single steps joins them (`Ground.STOREYS`; `tests/anka_walking.gd` climbs to an invented flat over a shop). Without them floors are level rectangles that do not lie above each other. No ramps. `wayfinder.gd` still sees one storey: it finds ways on the floors it is given, so give it those of the storey somebody stands on.
@@ -119,6 +146,4 @@ doors that swing during the walk.
 
 ## Provenance
 
-`stride.gd` was written for Wanderlust. The rest was written for Mirasa's homes in December 2026. New here: steps between floors, turned blocks
-in the grid, leaving a block, the whole step tested instead of its end, waiting for a door that moves, and a search that ends its share
-of a frame by the clock.
+`stride.gd` was written for Wanderlust. The rest of the walker was written for Mirasa's homes in December 2026. `climb.gd` and `rope.gd` were generalised from Veil `main` (`b904774bf96641cd735c638a4bce5ddfb75e11d7`: `game/player/player.gd` mantle/ladder/rope, `game/player/rope.gd`, `game/watch/climbs.gd`, `people/person.gd` rung alignment), adding ledge hanging/shimmying, arbitrary rung spacing, `ground.blocks` spatial caching, collision exceptions, arbitrary elevations, catenary sag, and bone-accurate `person.seat` contacts.
