@@ -54,6 +54,20 @@ Sitting and boarding remain outside the new root because the actor can move itse
   old/new/new/old order, ranged from 74–90 µs before and 82–84 µs after. No clear difference.
 - No private collection, game pin, phone measurement or in-game motion review. The game-side test
   changes wait for the next pin as described in [the plan](docs/plans/one-person.md#slice-1-one-visitor).
+## Places as packages (`place.package.json` and `tools/play/place.py`) · 2 January 2027
+
+Places can now live in their own lightweight Git repositories (text data in Git, heavy built binaries in `store.py` packs, `CREDITS.md`, no storyline) and be mounted read-only into any number of games under `res://places/<id>/`, replacing ad-hoc unpacking into `game/data/`:
+
+- `tools/play/engine.py`: extracts shared Git pinning helpers (`normalize_repo`, `reader`, `check_ancestor`, `read_tree` batched via `git cat-file --batch`, `scan_files`, `diff_files`) while staying self-contained for standalone `<game>/engine.py` copies.
+- `tools/play/place.py`: `take`, `check`, `drop`, `list` over `place.package.json` (format 1) and `places.lock.json` (version 1). Uses `engine.py` for commit/origin/tree pinning and minimum Atum World ancestry checks (`atum.lock.json`), and `store.py` for verified pack downloads/unpacking. Mounts files read-only (`0444`/`0555`) inside writable directories (`0755`) — measured in Godot 4.7.2 so `--import` writes local `.import`/`.uid` sidecars and `.godot/imported/` cache with zero errors while `check` catches changed, missing, extra (including orphan `.import`), and symlinked files. Idempotent on repeat `take`, stages beside the target and rolls back atomically on failed downloads or interruptions, and refuses path escapes, symlinks, and overwriting unmanaged game directories.
+- Naming decision: the package manifest is named `place.package.json` rather than `place.json` so it never collides with `starter/place/game/data/place.json` (town geography/finish config read by `starter/`, `tools/streets/build.py` and `tools/finish/dress.py`) or Node's `package.json`.
+- `addons/anka_world/place.gd`: small zero-dependency loose helper (`root`, `path`, `manifest`, `merge`, `load_data`) for layering a game's own JSON overrides (locked doors, cast placement) over read-only `res://places/<id>/` data via RFC 7396 JSON Merge Patch without mutating base files.
+- Exports: `tools/play/package_mac.py` now targets named presets (`macOS`, `Web`), adds `--check PRESET [--notices FILE]` for Web export preflight and combined `NOTICES.txt` generation, and tracks custom `credits` paths declared in mounted `place.package.json` files; `starter/place/game/export_presets.cfg` adds `places/*.bin,places/*.txt`; `tools/play/web/{pack,serve}.mjs` handle `.txt` notices cleanly.
+- Docs: added format reference, measured Godot 4.7.2 import notes, "how to take a place" and "how to make a place package from an existing game" to [tools/play/README.md](tools/play/README.md), and a row in [PLAYBOOK.md](PLAYBOOK.md).
+
+Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py` and `starter.py`) across two unlike invented places (one with `store.py` packs + scene/texture/data, one text-only) in two unlike invented games at two different commits, plus real Godot 4.7.2 `--import`, `place.gd` overlays, real Mac `.app` export (`package_mac.py`), real Web export (`tools/play/web/{pack,publish}.mjs`), and four hand-injected faults (changed file, broken download, path with `..`, wrong engine) each confirmed failing.
+
+Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
 
 ## The shader check reads `res://` · 2 January 2027
 

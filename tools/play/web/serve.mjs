@@ -9,7 +9,7 @@ import { createBrotliDecompress } from 'node:zlib'
 import { PIECE, VERSION } from './publish.mjs'
 
 const STREAM_HIGH_WATER_MARK = 256 * 1024
-const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json' }
+const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' }
 
 // "gzip, br;q=0" names br to refuse it, and * stands for whatever is not named.
 export function takes(said = '', kind) {

@@ -6,6 +6,8 @@ Everything around a place: its pin, its tests, its pictures and its app. Python 
 | File | Use |
 | --- | --- |
 | `engine.py` | Lives at the root of a place as a copy. `python3 engine.py update ENGINE SHA` |
+| `place.py` | Pins place packages into a game under `res://places/<id>/` (`places.lock.json`), fetches their `store.py` packs, checks integrity offline, and refuses edits, links or path escapes. See below |
+| `store.py` | Packs large built data outside Git (`put`, `get`, `check`) with SHA-256 verification and immutable `<name>-<sha12>.tar.xz` archives |
 | `try.py` | `sh tools/try.sh` in a place, for whoever has only a clone of it: fetches the engine, makes the place, plays it, brings what is new (`update`), shows it in a browser. After a pull it makes again what is old. See below |
 | `check.py` | `GODOT=... python3 check.py tests/checks.json --together 4`, or `--shard 1/3` on each of three machines |
 | `checks/water.gd` | `{"name": "water", "passed": "^WATER OK"}` in `tests/checks.json`: does the water of the town lie open, or has a sheet of plain land under the streets covered it |
@@ -18,7 +20,7 @@ Everything around a place: its pin, its tests, its pictures and its app. Python 
 | `cost.gd` | `godot --path game --script .../cost.gd -- --only drive-day`: draws and triangles by view and part, and what the game holds in memory against a budget of 3,000 MB |
 | `pack.gd` | `godot --headless --path game --script .../pack.gd`: packs pictures for the graphics card into `data/pictures`, a quarter of their memory. See below |
 | `packed.py` | `python3 packed.py game`: whether that has been done and is still true, in a second. Leaves with 1 if not, for a script that starts the game |
-| `package_mac.py` | `GODOT=... python3 package_mac.py game build/app --version 0.1.0`. Godot packs scripts, scenes, imported files and JSON by itself. Anything else must be in the preset's `include_filter`, and the tool names what is not. `NOTICES.txt` beside the app holds every credit and licence of the game and of Godot: pass both on together |
+| `package_mac.py` | `GODOT=... python3 package_mac.py game build/app --version 0.1.0`, or `--check Web --notices build/web/NOTICES.txt`. Godot packs scripts, scenes, imported files and JSON by itself. Anything else (including mounted place `.bin` files and `CREDITS.md`) must be in the preset's `include_filter`, and the tool names what is not. `NOTICES.txt` beside the app or web export holds every credit and licence of the game, its mounted places and Godot: pass both on together |
 | `godot_notice.gd` | What Godot and the libraries in it ask to be told, as text. `package_mac.py` runs it |
 | `mac_display.gd` | Both settings that a sharp picture on a Retina screen needs. `package_mac.py` runs it |
 | `stream/serve.mjs` | `GODOT=... node stream/serve.mjs GAME --share 75`: the game runs here and is played in a browser elsewhere. See below |
@@ -265,3 +267,102 @@ unsigned constant where needed and puts the original typed value back
 after each draw. It skips incompatible enabled arrays. No extra fields are
 required in a recording. Run `node tests/page.mjs` at the repository root to
 exercise the constant, mismatch and restoration cases.
+
+## Places as packages (`place.package.json` and `place.py`)
+
+A reusable place (streets, terrain, buildings, lighting facts, local assets and credits — no storyline, missions or cast) lives in its own small Git repository with heavy built files stored as `store.py` packs. Games mount it read-only under `res://places/<id>/` and record what they took in `places.lock.json`, instead of unpacking place files into `game/data/` where game edits and place updates collide.
+
+**Why `place.package.json` is not `game/data/place.json`:** `starter/place/game/data/place.json` already holds a town's geographic and finish-pack facts (`latitude`, `finish`, `floors`, `blocks`) read by `starter/place/game/main.gd`, `tools/streets/build.py` and `tools/finish/dress.py`. A place package can be a town that already has `data/place.json`, a road, an authored city or an interior. Giving the root package manifest its own name (`place.package.json`, matching `atum.lock.json` and `places.lock.json`) avoids breaking `starter/` or `tools/streets`, avoids colliding with Node's `package.json`, and avoids having two different `place.json` files inside one place repository.
+
+### Package layout and `place.package.json` (format 1)
+
+```text
+<place-repo>/
+  place.package.json   # package manifest (mounted at res://places/<id>/place.package.json)
+  CREDITS.md           # full source, licence and SHA-256 table (always mounted)
+  store.json           # optional store.py list for heavy built packs
+  data/                # text/JSON data in Git (listed in "holds")
+  assets/              # small place-only assets in Git (listed in "holds")
+  scenes/              # optional scenes in Git (listed in "holds")
+  built/               # heavy built binaries kept out of Git, fetched via store.json
+  sources/             # dev-only raw inputs and build scripts (NOT in "holds")
+  tests/               # dev-only place checks (NOT in "holds")
+```
+
+```json
+{
+ "format": 1,
+ "id": "salt_bay",
+ "holds": ["data", "assets", "scenes"],
+ "engine": "0123456789abcdef0123456789abcdef01234567",
+ "credits": "CREDITS.md",
+ "store": "store.json"
+}
+```
+
+- `format`: `1`. Unknown format numbers are refused.
+- `id`: `[a-z0-9][a-z0-9_-]*` (max 64 chars). Mounts at `res://places/<id>/`.
+- `holds`: relative POSIX paths in Git to mount into a game. Dev-only folders (`sources/`, `tests/`) stay out. `place.package.json` and `credits` are mounted automatically.
+- `engine`: full 40-hex Atum World commit SHA this place requires at minimum. `place.py` verifies `atum.lock.json` equals it or descends from it (`git merge-base --is-ancestor`).
+- `credits`: relative path to a non-empty credits file in the commit (usually `CREDITS.md`).
+- `store` (optional): relative path to a `store.json` in the commit; omit for text-only places. Every pack in that `store.json` is fetched and verified via `store.py` and unpacked into the staged mount before swap. Keep dev-only source packs in a separate file (e.g. `sources/store.json`).
+
+### Read-only mounts, `.import` sidecars and `.godot/imported/` (measured in Godot 4.7.2)
+
+Measured directly with Godot 4.7.2 (`--headless --import` followed by loading a `.tscn`, `.png` and `.json` under `res://places/<id>/`):
+
+- If directories under `res://places/<id>/` are `0555`, Godot `--import` fails with `ERROR: Cannot open file from path '.../swatch.png.import'` even when `.import` already exists, and `load()` fails for imported textures and scenes referencing them.
+- If **files are `0444`** (`0555` for executable `100755`) and **directories are `0755`**, Godot `--import` succeeds with zero errors, writes local `<asset>.import` / `<file>.uid` sidecars beside the read-only files, writes compiled `.ctex`/`.scn`/`.md5` artifacts into the game's writable `res://.godot/imported/`, and scenes, textures, JSON and `.bin` files load cleanly.
+- `place.py` therefore mounts files `0444`/`0555` and directories `0755`, refuses `.import`/`.uid` files inside the place repository itself, and `place.py check` ignores `.import`/`.uid` sidecars only when their source file is tracked in `places.lock.json` (catching orphan `.import` files as `extra`).
+
+### Layering game state over a read-only place
+
+Games never edit files under `res://places/<id>/`. Keep game-specific overrides (locked doors, mission cast, props, tuning) in the game's own folder (e.g. `res://data/overlays/<id>/doors.json`) and merge them at load time with `addons/anka_world/place.gd`:
+
+```gdscript
+const Place := preload("res://addons/anka_world/place.gd")
+var doors := Place.load_data("salt_bay", "data/doors.json", "res://data/overlays/salt_bay/doors.json")
+```
+
+`Place.merge(base, over)` implements RFC 7396 JSON Merge Patch without mutating inputs: dictionaries merge recursively, `null` removes a key, and lists or scalars replace wholesale.
+
+### How to take a place in a game
+
+1. Pin Atum World first so `atum.lock.json` exists at the game root (`python3 engine.py update ENGINE SHA`).
+2. Add `game/places/` to `.gitignore` if the place has heavy `store.py` packs (keep `places.lock.json` in Git).
+3. Mount the place from a clone of the place repository at an exact commit:
+   ```sh
+   python3 atum/tools/play/place.py take ../place-repo FULL_40_HEX_SHA \
+     --branch main --store /path/to/store --engine ../atum-world
+   ```
+   Omit `--store` for text-only places; omit `--engine` when `atum.lock.json` is at the exact commit named in `place.package.json`. Add `--project .` if `project.godot` sits at the repository root instead of `game/`.
+4. Import assets in Godot and check integrity:
+   ```sh
+   "$GODOT" --headless --path game --import
+   python3 atum/tools/play/place.py check
+   ```
+5. Make sure `game/export_presets.cfg` includes `places/*.bin,places/*.txt,*CREDITS.md` (already in `starter/place/game/export_presets.cfg`) and any other non-imported extensions the place carries.
+   - **Mac export:** `GODOT="$GODOT" python3 atum/tools/play/package_mac.py game build/app --version 0.1.0` checks left-out files and writes every mounted place's `CREDITS.md` into `NOTICES.txt`.
+   - **Web export:** run `python3 atum/tools/play/package_mac.py game --check Web --notices build/web/NOTICES.txt` before `node atum/tools/play/web/pack.mjs build/web` and `publish.mjs`.
+6. To update later, run `place.py take` with the new commit SHA (taking the same commit again does nothing when nothing changed; a broken download or interruption leaves the old mount whole). To remove a place cleanly: `python3 atum/tools/play/place.py drop ID`.
+
+### How to make a place package from an existing game
+
+Use this sequence when splitting a built place (for example a ~190 MB town) out of an existing game repository:
+
+1. **Separate place from story.** Inventory every folder in the game and list what belongs to the place (geography, built town/finish/terrain, local place-only assets, `CREDITS.md`, raw rebuild recipes in `sources/`) vs what stays in the game (storyline, missions, dialogue, cast, player/mission vehicles, game UI, saves, story overlays). Keep reference-only or private photos out of Git and out of `store.py` packs.
+2. **Create the place repository** with `data/`, `assets/`, `scenes/` (if any), `built/` (gitignored), `sources/` and `CREDITS.md`. Copy only cleared place files — no `addons/anka_world/`, no `atum/`, no `.import`/`.uid` files, and no story files.
+3. **Pack heavy built directories with `store.py`:**
+   ```sh
+   python3 atum-world/tools/play/store.py put store.json town built/town --store /path/to/store
+   python3 atum-world/tools/play/store.py put store.json pictures built/pictures --store /path/to/store
+   ```
+   Verify `built/` is in `.gitignore` so only `store.json` (hashes and filenames) is committed to Git, keeping the Git repository small (~1–25 MB). Put any dev-only source packs in `sources/store.json`, not root `store.json`.
+4. **Write `place.package.json`** at the root of the place repository with `format: 1`, `id`, `holds` (Git folders to mount, excluding `sources/` and `tests/`), `engine` (the minimum Atum World 40-hex commit the place needs), `credits: "CREDITS.md"`, and `"store": "store.json"` (if it has packs).
+5. **Audit `CREDITS.md`** so every map, survey, scan, font and recording carried in Git or `store.json` has maker, address, date, licence, use and SHA-256. Commit and push the place repository.
+6. **Switch the consumer game:** remove the old unpacked place copies and custom sync scripts, run `place.py take` to mount at `res://places/<id>/`, point loaders at `res://places/<id>/...` (layering game-only data via `addons/anka_world/place.gd`), run `godot --headless --path game --import`, `place.py check`, `package_mac.py --check Web` / Mac build, and compare fixed views before and after.
+
+### Costs and limits
+
+- **Cost:** `place.py check` hashes every mounted file with SHA-256 (milliseconds for small places; ~1–2 s for ~190 MB on SSD). Re-running `place.py take` on the same commit skips staging and pack downloads completely. `engine.read_tree()` batches Git blob reads via `git cat-file --batch`.
+- **Limits:** `place.py` does not clone or `git fetch` repositories over the network (fetch the place and engine clones first, or use a store `https://` URL for packs). It does not unpack partial subsets of packs from one `store.json` (split optional packs into separate places or wait until a second multi-stretch place needs `--pack`). Files inside `res://places/<id>/` are `0444`, so editing them in the Godot editor is blocked by the OS; change the place repository and take a new commit instead.

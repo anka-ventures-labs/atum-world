@@ -160,7 +160,7 @@ export async function pack(folder, options = {}) {
     const to = file + '.br'
     if (!existsSync(to) || statSync(to).mtimeMs !== mtime.getTime()) {
       // Nine for scripts/WASM, five for large binary pieces when --mobile.
-      const isText = file.endsWith('.js') || file.endsWith('.html') || file.endsWith('.json')
+      const isText = file.endsWith('.js') || file.endsWith('.html') || file.endsWith('.json') || file.endsWith('.txt')
       const highRatio = !mobile || isText || file.endsWith('.wasm')
       const out = await squeeze(readFileSync(file), {
         params: {
