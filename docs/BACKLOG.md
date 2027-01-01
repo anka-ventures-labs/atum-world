@@ -45,7 +45,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 14 | Fights | `fighting/` | Novino's host, Wing Chun and props. Veil's grab and disarm | Novino, then Veil | open, after 12 |
 | 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | open, after 12 |
 | 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | open |
-| 17 | How people feel about the player | `regard/regard.gd` | Veil's next step, Novino's meetings by the hour | Novino, Veil: both ignore the shared one | building |
+| 17 | How people feel about the player | `regard/regard.gd` | Veil's next step, Novino's meetings by the hour | Novino, Veil: both ignore the shared one | here. The games have not switched |
 | 18 | Camera that changes between walking, fighting, riding, aiming, talking | `camera/` with Veil `view.gd` | Novino's light on faces at night | Veil | open |
 
 ## World

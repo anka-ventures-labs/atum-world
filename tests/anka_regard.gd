@@ -33,6 +33,7 @@ func _initialize() -> void:
 	test_night_train_crew()
 	test_train_framerate_and_save()
 	test_old_save_compatibility()
+	test_break_and_answers()
 	if ok and checks > 0:
 		print("ANKA REGARD OK, %d checks" % checks)
 	quit(0 if (ok and checks > 0) else 1)
@@ -810,3 +811,22 @@ func test_old_save_compatibility() -> void:
 	check(r.step_id() == "deckhand", "Legacy save resolves named step from bond")
 	var res := r.act("gift", 3, 2, "smoked_eel")
 	check(res.gain == 2 and r.bond() == 5 and r.reasons().size() == 2, "Legacy save upgrades cleanly on first action")
+
+
+# A break ends in the middle of a shift, and a game answers a signal at once.
+func test_break_and_answers() -> void:
+	var sched := Schedule.new({"ines": [
+		{"from": 8, "to": 20, "place": "kiosk"},
+		{"from": 12, "to": 13, "away": true, "priority": 1},
+	]})
+	var nx := sched.next_open("ines", 12.5)
+	check(str(nx.get("place", "")) == "kiosk" and is_equal_approx(float(nx.get("at_hours", -1.0)), 13.0),
+		"next_open finds the end of a break in a shift: " + str(nx))
+	for who in ["a", "b", "c"]: sched.arrange(who, "pier", 10.0, {"now": 1.0, "id": who})
+	var came := []
+	var answer := func(m: Dictionary): came.append(str(m.id) + ":" + str(sched.arrive(str(m.id), "", 10.0).status))
+	sched.meeting_ready.connect(answer)
+	sched.tick(10.0)
+	sched.meeting_ready.disconnect(answer)
+	check(came == ["a:on_time", "b:on_time", "c:on_time"] and sched.meetings().is_empty(),
+		"a game may arrive, cancel or arrange inside a signal: " + str(came))

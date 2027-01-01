@@ -44,6 +44,8 @@ Sitting and boarding remain outside the new root because the actor can move itse
 
 Checked in `tests/anka_regard.gd` (105 checks, wired into `tests/run.sh`) across two invented settings — a fishing village with 7-day market cycles (`Trip` + `Line`) and a night train crew with 4-day over-midnight shifts (custom clock + `Line`) — verified identical at 20, 60 and 144 Hz, across mid-run JSON save/restore and legacy v1 saves, alongside `tests/anka_gameplay.gd`, `tests/anka_line.gd`, `tests/anka_campaign.gd`, `tests/story_check.py` and `tests/circles.py`, with 25 hand-injected faults (all 25 caught).
 
+Read through at the merge, and two faults mended, each seen failing first (now 107 checks): `next_open()` missed the end of a break in the middle of a shift and named the next morning, and a game that answered `meeting_ready` at once, as by `arrive()`, upset the loop that was telling it.
+
 Stays in *Veil* and *Novino*: their own relationship rule tables, localized dialogue/UI formatting of `next_step()` tokens, gift inventories and shops, actor spawning/navigation/seating, and game-specific romance/marriage/jealousy scenes.
 
 ## Gamepad, mouse and rebinding in `interface/keys.gd` · 2 January 2027

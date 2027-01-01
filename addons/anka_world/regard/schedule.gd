@@ -398,16 +398,17 @@ func next_open(who: String, now_h := NAN) -> Dictionary:
 	var start_day := day_of(now)
 	var best_at := INF
 	var best_info := {}
+	var edges := {}
+	for slot: Dictionary in person.slots:
+		edges[fposmod(float(slot.from), p)] = true
+		edges[fposmod(float(slot.to), p)] = true
 	for d_off in range(0, horizon_days):
 		var d := start_day + d_off
 		var day_base := float(d - 1) * p
-		for slot: Dictionary in person.slots:
-			if bool(slot.away) or str(slot.place) == "":
-				continue
-			var cand_h := day_base + fposmod(float(slot.from), p)
-			if cand_h <= now + 1e-6:
-				continue
-			if cand_h >= best_at:
+		# Somebody appears when a slot begins, and when one that hid another ends.
+		for edge: float in edges:
+			var cand_h := day_base + edge
+			if cand_h <= now + 1e-6 or cand_h >= best_at:
 				continue
 			# Verify this slot actually wins at `cand_h` (e.g. not shadowed by higher-priority away slot).
 			var winning := _scheduled_slot(who, cand_h + 1e-4)
@@ -601,6 +602,13 @@ func _apply_results(lines: Array) -> void:
 		apply.call(lines)
 
 
+func _slot_of(meeting: Dictionary) -> int:
+	for i in _meetings.size():
+		if is_same(_meetings[i], meeting):
+			return i
+	return -1
+
+
 ## Player arrives for an arranged meeting (by person ID or meeting ID).
 ## Returns `{ok, status: "on_time"|"late"|"early"|"stood_up"|"claimed"|"none", late_by?, wait_hours?, do?, meeting?}`.
 func arrive(who_or_id: String, place := "", now_h := NAN) -> Dictionary:
@@ -655,54 +663,38 @@ func cancel_meeting(who_or_id: String, reason := "cancelled") -> bool:
 ## and emits `moved` whenever any person's effective place changes.
 func tick(now_h := NAN) -> void:
 	var now := _resolve_now(now_h)
-	# Process meetings in chronological order so outcomes are deterministic across step sizes.
-	var indices := range(_meetings.size())
-	indices.sort_custom(func(a: int, b: int) -> bool:
-		var ma: Dictionary = _meetings[a]
-		var mb: Dictionary = _meetings[b]
-		if not is_equal_approx(float(ma.at), float(mb.at)):
-			return float(ma.at) < float(mb.at)
-		return int(ma.order) < int(mb.order))
-	var to_remove := {}
-	for i: int in indices:
-		var m: Dictionary = _meetings[i]
+	# In the order of their hours, so that the outcome does not hang on the size of a step. Over a copy, and each
+	# asked for again: whoever hears a signal may arrive, cancel or arrange at once.
+	var due := _meetings.duplicate()
+	due.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a.at), float(b.at)):
+			return float(a.at) < float(b.at)
+		return int(a.order) < int(b.order))
+	for m: Dictionary in due:
+		if _slot_of(m) < 0:
+			continue
 		var who := str(m.who)
 		var start_h := float(m.at) - float(m.early)
 		var grace_end := float(m.at) + float(m.grace)
 		var late_end := grace_end + float(m.late)
-		if _claims.has(who) and now >= start_h - 1e-6:
-			to_remove[i] = {"kind": "yield", "owner": str(_claims[who].owner)}
+		if now < start_h - 1e-6:
+			continue
+		if _claims.has(who):
+			_meetings.remove_at(_slot_of(m))
+			meeting_yielded.emit(m.duplicate(true), str(_claims[who].owner))
 			continue
 		if now > late_end + 1e-6:
 			m["status"] = "stood_up"
-			to_remove[i] = {"kind": "stood_up"}
+			_meetings.remove_at(_slot_of(m))
+			meeting_stood_up.emit(m.duplicate(true))
+			_apply_results(m.on_stood_up)
 			continue
-		if now > grace_end + 1e-6 and float(m.late) > 0.0:
-			if str(m.status) == "scheduled":
-				m["status"] = "waiting"
-				meeting_ready.emit(m.duplicate(true))
-			if str(m.status) != "late":
-				m["status"] = "late"
-				meeting_late.emit(m.duplicate(true))
-		elif now >= start_h - 1e-6:
-			if str(m.status) == "scheduled":
-				m["status"] = "waiting"
-				meeting_ready.emit(m.duplicate(true))
-	if not to_remove.is_empty():
-		var events := []
-		for i in range(_meetings.size() - 1, -1, -1):
-			if not to_remove.has(i):
-				continue
-			var m: Dictionary = _meetings[i]
-			_meetings.remove_at(i)
-			events.push_front({"m": m, "info": to_remove[i]})
-		for ev: Dictionary in events:
-			var m: Dictionary = ev.m
-			if str(ev.info.kind) == "yield":
-				meeting_yielded.emit(m.duplicate(true), str(ev.info.owner))
-			else:
-				meeting_stood_up.emit(m.duplicate(true))
-				_apply_results(m.on_stood_up)
+		if str(m.status) == "scheduled":
+			m["status"] = "waiting"
+			meeting_ready.emit(m.duplicate(true))
+		if _slot_of(m) >= 0 and now > grace_end + 1e-6 and float(m.late) > 0.0 and str(m.status) != "late":
+			m["status"] = "late"
+			meeting_late.emit(m.duplicate(true))
 
 	# Emit `moved` when any tracked person changes their current place.
 	var tracked := {}
