@@ -6,6 +6,7 @@ extends RefCounted
 ## until Novino switches to Atum World's built-in settings.
 
 const FIELD_INC := "res://addons/anka_world/environment/field.gdshaderinc"
+const FRONT_INC := "res://addons/anka_world/fronts/front.gdshaderinc"
 const CELL_SHADER := "res://addons/anka_world/fronts/cell.gdshader"
 const SHELL_SHADER := "res://addons/anka_world/fronts/shell.gdshader"
 const POOL_SHADER := "res://addons/anka_world/roadside/pool.gdshader"
@@ -25,9 +26,15 @@ const ANCHORS := {
 		"		field = mix(field, near, reach.x);\n	}\n	return field;",
 		"	field.x = mix(field.x, min(field.x / anka_field_foot, 1.0), side);\n	float over = mix(max(field.z, 0.5), mix(2.5, 0.6, smoothstep(0.2, 0.6, field.x)), side);\n	float lift = clamp((world.y - field.w) / over, 0.0, 1.0);\n	return vec2(mix(field.x, 1.0, lift * lift), mix(field.y, 1.0, lift));\n}\n\n// The same for a tall plain wall",
 	],
+	FRONT_INC: [
+		"vec3(u, v, float(scene * 2 + i / 2 + 2 * anka_front_guests_kinds * (((beside >> (i / 2)) & 1) % anka_front_guests_sets)))",
+		"clamp(who, 0.01, 0.99)) / vec2(6.0, 2.0)",
+		"	return lamp.rgb * lamp.a * anka_front_show * step(d, w) * wide / w;",
+	],
 	CELL_SHADER: [
 		"AO *= anka_field_wall(v_world, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz).x;",
 		"METALLIC = 1.0;",
+		"EMISSION = lamp.rgb * lamp.a * anka_front_show;",
 	],
 	SHELL_SHADER: [
 		"AO *= anka_field_wall(world, wall_out).x;",

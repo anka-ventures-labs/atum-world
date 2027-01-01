@@ -59,11 +59,20 @@ float anka_stripe(float x, float step_, float wide, float pixel) {
 }
 
 // Light of a strip `wide` metres across whose edge lies `d` metres away. Seen from afar it is thinner than a pixel and keeps its strength.
+#ifdef ANKA_CALM_STRIPS
+uniform float anka_front_strip_near = 1.9;
+#endif
 vec3 anka_line(float d, float wide, float pixel, int palette) {
 	if (wide <= 0.0 || anka_front_show <= 0.0) return vec3(0.0);
 	vec4 lamp = texelFetch(anka_front_paint, ivec2(19, palette), 0);
 	float w = max(wide, pixel * 1.1);
+#ifdef ANKA_CALM_STRIPS
+	float ls_u = d / w * 2.0 - 1.0;
+	float ls_round = mix(1.0, 0.3 + 0.7 * sqrt(max(1.0 - ls_u * ls_u, 0.0)), 1.0 - smoothstep(0.1, 0.3, pixel / wide));
+	return lamp.rgb * mix(min(lamp.a, anka_front_strip_near), lamp.a, smoothstep(0.03, 0.3, pixel)) * ls_round * anka_front_show * step(d, w) * wide / w;
+#else
 	return lamp.rgb * lamp.a * anka_front_show * step(d, w) * wide / w;
+#endif
 }
 
 // Points of light on a glass front, every second row half a step aside. `m` metres along the wall and up.
@@ -795,6 +804,49 @@ vec3 anka_shop_floor(vec3 at, vec3 d, vec3 size, vec3 light, vec3 lamp, float se
 }
 #endif
 
+#if defined(ANKA_ROOMS) && defined(ANKA_LIVING_GUESTS)
+// Hold a pose for several seconds, then transition within ~1.1 s to an independent next pose (-1..1).
+float anka_pose(vec2 g_who, float g_every) {
+	float g_t = TIME / g_every + 57.0 * anka_dice(g_who + 0.7);
+	float g_i = floor(g_t);
+	return 2.0 * mix(anka_dice(g_who + mod(g_i, 512.0) * 1.31), anka_dice(g_who + mod(g_i + 1.0, 512.0) * 1.31), smoothstep(0.0, 1.1 / g_every, fract(g_t))) - 1.0;
+}
+
+// Shift UV around one guest's head, torso and hands while leaving tables, chairs and plants still.
+vec2 anka_guest(vec2 g_uv, vec2 g_large, vec3 g_head, vec2 g_who) {
+	vec2 g_q = (g_uv - g_head.xy) * vec2(g_large.x, -g_large.y);
+	if (g_head.z < 0.0 || abs(g_q.x) > 0.4 || g_q.y > 0.3 || g_q.y < -0.8) {
+		return g_uv;
+	}
+	float g_wide = 1.0 - smoothstep(0.2, 0.4, abs(g_q.x));
+	float g_upright = smoothstep(-0.8, -0.05, g_q.y);
+	float g_bow = anka_pose(g_who, 5.3);
+	float g_glance = anka_pose(g_who + 3.1, 3.7);
+	float g_hand = anka_pose(g_who + 7.7, 1.9);
+	vec2 g_from = g_q;
+	g_from.x -= (0.03 * anka_pose(g_who + 5.9, 8.9) + 0.003 * sin(TIME * 1.3 + g_who.x)) * g_upright * g_upright * g_wide;
+	float g_in = 1.0 - smoothstep(0.10, 0.24, length(g_q - vec2(0.0, 0.02)));
+	g_from += g_in * 0.13 * g_bow * vec2(g_q.y + 0.13, -g_q.x);
+	g_from.x -= g_in * 0.022 * g_glance * g_head.z * sqrt(max(1.0 - g_q.x * g_q.x / 0.012, 0.0));
+	g_from.y -= 0.014 * g_hand * g_wide * smoothstep(-0.66, -0.46, g_q.y) * (1.0 - smoothstep(-0.36, -0.2, g_q.y));
+	return g_head.xy + g_from / vec2(g_large.x, -g_large.y);
+}
+
+// Look up the data-driven head table for guest layer `g_row` (4 slots/row, disabled past mip level 2.6).
+vec2 anka_guests_now(vec2 g_uv, int g_row, float g_seed, float g_level) {
+	if (g_level > 2.6 || g_row < 0 || g_row >= anka_front_guest_head_rows) {
+		return g_uv;
+	}
+	for (int g_i = 0; g_i < 4; g_i++) {
+		vec3 g_head = anka_front_guest_heads[g_row * 4 + g_i];
+		if (g_head.z >= 0.0 && abs(g_uv.x - g_head.x) < 0.065) {
+			return anka_guest(g_uv, vec2(4.8, 2.4), g_head, vec2(g_seed * 41.0 + float(g_i) * 9.0, float(g_row)));
+		}
+	}
+	return g_uv;
+}
+#endif
+
 // Shop floors are deep, bright and full of shelves.
 // `pixel`: metres that a pixel covers on the front, for the pictures of goods. `beside`: a number that is the next one in the shop next door, so that not both have the same guests.
 vec3 anka_shop(vec2 p, vec3 d, vec3 size, float seed, float share, float shelves, float pixel, int beside) {
@@ -870,7 +922,14 @@ vec3 anka_shop(vec2 p, vec3 d, vec3 size, float seed, float share, float shelves
 				if (whole < 0.5) continue;
 				float v = hangs ? (float((upper >> 2) & 1) + down / 1.2) * 0.5 : 1.0 - q.y / 2.4;
 				vec4 one;
+#ifdef ANKA_LIVING_GUESTS
+				if (!hangs && scene < anka_front_guests_kinds) {
+					int g_layer = scene * 2 + i / 2 + 2 * anka_front_guests_kinds * (((beside >> (i / 2)) & 1) % anka_front_guests_sets);
+					one = textureLod(anka_front_guests, vec3(anka_guests_now(vec2(u, v), g_layer, seed, level), float(g_layer)), max(level, 0.0));
+				}
+#else
 				if (!hangs && scene < anka_front_guests_kinds) one = textureLod(anka_front_guests, vec3(u, v, float(scene * 2 + i / 2 + 2 * anka_front_guests_kinds * (((beside >> (i / 2)) & 1) % anka_front_guests_sets))), max(level, 0.0));
+#endif
 #ifdef ANKA_SHOPS
 				else one = textureLod(anka_front_rooms, vec3(u, v, float(hangs ? anka_front_rooms_at.z + (upper >> 3) : scene * 3 + 1 + i / 2)), max(level - 1.7, 0.0));
 #else
@@ -890,7 +949,12 @@ vec3 anka_shop(vec2 p, vec3 d, vec3 size, float seed, float share, float shelves
 				vec2 who = (vec2(u, v) - counter.xy) * vec2(6.0, 2.0);
 				if (counter.w > 0.5 && all(greaterThan(who, vec2(0.0))) && all(lessThan(who, vec2(1.0)))) {
 					float n = counter.z + mod(float(beside & 1023), counter.w);
+#ifdef ANKA_LIVING_GUESTS
+					vec2 g_who_uv = level > 2.6 || anka_front_counter_head.z < 0.0 ? who : anka_guest(who, vec2(0.8, 1.2), anka_front_counter_head, vec2(seed * 41.0, n));
+					vec4 one = textureLod(anka_front_guests, vec3((vec2(mod(n, 6.0), floor(n / 6.0)) + clamp(g_who_uv, 0.01, 0.99)) / vec2(6.0, 2.0), float(anka_front_guests_counter)), clamp(level, 0.0, 4.0));
+#else
 					vec4 one = textureLod(anka_front_guests, vec3((vec2(mod(n, 6.0), floor(n / 6.0)) + clamp(who, 0.01, 0.99)) / vec2(6.0, 2.0), float(anka_front_guests_counter)), clamp(level, 0.0, 4.0));
+#endif
 					wall = mix(wall, one.rgb, smoothstep(0.3, 0.7, one.a));
 				}
 			}

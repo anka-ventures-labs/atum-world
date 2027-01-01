@@ -18,8 +18,10 @@ const Paving := preload("res://addons/anka_world/paving/paving.gd")
 const Lawn := preload("res://addons/anka_world/planting/lawn.gd")
 const Tufts := preload("res://addons/anka_world/planting/tufts.gd")
 const Grove := preload("res://addons/anka_world/planting/grove.gd")
+const Fronts := preload("res://addons/anka_world/fronts/fronts.gd")
 const FaceLight := preload("res://addons/anka_world/camera/face_light.gd")
 const Novino := preload("res://tests/fixtures/novino_evening_light.gd")
+const WallsFixture := preload("res://tests/fixtures/novino_walls_and_water.gd")
 
 var failed := false
 
@@ -38,11 +40,15 @@ func _has_uniform(shader: Shader, uniform_name: String) -> bool:
 func _check_anchors() -> void:
 	var errs := Novino.verify_anchors()
 	check(errs.is_empty(), "Novino evening-light anchors broken:\n  " + "\n  ".join(errs))
+	var wall_errs := WallsFixture.verify_anchors()
+	check(wall_errs.is_empty(), "Novino walls-and-water anchors broken:\n  " + "\n  ".join(wall_errs))
 	var patched_pool := Novino.pool_patched()
 	check(patched_pool != null and not patched_pool.get_shader_uniform_list().is_empty(), "Novino patched pool.gdshader failed to compile")
 	# Hand-injected anchor faults must each be caught.
 	var fault_cases := [
 		[Novino.FIELD_INC, "uniform sampler2D anka_field_near :", "uniform sampler2D anka_field_x :"],
+		[Novino.FRONT_INC, "clamp(who, 0.01, 0.99)) / vec2(6.0, 2.0)", "clamp(who, 0.02, 0.98)) / vec2(6.0, 2.0)"],
+		[Novino.CELL_SHADER, "EMISSION = lamp.rgb * lamp.a * anka_front_show;", "EMISSION = lamp.rgb * anka_front_show;"],
 		[Novino.POOL_SHADER, "MODEL_MATRIX[3].xyz, eye)); }", "MODEL_MATRIX[3].xyz)); }"],
 		[Novino.WARE_SHADER, "varying vec3 at;", "varying vec3 p_at;"],
 		[Novino.LAID_SHADER, "AO = anka_field(at).x;", "AO = 1.0;"],
@@ -124,6 +130,14 @@ func _check_defaults_off(place_dir: String) -> void:
 	check(is_equal_approx(fl.throw_range, 3.2), "default face_light throw_range should remain 3.2 m")
 	check(not fl.lamp.visible and not fl.rim.visible, "default face_light lamps should be hidden")
 	fl.free()
+
+	# Default Fronts: living_guests & calm_strips off, unmodified stock shaders
+	var fronts := Fronts.new()
+	root.add_child(fronts)
+	check(not fronts.living_guests and not fronts.calm_strips, "default fronts living_guests/calm_strips should be false")
+	var stock_cell: Shader = load("res://addons/anka_world/fronts/cell.gdshader")
+	check(not _has_uniform(stock_cell, "anka_front_guest_heads") and not _has_uniform(stock_cell, "anka_front_strip_near"), "stock cell.gdshader should not expose living_guests/calm_strips uniforms")
+	fronts.free()
 
 
 func _check_place(place_dir: String, label: String) -> void:
@@ -356,6 +370,36 @@ func _check_place(place_dir: String, label: String) -> void:
 		check(s != null and not s.get_shader_uniform_list().is_empty(), "%s: grove %s failed to compile with rich_foliage" % [label, sh_file])
 	check(Grove.calm_for_speed(0.0) == 1.0 and Grove.calm_for_speed(12.0) < 0.2, "%s: Grove.calm_for_speed out of range" % label)
 	grove.free()
+
+	# 7b. Fronts living_guests (data-driven head table) + calm_strips + light_strip.gdshader
+	var fronts := Fronts.new()
+	root.add_child(fronts)
+	fronts.living_guests = true
+	fronts.calm_strips = true
+	fronts.strip_near = 1.75
+	fronts._solid.shader = fronts._worded("cell")
+	fronts._shell.shader = fronts._worded("shell")
+	fronts._roomy = PackedStringArray(["cafe", "salon"])
+	check(_has_uniform(fronts._solid.shader, "anka_front_strip_near"), "%s: calm_strips uniform missing on cell" % label)
+	check(_has_uniform(fronts._shell.shader, "anka_front_strip_near"), "%s: calm_strips uniform missing on shell" % label)
+	if OS.get_name() != "Web" and RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		check(_has_uniform(fronts._solid.shader, "anka_front_guest_heads") and _has_uniform(fronts._solid.shader, "anka_front_guest_head_rows"), "%s: living_guests uniforms missing on cell" % label)
+	fronts.tell("anka_front_strip_near", fronts.strip_near)
+	check(is_equal_approx(float(fronts._solid.get_shader_parameter("anka_front_strip_near")), 1.75), "%s: strip_near not bound" % label)
+	# Keyed trade format (two sets -> 4 rows for 2 room kinds)
+	fronts._load_guest_heads({
+		"cafe": {"near": [[0.2, 0.45, 1.0]], "mid": [[0.5, 0.4, 0.0]], "near_2": [[0.3, 0.44, 1.0]], "mid_2": [[0.7, 0.38, 1.0]]},
+		"salon": {"near": [[0.25, 0.48, 1.0]], "mid": [], "near_2": [[0.6, 0.42, 0.0]], "mid_2": [[0.8, 0.35, 1.0]]},
+		"counter": [0.51, 0.49, 1.0],
+	}, 2)
+	check(int(fronts._solid.get_shader_parameter("anka_front_guest_head_rows")) == 8, "%s: keyed heads should produce 8 rows for 2 kinds x 2 sets" % label)
+	var loaded_heads: PackedVector3Array = fronts._solid.get_shader_parameter("anka_front_guest_heads")
+	check(loaded_heads.size() == 64 and is_equal_approx(loaded_heads[0].x, 0.2) and loaded_heads[1].z < 0.0, "%s: guest_heads table values mismatch" % label)
+	check(is_equal_approx(Vector3(fronts._solid.get_shader_parameter("anka_front_counter_head")).x, 0.51), "%s: counter_head mismatch" % label)
+	# Standalone exterior light_strip.gdshader
+	var strip_shader: Shader = load("res://addons/anka_world/fronts/light_strip.gdshader")
+	check(strip_shader != null and _has_uniform(strip_shader, "near_cap") and _has_uniform(strip_shader, "segment_length") and _has_uniform(strip_shader, "strength_span"), "%s: light_strip.gdshader uniforms missing" % label)
+	fronts.free()
 
 	# 8. FaceLight wide 60 m warm-key + cool-rim crowd mode (Row 18a)
 	var crowd_root := Node3D.new()
