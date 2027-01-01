@@ -183,9 +183,17 @@ void anka_worked(inout vec3 color, inout vec2 tilt, vec2 p, vec2 size, vec4 hole
 
 // How much is made of relief that is finer than a shadow in the picture, and of any relief past `anka_front_shade`, where cells throw none: thin shadows under ledges and sills and beside
 // pillars, darker corners, pale worn edges, and plaster that no trowel leaves quite flat. 0 for places that were judged without. See fronts.gd, carved().
+#ifdef ANKA_PLAIN
+const float anka_front_carved = 0.0;
+#else
 uniform float anka_front_carved : hint_range(0.0, 2.0) = 0.0;
+#endif
 // Which scan lends its unevenness to all walls, smooth ones too, -1 for none, and its mean green.
+#ifdef ANKA_PLAIN
+const vec2 anka_front_uneven = vec2(-1.0, 1.0);
+#else
 uniform vec2 anka_front_uneven = vec2(-1.0, 1.0);
+#endif
 const float ANKA_OVER[8] = float[8](0.0, 0.08, 0.15, 0.25, 0.4, 0.6, 0.8, 1.1);
 
 // Share of a pixel at `x` that lies between `a` and `b`, metres. A thin shadow fades with distance in place of flickering.
@@ -311,7 +319,11 @@ float anka_shop_fall(vec3 at, vec3 size) {
 
 
 // How far a pane mirrors the houses that really stand there, read from the map of heights in environment/field.gdshaderinc, and not a street that is the same everywhere. 0 to 1.
+#ifdef ANKA_PLAIN
+const float anka_front_mirrors = 0.0;
+#else
 uniform float anka_front_mirrors : hint_range(0.0, 1.0) = 0.0;
+#endif
 
 // What stands where a pane at `world` looks, `way` being where its mirror image comes from. rgb: its light, a: how much of the sky it hides.
 vec4 anka_skyline(vec3 world, vec3 way, float ground) {
@@ -511,7 +523,11 @@ float anka_room_along(float x, float wide, float dice, out float whole) {
 }
 
 // How much more than one drawn curtain is made of a window at home: veils, blinds, two halves that hang as they were left, in the colours that people buy. 0 for places that were judged without.
+#ifdef ANKA_PLAIN
+const float anka_front_dressed = 0.0;
+#else
 uniform float anka_front_dressed : hint_range(0.0, 1.0) = 0.0;
+#endif
 const vec3 CLOTHS[8] = vec3[8](vec3(0.52, 0.505, 0.47), vec3(0.46, 0.41, 0.33), vec3(0.36, 0.30, 0.22), vec3(0.30, 0.30, 0.30), vec3(0.17, 0.16, 0.16), vec3(0.24, 0.30, 0.36), vec3(0.34, 0.37, 0.28), vec3(0.42, 0.22, 0.15));
 
 // What hangs in a window of `size` at `q`, a hand behind the glass. rgb: its cloth, a: how much of the room it hides. Storeys above each other have seeds a golden cut apart, and so never the same.

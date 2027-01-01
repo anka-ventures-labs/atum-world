@@ -8,7 +8,7 @@
 
 **Windows are dressed.** `fronts.homely(1.0)` hangs veils, curtains left half open, blinds with slats and shut curtains, in eight colours, and storeys above each other never have the same. If the sun reaches them, they are lit, as far as the reveal lets it. `homely(1.0, 1.0)` also has panes mirror the houses that really stand there, out of the map of heights (`environment/still.gd`), ten looks at most, and holds back the glare round the sun, which the small picture of the sky smears over whole fronts.
 
-All of this is off until a place asks, and a picture without it is as before. Both shaders have a `light()` of their own now, Lambert and GGX as the engine has them, since only there can the sun be kept out of a part of a wall without its sky.
+All of this is off until a place asks, and a picture without it is as before. A front that is `plain` has none of it in its programs (`ANKA_PLAIN`), whatever is asked for. Both shaders have a `light()` of their own now, Lambert and GGX as the engine has them, since only there can the sun be kept out of a part of a wall without its sky.
 
 Went into Atum World: all of it. What it costs, measured in *Novino*, stands in `addons/anka_world/fronts/README.md`. `tests/beside.py` asks walls turned four ways for their neighbours, `tests/anka_fronts.gd` whether that reaches the cells and whether the wrong file is refused.
 

@@ -108,7 +108,7 @@ fronts.carved(1.0, "plaster")                                      # shadows of 
 fronts.homely(1.0, 1.0)                                            # veils, curtains and blinds, and panes that mirror the houses that stand there
 ```
 
-Both are off unless asked for. `carved` draws no shadow map: each point of a wall asks how far it lies from the edges of its own cell and how far its neighbours stand out. Shadows of things further off, of another house or a tree, come from the
+Both are off unless asked for. With `plain` they are left out of the programs (`ANKA_PLAIN`) and asking does nothing. `carved` draws no shadow map: each point of a wall asks how far it lies from the edges of its own cell and how far its neighbours stand out. Shadows of things further off, of another house or a tree, come from the
 engine's shadows as ever. The mirror of houses needs the materials bound to a map of heights, and shows each house as one colour with rows of windows.
 
 Measured in *Novino* on a MacBook Air M2 by turning each off and on within one run, a window of 2560 by 1440 drawn at half its lines: relief 0.3 to 0.6 ms a picture where walls fill half of it, dressed windows and the mirror of houses

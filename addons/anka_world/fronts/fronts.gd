@@ -46,7 +46,7 @@ var together := false
 var breaks := false
 ## Only sections in here are there, in its own metres: where another town goes on, it has the same houses. Before setup().
 var own := Rect2(-1e9, -1e9, 2e9, 2e9)
-## Without cloths, pots, blinds and bars, for weak hardware. Before setup().
+## Without cloths, pots, blinds and bars, and without what `carved` and `homely` ask for, for weak hardware. Before setup().
 var plain := false
 var index := {}
 var shown := {}
@@ -142,7 +142,7 @@ func _begin(styles: Dictionary, idx_text: String, rec_bytes: PackedByteArray, ro
 	_kinds.clear()
 	bits.add(func():
 		for pair in [[_solid, "cell"], [_clear, "clear"], [_shell, "shell"], [_deck, "deck"]]:
-			pair[0].shader = load(HERE + pair[1] + ".gdshader") if not breaks or pair[1] == "deck" else _holed(pair[1])
+			pair[0].shader = _worded(pair[1]) if pair[1] != "deck" and (breaks or plain) else load(HERE + pair[1] + ".gdshader")
 		_tables(styles, scans)
 		near = near)
 	bits.add(func():
@@ -197,10 +197,11 @@ var _styles := {}
 var _holes := []
 
 
-# The same shader, which leaves out what `open` was told.
-static func _holed(name: String) -> Shader:
+# The same shader, which leaves out what `open` was told, or for a plain front all that `carved` and `homely` ask for: a test that is never true still makes a large program slower.
+func _worded(name: String) -> Shader:
+	var words := "shader_type spatial;" + ("\n#define ANKA_HOLES" if breaks else "") + ("\n#define ANKA_PLAIN" if plain else "")
 	var out := Shader.new()
-	out.code = FileAccess.get_file_as_string(HERE + name + ".gdshader").replace("shader_type spatial;", "shader_type spatial;\n#define ANKA_HOLES").replace("#include \"", "#include \"" + HERE).replace(HERE + "res://", "res://")
+	out.code = FileAccess.get_file_as_string(HERE + name + ".gdshader").replace("shader_type spatial;", words).replace("#include \"", "#include \"" + HERE).replace(HERE + "res://", "res://")
 	return out
 
 

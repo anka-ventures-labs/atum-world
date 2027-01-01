@@ -216,7 +216,8 @@ void fragment() {
 	EMISSION = clamp(mix(vec3(0.0), EMISSION, vec3(equal(EMISSION, EMISSION))), vec3(0.0), vec3(40.0));
 }
 
-// Lambert and GGX as the engine has them, with the sun kept out of what relief shades, and let into what hangs behind glass.
+// Lambert and GGX as the engine has them, with the sun kept out of what relief shades, and let into what hangs behind glass. A plain front has neither.
+#ifndef ANKA_PLAIN
 void light() {
 	float sunny = LIGHT_IS_DIRECTIONAL ? v_sunny : 1.0;
 	float lit = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * sunny;
@@ -226,3 +227,4 @@ void light() {
 	float g = 1.0 - clamp(dot(LIGHT, half_), 0.0, 1.0), f = 0.04 + 0.96 * g * g * g * g * g;
 	SPECULAR_LIGHT += LIGHT_COLOR * lit * (min(a * a / (PI * k * k), 40.0) * f * 0.25 + v_hung / PI);
 }
+#endif

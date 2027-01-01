@@ -206,6 +206,14 @@ func neighbours(styles: Dictionary, folder: String) -> void:
 		fronts.carved(1.0, "a skin that is not there")
 		check(fronts._solid.get_shader_parameter("anka_front_uneven").x == -1.0, "a skin that is not there lends its waves")
 		fronts.free()
+	# A plain front has no relief in its programs at all, and every shader that tests for it knows the word.
+	var bare := Fronts.new()
+	root.add_child(bare)
+	bare.plain = true
+	check(bare.setup(styles, folder), "no records for a plain front")
+	for mat in [bare._solid, bare._clear, bare._shell]: check(mat.shader.code.contains("#define ANKA_PLAIN\n") and not mat.shader.code.contains("ANKA_HOLES\n#define"), "a plain front carries relief")
+	check(not bare._solid.shader.get_shader_uniform_list().any(func(one): return one.name == "anka_front_carved"), "relief is asked for at run time")
+	bare.free()
 
 
 func _initialize():
