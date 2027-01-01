@@ -198,6 +198,8 @@ before. Novino's `shore_people.gd` passes with and without the library.
 
 **Goal.** N `feet.gd` and `wrists.gd` live in the engine. Novino runs on them and looks exactly the same.
 
+**State.** The engine half is built. Both files and `tests/anka_person_contacts.gd` are here, equal to Novino `6d14387a` in every bone over 600 steps. Left: compare again with Novino's `main` after its release seven, then step 3 there.
+
 **Files.** New: `people/feet.gd`, `people/wrists.gd`, `tests/anka_person_contacts.gd`, one entry in `tests/run.sh`.
 In Novino: `feet.gd`, `wrists.gd`.
 
@@ -241,6 +243,8 @@ fight, and compare every bone. They must be equal. Then N `tests/test_actor.gd` 
 ### Slice 3: Words, faces, gestures
 
 **Goal.** What makes Novino's people talk lives in the engine. Novino looks the same.
+
+**State.** The engine half is built. `people/words.gd`, `people/face.gd` and `gestures/play.gd` are here, equal to Novino `6d14387a`. Left: compare again after release seven (tray, table height), then Novino's half.
 
 **Files.** New: `people/words.gd`, `people/face.gd`, `gestures/play.gd`, `tests/anka_person_talk.gd`.
 In Novino: `people/words.gd`, `people/life.gd`, `gestures.gd`.
