@@ -3,13 +3,15 @@
 // slopes guaranteed blocked across its ENTIRE width by solid building boxes.
 // No previous-frame depth, readback, raster resolution or camera lag.
 window.atumHorizon = {
-  create(source) {
+  create(source, options) {
     const [walls, bounds] = JSON.parse(source)
-    const width = 512
+    const mobile = typeof options === 'boolean' ? options : (options?.mobile ?? !!window.atumMobile)
+    const width = (typeof options === 'object' && options?.width) || (mobile ? 256 : 512)
     const ranges = [5, 9, 12, 16, 20, 24, 32, 40, 48, 64, 96, 144, 192]
     const stride = 4 * width
-    const top = new Float64Array(stride * ranges.length)
-    const bottom = new Float64Array(top.length)
+    const BufferType = mobile ? Float32Array : Float64Array
+    const top = new BufferType(stride * ranges.length)
+    const bottom = new BufferType(top.length)
     const count = bounds.length / 6
     const hidden = new Uint8Array(count)
     // Per-box occlusion cache for the current (x, y, z): 0=unknown, 1=open, 2=occluded.
@@ -55,6 +57,7 @@ window.atumHorizon = {
     }
 
     return {
+      width,
       update(x, y, z, active, planes = '') {
         // Godot supplies outward planes in world space. Only reject when
         // the *closest* corner is outside a plane. Keep intersecting boxes.

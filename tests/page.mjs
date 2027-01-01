@@ -383,6 +383,29 @@ const fragment = (n) => `#version 300 es\n${'same\n'.repeat(40)}#define F ${n}\n
   assert.ok(turn.startsWith('vec3 atum_way = dot(normal_interp, vertex_interp) > 0.0 ? -normal_interp'))
   assert.ok(line.startsWith('vec3 base_normal_bias = normalize(atum_way)') && !line.includes('normal_interp'))
   assert.deepEqual([scene.atumRenderer.shade, scene.atumRenderer.strange], [1, 0])
+  // renderer.js guards: no WebGL2RenderingContext does not throw; missing/duplicate void main() increments strange; width > 0.75 * canvas.width stays RGB10_A2.
+  const noGl = { window: null }
+  noGl.window = noGl
+  vm.runInNewContext(readFileSync(join(web, 'renderer.js'), 'utf8'), noGl)
+  assert.equal(noGl.atumRenderer, undefined, 'renderer.js must be a no-op without WebGL2RenderingContext')
+  const noMain = `#version 300 es\nvoid entry() {\n${wrong}\n}`
+  const sNoMain = gl.createShader(35632)
+  gl.shaderSource(sNoMain, noMain)
+  gl.compileShader(sNoMain)
+  assert.equal(card.sent.at(-1), noMain, 'shader without void main() must not be modified')
+  assert.equal(scene.atumRenderer.strange, 1, 'missing void main() must increment strange')
+  const twoMains = `#version 300 es\nvoid main() {}\nvoid main() {\n${wrong}\n}`
+  const sTwoMains = gl.createShader(35632)
+  gl.shaderSource(sTwoMains, twoMains)
+  gl.compileShader(sTwoMains)
+  assert.equal(card.sent.at(-1), twoMains, 'shader with two void main() must not be modified')
+  assert.equal(scene.atumRenderer.strange, 2, 'duplicate void main() must increment strange')
+  scene.devicePixelRatio = 2
+  gl.halves = 4
+  gl.texImage2D(3553, 0, 0x8059, Math.floor(2940 * 0.75) + 1, 826, 0, 6408, 0x8368, null)
+  assert.equal(card.store[2], 0x8059, 'buffer wider than 75% of canvas must stay RGB10_A2')
+  gl.texImage2D(3553, 0, 0x8059, Math.floor(2940 * 0.75), 826, 0, 6408, 0x8368, null)
+  assert.equal(card.store[2], 0x881a, 'buffer at 75% of canvas upgrades to RGBA16F on dense display')
 }
 const make = (gl, v, f, out, mode = 7) => {
   const program = gl.createProgram()

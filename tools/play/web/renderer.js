@@ -16,25 +16,28 @@
 //
 // atumRenderer in the console tells how many shaders were changed, and how many looked like it and were strange: more than none means that another Godot needs other words here.
 (() => {
+  if (!window.WebGL2RenderingContext) return
   const base = 'frag_color.rgb *= exposure;'
   const sun = 'additive_light_color *= exposure;'
   const last = 'frag_color.rgb += additive_light_color;'
+  const main = 'void main() {'
   const own = 'instance_color.zw = unpackHalf2x16(instance_color_custom_data_input.y);'
   const ask = 'vec3 base_normal_bias = normalize(normal_interp) * (1.0 - max(0.0, dot(directional_shadows[directional_shadow_index].direction, -normalize(normal_interp))));'
   const seen = window.atumRenderer = { light: 0, colour: 0, shade: 0, corners: 0, bright: 0, strange: 0 }
   const once = (text, ...parts) => parts.every((part) => text.split(part).length === 2) || (seen.strange++, false)
   const mend = (text) => {
+    if (typeof text !== 'string') return text
     if (text.includes(own) && once(text, own)) {
       seen.colour++
       text = text.replace(own, `${own}\nif (instance_color_custom_data_input.x == 0u && instance_color_custom_data_input.y == 0u) instance_color = vec4(1.0);`)
     }
-    if (text.includes(last) && once(text, base, sun, last)) {
+    if (text.includes(last) && once(text, base, sun, last, main)) {
       seen.light++
       text = text
         .replace(base, `atum_base = frag_color.rgb;\n${base}`)
         .replace(sun, `#ifdef BASE_PASS\nadditive_light_color += atum_base;\n#endif\n${sun}`)
         .replace(last, `#ifdef BASE_PASS\nfrag_color.rgb = additive_light_color;\n#else\n${last}\n#endif`)
-        .replace('void main() {', 'vec3 atum_base = vec3(0.0);\nvoid main() {')
+        .replace(main, `vec3 atum_base = vec3(0.0);\n${main}`)
     }
     if (text.includes(ask) && once(text, ask)) {
       seen.shade++
