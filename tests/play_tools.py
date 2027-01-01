@@ -398,6 +398,9 @@ def test_draw(work, save_picture=None):
     if not sys.platform.startswith("linux"):
         print("SKIP draw Linux Lavapipe test: not on Linux")
         return
+    if not shutil.which("xvfb-run") or not draw_tool.find_lavapipe_icd():
+        print("SKIP draw Linux Lavapipe test: xvfb or mesa-vulkan-drivers is not installed")
+        return
 
     env_headless = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env_headless["GODOT"] = GODOT

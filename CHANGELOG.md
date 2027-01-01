@@ -55,7 +55,7 @@ Moved the remaining build and test helpers from *Veil* (`b904774bf96641cd735c638
 Verified in `tests/play_tools.py` (wired into `tests/run.sh` `light`), `tests/store.py`, `tests/starter.py` and `tests/circles.py`, with hand-injected faults each seen failing: changed engine file, older engine than `places.lock.json`, missing addon file referenced by game code, missing module in export list failing when opening the `.pck`, blank rendered picture rejected by `verify_views.py`, software speed measurement refused, wrong hash in local and `https://` mirror, script parse/type/warning errors, and addon warning ignored in a game. At the merge the linter was run over this repository and told 285 problems. 13 were worth a change and are changed (a value that is
 given none at the start, a type taken from a Variant), the rest were a name used again further down in a function, which is no fault and is no longer asked for (`--warning
 confusable_local_declaration` does), and the scripts that use a script with a fault, now told only when nothing else is. The repository is clean, 681 scripts in 5 s, and `tests/run.sh light` keeps it so. `tests/play_tools.py` passes on a Mac.
-**Unproven:** real game switch in *Veil*, *Novino* and *Mirasa*, and CI `ubuntu-latest` package check (`xvfb` + `mesa-vulkan-drivers`).
+**Unproven:** real game switch in *Veil*, *Novino* and *Mirasa*. The hosted machine installs `xvfb` and `mesa-vulkan-drivers` for the part `light`, and the test skips drawing where they are missing.
 
 What each game can delete after switching:
 - *Veil*: `tools/workshop/lint.sh`, `tools/workshop/draw.sh`, and its hand-maintained `addons/anka_world/*` exclusions in `export_presets.cfg`.
