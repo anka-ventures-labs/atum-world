@@ -178,6 +178,16 @@ func parked(town: Town, name: String) -> void:
 		out.sort_custom(func(a, b): return a[0] < b[0])
 		return out
 	check(ids.call(one.cars) == ids.call(two.cars), name + ": other cars after a walk round the block")
+	# A jump while a lane is half worked out, at every point of the work.
+	for stop in range(1, 12):
+		var jumps := Parked.new()
+		jumps.setup(net, town.footing, 4, kinds, [CAR])
+		for i in stop: jumps.follow(net.point(0, 5.0) + Vector3(60, 0, 0))
+		frames = 0
+		while not jumps.follow(one._at) and frames < 5000: frames += 1
+		if ids.call(one.cars) != ids.call(jumps.cars):
+			check(false, "%s: other cars after a jump in frame %d" % [name, stop])
+			break
 	# As many cars in shorter rows.
 	var runs := func(chance: float) -> Array:
 		var all := Parked.new()
