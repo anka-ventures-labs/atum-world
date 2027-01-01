@@ -353,6 +353,24 @@ on the MacBook.
 
 **Goal.** Somebody rides what moves. Novino's scooters use it first. Row 15 can start.
 
+**State.** The engine half is built against Novino `6d14387a` and Veil `b904774b`. Row 15 can
+supply the contacts now. Step 5 and the two game views still wait for Novino's next pin.
+
+**What the code showed.** The vehicle knows the fork turn and the springs. Its sheet does not
+give a world pose. Pass the already sprung transform and the local fork transform to
+`Seat.pose(sheet, at, bars)`. A yaw alone loses the bank, so `slope` carries pitch and roll
+after yaw. The figure moves under the host to line up the hips, as in Novino. Only the host
+moves the root. The sheet seeds both leg bends from Idle. A direct seat can instead name the
+knee poles, in the +Z figure like the elbows in V `people/ride.gd`.
+
+V names wrist joints. N puts the hollow of the hand at the bar, or against the other rider.
+`wrists.reach` uses the existing arm solve for the first case. The sheet's `grips` and
+`palms` select the second. Keep the head before the hands as in the shared step, so a gaze
+that turns the chest cannot move the grips. While changing seats, solve the on-foot share
+with its own contacts, resample the clip at the same instant and blend the two poses.
+At full weight the feet never query the road. Returning from full weight clears the old
+anchors and travel. Row 15 owns the clock for `w`, getting on and off and its own targets.
+
 **Files.** `people/controller.gd`, new `people/seat.gd` and `tests/anka_person_seat.gd`. In Novino: `astride.gd`.
 
 **Steps.**

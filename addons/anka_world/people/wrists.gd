@@ -259,6 +259,14 @@ func place(side: String, at: Vector3, elbow: Vector3, palm: Vector3, ahead := Ve
 	_write(h, solved[0], solved[1], solved[1] * solved[2])
 
 
+## A seat can name the wrist joint itself instead of the hollow of a fist.
+func reach(side: String, wrist: Vector3, elbow: Vector3) -> void:
+	var h: Hand = hands[side]
+	var arm := _arm(h, wrist - rig.get_bone_global_pose(h.upper).origin, elbow)
+	_turn(h, h.upper, arm[0], rig.get_bone_global_pose(rig.get_bone_parent(h.upper)).basis.orthonormalized())
+	_write(h, arm[0], arm[1], arm[1])
+
+
 ## A hand that a clip has closed round a bar may go round it, for a bar does not care. This finds the way round, and up to 25 degrees aslant across the palm,
 ## that a wrist likes best, and moves the arm for it. The hollow of the fist stays where it is. `bar` is in the space of the skeleton. Call it every frame.
 func regrip(side: String, bar: Vector3, dt: float) -> void:
