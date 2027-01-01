@@ -393,6 +393,8 @@ its triangles and no shadow. Beside a wide road in Malibu 341 cars cost 1.5 to 3
 
 For assisted stops along a planned drive, pass `{"on_route": driver.route_to(goal), "continue_to": goal}` to `driver.pull_in(point, ...)`. A closer spur without an exit is left alone. Both a shoulder and a kerb stop must rejoin the same route before its goal. An empty route declines even if the spur is reachable. Compute a fresh route for this request in the active network. The extra route search is only at planning time. Omit this option for a free choice of nearby roads. A caller supplying an explicit bay still owns its route.
 
+For low-speed narrow-road turnarounds and parking-lot bays, `driver.turn_round(opts)`, `driver.park_in_bay(bay, opts)` and `driver.leave_bay(exit, opts)` delegate to `vehicles/manoeuvre.gd` using the driver's own vehicle dimensions, `ground.body_clear()`, `traffic.parked`, `traffic.touched()` and `Underfoot.stand()`. While active, `driver.seen()` includes the upcoming swept corridor so approaching traffic yields; any manual pedal, steering or handbrake input cancels the manoeuvre immediately.
+
 ## A roadside on the way
 
 Set `near` before `lay(sheet, ground, true)` to assemble the nearest pieces first. Both a single rail and a sheet with multiple edges use the same ground check. Rings default to 300 m. Use `more_left()` to count pending work, including a ring awaiting a piece of ground. `Roadside.along` arranges this and cancels outstanding requests if the road abandons the stretch.
