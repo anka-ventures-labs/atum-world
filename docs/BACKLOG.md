@@ -79,7 +79,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open, after 1 |
 | 32 | Mirasa, 526 behind | open, after 1 |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
-| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Left: touch controls. Veil's `ui/touch.gd` is the best and reads Veil's game directly, so it needs a small seam | building: the ladder is here, touch is being brought over |
+| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Touch controls are `interface/touch.gd`, from Veil's `ui/touch.gd`, without its reading of Veil's game. Left: buttons that a player moves, and a hand on a real phone | here. Veil switches |
 | 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | building |
 
 ## Last: does the foundation cover it?
