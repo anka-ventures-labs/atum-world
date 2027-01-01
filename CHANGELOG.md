@@ -19,6 +19,7 @@ Atum World gained the shared everyday/prop gesture rows and synchronized two-per
   - **Pictures inspected (Compatibility/llvmpipe via `RenderingServer.force_draw(false)`, kept out of Git):** side and front walking-distance views of short-vs-tall handshake across a 0.16 m step, tall standing giving a red box to short seated on a 0.34 m stool, toss mid-flight with catcher tracking the arc, clap from the front, and low-wall lean from the side (first render caught low-wall hands dipping into the wall front edge; raised onto the top surface with outward-forward fingers and re-verified visually).
 - **What Novino can delete after switching:** the 13 copied rows (`arms_crossed`, `laugh`, `hold_phone`, `phone_call`, `stool`, `chair`, `lean`, `handshake`, `fist_bump`, `give`, `take`, `toss`, `catch`) and table playback boilerplate from `game/place/gestures.gd` (keeping only Novino's story/meal/prop rows registered through `Gestures.add(rows)`), plus manual pair timing/drop-and-hold beats in `game/place/scenes.gd` once cutscenes drive `gestures/pair.gd`.
 - **Unproven:** real game cast rigs and cloth/garment clearance, Forward+ renders on real GPU hardware, M2/phone timing, live motion inspection at 60 fps, obstacle avoidance during approach, and independent review.
+
 ## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
 
 Read while merging rows 24 and 26. Each was seen failing first (`tests/anka_manoeuvre.gd`, now 90 checks):
