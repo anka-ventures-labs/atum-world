@@ -283,6 +283,7 @@ func trip(folder: String, name: String) -> void:
 	check(ground.bodies.is_empty(), name + "nothing of it is left behind")
 	plain(town, folder.get_base_dir().path_join("plain"), name)
 	shared(town, name)
+	later(town, name)
 	town.free()
 
 
@@ -558,3 +559,22 @@ func shared(town: Town, name: String) -> void:
 	ride.free()
 	check(is_instance_valid(life.fleet) and life.fleet.get_parent() == life, name + "life keeps its fleet")
 	life.free()
+
+
+# A road that gets its traffic after the ride stands on it.
+func later(town: Town, name: String) -> void:
+	var ride := Ride.new()
+	root.add_child(ride)
+	var eye := Camera3D.new()
+	root.add_child(eye)
+	check(ride.setup(town, {"own": "res://assets/cars/vinfast_vf7", "models": [], "drivers": []}), name + "a ride before there is traffic")
+	ride.models.append({"folder": "res://assets/cars/model_y"})
+	ride.fleet.reach = 1e5
+	ride.fleet.dress(ride.models)
+	ride.traffic.fill(3, ride.fleet.kinds(ride.models))
+	for i in 3:
+		ride.step(1 / 60.0)
+		ride.show_at(1 / 60.0, eye)
+	check(ride.fleet.cars.size() == 3, name + "cars that came later are drawn, %d" % ride.fleet.cars.size())
+	ride.free()
+	eye.free()
