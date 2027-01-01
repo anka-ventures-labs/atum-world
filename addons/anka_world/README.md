@@ -33,7 +33,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | [spatial](spatial/README.md) | Neighbours in the horizontal plane, safe arrivals and reach through open space |
 | [stealth](stealth/README.md) | Senses, guards, group hunts, disguise evaluation, zones, offences and pursuit cooling |
 | [walking](walking/README.md) | A body on foot, and its way round things |
-| [weather](weather/README.md) | Rain, and what it wets |
+| [weather](weather/README.md) | Rain, what it wets, and coastal sea mist |
 
 ## Things
 

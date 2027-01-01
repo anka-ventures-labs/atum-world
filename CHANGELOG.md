@@ -1,5 +1,47 @@
 # Change log
 
+## Coastal sea mist / marine layer · 2 January 2027
+
+What went into Atum World (backlog row 21, first half; built from `minhnkn22/wanderlust` commit
+`84ced6236f32e9b784f48015bc184134d1222f51`, `places/bixby/game/story/pacific_light.gd` and
+`pacific_veil.gdshader`, generalised with zero game, place or story names):
+
+- `addons/anka_world/weather/sea_mist.gd` and `addons/anka_world/weather/sea_mist.gdshader`:
+  full-screen 4-step depth-aware marine layer lying over the sea and reaching ashore with height
+  (`base`, `top`), thickness (or WMO/Koschmieder `visibility`), `wind`, `reach` and solar `hour`
+  as direct settings (`tell_local()`), plus optional geographic coastline + climate stations mode
+  (`read_coast()`, `shore_at()`, `reading()`, `tell()`, `follow()`, `settle()`, supporting both
+  `sea_side: "right"` and `"left"`). Documented with published sources (Koschmieder 1924 / WMO
+  Meteorological Optical Range, USGS Torregrosa et al. 2016, Clemesha et al. 2016) in
+  `addons/anka_world/weather/README.md`.
+- Fixes and integration over the source:
+  - Composes **with** `lighting/light_rig.gd` and `weather/` instead of beside them: never
+    overwrites `rig.cover` (rain/overcast stays intact), combines `base_haze` by union and
+    `terrain_sun_access` multiplicatively, and shades the bank with `anka_overcast`,
+    `anka_overcast_light` and `anka_distance()` so sea mist turns overcast grey in rain and
+    blends into scene fog.
+  - Fixes Compatibility (WebGL 2) sky depth detection (`raw_depth >= 0.99999` vs Forward+
+    `<= 0.00001`), removes hardcoded latitude `36°` (uses the coastline's mean latitude) and
+    hardcoded `sea = 0.9` (defaults to `sea_level = 0.0`), and clamps downward sea rays only when
+    the eye is above `sea_level`.
+- Verified in `tests/anka_sea_mist.gd` (89 checks, wired into `tests/run.sh` `picture`): cold
+  high-latitude west coast at dawn vs warm southern-hemisphere east coast at noon, direct settings
+  mode, 1,200-step diurnal middle continuity, overcast/rain composition, `Simple.turned()`
+  Compatibility adaptation, `veiled = false` cheap fallback, 1,000-point coastline cost
+  (0.59–0.82 ms/reading, 12 h drive sky LUT updates 573 vs 572 clear), and 4/4 hand-injected faults
+  caught before revert (`clobber_rig_cover`, `hardcoded_ref_lat_36`, `hardcoded_sea_09`,
+  `compat_sky_depth_bug`), plus `tests/circles.py`, `tests/shader_names.py` and
+  `tests/shader_pictures.py`.
+- Rendered and inspected 4 fixed coastal views (`tests/anka_sea_mist_views.gd`) in both Forward+
+  (GTX 1650) and Compatibility (Mesa llvmpipe): clear dawn reference, dense dawn sea mist rolling
+  ashore past three headlands/lighthouses, warm noon lifted offshore stratus bank, and overcast
+  rain composed with sea mist. Mist shapes, depth occlusion and overcast tint matched across both
+  renderers (raw Compatibility without `display/simple_files.gd` is darker and higher-contrast, as
+  expected for linear shaders before browser sRGB conversion).
+- What *Wanderlust* can delete once switched: `places/bixby/game/story/pacific_light.gd` and
+  `places/bixby/game/story/pacific_veil.gdshader` (keeping its California coastline/stations data
+  in `places/bixby/game/data/story/pacific_light.json`, cloud deck assets and story wiring).
+
 ## Far merged blocks of authored kit houses · 2 January 2027
 
 What went into Atum World (backlog row 23, built from `anka-ventures-labs/veil` `main` commit
