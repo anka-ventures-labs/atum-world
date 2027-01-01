@@ -35,19 +35,12 @@ def skin(rails,rows,tension=None,flip=False):
     P=(PchipInterpolator(s,R,axis=1)(q) if m>2 else np.stack([lerp(R[:,0],R[:,1],t/s[-1]) for t in q],1)); return grid(P,flip)
 def frames(P,up,closed=False):
     P=A(P,float); t=nrm(np.roll(P,-1,0)-np.roll(P,1,0)) if closed else nrm(np.gradient(P,axis=0)); u=np.broadcast_to(A(up,float),P.shape); s=nrm(np.cross(t,u)); return t,s,np.cross(s,t)
-def tube(P,sec,up=(0,1,0),closed=False,caps=True):
-    """sec[k,2] (or [n,k,2]) in (sideways, up) metres round the path."""
-    P=A(P,float); t,s,u=frames(P,up,closed); sec=A(sec,float); sec=np.broadcast_to(sec,(len(P),)+sec.shape[-2:]) if sec.ndim==2 else sec
-    Q=P[:,None]+sec[...,:1]*s[:,None]+sec[...,1:]*u[:,None]
-    if closed: Q=np.concatenate([Q,Q[:1]]); 
-    m=grid(Q,True,True)
-    if closed:   # same direction at the join
-        v,n,f=m; k=Q.shape[1]; e=nrm(n[:k]+n[-k:]); n[:k]=e; n[-k:]=e
-    M=[m]
-    if caps and not closed:
-        for i,g in((0,-1),(-1,1)):
-            c=Q[i].mean(0); r=np.concatenate([Q[i],Q[i][:1]]); v=np.vstack([c,Q[i]]); k=len(Q[i]); f=np.c_[np.zeros(k,int),1+np.arange(k),1+(np.arange(k)+1)%k]; nn=np.broadcast_to(t[i]*g,v.shape); f=f if ((np.cross(v[2]-v[1],c-v[1])*t[i]*g).sum()>0) else f[:,::-1]; M.append((v,nn.copy(),f))
-    return join(*M)
+def tube(P, sec, up=(0, 1, 0), closed=False, caps=True):
+    """The section can be oval or traced clockwise. Keep the rim facing the driver."""
+    from vehicles.shapes import tube as swept
+    return swept(P, sec, up, closed, caps, outward=True)
+
+
 def oval(a,b,n=20,p=2.): t=np.linspace(0,2*np.pi,n,endpoint=False); c,s=np.cos(t),np.sin(t); return np.c_[a*np.sign(c)*np.abs(c)**(2/p),b*np.sign(s)*np.abs(s)**(2/p)]
 def stitches(P,N,pitch=.0066,length=.0046,r=.00055,lift=.0004,slant=0.):
     """thread along a line P lying on a surface with normals N"""

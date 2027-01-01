@@ -3,6 +3,8 @@ extends SceneTree
 # godot --headless --script tests/anka_ride.gd -- WORK
 
 const Town := preload("res://addons/anka_world/streets/town.gd")
+const Life := preload("res://addons/anka_world/streets/life.gd")
+const Hulls := preload("res://addons/anka_world/streets/hulls.gd")
 const Ride := preload("res://addons/anka_world/streets/ride.gd")
 const Walker := preload("res://addons/anka_world/walking/walker.gd")
 const Dash := preload("res://addons/anka_world/streets/dash.gd")
@@ -274,11 +276,86 @@ func trip(folder: String, name: String) -> void:
 	check(ground.body_clear(ride.driver.pose, ride._half) and not ride.seated, name + "never in a house")
 
 	if name.begins_with("town_right"): hear(ride)
+	wheel(ride, name)
+	furnished(ride, walker, name)
 	tight(ride, name)
 	ride.free()
 	check(ground.bodies.is_empty(), name + "nothing of it is left behind")
 	plain(town, folder.get_base_dir().path_join("plain"), name)
+	shared(town, name)
 	town.free()
+
+
+# What whoever drives sets by hand, and where they look from.
+func wheel(ride: Ride, name: String) -> void:
+	var net := ride.traffic.net
+	var lane := range(net.lanes.size()).filter(func(id): return not net.is_turn(id) and net.length(id) > 60.0 and ride.traffic.fits(id, ride.driver.kind))
+	if lane.is_empty(): return
+	for v in ride.traffic.vehicles.duplicate(): ride.traffic.remove(v)
+	ride.set_down(Transform3D(Basis.looking_at(net.way(lane[0], 5.0)), net.point(lane[0], 5.0)))
+	ride.enter()
+	check(ride.gear() == "P" and ride.blink() == 0, name + "in, and not yet off")
+	ride.backing = true
+	check(ride.gear() == "R", name + "backwards, by choice")
+	ride.backing = false
+	ride.hands = 2.6
+	ride.step(1 / 60.0, Vector2(1, 1))
+	check(ride._hand > 0.02 and ride._hand < 0.1 and ride.gear() == "D", name + "a key does not turn the wheel at once, %.2f" % ride._hand)
+	for i in 30: ride.step(1 / 60.0, Vector2(0, 1))
+	check(ride._hand == 0.0, name + "and lets it go")
+	ride.hands = 0.0
+	ride.indicate(1)
+	check(ride.blink() == 1, name + "it signals")
+	for i in 40: ride.step(1 / 60.0, Vector2(0.6, 0))
+	check(ride.blink() == 1, name + "all through the bend")
+	for i in 60: ride.step(1 / 60.0)
+	check(ride.blink() == 0, name + "and no longer after it")
+	ride.indicate(2)
+	ride.show_at(1 / 60.0, eye, {})
+	check(ride.blink() == 2 and ride.car.lights.lit["turn-fl"][1] == ride.car.lights.lit["turn-fr"][1], name + "both sides")
+	ride.indicate(2)
+	check(ride.blink() == 0, name + "and off")
+	ride.bonnet = true
+	var over: Vector3 = ride.car.global_transform.affine_inverse() * ride.eye(1.0).origin
+	check(over.z < -0.6 and over.y > 1.0 and absf(over.x) < 0.1, name + "over the bonnet, %s" % over)
+	check(ride.state().bonnet, name + "and kept so")
+	ride.bonnet = false
+	for i in 120: ride.step(1 / 60.0, Vector2.ZERO, true)
+	var was := ride.eye(1 / 60.0)
+	var at := ride.leave()
+	if at.is_finite():
+		var feet := Transform3D(Basis(), at + Vector3.UP * 1.6)
+		check(ride.walk_out(0.0, was, feet).origin.distance_to(was.origin) < 0.01 and ride.walk_out(1.0, was, feet).is_equal_approx(feet), name + "the eye climbs out as well")
+	ride.enter()
+	ride.rescue(net.point(lane[-1], 20.0))
+	check(ride.driver.driving_itself() and ride.gear() == "D", name + "set down in a lane that leads there, and off")
+	ride.driver.release()
+
+
+# A post and a bench that stand askew: nobody walks or drives through them, or sticks to them.
+func furnished(ride: Ride, walker: Walker, name: String) -> void:
+	var ground := ride.town.footing
+	var net := ride.traffic.net
+	var id: int = range(net.lanes.size()).filter(func(i): return not net.is_turn(i) and net.length(i) > 40.0)[0]
+	var middle := net.point(id, 20.0)
+	var way := net.way(id, 20.0)
+	ride.set_down(Transform3D(Basis.looking_at(way), net.point(id, 6.0)))
+	ground.furnish([[middle.x, middle.z, 0.75, 0.3, atan2(way.x, way.z) + 0.5]], [[middle.x + way.x * 6.0, middle.z + way.z * 6.0, 0.12]])
+	check(not ground.room(middle) and not ground.room(middle + way * 6.0) and ground.room(middle + way * 3.0), name + "what stands there takes its room")
+	check(not ground.body_clear(Transform3D(Basis.looking_at(way), middle), ride._half) and ground.body_clear(Transform3D(Basis.looking_at(way), middle - way * 5.0), ride._half), name + "for cars too")
+	ride.seated = false
+	for v in ride.traffic.vehicles.duplicate(): ride.traffic.remove(v)
+	walker.place(middle - way * 1.6)
+	var yaw := atan2(-way.x, -way.z)
+	var least := INF
+	for i in 240:
+		walker.step(1 / 60.0, Vector2(0, 1), yaw, 1.4)
+		least = minf(least, 0.0 if not ground.room(walker.body) else 1.0)
+	check(least == 1.0 and (walker.body - middle).dot(way) > 1.0, name + "along the bench and on, %.1f m" % (walker.body - middle).dot(way))
+	ride.enter()
+	for i in 90: ride.step(1 / 60.0, Vector2(0, 1))
+	check((ride.car.position - middle).dot(way) < 0.0 or ground.body_clear(ride.driver.pose, ride._half), name + "it stops at the bench or goes round it")
+	ground._things.clear()
 
 
 # Out of the car where there is hardly any room, and nobody in anybody's way.
@@ -459,3 +536,25 @@ func curtain() -> void:
 		await process_frame
 	check(seen == [1.0] and not c.visible, "the world changes once, in the dark, and it is light again, %s" % [seen])
 	c.free()
+
+
+# Life owns the pictures. Ride owns the clock even when Wrecks needs the same cars.
+func shared(town: Town, name: String) -> void:
+	var life := Life.new()
+	root.add_child(life)
+	var folder := "res://assets/cars/model_y"
+	check(life.setup(town, {"cars": [folder], "how": {"vehicles": 3, "parked": {}}}), name + "street life")
+	life.around.fill(Vector3.ZERO)
+	var ride := Ride.new()
+	root.add_child(ride)
+	check(ride.setup(town, {"own": "res://assets/cars/vinfast_vf7", "traffic": life.traffic, "fleet": life.fleet}), name + "shared ride")
+	check(ride.traffic == life.traffic and ride.fleet == life.fleet and is_same(ride.models, life.fleet._models), name + "one fleet and model index")
+	var step := 1.0 / 60.0
+	var before := life.traffic.clock
+	life.think(step, Vector3.ZERO, [], false)
+	ride.step(step, Vector2.ZERO, false, 0.0, Vector3.INF, life.on_the_road())
+	check(is_equal_approx(life.traffic.clock - before, step), name + "traffic stepped once")
+	check(not Hulls.driving(ride.traffic, ride.models).is_empty(), name + "wreck hulls see live traffic")
+	ride.free()
+	check(is_instance_valid(life.fleet) and life.fleet.get_parent() == life, name + "life keeps its fleet")
+	life.free()

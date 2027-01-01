@@ -11,6 +11,20 @@
  },
  "forward": "+z",
  "wheelbase": 2.4,
+ "rolling": {
+  "radius": 0.316,
+  "bump_travel": 0.022,
+  "wells": {
+   "front": {
+    "finish": "paint",
+    "wall": 0.45,
+    "edge": 0.57,
+    "arches": [
+     {"finishes": ["paint"], "stations": [0.545, 0.602, 0.7, 0.735], "rise": 0.004}
+    ]
+   }
+  }
+ },
  "size": [
   4.28,
   1.72,
@@ -76,13 +90,7 @@
    ],
    "front": true
   },
-  {
-   "at": [
-    0,
-    0.78
-   ],
-   "front": false
-  }
+  {"center": [0, 0.78, 1.939], "size": [0.305, 0.152], "tilt": -0.007, "front": false}
  ],
  "finishes": {
   "paint": {

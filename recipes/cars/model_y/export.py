@@ -39,10 +39,49 @@ for sd in '01':
     if (n[:,0]*side).mean()<0: f=f[:,::-1]; n=carve.normals(q,f)
     seal=(q,n,f); front=lambda v:.2968-v[:,2]; back=lambda v:v[:,2]-.3003
     S['trim.gpost9'+sd]=tuple(np.asarray(q) for q in cut(belt,front)); S['black.gpost8'+sd]=cut(seal,front); S['black.beltseal'+sd]=cut(seal,back); r=cut(belt,back); n0=len(up[0]); S['trim.dlo'+sd]=(np.vstack([up[0],r[0]]),np.vstack([up[1],r[1]]),np.vstack([up[2],r[2]+n0]).astype(np.uint32)); print('belt strip',len(S['trim.gpost9'+sd][2]),'rest',len(S['trim.dlo'+sd][2]),'of',len(m[2]))
-# wheel wells end where the bumpers and sills hide them
-for n in [n for n in S if n.startswith('trim.well')]:
-    v,nn,f=S[n]; c=v[f.astype(int)].mean(1); S[n]=(v,nn,f[c[:,1]>.30])
-G={}
-for n,(v,nn,f) in S.items(): G.setdefault((group(n),finish(n)),[]).append((n,v,nn,f))
+
+
+def glass_normals(v, n, reach=.125):
+    """One tangent across the centre of a pane made of two mirrored halves."""
+    # The fitted half-sheet has up to 0.11 degrees of lateral slope on the
+    # symmetry plane. Correct only that component. A cubic fade takes it to
+    # zero with zero derivative before the glass turns towards its pillars.
+    centre = np.flatnonzero(abs(v[:, 0]) < .0002)
+    centre = centre[np.argsort(v[centre, 2])]
+    slope = np.interp(v[:, 2], v[centre, 2], n[centre, 0])
+    u = np.minimum(np.abs(v[:, 0]) / reach, 1)
+    n = n.copy()
+    n[:, 0] -= slope * (1 - u)**2 * (1 + 2*u)
+    return n / np.linalg.norm(n, axis=1, keepdims=True)
+
+
+# Retain the measured vertices across the broad door and bonnet panels.
+# The returns into the gaps and the separate mirror housings can thin.
+G, panel, screen = {}, [], []
+for name, (v, n, f) in S.items():
+    m = finish(name)
+    if m in ('windscreen', 'roof', 'rearscreen'):
+        n = glass_normals(v, n)
+    if m == 'windscreen':
+        screen.append(v)
+    if name.startswith('paint.hood'):
+        panel.append(v[(n[:, 1] > .60) & (v[:, 2] > -2.125) & (v[:, 2] < -1.19)])
+    if name.startswith(('paint.fdoor', 'paint.rdoor')):
+        panel.append(v[(np.sign(v[:, 0]) * n[:, 0] > .62) & (v[:, 1] > .47) & (v[:, 1] < .93)])
+    G.setdefault((group(name), m), []).append((v, n, f))
+
 from vehicles.pack import write
-write({k:[(v,nn,f) for _,v,nn,f in L] for k,L in G.items()},out,error=TOL,turn=dict.fromkeys(('paint','black','tint','trim','lens','smoke','roof','windscreen','rearscreen','pane-l','pane-r','mirror'),.02),tone={'paint':.003,'black':.0015,'trim':.001},rounded=('rim','rubber','metal','caliper','aero','beam','drl','reflector','tail','turn-fl','turn-fr','turn-rl','turn-rr'),shade=dict(clear=['windscreen','rearscreen','roof','tint','lens','smoke','pane-l','pane-r'],ground=[-.95,-2.3,.95,2.35],alone=['wheel-fl','wheel-fr','wheel-rl','wheel-rr']),kept='--kept' in sys.argv,tmp='bake-body')
+
+glass = ('windscreen', 'rearscreen', 'roof', 'tint', 'pane-l', 'pane-r')
+rounded = ('rim', 'rubber', 'metal', 'caliper', 'aero', 'beam', 'drl',
+           'reflector', 'tail', 'turn-fl', 'turn-fr', 'turn-rl', 'turn-rr')
+turn = dict.fromkeys(('black', 'trim', 'lens', 'smoke', 'mirror'), .02)
+turn.update(dict.fromkeys(glass, .22))
+TOL.update(roof=.00008, rearscreen=.00008)
+write(G, out, error=TOL, turn=turn, tone={'paint':.003, 'black':.0015, 'trim':.001},
+      rounded=rounded + glass, held={'paint':np.vstack(panel), 'windscreen':np.vstack(screen)},
+      mirrors={'paint':dict(error=.00024, turn=.10, keep_slivers=True)},
+      shade=dict(clear=[*glass, 'lens', 'smoke'], samples=int(os.environ.get('SAMPLES', 192)),
+                 ground=[-.95, -2.3, .95, 2.35],
+                 alone=['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr']),
+      kept='--kept' in sys.argv, tmp='bake-body')

@@ -52,5 +52,15 @@ func run() -> void:
 	check(spring.body().origin.y<-.002,"A hard knock did not compress the springs")
 	for i in 150: spring.update(1./60.,0.,0.,.55)
 	check(absf(spring.body().origin.y)<.0001, "Springs failed to settle")
+	var sheet := Car.sheet_of(MODEL)
+	spring.mount(sheet)
+	spring.shock(Vector3(3.,0.,8.))
+	for i in 10:
+		spring.update(1./60.,0.,0.,.55)
+		check(spring.body().origin.y < 0., "A mounted body did not compress")
+		for part in sheet.parts.values():
+			if part.role != "wheel": continue
+			var hub := Vector3(part.pivot[0], part.pivot[1], part.pivot[2])
+			check(absf((spring.body() * hub).y - hub.y) <= spring._limit, "A hit carried the body past its suspension stop")
 	if not failed: print("ANKA REPAIR OK")
 	quit(int(failed))

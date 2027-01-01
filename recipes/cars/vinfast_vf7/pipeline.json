@@ -1,0 +1,15 @@
+{
+  "measurements": ["cameras.json", "points.json", "cabin.json", "leans.json", "lines3.json", "marks.json", "outlines.json", "traces.json", "paints.json"],
+  "aliases": {"cameras.json": "cam0.json", "points.json": "cam0_pts.json"},
+  "surfaces": ["skins.py", "band.py", "kit.py", "sheets.py"],
+  "body": ["body.py", "kit.py", "assembly.py", "band.py", "flatmap.py", "sheets.py"],
+  "cabin": ["cabexport.py", "lines_cab.py", "dash.py", "seats.py", "steering.py", "tub.py", "kit.py", "assembly.py", "band.py", "flatmap.py", "sheets.py", "export.py"],
+  "scans": "assets/cars/model_y/scans",
+  "fabrics": ["hide", "linen", "melange", "carpet"],
+  "outline": "check.py",
+  "quality": "quality.json",
+  "test": "tests/vf7.py",
+  "match_contact": true,
+  "far_limit": 0.00065,
+  "limits": {"body": 345000, "cabin": 190000, "mid": 12000, "far": 2500}
+}

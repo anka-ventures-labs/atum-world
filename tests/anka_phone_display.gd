@@ -1,0 +1,204 @@
+extends SceneTree
+# Tests for display/rehearsal.gd isolated-layer material/light warm-up and
+# display/ladder.gd opt-in adaptive quality ladder on invented data across two unlike settings.
+
+const Rehearsal := preload("res://addons/anka_world/display/rehearsal.gd")
+const Ladder := preload("res://addons/anka_world/display/ladder.gd")
+
+var failed := false
+var checks := 0
+
+
+func check(ok: bool, what: String, extra: Variant = null) -> void:
+	checks += 1
+	if not ok:
+		failed = true
+		push_error(what if extra == null else "%s (%s)" % [what, str(extra)])
+
+
+func _run_sim(lad: Node, ms_fn: Callable, seconds: float, busy_fn: Callable = Callable()) -> Dictionary:
+	var elapsed := 0.0
+	var reached_bottom := -1.0
+	var unapplied_probe := false
+	var last_idx: int = lad.ladder.size() - 1
+	while elapsed < seconds:
+		var dt := clampf(float(ms_fn.call(elapsed)) / 1000.0, 0.004, 0.2)
+		elapsed += dt
+		var is_b: bool = busy_fn.is_valid() and bool(busy_fn.call(elapsed))
+		if lad.pending_scale and not is_b:
+			lad.pending_scale = false
+			lad._applied_share = lad.share
+			lad._emit_scale(lad.share)
+		if lad.frame(dt):
+			lad.apply(false)
+			if lad._probing == "pixels" and lad.pending_scale:
+				unapplied_probe = true
+		if reached_bottom < 0.0 and lad.level >= last_idx and lad.goal == 30:
+			reached_bottom = elapsed
+	return {"reached_bottom": reached_bottom, "unapplied_probe": unapplied_probe}
+
+
+func _test_rehearsal() -> void:
+	var world := Node3D.new()
+	root.add_child(world)
+	# Existing Rehearsal.of(root, eye) caller stays unchanged (no lights, layers untouched, cleans up).
+	var prop := MeshInstance3D.new()
+	prop.mesh = BoxMesh.new()
+	prop.layers = 1
+	world.add_child(prop)
+	var before_children := world.get_child_count()
+	await Rehearsal.of(prop, Vector3(0, 1.5, 0))
+	await process_frame
+	check(world.get_child_count() == before_children, "Rehearsal.of cleans up stage")
+	check(prop.layers == 1, "Rehearsal.of does not alter original node layers")
+
+	# Isolated-layer material & light warm-up (Rehearsal.build_stage + Rehearsal.materials).
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nuniform vec4 tint = vec4(1.0);\nvoid fragment() { ALBEDO = tint.rgb; }\n"
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.4, 0.5, 0.6)
+	var stage := Rehearsal.build_stage([
+		mat,
+		sh,
+		{"shader": sh, "params": {"tint": Color(0.8, 0.2, 0.1)}},
+	], Vector3(0, 2, 0), {"spot_light": true, "omni_light": true})
+	var meshes: Array = stage.find_children("*", "MeshInstance3D", true, false)
+	var spots: Array = stage.find_children("*", "SpotLight3D", true, false)
+	var omnis: Array = stage.find_children("*", "OmniLight3D", true, false)
+	check(meshes.size() == 3, "build_stage creates 3 material quads", meshes.size())
+	for m: MeshInstance3D in meshes:
+		check((m.layers & Rehearsal.WARM_LAYER) != 0, "warm-up quad carries WARM_LAYER")
+		check(m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "warm-up quad disables shadows")
+	check(spots.size() == 1, "build_stage adds isolated SpotLight3D")
+	var spot: SpotLight3D = spots[0]
+	check(spot.light_cull_mask == Rehearsal.WARM_LAYER, "SpotLight3D light_cull_mask restricted to WARM_LAYER")
+	check(is_equal_approx(spot.rotation.x, -PI * 0.5), "SpotLight3D aims straight down without look_at warning")
+	check(not spot.shadow_enabled, "SpotLight3D shadow off by default")
+	check(omnis.size() == 1, "build_stage adds isolated OmniLight3D")
+	var omni: OmniLight3D = omnis[0]
+	check(omni.light_cull_mask == Rehearsal.WARM_LAYER, "OmniLight3D light_cull_mask restricted to WARM_LAYER")
+	check(not omni.shadow_enabled, "OmniLight3D shadow off by default for phones")
+	check((prop.layers & spot.light_cull_mask) == 0, "world geometry on layer 1 is isolated from warm-up lights")
+	stage.free()
+
+	# Rehearsal.materials runs end-to-end and frees its stage cleanly.
+	var c0 := world.get_child_count()
+	await Rehearsal.materials(world, [mat, sh], Vector3(0, 2, 0), {"spot_light": true, "frames": 2})
+	await process_frame
+	check(world.get_child_count() == c0, "Rehearsal.materials frees temporary stage")
+	world.free()
+
+
+func _test_ladder() -> void:
+	# 1. Off by default: enabled == false leaves state and Engine untouched.
+	var idle := Ladder.new()
+	root.add_child(idle)
+	check(not idle.enabled, "Ladder is OFF by default")
+	check(idle.level == 0 and idle.goal == 60 and is_equal_approx(idle.share, 1.0), "Default Ladder starts at rung 0 / 60 FPS")
+	idle.free()
+
+	# 2. Setting A: Invented 3D action game on a phone (default 7-rung ladder + busy/combat seam).
+	var combat := {"busy": false}
+	var applied_scales: Array[float] = []
+	var applied_rows: Array[Dictionary] = []
+	var lad := Ladder.new()
+	lad.enabled = true
+	lad.is_busy = func() -> bool: return combat.busy
+	lad.on_scale = func(s: float) -> void: applied_scales.append(s)
+	lad.on_apply = func(st: Dictionary) -> void: applied_rows.append(st)
+	root.add_child(lad)
+
+	# 2a. Sudden 14 FPS emergency breaks an active hold and reaches lowest rung within 3 s.
+	lad.arrived()
+	_run_sim(lad, func(_t: float) -> float: return 33.3, 10.0)
+	var res_14 := _run_sim(lad, func(_t: float) -> float: return 1000.0 / 14.0, 6.0)
+	check(res_14.reached_bottom >= 0.0 and res_14.reached_bottom <= 3.0 and lad.level == lad.ladder.size() - 1 and lad.goal == 30,
+		"14 FPS emergency breaks hold and reaches bottom rung in <= 3 s", [res_14.reached_bottom, lad.level, lad.goal])
+
+	# 2b. Combat/busy mode: geometry-bound phone probes geometry first without deferring an unapplied scale probe.
+	lad.arrived()
+	combat.busy = true
+	applied_scales.clear()
+	var res_geo := _run_sim(lad, func(_t: float) -> float: return maxf(16.7, 14.0 + 22.0 * (1.0 - lad.detail * 0.20)), 15.0, func(_t: float) -> bool: return true)
+	check(not res_geo.unapplied_probe and lad.detail >= 2 and lad.bound == "geometry",
+		"Busy/combat probes geometry first without unapplied pixel probe", [lad.detail, lad.bound, res_geo.unapplied_probe])
+	check(applied_scales.is_empty(), "No scale reallocation emitted while busy")
+	# Also verify an emergency scale cut during combat defers until combat ends.
+	_run_sim(lad, func(_t: float) -> float: return 1000.0 / 14.0, 4.0, func(_t: float) -> bool: return true)
+	check(lad.pending_scale and applied_scales.is_empty(), "Emergency scale change deferred while busy", [lad.pending_scale, applied_scales])
+	combat.busy = false
+	_run_sim(lad, func(_t: float) -> float: return 33.3, 0.2, func(_t: float) -> bool: return false)
+	check(not lad.pending_scale and not applied_scales.is_empty() and applied_scales[-1] < 0.99,
+		"Deferred scale applies immediately once busy clears", [lad.pending_scale, applied_scales])
+
+	# 2c. 30 Hz cap / Low Power Mode: holds steady 30 at level 0, breaks hold when overloaded, recovers when load eases.
+	combat.busy = false
+	lad.arrived()
+	_run_sim(lad, func(_t: float) -> float: return 33.3, 20.0)
+	check(lad.goal == 30 and lad.level == 0 and is_equal_approx(lad.share, 1.0) and lad.bound == "locked30",
+		"30 Hz cap holds steady 30 at rung 0", [lad.goal, lad.level, lad.share, lad.bound])
+	_run_sim(lad, func(_t: float) -> float: return maxf(33.3, 49.0 - float(lad.detail) * 4.0), 20.0)
+	check(lad.goal == 30 and lad.detail >= 3, "30 Hz cap breaks hold and steps down when overloaded", [lad.goal, lad.level, lad.detail])
+	var stepped_lvl: int = lad.level
+	_run_sim(lad, func(_t: float) -> float: return 33.3, 90.0)
+	check(lad.goal == 30 and lad.level < stepped_lvl, "30 Hz cap climbs back when load eases", [lad.goal, lad.level, stepped_lvl])
+
+	# 2d. Thermal drift over 50 s (>20% slower from cool baseline) triggers proactive step-down.
+	lad.arrived()
+	_run_sim(lad, func(_t: float) -> float: return 17.0, 20.0)
+	check(lad.level == 0 and lad.goal == 60, "Cool steady 58 FPS stays at rung 0")
+	_run_sim(lad, func(_t: float) -> float: return 21.5, 50.0)
+	check(lad.level >= 1, "Thermal drift >20% over 45 s steps down proactively", [lad.level, lad.detail])
+	lad.free()
+
+	# 3. Setting B: Unlike context — invented isometric strategy game with custom 4-rung ladder,
+	#    pixel-bound GPU, persistence to temp ConfigFile, and deterministic benchmark pinning.
+	var cfg_path := OS.get_user_data_dir().path_join("test_phone_ladder_%d.cfg" % OS.get_process_id())
+	var strat := Ladder.new()
+	strat.enabled = true
+	strat.ladder = [
+		{"scale": 1.00, "units": 200},
+		{"scale": 0.80, "units": 150},
+		{"scale": 0.65, "units": 100},
+		{"scale": 0.55, "units": 50},
+	]
+	strat.persist_path = cfg_path
+	root.add_child(strat)
+	strat.arrived()
+	# Pixel-bound GPU: frame time scales with share^2 (so cutting resolution helps > 7%).
+	_run_sim(strat, func(_t: float) -> float: return 12.0 + 18.0 * strat.share * strat.share, 35.0)
+	check(strat.bound == "pixels" and strat.level >= 1 and strat.share < 0.99,
+		"Pixel-bound custom ladder detects pixels and scales down", [strat.bound, strat.level, strat.share])
+	check(FileAccess.file_exists(cfg_path), "Steady custom ladder persisted to ConfigFile")
+	var saved_level := strat.level
+	var saved_share := strat.share
+
+	# Reload persisted state into a fresh Ladder instance.
+	var strat2 := Ladder.new()
+	strat2.enabled = true
+	strat2.ladder = strat.ladder.duplicate(true)
+	strat2.persist_path = cfg_path
+	root.add_child(strat2)
+	check(strat2.level == saved_level and is_equal_approx(strat2.share, saved_share),
+		"Reloaded Ladder restores persisted rung and scale", [strat2.level, saved_level, strat2.share, saved_share])
+
+	# Deterministic pin() override for benchmarks.
+	strat2.pin(2)
+	check(strat2.level == 2 and strat2.detail == 2 and strat2.goal == 30 and strat2.current_state().row.units == 100,
+		"pin(2) sets rung 2 and goal 30", strat2.current_state())
+	check(strat2.status_text() == "level=2 scale=0.65 goal=30", "status_text matches pinned state", strat2.status_text())
+	strat2.pin(0)
+	check(strat2.level == 0 and strat2.goal == 60, "pin(0) resets to rung 0 and goal 60")
+
+	strat2.reset_saved()
+	check(not FileAccess.file_exists(cfg_path), "reset_saved removes ConfigFile")
+	strat.free()
+	strat2.free()
+
+
+func _initialize() -> void:
+	await _test_rehearsal()
+	_test_ladder()
+	if not failed:
+		print("ANKA PHONE DISPLAY OK (%d checks)" % checks)
+	quit(1 if failed else 0)

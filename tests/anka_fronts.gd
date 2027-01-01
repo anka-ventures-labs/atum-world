@@ -134,6 +134,143 @@ func climbs() -> void:
 	fronts.free()
 
 
+# A long list of names, and letters that wear two marks.
+func names() -> void:
+	var street := Fronts.new()
+	root.add_child(street)
+	street.goods("res://assets/goods/shops")
+	var said := range(Fronts.Boards.MOST).map(func(i): return {"say": str(i), "trade": "books" if i % 2 else "cafe"})
+	street.signs(said)
+	var trades: PackedInt32Array = street._solid.get_shader_parameter("anka_front_trade")
+	check(said.size() >= 96 and trades.size() == said.size() and range(said.size()).all(func(i): return trades[i] == street._trades.find(said[i].trade)), "%d names, and %d of them are known" % [said.size(), trades.size()])
+	check(("anka_front_trade[%d];" % said.size()) in FileAccess.get_file_as_string("res://addons/anka_world/fronts/front.gdshaderinc"), "the shader has room for another number of them")
+	for file in ["front.gdshaderinc", "spill.gdshader"]:
+		check("anka_front_trade.length() - 1" in FileAccess.get_file_as_string("res://addons/anka_world/fronts/" + file), file + " has a number of its own for the last one")
+	street.free()
+	# Each letter is one glyph of its face, or its marks lie on top of each other. And all ink stays in its row, where the next board does not cover it.
+	var faces := Fronts.Boards.fonts("res://assets/finish/common/fonts")
+	check(faces.size() >= 8, "only %d faces" % faces.size())
+	var hard := ["\u1ea4\u1ea6\u1ed0\u1ec6\u1ea2\u1eb6", "\u1ed4NG \u1ee4G", "GQ\u1ea8Y"]
+	var row := 40 * Fronts.Boards.HIGH
+	for name in faces:
+		var line := TextLine.new()
+		line.add_string(hard[0], faces[name], 96)
+		var glyphs := TextServerManager.get_primary_interface().shaped_text_get_glyphs(line.get_rid()).size()
+		check(glyphs == hard[0].length(), "%s sets %d letters together from %d pieces" % [name, hard[0].length(), glyphs])
+		for look in Fronts.Boards.LOOKS:
+			for word in hard:
+				var board := Fronts.Boards.new()
+				root.add_child(board)
+				# With a second sheet letters are cut in a few sizes and made smaller, as for names.
+				board._shines = SubViewport.new()
+				board.add_child(board._shines)
+				board._board({"say": word, "look": look, "font": name, "tones": ["000000", "ffffff"]}, row, faces)
+				for one in board.get_children():
+					if not one is Label or one.text == "": continue
+					var high: int = one.get_theme_font_size("font_size")
+					check(high in Fronts.Boards.CUT, "letters are cut in %d, a size of their own" % high)
+					var ink: Vector2 = (Fronts.Boards._ink(one.text, faces[name], high, high) + Vector2.ONE * maxf(0.0, one.size.y - faces[name].get_height(high)) * 0.5) * one.scale.y + Vector2.ONE * (one.position.y - row)
+					check(ink.x >= 3.9 and ink.y <= Fronts.Boards.HIGH - 3.9 and ink.y - ink.x > 20.0, "%s on a %s board in %s has ink from %.1f to %.1f" % [one.text, look, name, ink.x, ink.y])
+				board.free()
+
+
+# What tools/fronts/beside.py says of a strip reaches its cells, and what it says of other records is refused.
+func neighbours(styles: Dictionary, folder: String) -> void:
+	var many := FileAccess.get_file_as_bytes(folder.path_join("records.bin")).size() / 4 / Fronts.FIELDS
+	for lies in [false, true]:
+		var fronts := Fronts.new()
+		root.add_child(fronts)
+		var row: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("index.json"))).sections[0]
+		var strip := int(row.strips[0])
+		var told := "ATBS".to_ascii_buffer()
+		told.resize(18)
+		told.encode_u32(4, many + int(lies))
+		told.encode_u32(8, 1)
+		told.encode_u32(12, strip)
+		told.encode_u16(16, 3 | 10 << 4 | 5 << 8)
+		fronts.beside = told
+		check(fronts.setup(styles, folder), "no records")
+		# All of its cells have left and right, and the last storey alone what hangs over.
+		var words := {}
+		for buffer: PackedFloat32Array in fronts.cells(row).values():
+			for i in range(15, buffer.size(), Fronts.FIELDS): if buffer[i] != 0.0: words[int(buffer[i])] = words.get(int(buffer[i]), 0) + 1
+		var storeys := int(fronts._records[strip * Fronts.FIELDS + 14])
+		check(words == ({} if lies else {3 | 10 << 4: storeys - 1, 3 | 10 << 4 | 5 << 8: 1}) or not lies and storeys == 1 and words == {3 | 10 << 4 | 5 << 8: 1}, "%d storeys say %s of their neighbours" % [storeys, words])
+		# The invented town has no scans. This one skin is given the third layer of them.
+		fronts.carved(1.0, "brick")
+		check(fronts._solid.get_shader_parameter("anka_front_uneven").x == -1.0, "a skin without a scan lends its waves")
+		fronts.tell("anka_front_means", [Vector4(0.2, 0.3, 0.4, 2.0)])
+		fronts.carved(1.0, "brick")
+		fronts.homely(1.0, 1.0)
+		check(fronts._solid.get_shader_parameter("anka_front_carved") == 1.0 and fronts._shell.get_shader_parameter("anka_front_uneven").is_equal_approx(Vector2(2.0, 0.3)), "walls stay flat")
+		fronts.carved(1.0, "a skin that is not there")
+		check(fronts._solid.get_shader_parameter("anka_front_uneven").x == -1.0, "a skin that is not there lends its waves")
+		fronts.free()
+	apart(styles, folder)
+	# A plain front has no relief in its programs at all, and every shader that tests for it knows the word.
+	var bare := Fronts.new()
+	root.add_child(bare)
+	bare.plain = true
+	check(bare.setup(styles, folder), "no records for a plain front")
+	for mat in [bare._solid, bare._clear, bare._shell]: check(mat.shader.code.contains("#define ANKA_PLAIN\n") and not mat.shader.code.contains("ANKA_HOLES\n#define"), "a plain front carries relief")
+	check(not bare._solid.shader.get_shader_uniform_list().any(func(one): return one.name == "anka_front_carved"), "relief is asked for at run time")
+	bare.free()
+
+
+# The triangles of a mesh by slot, whichever surface they are in.
+func count(mesh: ArrayMesh) -> Dictionary:
+	var out := {}
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		for i in a[Mesh.ARRAY_INDEX]:
+			var slot := int(a[Mesh.ARRAY_CUSTOM0][i * 4 + 3] + 0.5) % 32
+			out[slot] = out.get(slot, 0) + 1
+	return out
+
+
+# With `apart` panes and walls are other surfaces and blind strips other draws, each with a program of its own, and nothing is lost or drawn twice.
+func apart(styles: Dictionary, folder: String) -> void:
+	for name in styles.kinds:
+		var whole := Cells.mesh(styles.kinds[name])
+		var parted := Cells.mesh(styles.kinds[name], true)
+		faces(name + " apart", parted)
+		check(count(whole) == count(parted), "%s is not whole: %s and %s" % [name, count(whole), count(parted)])
+		for s in parted.get_surface_count():
+			var how: PackedFloat32Array = parted.surface_get_arrays(s)[Mesh.ARRAY_CUSTOM0]
+			for i in range(3, how.size(), 4):
+				if parted.surface_get_name(s) != "clear": check((int(how[i] + 0.5) % 32 in Cells.PANES) == (parted.surface_get_name(s) == "panes"), "%s has slot %d among its %s" % [name, int(how[i]) % 32, parted.surface_get_name(s)])
+	var far := []
+	for two in [false, true]:
+		var fronts := Fronts.new()
+		root.add_child(fronts)
+		fronts.apart = two
+		fronts.fitted = two
+		check(fronts.setup(styles, folder), "no records for walls apart")
+		fronts.light(Vector3.ONE, Vector3(0.1, 0.8, 0.2), 0.25)
+		far.append(fronts.counted.far_triangles)
+		check(fronts.materials().size() == (4 if two else 2), "%d materials" % fronts.materials().size())
+		check(fronts._solid.shader.code.contains("#define ANKA_WALLS\n") == two and fronts._solid.shader.code.contains("#define ANKA_FITTED\n") == two, "walls have the wrong program")
+		if two:
+			check(fronts._panes.shader.code.contains("#define ANKA_PANES\n") and fronts._blind.shader.code.contains("#define ANKA_BLIND\n") and not fronts._shell.shader.code.contains("#define ANKA_BLIND\n"), "panes or blind strips have the wrong program")
+			for mat in [fronts._panes, fronts._blind]: check(mat.get_shader_parameter("anka_front_lit") == 0.25, "a part of the wall is told nothing")
+		# A place may have written shaders of its own for its walls, and another program now would be compiled while somebody plays.
+		var programs := fronts.materials().map(func(mat): return mat.shader)
+		fronts.goods("res://assets/goods/shops")
+		check(fronts.materials().map(func(mat): return mat.shader) == programs, "Opening shops gave a wall another program")
+		for mat in fronts.materials():
+			for key in ["rooms", "guests"]: check(mat.shader.get_shader_uniform_list().any(func(one): return one.name == "anka_front_" + key), "A wall has no place for " + key)
+			check(mat.get_shader_parameter("anka_front_lit") == 0.25 and mat.get_shader_parameter("anka_front_paint") != null, "Opening shops lost the light or paint")
+		var blind := 0
+		for strip: MultiMeshInstance3D in fronts._strips:
+			for i in range(12, strip.multimesh.buffer.size(), Fronts.FIELDS):
+				var closed: bool = styles.kinds[fronts.index.kinds[int(strip.multimesh.buffer[i])]].get("back", "") == "blind"
+				blind += int(closed)
+				if two: check(closed == (strip.material_override == fronts._blind), "a strip has the program of the others")
+		check(blind > 0, "no blind strips")
+		fronts.free()
+	check(far[0] == far[1], "far strips: %s" % [far])
+
+
 func _initialize():
 	climbs()
 	var work: String = OS.get_cmdline_user_args()[0]
@@ -168,9 +305,56 @@ func _initialize():
 	var dyed: Dictionary = styles.duplicate(true)
 	var first: String = dyed.palettes.keys()[0]
 	dyed.palettes[first].flood_tone = "#0000ff"
+	dyed.palettes[first].curtains = 0.25
 	lamps._tables(dyed, null)
 	var paint: Image = lamps._solid.get_shader_parameter("anka_front_paint").get_image()
 	check(paint.get_pixel(22, 0).is_equal_approx(Color(0, 0, 1, 1)), "the floodlight has another colour: %s" % paint.get_pixel(22, 0))
+	lamps._tables(styles, null)
+	var silent: Image = lamps._solid.get_shader_parameter("anka_front_paint").get_image()
+	check(is_equal_approx(paint.get_pixel(15, 0).a, 0.75) and silent.get_pixel(15, 0).a == 0.0, "windows without curtains: %s where a palette asks for three in four, %s where it says nothing" % [paint.get_pixel(15, 0).a, silent.get_pixel(15, 0).a])
+	# In a town a sign and the room behind it agree, so every sign of a pack names a trade that has been drawn.
+	var drawn := Array(DirAccess.get_files_at("res://assets/goods/shops")).filter(func(file): return file.ends_with(".shelves.bin")).map(func(file): return file.trim_suffix(".shelves.bin"))
+	drawn += JSON.parse_string(FileAccess.get_file_as_string("res://assets/goods/shops/rooms/rooms.json")).kinds
+	for file in DirAccess.get_files_at("res://addons/anka_world/finish/packs"):
+		if not file.ends_with(".json"): continue
+		var said: Array = JSON.parse_string(FileAccess.get_file_as_string("res://addons/anka_world/finish/packs/" + file)).get("walls", {}).get("signs", [])
+		for sign in said: check(sign is Dictionary and sign.get("trade", "") in drawn, "%s: nobody knows what this sign sells: %s" % [file, sign])
+	# Trades with whole rooms, and who stands in for them where a plain look has none.
+	for plain in [false, true]:
+		var street := Fronts.new()
+		root.add_child(street)
+		street.plain = plain
+		street._tables(styles, null)
+		street.goods("res://assets/goods/shops")
+		street.signs([{"say": "A", "trade": "restaurant"}, {"say": "B", "trade": "clinic"}, {"say": "C", "trade": "books"}, {"say": "D"}])
+		var trades: PackedInt32Array = street._solid.get_shader_parameter("anka_front_trade")
+		var told = street._solid.get_shader_parameter("anka_front_rooms_at")
+		check((told == null) == plain and trades[2] == street._trades.find("books") and trades[3] == -1, "Rooms %s, trades %s" % [told, trades.slice(0, 4)])
+		check(trades[0] == street._trades.find("cafe" if plain else "restaurant") and trades[1] == street._trades.find("pharmacy" if plain else "clinic") and trades[0] >= 0, "Nobody stands in for a trade: %s of %s" % [trades.slice(0, 2), street._trades])
+		if not plain:
+			var scenes: PackedInt32Array = street._solid.get_shader_parameter("anka_front_scene")
+			check(scenes[trades[0]] == 1 and scenes[trades[2]] == -1 and scenes[street._trades.find("cafe")] == 0, "The wrong rooms: %s" % scenes)
+			check((int(street._solid.get_shader_parameter("anka_front_eats")) >> 15) & 1 == 1 and scenes[15] == -1 and street._trades.size() < 16, "A sign that names no trade has goods behind it")
+			# Guests come only when all their pictures are there.
+			var guests := ProjectSettings.globalize_path("user://guests")
+			DirAccess.make_dir_recursive_absolute(guests)
+			for file in DirAccess.get_files_at(guests): DirAccess.remove_absolute(guests.path_join(file))
+			var kinds: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/goods/shops/rooms/rooms.json")).kinds
+			check(not street.guests(guests) and street._solid.get_shader_parameter("anka_front_guests_kinds") == null, "Guests without a picture")
+			for i in kinds.size() * 2:
+				var one := Image.create_empty(64, 32, false, Image.FORMAT_RGBA8)
+				FileAccess.open(guests.path_join("%s.%s.bin" % [kinds[i / 2], ["near", "mid"][i % 2]]), FileAccess.WRITE).store_buffer(one.save_webp_to_buffer())
+				if i < kinds.size() * 2 - 1: check(not street.guests(guests), "Guests though some are missing")
+			check(street.guests(guests), "No guests though all are there")
+			for mat in [street._solid, street._clear]:
+				var drawn_: Texture2DArray = mat.get_shader_parameter("anka_front_guests")
+				check(mat.get_shader_parameter("anka_front_guests_kinds") == kinds.size() and drawn_ and drawn_.get_layers() == kinds.size() * 2, "A wall has not heard of the guests")
+			# Where no sign has words, a lot is drawn among those that have shelves.
+			check(int(street._solid.get_shader_parameter("anka_front_goods_kinds")) == street._trades.find("restaurant"), "Rooms among the shelves")
+		else: check(not street.guests("user://guests"), "Guests on a plain look")
+		street.free()
+	names()
+	neighbours(styles, work.path_join("fronts-a"))
 	for part in ["a", "b"]:
 		var fronts := Fronts.new()
 		root.add_child(fronts)

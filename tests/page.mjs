@@ -11,6 +11,7 @@ import { brotliDecompressSync } from 'node:zlib'
 import { publish } from '../tools/play/web/publish.mjs'
 import { handler, part, takes } from '../tools/play/web/serve.mjs'
 import { OLD_HEAP_STEP, patchHeap } from '../tools/play/web/heap.mjs'
+import { chooseChunk, connectAudio, hasBom, trackFailures } from '../tools/play/web/pack.mjs'
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '../tools/play/web')
 {
@@ -196,6 +197,97 @@ try {
     r.on('data', (d) => { n += d.filter((c) => c === 97).length }).on('end', () => then([Number(r.headers['content-length']), n]))
   }).end())
   assert.deepEqual(swap, [3e6, 3e6])
+  // Shared piece pool (p/<20-hex>) with versions.json GC and serve.mjs immutable rules.
+  {
+    const src = join(work, 'shared-src'), pub = join(work, 'shared-pub')
+    const writeBuild = (piece0, piece1, script) => {
+      rmSync(src, { recursive: true, force: true })
+      mkdirSync(src, { recursive: true })
+      writeFileSync(join(src, 'index.html'), '<html><head><title>s</title></head></html>')
+      writeFileSync(join(src, 'index.js'), script)
+      writeFileSync(join(src, 'index.pck.00'), piece0)
+      writeFileSync(join(src, 'index.pck.01'), piece1)
+      writeFileSync(join(src, 'pieces.js'), `window.atumPieces = {"index.pck":[["index.pck.00",${piece0.length}],["index.pck.01",${piece1.length}]]}\n`)
+      execFileSync('node', [join(web, 'pack.mjs'), src])
+    }
+    const readListed = (dest) => {
+      const base = readFileSync(join(dest, 'index.html'), 'utf8').match(/<base href="(.+?)"/)[1]
+      const jsPath = existsSync(join(dest, base, 'pieces.js'))
+        ? readFileSync(join(dest, base, 'pieces.js'), 'utf8')
+        : brotliDecompressSync(readFileSync(join(dest, base, 'pieces.js.br'))).toString()
+      const box = { window: {} }
+      vm.runInNewContext(jsPath, box)
+      return { base, pieces: JSON.parse(JSON.stringify(box.window.atumPieces['index.pck'])) }
+    }
+    const day = 86400e3, t0 = 1_700_000_000_000
+    const pA = Buffer.alloc(1024, 1), pB = Buffer.alloc(512, 2), pC = Buffer.alloc(512, 3), pD = Buffer.alloc(512, 4)
+    // v1 uses [A, B] at day 0; v2 uses [A, C] at day 1 (both --lean --shared).
+    writeBuild(pA, pB, 'v1')
+    const v1 = publish(src, pub, 30, t0, true, true)
+    const list1 = readListed(pub)
+    assert.ok(list1.pieces.every(([name]) => /^\.\.\/p\/[0-9a-f]{20}$/.test(name)), 'shared publish must rewrite pieces to ../p/<20-hex>')
+    const idA = list1.pieces[0][0].slice(5), idB = list1.pieces[1][0].slice(5)
+    assert.ok(!existsSync(join(pub, v1.now.page, 'index.pck.00.br')) && existsSync(join(pub, 'p', idA + '.br')) && existsSync(join(pub, 'p', idB + '.br')))
+    writeFileSync(join(pub, 'p', 'note.txt'), 'keep me')
+
+    writeBuild(pA, pC, 'v2')
+    const v2 = publish(src, pub, 30, t0 + day, true, true)
+    const list2 = readListed(pub)
+    assert.equal(list2.pieces[0][0], list1.pieces[0][0], 'unchanged piece keeps exact ../p/<hash> across updates')
+    assert.notEqual(list2.pieces[1][0], list1.pieces[1][0], 'changed piece gets fresh ../p/<hash>')
+    const idC = list2.pieces[1][0].slice(5)
+
+    // v3 uses [A, D] at day 32: v1 expires (replaced at day 1, age 31d >= 30d), v2 stays kept (replaced at day 32, age 0d).
+    // GC MUST delete B (only in expired v1), and MUST NOT delete A (shared by expired v1 and kept v2/v3) or C (used only by kept v2)!
+    writeBuild(pA, pD, 'v3')
+    const v3 = publish(src, pub, 30, t0 + 32 * day, true, true)
+    const idD = readListed(pub).pieces[1][0].slice(5)
+    assert.ok(v3.gone.includes(v1.now.page), 'expired v1 folder must be removed')
+    assert.ok(!existsSync(join(pub, 'p', idB + '.br')), 'piece B used only by expired v1 must be deleted')
+    assert.ok(existsSync(join(pub, 'p', idA + '.br')), 'piece A shared with kept versions must NOT be deleted')
+    assert.ok(existsSync(join(pub, 'p', idC + '.br')), 'piece C used by kept v2 must NOT be deleted')
+    assert.ok(existsSync(join(pub, 'p', idD + '.br')), 'piece D used by current v3 must exist')
+    assert.ok(existsSync(join(pub, 'p', 'note.txt')), 'non-piece file in p/ must never be deleted')
+
+    // serve.mjs serves p/<20-hex> as immutable (both compressed and decompressed) and resolves /v-.../../p/<hash>.
+    const sharedSrv = createServer(handler(pub)).listen(0, '127.0.0.1')
+    await new Promise((then) => sharedSrv.once('listening', then))
+    const sPort = sharedSrv.address().port
+    const sFetch = (path, headers = {}) => new Promise((then) => request({ port: sPort, host: '127.0.0.1', path, headers }, (r) => { const all = []; r.on('data', (d) => all.push(d)).on('end', () => then({ code: r.statusCode, heads: r.headers, body: Buffer.concat(all) })) }).end())
+    const gotBr = await sFetch(`/p/${idA}`, { 'accept-encoding': 'br' })
+    assert.equal(gotBr.code, 200)
+    assert.equal(gotBr.heads['content-encoding'], 'br')
+    assert.equal(gotBr.heads['cache-control'], 'public, max-age=31536000, immutable')
+    assert.ok(brotliDecompressSync(gotBr.body).equals(pA))
+    const gotRaw = await sFetch(`/p/${idC}`)
+    assert.equal(gotRaw.code, 200)
+    assert.equal(gotRaw.heads['content-encoding'], undefined)
+    assert.equal(gotRaw.heads['cache-control'], 'public, max-age=31536000, immutable')
+    assert.ok(gotRaw.body.equals(pC))
+    assert.equal((await sFetch(`/p/${idB}`)).code, 404, 'deleted piece B returns 404')
+    sharedSrv.closeAllConnections(); sharedSrv.close()
+
+    // Non-shared v4 at day 65 expires v2 (replaced day 32) while v3 is still kept (replaced day 65):
+    // C goes, while A and D (still used by kept shared v3) MUST survive a non-shared publish!
+    writeBuild(pA, pD, 'v4')
+    publish(src, pub, 30, t0 + 65 * day, true, false)
+    assert.ok(!existsSync(join(pub, 'p', idC + '.br')), 'piece C of expired v2 must be deleted')
+    assert.ok(existsSync(join(pub, 'p', idA + '.br')) && existsSync(join(pub, 'p', idD + '.br')), 'pieces of kept shared v3 must survive a non-shared publish')
+    // Non-shared v5 at day 96 expires v3 -> now A and D are cleaned up too, note.txt stays.
+    writeBuild(pA, pD, 'v5')
+    publish(src, pub, 30, t0 + 96 * day, true, false)
+    assert.ok(!existsSync(join(pub, 'p', idA + '.br')) && !existsSync(join(pub, 'p', idD + '.br')), 'pieces of expired v3 must be cleaned up')
+    assert.ok(existsSync(join(pub, 'p', 'note.txt')))
+
+    // Non-lean shared publish keeps BOTH raw p/<id> and p/<id>.br under the SAME 20-hex id.
+    const pubFull = join(work, 'shared-full')
+    writeBuild(pA, pB, 'full')
+    publish(src, pubFull, 30, t0, false, true)
+    const fullList = readListed(pubFull)
+    const fullId0 = fullList.pieces[0][0].slice(5)
+    assert.equal(fullId0, idA, 'lean and non-lean shared publish must derive identical piece id')
+    assert.ok(existsSync(join(pubFull, 'p', fullId0)) && existsSync(join(pubFull, 'p', fullId0 + '.br')))
+  }
   out.close()
   server.close()
   assert.deepEqual(['br', 'gzip, br', '*', 'BR;Q=0.5', 'gzip, br;q=0', 'br; q=0.0', '*;q=0', 'gzip', undefined].map((said) => takes(said, 'br')), [true, true, true, true, false, false, false, false, false])
@@ -295,6 +387,134 @@ try {
   } finally { rmSync(page, { recursive: true, force: true }) }
 }
 
+// steady.js: sliding-window concurrency (6 desktop / 2 phone), out-of-order reassembly, readPack single buffer, clean-EOF retry, abort on failure, and Cache Storage piece cache.
+{
+  const steadySrc = readFileSync(join(web, 'steady.js'), 'utf8')
+  const baseURI = 'http://127.0.0.1:1/v-0123456789ab/'
+  const synthCount = 12, synthSize = 64
+  const synthPieces = Array.from({ length: synthCount }, (_, i) => [`index.pck.${String(i).padStart(2, '0')}`, synthSize])
+  const synthBuffers = synthPieces.map(([, sz], i) => Buffer.alloc(sz, i + 1))
+  let active = 0, maxActive = 0, midFailed = false
+  const makePipe = (mobile) => {
+    const ctx = {
+      document: { baseURI }, URL, Response, ReadableStream, AbortController, Uint8Array, Map, Promise, Math, Object, Error, clearTimeout, setTimeout,
+      atumMobile: mobile,
+      atumPieces: { 'index.pck': synthPieces },
+      async fetch(name) {
+        const idx = Number(name.split('.').at(-1))
+        active++
+        maxActive = Math.max(maxActive, active)
+        try {
+          // Earlier pieces finish slower than later ones to force out-of-order completion.
+          await new Promise((resolve) => setTimeout(resolve, (synthCount - idx) * 3))
+          if (idx === 7 && !midFailed) {
+            midFailed = true
+            return new Response(Buffer.alloc(10))
+          }
+          return new Response(synthBuffers[idx])
+        } finally { active-- }
+      },
+    }
+    ctx.window = ctx
+    vm.runInNewContext(steadySrc, ctx)
+    ctx.atumSteady.pause = 5
+    return ctx
+  }
+  const desk = makePipe(false)
+  const piped = await desk.fetch('index.pck')
+  assert.equal(piped.headers.get('content-length'), String(synthCount * synthSize))
+  assert.deepEqual(Buffer.from(await piped.arrayBuffer()), Buffer.concat(synthBuffers))
+  assert.equal(maxActive, 6, `Expected 6-way desktop sliding window, got ${maxActive}`)
+  assert.equal(desk.atumSteady.concurrency, 6)
+  assert.equal(desk.atumSteady.broken, 1)
+  assert.equal(desk.atumSteady.waits, false)
+  // Phone concurrency = 2, plus readPack single pre-sized buffer + oversized/truncated guards.
+  maxActive = 0
+  const mob = makePipe(true)
+  assert.equal(mob.atumSteady.concurrency, 2)
+  const progress = [], totalBytes = synthCount * synthSize
+  const read = (n) => mob.atumSteady.readPack('index.pck', n, (f) => progress.push(f))
+  assert.deepEqual(Buffer.from(await read(totalBytes)), Buffer.concat(synthBuffers))
+  assert.equal(maxActive, 2, `Expected 2-way mobile sliding window, got ${maxActive}`)
+  assert.equal(progress.at(-1), 1)
+  await assert.rejects(read(totalBytes + 1), /Truncated/)
+  await assert.rejects(read(totalBytes - 1), /Oversized/)
+  await assert.rejects(read(0), /Missing game pack size/)
+  // Permanent mid-stream failure aborts in-flight siblings cleanly.
+  let abortedSiblings = 0
+  const failCtx = {
+    document: { baseURI }, URL, Response, ReadableStream, AbortController, Uint8Array, Map, Promise, Math, Object, Error, clearTimeout, setTimeout,
+    atumPieces: { 'index.pck': [['index.pck.00', 8], ['index.pck.01', 8], ['index.pck.02', 8]] },
+    fetch(name, opts) {
+      if (name === 'index.pck.01') return Promise.resolve(new Response(null, { status: 503 }))
+      if (name === 'index.pck.02') return new Promise((_, rej) => { opts?.signal?.addEventListener('abort', () => { abortedSiblings++; rej(new Error('aborted')) }) })
+      return Promise.resolve(new Response(Buffer.alloc(8, 7)))
+    },
+  }
+  failCtx.window = failCtx
+  vm.runInNewContext(steadySrc, failCtx)
+  failCtx.atumSteady.tries = 3
+  failCtx.atumSteady.pause = 0
+  const failedRes = await failCtx.fetch('index.pck')
+  await assert.rejects(failedRes.arrayBuffer(), /503/)
+  assert.equal(failCtx.atumSteady.broken, 4)
+  assert.ok(abortedSiblings >= 1, 'permanent piece failure must abort in-flight siblings')
+  // Cache Storage fast path in atumSteady.piece: hit on warm reload, stale-version pruning, corrupt eviction, oversized guard, storage-blocked fallback, and shelf bypass.
+  const store = new Map([['atum-pck-v-000000000000', new Map()]])
+  const mockCaches = {
+    async open(name) {
+      if (!store.has(name)) store.set(name, new Map())
+      const bucket = store.get(name)
+      return {
+        async match(key) { const buf = bucket.get(key); return buf ? new Response(buf) : undefined },
+        async put(key, response) { bucket.set(key, Buffer.from(await response.arrayBuffer())) },
+        async delete(key) { return bucket.delete(key) },
+      }
+    },
+    async keys() { return Array.from(store.keys()) },
+    async delete(name) { return store.delete(name) },
+  }
+  let netCalls = 0
+  const cacheCtx = {
+    document: { baseURI }, URL, Response, ReadableStream, AbortController, Uint8Array, Map, Promise, Math, Object, Error, clearTimeout, setTimeout,
+    caches: mockCaches,
+    fetch(name) {
+      netCalls++
+      if (name === 'oversized') return Promise.resolve(new Response(Buffer.alloc(12, 3)))
+      return Promise.resolve(new Response(Buffer.alloc(16, 9)))
+    },
+  }
+  cacheCtx.window = cacheCtx
+  vm.runInNewContext(steadySrc, cacheCtx)
+  const cold = await cacheCtx.atumSteady.piece('index.pck.00', 16, false)
+  assert.deepEqual(Buffer.from(cold), Buffer.alloc(16, 9))
+  assert.equal(netCalls, 1)
+  assert.equal(cacheCtx.atumSteady.cache.misses, 1)
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(store.has('atum-pck-v-000000000000'), false, 'stale version cache must be pruned')
+  const warm = await cacheCtx.atumSteady.piece('index.pck.00', 16, false)
+  assert.deepEqual(Buffer.from(warm), Buffer.alloc(16, 9))
+  assert.equal(netCalls, 1, 'warm reload must hit Cache Storage')
+  assert.equal(cacheCtx.atumSteady.cache.hits, 1)
+  const activeBucket = store.get('atum-pck-v-0123456789ab')
+  activeBucket.set(new URL('index.pck.00', baseURI).href, Buffer.alloc(4))
+  const healed = await cacheCtx.atumSteady.piece('index.pck.00', 16, false)
+  assert.deepEqual(Buffer.from(healed), Buffer.alloc(16, 9))
+  assert.equal(netCalls, 2, 'corrupt cached entry must be evicted and re-fetched')
+  await assert.rejects(cacheCtx.atumSteady.piece('oversized', 8, false), /oversized piece/)
+  const denied = { ...cacheCtx, get caches() { throw new Error('Storage blocked') } }
+  denied.window = denied
+  vm.runInNewContext(steadySrc, denied)
+  assert.deepEqual(Buffer.from(await denied.atumSteady.piece('index.pck.00', 16, false)), Buffer.alloc(16, 9))
+  // When atumShelf is active, Cache Storage is bypassed and old atum-pck-* caches are cleared.
+  const shelfCtx = { ...cacheCtx, atumShelf: {} }
+  shelfCtx.window = shelfCtx
+  vm.runInNewContext(steadySrc, shelfCtx)
+  await shelfCtx.atumSteady.piece('index.pck.00', 16, false)
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(store.size, 0, 'active atumShelf must clear atum-pck-* Cache Storage')
+}
+
 // A graphics card that keeps count. A shader with BAD in it does not compile.
 // The courier, with its worker in a room of its own: whole files, an answer that is not 200, a line that breaks and one that is given up.
 {
@@ -391,6 +611,29 @@ const fragment = (n) => `#version 300 es\n${'same\n'.repeat(40)}#define F ${n}\n
   assert.ok(turn.startsWith('vec3 atum_way = dot(normal_interp, vertex_interp) > 0.0 ? -normal_interp'))
   assert.ok(line.startsWith('vec3 base_normal_bias = normalize(atum_way)') && !line.includes('normal_interp'))
   assert.deepEqual([scene.atumRenderer.shade, scene.atumRenderer.strange], [1, 0])
+  // renderer.js guards: no WebGL2RenderingContext does not throw; missing/duplicate void main() increments strange; width > 0.75 * canvas.width stays RGB10_A2.
+  const noGl = { window: null }
+  noGl.window = noGl
+  vm.runInNewContext(readFileSync(join(web, 'renderer.js'), 'utf8'), noGl)
+  assert.equal(noGl.atumRenderer, undefined, 'renderer.js must be a no-op without WebGL2RenderingContext')
+  const noMain = `#version 300 es\nvoid entry() {\n${wrong}\n}`
+  const sNoMain = gl.createShader(35632)
+  gl.shaderSource(sNoMain, noMain)
+  gl.compileShader(sNoMain)
+  assert.equal(card.sent.at(-1), noMain, 'shader without void main() must not be modified')
+  assert.equal(scene.atumRenderer.strange, 1, 'missing void main() must increment strange')
+  const twoMains = `#version 300 es\nvoid main() {}\nvoid main() {\n${wrong}\n}`
+  const sTwoMains = gl.createShader(35632)
+  gl.shaderSource(sTwoMains, twoMains)
+  gl.compileShader(sTwoMains)
+  assert.equal(card.sent.at(-1), twoMains, 'shader with two void main() must not be modified')
+  assert.equal(scene.atumRenderer.strange, 2, 'duplicate void main() must increment strange')
+  scene.devicePixelRatio = 2
+  gl.halves = 4
+  gl.texImage2D(3553, 0, 0x8059, Math.floor(2940 * 0.75) + 1, 826, 0, 6408, 0x8368, null)
+  assert.equal(card.store[2], 0x8059, 'buffer wider than 75% of canvas must stay RGB10_A2')
+  gl.texImage2D(3553, 0, 0x8059, Math.floor(2940 * 0.75), 826, 0, 6408, 0x8368, null)
+  assert.equal(card.store[2], 0x881a, 'buffer at 75% of canvas upgrades to RGBA16F on dense display')
 }
 const make = (gl, v, f, out, mode = 7) => {
   const program = gl.createProgram()
@@ -1236,6 +1479,68 @@ for (const parallel of [true, false]) {
   assert.equal(f6Env.ctx.atumAhead.pipesWarmed, 12)
   assert.ok(f6gl.paramQueries < 120, `too many getParameter calls for 12 batched pipelines: ${f6gl.paramQueries}`)
   assert.ok(f6gl.errorChecks < 15, `too many synchronous getError calls for 12 batched pipelines: ${f6gl.errorChecks}`)
+}
+
+// pack.mjs: Godot 4.7.2 trackFailures, connectAudio, heap growth patch, BOM-safe piece cutting, and incremental rebuild.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'pack-mends-'))
+  try {
+    const sample = `// GodotFS
+GodotAudio.ctx=ctx;
+var _emscripten_resize_heap=requestedSize=>{var oldSize=HEAPU8.length;for(var cutDown=1;cutDown<=4;cutDown*=2){${OLD_HEAP_STEP};return Math.max(requestedSize,overGrownHeapSize)}};
+function writeFile(path, buffer) { FS.writeFile(path,new Uint8Array(buffer)) }
+new ReadableStream({
+  start(controller) {
+\t\t\t\tonloadprogress(reader, controller).then(() => controller.close())
+  }
+})`
+    writeFileSync(join(dir, 'index.js'), sample)
+    writeFileSync(join(dir, 'index.html'), '<html><head></head></html>')
+    // A pack whose 16 MiB boundary lands on a UTF-16LE BOM (0xff 0xfe): pack.mjs must cut shorter so no piece begins with a BOM.
+    const odd = Buffer.alloc((16 << 20) + 17, 12)
+    odd[0] = 0x47; odd[1] = 0x44; odd[2] = 0x50; odd[3] = 0x43 // GDPC
+    odd.set([0xff, 0xfe], 16 << 20)
+    odd[odd.length - 1] = 45
+    writeFileSync(join(dir, 'index.pck'), odd)
+    execFileSync('node', [join(web, 'pack.mjs'), dir])
+    const patched = readFileSync(join(dir, 'index.js'), 'utf8')
+    assert.ok(patched.includes('return onloadprogress(reader, controller).then('), 'pack.mjs did not apply trackFailures')
+    assert.ok(patched.includes('GodotAudio.ctx=ctx;window.atumAudio?.(ctx);'), 'pack.mjs did not apply connectAudio')
+    assert.ok(!patched.includes(OLD_HEAP_STEP), 'pack.mjs did not apply heap.mjs')
+    // Verify trackFailures actually propagates rejection and connectAudio hands ctx to window.atumAudio.
+    const ctx = {}, GodotAudio = {}
+    let linked
+    const stream = vm.runInNewContext(patched, {
+      ctx, GodotAudio, HEAPU8: { length: 64 * 1048576 }, Math,
+      window: { atumAudio(audio) { linked = audio } },
+      ReadableStream, reader: {}, async onloadprogress() { throw new Error('interrupted') },
+    })
+    assert.equal(linked, ctx, 'connectAudio did not pass AudioContext to window.atumAudio')
+    assert.equal(GodotAudio.ctx, ctx)
+    await assert.rejects(stream.getReader().read(), /interrupted/, 'trackFailures did not propagate stream failure')
+    // Verify BOM-safe piece sizes and exact byte reconstruction.
+    const pieceBox = { window: {} }
+    vm.runInNewContext(readFileSync(join(dir, 'pieces.js'), 'utf8'), pieceBox)
+    const cut = JSON.parse(JSON.stringify(pieceBox.window.atumPieces['index.pck']))
+    assert.deepEqual(cut, [['index.pck.00', (16 << 20) - 4096], ['index.pck.01', 4096 + 17]])
+    assert.ok(Buffer.concat(cut.map(([name]) => readFileSync(join(dir, name)))).equals(odd))
+    // Incremental rebuild: re-running pack.mjs leaves index.js and its .br mtime untouched (idempotent patches).
+    const brBefore = statSync(join(dir, 'index.js.br')).mtimeMs
+    execFileSync('node', [join(web, 'pack.mjs'), dir])
+    assert.equal(readFileSync(join(dir, 'index.js'), 'utf8'), patched, 'pack.mjs is not idempotent on index.js')
+    assert.equal(statSync(join(dir, 'index.js.br')).mtimeMs, brBefore, 'incremental rebuild re-compressed unchanged index.js')
+    // Unit checks on template-mismatch errors and all three BOM signatures (UTF-16LE, UTF-16BE, UTF-8).
+    assert.throws(() => trackFailures('unknown template'), /progress wrapper/)
+    assert.throws(() => trackFailures(patched), /progress wrapper/)
+    assert.throws(() => connectAudio('unknown template'), /AudioContext/)
+    for (const bom of [[0xff, 0xfe], [0xfe, 0xff], [0xef, 0xbb, 0xbf]]) {
+      assert.equal(hasBom(Buffer.from(bom)), true)
+      const buf = Buffer.alloc(20480, 7)
+      buf.set(bom, 16384)
+      assert.equal(chooseChunk(buf, 16384), 12288)
+    }
+    assert.equal(hasBom(Buffer.from('GDPC')), false)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 console.log('PASS page')
 process.exit()

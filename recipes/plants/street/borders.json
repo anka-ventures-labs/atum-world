@@ -1,0 +1,56 @@
+{
+ "about": "Measurements for ornamental borders. Heights and widths in metres. The leaf atlas and palm bark are CC0. The photograph supplies measurements only.",
+ "reference": {
+  "by": "Vinhomes Ocean Park, credited by OneHousing on 15 June 2023. Photographer and date of exposure unknown.",
+  "page": "https://onehousing.vn/blog/diem-mat-cac-truong-vinschool-tai-vinhomes-ocean-park-gia-lam-n17t",
+  "url": "https://cdn-merchant.vinid.net/images/gallery/omre_trang_tin_tuc/image_upload_1686816531_2.png",
+  "day": "2026-12-29",
+  "bytes": 1193021,
+  "sha256": "954b7058c9eaeb5ca51c2b95f738fa5e8687571c36ed0df9a54aa84cc723fd12",
+  "use": "Measurement only. No licence for reuse known. No photograph in the game or repository.",
+  "size": [850, 566],
+  "palm": "Middle trunk from y=395 to 149. Width 35 px at y=390, 27 at 373, 24 at 355, 19 at 300 and 19 at 240. Dark leaf scars at y=193,199,207,216,223,232,238,245,250,257,263,267,272,276,283,291. Median spacing 7 px. Estimated height to the first frond 4.9 m. The taller variant keeps its own height and crown.",
+  "canopy": "At y=150 the central crown runs from about x=220 to 680. The lowest drooping frond near x=714 reaches about y=265. The old leaf bases at y=146–179 broaden the head to about 53 px. Allow for overlapping crowns at either edge. The central trunk gives about 50 pixels to the metre. The turn of each leaf, number of cut stalks and out-of-frame geometry are estimates.",
+  "bark": "Peak mean absolute departure of the green normal channel from 128 in 6-row bands of the 1024 px Palm Tree Bark scan. Ten ridges in its 1.3 m repeat. Heights of the ridges and how far up the stem they remain pronounced are estimates.",
+  "clump": "At x=407,600,828 the foot is at y=453,471,495 and the tip at 361,337,329. A 1.4 m eye above the sand and horizon at y=324 give heights 1.00,1.28,1.36 m. Orange bracts at x=400,510,637. Three sample windows give median RGB 238,171,153 to 219,139,118 in full sun. The pigment is an estimate. Bright green leaf blades are about 6 to 13 px wide. The cultivar, number of stems, leaf angles and hidden roots are unknown."
+ },
+ "barks": {
+  "bark_rings": {"pixels": 1024, "rows": [79,194,314,416,537,616,712,802,904,1005]}
+ },
+ "plants": {
+  "coconut": {
+   "source": "coconut",
+   "form": "palm",
+   "scars": {
+    "width": 0.018, "rise": 0.005, "reach": 2.65,
+    "flare": [[0,0.264],[0.025,0.208],[0.06,0.17],[0.3,0.135],[1,0.115]]
+   }
+  },
+  "coconut_young": {
+   "source": "coconut",
+   "form": "palm",
+   "size": {"height": 4.9, "reach": 5.65, "seeds": [2], "vary": 0, "crook": 0.012, "lean": 0.08, "nuts": 0},
+   "fronds": {"length": 5.36, "leaflet": 1.08, "angle": [85,15], "droop": 1.15, "blade": 0.076, "hang": 1.1, "stalk": 0.14, "pairs": 63, "count": 30, "comb": 26},
+   "scars": {
+    "width": 0.023, "rise": 0.006, "reach": 4.9,
+    "cut": {"count": 17, "length": 0.32, "depth": 0.63},
+    "flare": [[0,0.36],[0.03,0.31],[0.09,0.265],[0.19,0.225],[0.39,0.188],[0.71,0.174],[0.90,0.194],[1,0.212]]
+   }
+  },
+  "canna": {
+   "source": "ground_cover",
+   "form": "shoots",
+   "from": "A stand-in for the narrow flowering bed in the reference. The green atlas is of Anthurium Botany 01. Each trace lists x, midrib y, and the two opaque edges read at that x, in pixels from the top left of the packed atlas. The colours and fine veins are the scan's.",
+   "seeds": [1,2,3],
+   "height": 1.2, "reach": 0.73, "spread": 0.30, "stems": 8, "leaves": 7,
+   "blade": [0.41,0.102], "stalk_uv": [0.136,0.122],
+   "flowering": [1], "bloom": [0.79,0.28,0.07],
+   "pixels": 1024,
+   "blades": [
+    [[70,107,99,112],[112,120,98,149],[154,128,86,180],[202,134,70,202],[250,140,70,221],[295,143,59,223],[343,146,64,212],[390,151,85,194],[427,160,113,177],[453,167,149,172]],
+    [[530,165,151,186],[588,159,126,198],[641,153,120,203],[698,145,67,216],[754,140,33,233],[812,139,37,233],[859,141,50,225],[913,145,79,214],[961,150,99,194],[996,161,133,167]],
+    [[255,374,367,375],[298,389,370,414],[342,399,359,447],[389,406,343,471],[432,413,341,487],[477,415,333,494],[520,417,334,489],[568,420,344,473],[608,424,373,453],[646,435,420,443]]
+   ]
+  }
+ }
+}
