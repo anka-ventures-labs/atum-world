@@ -100,6 +100,49 @@ the original +Z actor. With a library that only has `person`, visitors apply the
 loads and removing someone during a change of outfit. `tests/anka_person.gd` checks facing,
 root motion and the return trip on the real actor using two invented bodies without private files.
 
+## One step on foot
+
+Use [Controller](controller.gd) when a host owns the walk. A library can supply both the still
+figure and its clips. A game can also supply its own +Z figure with one humanoid skeleton.
+
+```gdscript
+const People := preload("res://addons/anka_world/people/people.gd")
+var person := People.Controller.new()
+
+func start(book: People, look: Dictionary, ground: Callable) -> bool:
+    var body := book.figure(look)
+    if not body: return false
+    add_child(person)
+    person.setup(body, body.player.get_animation_library(""), ground)
+    return true
+
+func move_person(at: Transform3D, dt: float) -> void:
+    person.global_transform = at  # −Z ahead, origin between the soles
+    person.step(dt)               # once, after moving
+    # person.palm("right") is ready here
+```
+
+- Supply in-place `Idle`, `Walk` and optionally `Run` in an `AnimationLibrary`. Fit track paths to
+  the skeleton's name, positions to hip height and set `speed` metadata in m/s on each gait.
+  The figure contains the only skeleton. `book.figure` stops its player and disables its own
+  blinks and contacts. The controller advances a manual player. Leave visitors on `book.spawn`.
+- `floor_at(world_point)` gives world Y or `NAN`. Set `air` while jumping. Call `reset()` after a
+  cut, including short ones. For a crowd change, call `goes_on(world_velocity, clip_fraction)`
+  at the last distant transform. The first picture follows the clip. Foot corrections ease in
+  over 0.14 s, so contacts can slip during the change. Use upright, unscaled roots on fixed ground.
+- `look(world_point)` turns the head, `look(null)` releases it. `act("wave")` starts a gesture,
+  `doing()` names it and `rest()` lets it go. Use `sits("sit_kerb", fraction)` for a held pose,
+  `sits_at` for the height above the soles and `sits("")` to clear it. This is a gesture on fixed ground.
+- For moods and speech, attach a configured [Face](face.gd) directly to the figure before setup.
+  The controller takes over its clock. Set `talking` or supply `says` and advance the line yourself.
+  Without a fitted face only simple blink and jaw shapes move. Set `poses = false` to run gesture
+  timing without posing bones.
+- `hold(thing, "right")` takes an unparented node. `hold(null)` frees it. Read `palm()` and `eyes()`
+  in world space immediately after the step. Call `lays(place, share, hand)` then too, with the
+  destination in the +Z figure's frame. Godot updates attachments later when it draws.
+- On an M2, one close test figure took 0.180–0.280 ms per headless step with the same shoe shadows
+  as the source (0.175–0.300 ms). The ranges overlap. The game supplies those shadows. No phone timing.
+
 ## Feet, wrists, words and faces
 
 Four engine modules serve any character controller on a skeleton with Godot humanoid bone names:

@@ -289,6 +289,21 @@ before and after, and Novino keeps only its languages and its own gestures.
 
 **Goal.** One person walks, stands, talks and holds things. Novino's scenes, strangers, guards and player run on it.
 
+**State.** The engine half is built against Novino `6d14387a`. Steps 4–6 remain. After release seven compare again, including the `carries` exception in `_gesture`, and switch the game after the engine pin.
+
+**What the code showed.** The figure from the library exposes `rig`, while the wardrobe wraps it as
+`skeleton`. Setup finds the single skeleton under either figure. Supply already fitted clips and put
+the configured `Face` directly under the figure so the controller can drive it last. Godot enables
+`_process` on first entry, so disable that clock on `ready` if the figure is still outside the tree.
+Key playback lives beside wrists in `people/gestures.gd`. The old `gestures/play.gd` extends it,
+keeping one table and no dependency back from people to gestures.
+
+The source matched the phase on a crowd change, but applying contacts at once moved a joint up to
+100.19 mm from the unplanted clip. Only after `goes_on`, track anchors immediately and blend the leg
+corrections in over 0.14 s. This trades exact contact during the transition for a first picture within
+11.43 mm on both test bodies. The 600-step comparison below covers ordinary movement, not this change.
+A frozen gesture also needs its clock back to fade when released, or `rest()` leaves it sitting forever.
+
 **Files.** `people/controller.gd`, `people/people.gd`, new `tests/anka_person_walk.gd`.
 In Novino: new `place/person.gd`, then `actor.gd`, `wardrobe.gd`, and the callers one after the other.
 
