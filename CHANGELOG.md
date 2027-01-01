@@ -4,6 +4,38 @@
 
 - `reacting/body.gd` takes the front of its character as a last argument, `Vector3.BACK` unless said. It decides two things: which way a walker turns, and whether the clip plays forwards. Old callers change nothing.
 - `tests/anka_reacting.gd` walks, pushes over and gets up both of its bodies with either front, and reads the drawn toes. Three faults seen failing: the turn left out (toes at -1.00), the direction of the clip left out (clip at -1.00), the model not turned under the character (toes at -0.99). Headless only. Novino's fighters turn with its next pin.
+## Feet, wrists, words, faces and everyday gestures · 2 January 2027
+
+Moved the engine halves of slices 2 and 3 of [One person for all games](docs/plans/one-person.md) from
+*Novino* (`6d14387a`) into Atum World, with zero game names, places, cast names or spoken languages in
+shared code:
+
+- `people/feet.gd` and `people/wrists.gd`: copied from *Novino* with only comment references updated.
+- `people/words.gd`: turns sound rows into deterministic mouth shapes, brow lift and head nod at any
+  moment `t`, separated from language spelling rules by a `reader(text)` callable and `pace` parameter.
+- `people/face.gd`: replaces parent/grandparent lookups with plain `says` and `talking` fields, makes
+  `near` (8 m) and `seen` (22 m) configurable settings, supports both bone-based (`LIDS`) and
+  shape-based (`LID_SHAPES`) eyelids, and skips mood shapes absent from a mesh.
+- `gestures/play.gd`: moves key playback and the 10 everyday gestures (`talk_a`, `talk_b`, `talk_c`,
+  `nod`, `shake_head`, `shrug`, `point`, `hands_up`, `sit_kerb`, `wave`) in source order and names,
+  and adds `add(rows)` (warning and preserving the existing entry on duplicate ids).
+- Parity against the *Novino* `6d14387a` originals on both made-up body sizes (0.8 and 1.1): largest
+  difference was `0.000000000000` m and `0.000000000000` basis across 75,600 bone checks (600 steps of
+  walk, kerb, turn, stand, wrist reach/shape/limit), `0.000000000000` across 400 speech moments (200 in
+  each language), `0.000000000000` across 240 face ticks, and `0.000000000000` across 4,835 gesture
+  pose key checks.
+- Checked in `tests/anka_person_contacts.gd` and `tests/anka_person_talk.gd` (wired into `tests/run.sh`,
+  plus `tests/circles.py`) across both sizes and two invented languages (`Kora` and `Veln`), at 20, 60
+  and 144 Hz. All 7 plan faults were injected by hand and seen failing: person transform instead of
+  figure (−0.0720 m / −0.0900 m backward shift at kerb edge), `feet.step()` before clip (0.1388–0.2547 m
+  slide and 0.1509 m kerb penetration), skipped `reset()` after jump (0.2105 m / 0.1258 m hip lag and
+  0.46–0.48 m stranded feet), swapped elbow sides (elbow X inverted to ∓0.8187), speech line advanced
+  twice per tick (mouth delta up to 0.9000 at 1.2 s), broken gesture keeping weight (weight 1.0000 and
+  hands 0.5787 m / 0.7950 m off idle after 0.5 s), and duplicate `add()` without warning.
+- Stays in *Novino*: Vietnamese and English text readers, cast name list, and story/prop/stall/fight/two-person
+  gestures (until a second game needs the same language pack or gesture set). Unproven here: game-side
+  *Novino* switch/pin, release-seven `heel`/`TRAY`/`HIGHER` additions, phone/WebGL frame timing, and
+  visual motion inspection.
 
 ## One visitor facing −Z · 2 January 2027
 

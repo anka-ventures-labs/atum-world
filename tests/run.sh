@@ -174,6 +174,12 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --fixed-fps 60 --quit-after 1500 --script tests/anka_person.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PERSON OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_person_contacts.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PERSON CONTACTS OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_person_talk.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PERSON TALK OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_gathering.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA GATHERING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
