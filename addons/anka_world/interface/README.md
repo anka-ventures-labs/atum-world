@@ -111,7 +111,7 @@ func _unhandled_input(event):                # as before
 | `side` | Up to three over the stick |
 | `top` | Up to five along the upper edge, from the corner over the buttons inwards |
 | `hold:use`, `twice:use` | Holding (0.42 s) or double tapping the button of `use`. That one then acts when the finger leaves, if it can be held. Of a double tap the first acts at once and the second is the other action |
-| `tap`, `twice`, `hold` | The same on the free picture. `touch.tapped` is where |
+| `tap`, `twice`, `hold` | The same on the free picture, where no stick would appear. `touch.tapped` is where |
 
 A Dictionary gives a place for each state, an Array several places for one action. `short` is the word on the button, `says` without it, and `""` leaves only the icon. `Touch.faults_in(rows)` says what is wrong
 with a table, and `touch.faults(true)` which words do not fit on their button in this language. Both belong in a game's own test.

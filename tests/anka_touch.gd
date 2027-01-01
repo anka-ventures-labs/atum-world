@@ -901,8 +901,8 @@ func pictures(folder: String) -> void:
 					check(Screens.apart(got, blank) > 0.02 and Screens.apart(got, bare) > 0.005, name + " shows no buttons")
 					for b in touch.buttons: readable(image, b, name)
 					image.save_png(folder.path_join(name + ".png"))
-					if state == states()[0]:
-						print("  %s: %d draw calls, %d without the fingers" % [name, RenderingServer.viewport_get_render_info(view.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), calls])
+					if where == "phone":
+						print("  %s: %d buttons, %d draw calls, %d without the fingers" % [name, touch.buttons.size(), RenderingServer.viewport_get_render_info(view.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), calls])
 					touch.let_go()
 			view.queue_free()
 			await end()

@@ -12,11 +12,15 @@ Atum World gained [controls for the fingers](addons/anka_world/interface/README.
   apart from a lifted one.
 - `keys.gd` knows `"touch"` as a third device. Only with the node: then Godot's mouse out of a finger no longer counts as a mouse button. `screen.gd` gives its size of a point and its notch to others (`point`, `cut_off`), `settings.gd` has four
   rows more with `{"touch": touch}`, `words.gd` their words, and the tests French and Vietnamese ones.
-- `tests/anka_touch.gd`: CHECKS checks in two invented games. Every button in every state at three sizes acts once and is long enough for a game that only asks. Fourteen ways to lose four held actions leave none. 672 layouts on eight screens,
+- `tests/anka_touch.gd`: 2,384 checks in two invented games. Every button in every state at three sizes acts once and is long enough for a game that only asks. Fourteen ways to lose four held actions leave none. 672 layouts on eight screens,
   both hands, three sizes and two sizes of letters: nothing overlaps or leaves the safe area, the smallest target is 46 points.
-- FAULTS
+- 26 faults put in by hand, each seen failing: a cancelled touch taken for a lifted one, an opened screen, a lost focus, a turned screen, a lost end, a button that goes away, a removed layer, another device and a tree that stands still not noticed;
+  the end told only in its own state; Godot's mouse counted as a mouse, or let through to the game; a first finger that presses what nobody saw; a tap too quick for a game that asks; a second finger not counted; a third tap as a double tap; a rim
+  without slack; a view turned by pixels; a stick that walks on landing; the notch not asked; buttons too close or too small; a stick under other buttons; plates too clear; a drawing for every move; measuring when nothing changed.
+  Six of them went unseen at first. Two needed the other invented game, two another way to put them in, and two a better test.
 - Found by the test in the first version: a third tap was a double tap again, and a game that had changed its state never heard the end of a press.
-- PICTURES
+- 70 pictures of both games in every state, at rest and in use, on two phones, an upright one, a dense one and a tablet, drawn with OpenGL in software on Linux, each after a forced draw and compared with the bare place. They are not in Git.
+  Contact sheets of the phones, the upright phone and the tablet were looked at: words can be read on sand and at night, nothing lies over anything, left-handed is a mirror of right-handed. Seen and mended: Vietnamese marks touched the icon over them.
 - Not proven: no real phone, no real thumb, no browser, no iOS, no screen reader. The time of a step was measured on a busy Linux computer and not on a phone. Nobody has reviewed it yet.
 - Veil can switch once its actions are rows of `keys.gd` (row 7). Then it deletes from `ui/touch.gd` (857 lines) the fingers, the stick, `SPOTS` and the five tables of states, the notch and the size, `_layout`, `_hit`, `_send`, `_release` and all drawing, and
   `ui/touch_icons.gd` once its pictures are paths in `Look.icons`, with the touch words and `side` of `game/controls.gd`. It keeps, until somebody else wants them: help with aiming, the quick swipe that dodges, running on without a thumb, the
