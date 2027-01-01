@@ -55,16 +55,19 @@ Built-in modes: `"walk"`, `"fight"`, `"ride"`, `"drive"`, `"aim"`, `"talk"`. Cal
 
 ## Night face light (`face_light.gd`)
 
-Opt-in `Node3D` (`enabled := false` by default). Marks chosen character meshes onto an isolated light layer (`DEFAULT_LAYER := 1 << 21`, above Godot's 20 camera layers and `Surroundings.PAINT`) and places one weak, shadowless, short-throw `OmniLight3D` (`throw_range := 3.2 m`, `max_energy := 0.48`) beside the lens at night, fading out in daylight or when `active` is false (e.g. during a staged scene with its own portrait rig).
+Opt-in `Node3D` (`enabled := false` by default). Marks chosen character meshes onto an isolated light layer (`DEFAULT_LAYER := 1 << 21`, above Godot's 20 camera layers and `Surroundings.PAINT`) so walls and streets never receive it. Supports two modes:
+
+1. **Close portrait fill (default, `wide = false`)**: one weak, shadowless, short-throw `OmniLight3D` (`throw_range := 3.2 m`, `max_energy := 0.48`) beside a single speaker face.
+2. **Wide 60 m warm-key + cool-rim street/crowd fill (`use_street()` / `wide = true`, `rim_enabled = true`)**: warm key (`#ffe9d6`, `key_offset = (1.6, 1.1, 0.3)`) + cool back rim (`#b9cbe8`, `rim_offset = (-7.0, 3.5, -12.0)`, `rim_ratio = 0.5`), `throw_range = 60.0 m`, `attenuation = 0.55`, following nearby street lamps (`lerpf(lit_energy, dark_energy, unlit)` with `unlit` from `roadside/lamps.gd` `unlit_share()`). `start_watching()` / `add_crowd()` automatically mark meshes under any `Skeleton3D` or registered crowd node. A staged scene lighting its own faces passes `active = false` (or sets `enabled = false`).
 
 ```gdscript
 const FaceLight := preload("res://addons/anka_world/camera/face_light.gd")
 
 var face_light := FaceLight.new()
 add_child(face_light)
+face_light.use_street([crowd_node])       # 60 m warm key + cool rim, auto-watching Skeleton3D & crowds
 face_light.enabled = true
-face_light.mark(speaker)
-face_light.update(view.transform, speaker.eyes(), darkness, dt, not view.in_cinema())
+face_light.update_street(camera.global_transform, night, lamps.unlit_share(eye), dt, not in_cinema)
 ```
 
 ## Existing `boom.gd`, `shoulder.gd` and `sight.gd`

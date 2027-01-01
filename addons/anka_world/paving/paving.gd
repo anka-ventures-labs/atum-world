@@ -308,14 +308,14 @@ static func pack_sward(blades: Image, clover: Image = null) -> ImageTexture:
 		return null
 	var w := blades.get_width()
 	var h := blades.get_height()
-	var b := blades.duplicate()
+	var b: Image = blades.duplicate()
 	if b.is_compressed():
 		b.decompress()
 	b.convert(Image.FORMAT_R8)
 	var b_bytes := b.get_data()
 	var c_bytes := PackedByteArray()
 	if clover != null:
-		var c := clover.duplicate()
+		var c: Image = clover.duplicate()
 		if c.is_compressed():
 			c.decompress()
 		if c.get_width() != w or c.get_height() != h:
