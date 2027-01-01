@@ -885,6 +885,19 @@ An automatic service break could choose the tight loop closest to a restroom, re
 A streamed road can take the existing Worn surface survey in its look. Each section now keeps the same longitudinal alignment even when the local origin and dash coordinates change. The old and new shaders share the marks and finish. The optional sampler affects only the asphalt.
 
 Two section origins near kilometre 713 failed the new checks before the patch. Both pass now, as do the default and explicit asphalt cases. The M2 Air screen test compared both sides of the lane in Forward+ against the existing street material, including the test trench and centre stripe. See the profile notes in addons/anka_world/landscape/README.md. The texture size is the consumer's choice.
+## One triangle limit for every bike · 2 January 2027
+
+Went into Atum World. The six near bike bodies are below 90,000 triangles now, so `tests/assets.gd` no longer lists a higher ceiling for each of them.
+## Far walls that people live behind, other guests next door, and names without long pictures · 1 January 2027
+
+**Washing, pots, blinds, bars and air conditioners on walls far off.** Cells near by have them as geometry. Past `near` a wall was even squares of dark glass, and on a tower one saw the line. `fronts.lived = true` before `setup()` has the far strips draw the same things by the same dice, in the same places and colours, as shares of a pixel, so that nothing crawls. Curtains are as light by day as the daylight that falls on them, near and far, windows of homes differ in how much they mirror (walls of offices hardly do), and walls have stains as long as a house is high. Blinds fade with the years, near and far, in every place.
+
+**Neighbours have other guests.** `fronts.guests(folder)` takes a second company, `KIND.near.2.bin` and `KIND.mid.2.bin`, and shops side by side take turns. `counter.bin` and `counter.json` bring finer people for the counter at the back wall, another one in each shop of a row. Both are optional, and each picture of 1536 by 768 takes 1.6 MB on the card once packed.
+
+**The names of shops no longer make single pictures long.** `boards.gd` still sets two names a frame, but where each letter goes and what it looks like is worked out beforehand on another thread, all ninety names at once. Cutting letters took up to 20 ms of a picture, and every new letter sent the whole sheet of its font to the card again.
+
+Went into Atum World: all of it, `lived` and the pictures off until a place asks. `tests/anka_fronts.gd` asks for the programs and uniforms, for half a second company, and for a counter without its picture. `tests/anka_boards_views.gd` holds the names against those made in main memory.
+
 ## Walls keep the program that a place gave them · 1 January 2027
 
 Went into Atum World. An earlier step of this batch gave panes and far strips another shader when the room pictures were read. A place that writes its own lines into the front shaders (by extending `fronts.gd` and setting them in `_tables()`) lost all of them on those walls without a warning, and the programs were compiled twice. The renderer now decides inside the shader, so no program changes after `setup()`. A test of such a place and pictures of its shops by day and night show it.
@@ -940,6 +953,13 @@ Went into Atum World. `tests/run.sh streets` checks that one update clears compl
 ## Suspension after a hit · 1 January 2027
 
 Went into Atum World. The springs still compressed after a hit but the body ignored that motion. It now rises and falls within the same axle travel as pitch and roll. `anka_repair.gd` checks the travel at each wheel as well as the rebound. The rear impact trial now identifies its car as a four-wheeler, as a real ride does.
+## Six lighter bikes close to the eye · 2 January 2027
+
+Went into Atum World. The Honda Vision and Wave Alpha and the VinFast Evo Grand, Klara S, Theon S and Vento S together take 472,124 triangles up close, down from 606,088. Their six bodies take 18.46 MB on disk in place of 22.85 MB. The sheets and both traffic copies stay as they were.
+
+The rims use fewer segments and the springs use fewer steps per turn. The Wave keeps all 36 spokes in each wheel and the flap still touches the back of the plate. The Vision lost the bevel in the honeycomb behind the fan guard. Each finish has its own allowance for thinning. The Vision keeps 85,629 triangles for the reflection along its flank and the piping on the seat. The Theon S keeps 82,648 for the cowl. The Klara S keeps 80,619 to show both rows of stitches at each seat joint. The other three have 74,215 to 74,615 each.
+
+The six recipes take `near` to build the body and sheet alone. Two builds with the CPU tracer at 128 samples gave the same bytes. `tests/special_fairings.py --dense` checked the covers, reflections against the fitted surfaces, plate fit and clearances at 25 steering angles, five stand positions and 15 body poses. At eight headings per bike the largest outline change on switching to the traffic copies stayed at 4.55 pixels at 18 m and 2.65 at 40 m in a picture 1080 pixels high. In four close views of each bike at 960 by 720, the old and new outlines differed over at most 0.54% of the area covered by either body, including the spaces between spokes.
 
 ## Collision bodies after rapid jumps · 1 January 2027
 

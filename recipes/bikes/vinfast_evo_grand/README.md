@@ -3,13 +3,23 @@
 Built from published sizes, the four line drawings in VinFast's owner's manual, its advertising pictures, and photographs of the real one. Everything needed to build it again is here, except the pictures.
 
 ```sh
-ASSET=~/bike-new PYTHON=~/car-env/bin/python BLENDER=/path/to/blender sh recipes/bikes/vinfast_evo_grand/build.sh ~/bike-build
-~/car-env/bin/python tests/special_fairings.py ~/bike-new --work ~/bike-build
+work=$(mktemp -d)
+ATUM_OCCLUSION=cpu ASSET="$work/asset" sh recipes/bikes/vinfast_evo_grand/build.sh "$work" near
+python3 tests/special_fairings.py "$work/asset" --work "$work"
 ```
 
-The full build writes the sheet and all three traffic meshes. Both light copies match the tread height of the full body. It traces 128 samples per vertex unless `SAMPLES`
-is set. Append `fast` to inspect the unlit body without building the distance copies. Use a fresh folder for
-this preview. Without `ASSET` the build updates `assets/bikes/vinfast_evo_grand`.
+Use the vehicle Python environment and a C compiler. The fleet selects the CPU tracer in
+`recipes/fleet.json`. The near build writes the body and sheet without regenerating
+the traffic copies. Omit `near` to build all three meshes, with both light copies at the same
+tread height as the body. Both builds trace 128 samples per vertex unless `SAMPLES` is set.
+Use `fast` in a fresh folder for an unlit preview. Without `ASSET` the build updates `assets/bikes/vinfast_evo_grand`.
+
+The near body went from 90,125 to 74,215 triangles. Both rims use 72 angular steps. The rear coils
+use 12 steps per turn and the stand springs use seven. The plate holder has a 0.6 mm error setting.
+The round mirror housings and the brake levers keep their finer settings, as their edges are close
+to the rider. The packer checks the reflected light on the paint separately from the fit of the dark
+trim. Check the fitted surfaces with the command above and the outline with `check.py` and the
+original pictures.
 
 The build keeps the steering assembly in memory while making the rest of the bike.
 This avoids a second pass over the cowl, grips, fork and front wheel.

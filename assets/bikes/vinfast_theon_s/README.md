@@ -36,6 +36,7 @@ Three paints, by VinFast's names in its brochure of January 2025: Đỏ đậm (
 - **From the Theon of 2021:** all photographs. The manual of the S draws the same body. The green S after the name follows the brochure's pictures of the S.
 - **Invented:** the underside, the box between the flanks, the liner behind the front wheel, the raised waves of the footboard in their exact form, the bowls inside the lamps, the back of the motor's case. Number plates come from the game.
 - **Missing:** cables but for the hose of the front brake, the lettering on tyres, switches and stickers, a live dash, the rear brake's hose, footrests that fold out, the main stand in use, the room under the seat, the vents behind the front wheel.
+- The near body has 82,648 triangles (3,090,524 bytes). The sheet still gives the part pivots, rider positions and tyre profiles.
 - The traffic copies aim for 6,000 and 1,500 triangles. Inspect the full body for the seat joint and the light guides.
 
 The game allows 20 mm of body travel at each axle. This estimate leaves the rolling tyres room under the sprung body. See `recipes/bikes/vinfast_theon_s/README.md` for the clearance checks.

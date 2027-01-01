@@ -22,16 +22,6 @@ const Standing := preload("res://addons/anka_world/people/standing.gd")
 # What a light copy may differ from its body: see `calm`. A scooter has far more edges for its size than a car.
 const MAY := {"car": {"mid.glb.bin": [0.9, 15.0, 0.08, 0.01], "far.glb.bin": [2.0, 18.0, 0.12, 0.01]}, "bike": {"mid.glb.bin": [4.5, 27.0, 0.08, 0.01], "far.glb.bin": [7.5, 32.0, 0.12, 0.02]}}
 
-# Existing close bodies retain their fitted panels and running gear until lighter exports are ready.
-# No allowance follows a model into another file. See assets/README.md.
-const BIKE_LIMITS := {
-	"res://assets/bikes/honda_vision/body.glb.bin": 113098,
-	"res://assets/bikes/honda_wave_alpha/body.glb.bin": 104670,
-	"res://assets/bikes/vinfast_evo_grand/body.glb.bin": 90125,
-	"res://assets/bikes/vinfast_klara_s/body.glb.bin": 100776,
-	"res://assets/bikes/vinfast_theon_s/body.glb.bin": 100208,
-	"res://assets/bikes/vinfast_vento_s/body.glb.bin": 97211,
-}
 # Flared stems, scar rings and the young crown, measured in assets/plants/street/README.md.
 const PLANT_LIMITS := {
 	"res://assets/plants/street/coconut_0.glb.bin": Vector2i(14404, 1546),
@@ -42,8 +32,8 @@ const PLANT_LIMITS := {
 var failed := false
 
 
-func bike_fits(file: String, faces: int) -> bool:
-	return faces <= BIKE_LIMITS.get(file, 90000)
+func bike_fits(faces: int) -> bool:
+	return faces <= 90000
 
 
 func plant_fits(file: String, near: int, mid: int) -> bool:
@@ -62,7 +52,7 @@ func _initialize() -> void:
 
 
 func run() -> void:
-	check(not bike_fits("res://assets/bikes/honda_vision/body.glb.bin", 113099) and not bike_fits("res://assets/bikes/new/body.glb.bin", 90001), "A bike can grow past its limit")
+	check(bike_fits(90000) and not bike_fits(90001), "A bike can grow past its limit")
 	check(not plant_fits("res://assets/plants/street/coconut_0.glb.bin", 14405, 1546) and not plant_fits("res://assets/plants/street/coconut_0.glb.bin", 14404, 1547), "A palm can grow past its limit")
 	check(not plant_fits("res://assets/plants/new/coconut_0.glb.bin", 13000, 1) and not plant_fits("res://assets/plants/new/coconut_0.glb.bin", 1, 1500), "Another grove inherited a palm allowance")
 	check(DirAccess.get_directories_at("res://assets") == PackedStringArray(["bikes", "cars", "finish", "forecourt", "goods", "hands", "horses", "people", "plants", "sand", "skies", "sounds", "stones", "walkers", "walls"]), "Test the new kind of asset here")
@@ -402,7 +392,7 @@ func bike(at: String) -> void:
 	calm(at, sheet, {"mid.glb.bin": 6000, "far.glb.bin": 1500})
 	var faces := 0
 	for node: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false): faces += node.mesh.surface_get_array_index_len(0) / 3
-	check(bike_fits(at + "body.glb.bin", faces), "%sbody.glb.bin has %d triangles" % [at, faces])
+	check(bike_fits(faces), "%sbody.glb.bin has %d triangles" % [at, faces])
 	print("%s %.3f x %.3f x %.3f m" % [at.get_base_dir().get_file(), size.size.x, size.size.y, size.size.z])
 	body.free()
 

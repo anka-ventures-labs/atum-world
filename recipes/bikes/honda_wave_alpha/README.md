@@ -3,13 +3,23 @@
 Built from published sizes and Honda Viet Nam's own pictures: one large one from the right, a turntable of eight and the catalogue. Everything needed to build it again is here, except the pictures.
 
 ```sh
-ASSET=~/bike-new PYTHON=~/car-env/bin/python BLENDER=/path/to/blender sh recipes/bikes/honda_wave_alpha/build.sh ~/bike-build
-~/car-env/bin/python tests/special_fairings.py ~/bike-new --work ~/bike-build
+work=$(mktemp -d)
+ATUM_OCCLUSION=cpu ASSET="$work/asset" sh recipes/bikes/honda_wave_alpha/build.sh "$work" near
+python3 tests/special_fairings.py "$work/asset" --work "$work"
 ```
 
-The full build writes the sheet and all three traffic meshes. Both light copies match the tread height of the full body. It traces 128 samples per vertex unless `SAMPLES`
-is set. Append `fast` to inspect the unlit body without building the distance copies. Use a fresh folder for
-this preview. Without `ASSET` the build updates `assets/bikes/honda_wave_alpha`.
+Use the vehicle Python environment and a C compiler. The fleet selects the CPU tracer in
+`recipes/fleet.json`. The near build writes the body and sheet without regenerating
+the traffic copies. Omit `near` to build all three meshes, with both light copies at the same
+tread height as the body. Both builds trace 128 samples per vertex unless `SAMPLES` is set.
+Use `fast` in a fresh folder for an unlit preview. Without `ASSET` the build updates `assets/bikes/honda_wave_alpha`.
+
+The near body went from 104,670 to 74,615 triangles. Both rims use 80 angular steps. All 36 crossed
+spokes per wheel remain, with four sides on the wire and nipple. The two rear springs use 12 steps
+per turn and five across the wire. The exporter keeps the points of the flap that bear against the
+number plate. The packer checks the reflected light on the paint separately from the fit of the dark
+trim. Check the fitted surfaces with the command above and the outline with `check.py` and the
+original pictures.
 
 The build keeps the steering assembly in memory while making the rest of the bike.
 This avoids a second pass over the cowl, grips, fork and front wheel.
