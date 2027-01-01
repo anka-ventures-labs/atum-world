@@ -311,12 +311,19 @@ func head(says: String, does: Callable) -> Control:
 	name_.size_flags_vertical = SIZE_SHRINK_CENTER
 	# Small enough for its longest word, which would otherwise be broken in a narrow window.
 	var left := safe(edge()).size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x - back.custom_minimum_size.x - u(20)
-	var size_ := theme.get_font_size("font_size", "Heading")
-	for word in says.split(" "):
-		while size_ > ceili(SMALLEST * point(self, _room())) and theme.get_font("font", "Heading").get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > left: size_ -= 1
-	name_.add_theme_font_size_override("font_size", size_)
+	whole_words(name_, left)
 	out.add_child(name_)
 	return out
+
+
+## Makes the letters of a title smaller until its longest word fits into `width` pixels, so that no word is broken, and never smaller than `SMALLEST`.
+func whole_words(title: Label, width: float) -> void:
+	var kind := title.theme_type_variation if title.theme_type_variation else &"Label"
+	var size_ := title.get_theme_font_size("font_size") if title.has_theme_font_size_override("font_size") else theme.get_font_size("font_size", kind)
+	var face := title.get_theme_font("font") if title.has_theme_font_override("font") else theme.get_font("font", kind)
+	for word in title.text.replace("-", "- ").split(" ", false):
+		while size_ > ceili(SMALLEST * point(self, _room())) and face.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > width: size_ -= 1
+	title.add_theme_font_size_override("font_size", size_)
 
 
 ## What the keys of the moment do, in a quiet line: [["ui_accept", "ui.choose"], ["ui_cancel", "ui.back"]]. Nothing under a finger.

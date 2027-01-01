@@ -8,7 +8,7 @@ const Journal := preload("res://addons/anka_world/interface/journal.gd")
 
 # size, what a notch takes
 const SCREENS := {"720p": [Vector2i(1280, 720), Vector4.ZERO], "1080p": [Vector2i(1920, 1080), Vector4.ZERO], "phone": [Vector2i(844, 390), NOTCH], "upright": [Vector2i(390, 844), Vector4(0, 47, 0, 34)], "tablet": [Vector2i(1180, 820), Vector4(0, 24, 0, 20)],
-	"small window": [Vector2i(195, 422), Vector4.ZERO]}
+	"small": [Vector2i(195, 422), Vector4.ZERO]}
 
 var cut := Vector4.ZERO
 
@@ -590,7 +590,9 @@ func all_sizes(which: String) -> void:
 	else: for what in ["oil", "night", "light", "asked"]: game.happens(what)
 	var lowest := 99.0
 	var seen := 0
-	for screen in SCREENS:
+	# One screen can be named after the part: -- desert all_sizes small
+	var named := SCREENS.keys().filter(func(one): return one in OS.get_cmdline_user_args())
+	for screen in named if named else SCREENS.keys():
 		for density in [1.0, 2.0, 3.0]:
 			Screen.density = density
 			root.size = Vector2i((Vector2(SCREENS[screen][0]) * density).round())

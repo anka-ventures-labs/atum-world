@@ -675,8 +675,17 @@ func _settle(stick: bool) -> void:
 	for one in items.filter(func(it): return _plan.has(it.slot)) + items.filter(func(it): return not _plan.has(it.slot)):
 		var r: Rect2 = one.rect
 		if _plan.has(one.slot):
-			var k := 1.0 if one.slot == "move" else float(_plan[one.slot].size)
+			var first_size := r.size
+			var k := 1.0 if one.slot == "move" else maxf(float(_plan[one.slot].size), LEAST * _unit / minf(r.size.x, r.size.y))
 			r = Rect2(_at_share(_plan[one.slot]) - r.size * k * 0.5, r.size * k)
+			# No smaller than its word can be read on it, however small the player asked for it.
+			if k < 1.0:
+				one.rect = r
+				_write(one)
+				while not one.fits and r.size.x < first_size.x:
+					r = r.grow(r.size.x * 0.03)
+					one.rect = r
+					_write(one)
 		r.position = r.position.clamp(_room.position, (_room.end - r.size).max(_room.position))
 		if done.any(func(o: Rect2) -> bool: return o.grow(gap).intersects(r)):
 			r.position = Marks.beside(r, done.map(func(o: Rect2) -> Rect2: return o.grow(gap)), _room)
@@ -684,9 +693,8 @@ func _settle(stick: bool) -> void:
 		if one.slot == "move":
 			_home = r.get_center()
 			continue
-		var grew: bool = not one.rect.size.is_equal_approx(r.size)
 		one.rect = r
-		if grew: _write(one)
+		_write(one)
 	if stick:
 		# Once the player has arranged anything, the stick waits at its place, so that it never comes over a button that was put near it, and a thumb finds it close by.
 		_reach = Rect2(_home, Vector2.ZERO)
@@ -701,7 +709,7 @@ func _at_share(want: Dictionary) -> Vector2:
 ## The entry of `layout` that puts a slot with its middle at `at`, in pixels, `size` times as large as it is at first.
 func share(at: Vector2, size := 1.0) -> Dictionary:
 	var x := at.x - _room.position.x if _stick_left() else _room.end.x - at.x
-	return {"x": clampf(x / maxf(1.0, _room.size.x), 0.0, 1.0), "y": clampf((at.y - _room.position.y) / maxf(1.0, _room.size.y), 0.0, 1.0), "size": clampf(size, SIZES.x, SIZES.y)}
+	return fits_layout({"main": {"x": x / maxf(1.0, _room.size.x), "y": (at.y - _room.position.y) / maxf(1.0, _room.size.y), "size": size}}).main
 
 
 ## How much smaller and larger one button may be made, as `SIZES`, for whoever holds only an instance.
@@ -720,7 +728,8 @@ static func fits_layout(value) -> Variant:
 		if not (slot in ["main", "move"] or MOST.has(seat) and seat != "main" and many.is_valid_int() and int(many) >= 0 and int(many) < MOST[seat]): continue
 		var numbers := [one.get("x"), one.get("y"), one.get("size", 1.0)]
 		if not numbers.all(func(n): return (n is float or n is int) and is_finite(n)): continue
-		out[slot] = {"x": clampf(numbers[0], 0.0, 1.0), "y": clampf(numbers[1], 0.0, 1.0), "size": clampf(numbers[2], SIZES.x, SIZES.y)}
+		# Rounded, so that it is the same after it was written down and read again.
+		out[slot] = {"x": snappedf(clampf(numbers[0], 0.0, 1.0), 0.0001), "y": snappedf(clampf(numbers[1], 0.0, 1.0), 0.0001), "size": snappedf(clampf(numbers[2], SIZES.x, SIZES.y), 0.01)}
 	return out
 
 
@@ -801,6 +810,7 @@ func _measure(b: Dictionary) -> void:
 	var most := Look.points(LETTERS, _unit)
 	var least := mini(most, roundi(SMALLEST * _unit))
 	b.points = most
+	b.fits = true
 	if not b.word: return
 	if b.seat == "top":
 		b.lines = [b.word]

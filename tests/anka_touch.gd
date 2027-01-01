@@ -305,7 +305,7 @@ func table() -> void:
 	var set_ := Settings.new(Settings.standard({"loc": loc, "touch": touch}) if loc else Settings.standard({"touch": touch}), keys)
 	set_.restore({"values": {"touch_size": 1.3, "touch_left": not touch.left_handed, "touch_fixed": true, "touch_clear": 1.0}})
 	check(touch.large == 1.3 and touch.fixed and touch.clear == 1.0 and set_.of("touch_left") == touch.left_handed, "the settings do not reach the fingers")
-	check(set_.rows.filter(func(r): return r.id.begins_with("touch_") and Settings.shown(r)).size() == 4, "the settings are not shown after a finger")
+	check(set_.rows.filter(func(r): return r.id.begins_with("touch_") and Settings.shown(r)).size() == 5, "the settings are not shown after a finger")
 	check(set_.snapshot().values.get("touch_size") == 1.3, "the size is not saved")
 
 
@@ -708,6 +708,12 @@ func places() -> void:
 func arranged() -> void:
 	await wake()
 	var settings := Settings.new(Settings.standard({"touch": touch}))
+	# A reset goes back to what the settings begin with, so that is where the first places are read.
+	var letters := Look.text_scale
+	touch.large = 1.0
+	touch.left_handed = false
+	touch.fixed = false
+	settings.reset("controls")
 	var first := {}
 	now(states()[0])
 	for b in touch.buttons: first[b.slot] = b.rect
@@ -747,6 +753,9 @@ func arranged() -> void:
 	other.put("touch_layout", crowd)
 	other.reset("controls")
 	check(touch.layout.is_empty(), "a reset forgets the layout")
+	# The settings that were restored had another size of letters than this game.
+	Look.text_scale = letters
+	touch.refresh()
 	now(states()[0])
 	for b in touch.buttons: check(b.rect.is_equal_approx(first[b.slot]), "%s stands where it stood at first after a reset" % b.id, [b.rect, first[b.slot]])
 	await arranging(settings)
