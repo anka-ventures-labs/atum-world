@@ -1,5 +1,5 @@
 #!/bin/sh
-# build.sh WORK [fast]: the scooter from its measured lines, in the outside folder WORK. PYTHON and BLENDER as in tools/vehicles/README.md, ASSET for another
+# build.sh WORK [fast|near]: the scooter from its measured lines, in the outside folder WORK. PYTHON and BLENDER as in tools/vehicles/README.md, ASSET for another
 # place than assets/bikes/vinfast_evo_grand. The pictures are needed only to measure again (marks.py, lines.py) and to look (check.py): PHOTOS names their folder.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,7 +18,7 @@ echo "== body"
 echo "== head and rest"
 "$P" -c 'import head; head.write_head(); import rest; rest.write_rest()' none
 "$P" export.py "${2:-}"
-if [ "${2:-}" != fast ]; then
+if [ "${2:-}" != fast ] && [ "${2:-}" != near ]; then
     cd "$engine"
     "$P" -m tools.vehicles.far --match-contact "$ASSET"
 fi

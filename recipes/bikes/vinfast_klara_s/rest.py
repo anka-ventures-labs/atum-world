@@ -357,7 +357,7 @@ for flip in (False, True):
         for j in range(3):
             b_ = a0 + 2 * np.pi / 15 * (j - 1)
             H.put("wheel-r", "metal", at_hub(bolt([.0405, np.sin(b_) * .1430, np.cos(b_) * .1430], [1, 0, 0], .0040, .0030), flip))
-H.put("wheel-r", "rim", at_hub(ring_(rim_profile(.1655, .1480, .0420), 88)))
+H.put("wheel-r", "rim", at_hub(ring_(rim_profile(.1655, .1480, .0420), 72)))
 H.put("wheel-r", "rubber", at_hub(tyre(120, 70, 12, .084, OD=2 * RR, around=108, round_=.36)))
 CUTS = [[(.06, .00), (.20, .50), (.46, 1.05), (.88, 1.45)], [(-.06, .50), (-.20, 1.0), (-.46, 1.55), (-.88, 1.95)], [(.62, .55), (.96, .85)], [(-.62, 1.05), (-.96, 1.35)]]
 H.put("wheel-r", "groove", at_hub(grooves(120, 70, 12, CUTS, 22, OD=2 * RR, round_=.36, wide=.0050, turn=1)))
@@ -456,7 +456,7 @@ turn_axis, turn = nrm(np.cross(rest_way, free_way)), float(np.arccos(rest_way @ 
 S1 = P0 + rest_way * length
 H.put("stand", "black", tube(line(P0 + rest_way * .008, lerp(P0, S1, .5) + [0, -.003, 0], S1, n=14), .0092, 10), bar(np.stack([S1 + [-.004, .010, -.028], S1 + [0, 0, .012]]), oval(.0045, .015, 10, 4), up=(0, 1, 0)),
       tube(line(lerp(P0, S1, .62), lerp(P0, S1, .74) + [-.030, .004, .006], lerp(P0, S1, .84) + [-.050, .010, .010], n=12), .0052, 7), lathe(P0 + [.013, 0, 0], P0 + [-.013, 0, 0], [(0, .0165), (.024, .0165), (.026, .013)], 16))
-H.put("stand", "metal", bolt(P0 + [-.013, 0, 0], [-1, 0, 0], .0100, .005), spring(P0 + [-.014, .026, .0], P0 + rest_way * .085 + [-.012, .012, 0], 13, .0064, .0014, 8, 4))
+H.put("stand", "metal", bolt(P0 + [-.013, 0, 0], [-1, 0, 0], .0100, .005), spring(P0 + [-.014, .026, .0], P0 + rest_way * .085 + [-.012, .012, 0], 13, .0064, .0014, 7, 4))
 # On the left the lower body is open over the stand: a dark bay with a bright bracket.
 bay = panels.rnd(sg.Polygon(ZY((-.018, .1460), (.006, .1840), (.022, .1895), (.110, .1890), (.176, .1900), (.176, .1450))), .004)
 flat_bay = panels.big(sg.Polygon(BAND.on(np.c_[np.full(80, .200), even(A(bay.exterior.coords), 80, False)[:, [1, 0]]])).buffer(0))

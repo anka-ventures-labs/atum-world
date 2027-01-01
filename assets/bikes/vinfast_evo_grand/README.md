@@ -39,6 +39,7 @@ Vàng tươi (yellow), and white and black too. Another colour or a livery is an
 - **Colours nobody shows:** no picture of a red or a yellow one was found. Those two are the brochure's dots, a little duller.
 - **Invented:** the underside, the liner behind the front wheel, the pattern of the footboard but for its place, the bowls inside the lamps, the lower half of the motor's cover where a panel hides it, the pattern of the tyres between their drawn cuts. Number plates come from the game.
 - **Missing:** cables but for the hose of the front brake, what the two stickers under the seat say (blank here), lettering at the key, on switches, tyres and motor, a live dash, footrests that fold out, the main stand in use, the room under the seat with its second battery, the weave of the seat's sides.
+- The near body has 74,215 triangles (2,889,744 bytes). The sheet still gives the part pivots, rider positions and tyre profiles.
 - The traffic copies aim for 6,000 and 1,500 triangles. Inspect the full body for the seat joint and the light guides.
 
 The game allows 25 mm of body travel at each axle. This estimate leaves the rolling tyres room under the sprung body. See `recipes/bikes/vinfast_evo_grand/README.md` for the clearance checks.

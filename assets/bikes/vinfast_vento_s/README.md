@@ -39,6 +39,7 @@ Vàng (yellow) with black seat, sills, inside and rims. Each paint brings the co
 - **Simplified:** the plastic under the seat is one dark grey for all; the pictures have it lighter with a brown seat than with a black one. The headlamp's frame goes with the rims, so it is gold on the white one with the red seat, where the picture has it dark.
 - **Missing:** the black stripes of the red and the yellow one with black seats, cables but for the hose of the front brake, the word VINFAST on the motor, what the two stickers under the seat say (blank here), lettering on tyres and switches, a live dash, footrests that fold out, the main stand in use,
   the room under the seat, the colour that turns from blue to violet on the photographed one.
+- The near body has 74,398 triangles (2,879,452 bytes). The sheet still gives the part pivots, rider positions and tyre profiles.
 - The traffic copies aim for 6,000 and 1,500 triangles. Inspect the full body for the seat joint and the light guides.
 
 The game allows 20 mm of body travel at each axle. This estimate leaves the rolling tyres room under the sprung body. See `recipes/bikes/vinfast_vento_s/README.md` for the clearance checks.

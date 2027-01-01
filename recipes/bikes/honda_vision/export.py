@@ -50,7 +50,7 @@ if __name__ == "__main__":
     SHEET["ends"] = ends(G)
     fine = float(os.environ.get("FINE", 1.0))
     count = pack.write(G, str(ASSET / "body.glb.bin"),
-                       error={k: e * fine for k, e in dict(paint=.00017, mat=.00036, black=.0011, pipe=.0006, mark=.0005, stripe=.0004, red=.0008, case=.0007, silver=.0005, satin=.0005, label=.0005, rim=.0006, disc=.0005, bore=.0005, rubber=.00035, groove=.0009, metal=.0009, alloy=.0007, seat=.00028, thread=.0005, chrome=.0004, gloss=.0004, brake=.0004, tail=.0004, cover=.0003).items()}, usual=.0004 * fine,
+                       error={k: e * fine for k, e in dict(paint=.00021, mat=.001, black=.0015, pipe=.001, mark=.00075, stripe=.0004, red=.0008, case=.001, silver=.0005, satin=.00058, label=.00065, rim=.0011, disc=.00065, bore=.0008, rubber=.0006, groove=.00125, metal=.0012, alloy=.001, seat=.00028, thread=.0005, chrome=.00055, gloss=.0005, brake=.0004, tail=.0004, cover=.0003).items()}, usual=.0004 * fine,
                        **fairings(G, dict(black=.0018, pipe=.0025, mark=.004, stripe=.004, red=.0025, case=.003, rim=.002, bore=.004, rubber=.0025, groove=.0015, metal=.0025, alloy=.002, brake=.001, tail=.001, cover=.001)),
                        tone=dict(black=.0002, pipe=.0002, case=.0002, brake=.0001, tail=.0001, rim=.0002, rubber=.0002, groove=.0001),
                        covered=.02, seams=dict(paint=.006), shade=dict(reach=.45, samples=int(os.environ.get("SAMPLES", 128)), ground=[-.45, -1.05, .45, 1.10], clear=["lens"], alone=["wheel-f", "wheel-r"]), kept=kept or fast, tmp=str(WORK / ("none" if fast else "pack")))
