@@ -3,6 +3,15 @@
 ## One triangle limit for every bike · 2 January 2027
 
 Went into Atum World. The six near bike bodies are below 90,000 triangles now, so `tests/assets.gd` no longer lists a higher ceiling for each of them.
+## Far walls that people live behind, other guests next door, and names without long pictures · 1 January 2027
+
+**Washing, pots, blinds, bars and air conditioners on walls far off.** Cells near by have them as geometry. Past `near` a wall was even squares of dark glass, and on a tower one saw the line. `fronts.lived = true` before `setup()` has the far strips draw the same things by the same dice, in the same places and colours, as shares of a pixel, so that nothing crawls. Curtains are as light by day as the daylight that falls on them, near and far, windows of homes differ in how much they mirror (walls of offices hardly do), and walls have stains as long as a house is high. Blinds fade with the years, near and far, in every place.
+
+**Neighbours have other guests.** `fronts.guests(folder)` takes a second company, `KIND.near.2.bin` and `KIND.mid.2.bin`, and shops side by side take turns. `counter.bin` and `counter.json` bring finer people for the counter at the back wall, another one in each shop of a row. Both are optional, and each picture of 1536 by 768 takes 1.6 MB on the card once packed.
+
+**The names of shops no longer make single pictures long.** `boards.gd` still sets two names a frame, but where each letter goes and what it looks like is worked out beforehand on another thread, all ninety names at once. Cutting letters took up to 20 ms of a picture, and every new letter sent the whole sheet of its font to the card again.
+
+Went into Atum World: all of it, `lived` and the pictures off until a place asks. `tests/anka_fronts.gd` asks for the programs and uniforms, for half a second company, and for a counter without its picture. `tests/anka_boards_views.gd` holds the names against those made in main memory.
 
 ## Walls keep the program that a place gave them · 1 January 2027
 

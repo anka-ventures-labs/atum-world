@@ -245,11 +245,15 @@ func apart(styles: Dictionary, folder: String) -> void:
 		root.add_child(fronts)
 		fronts.apart = two
 		fronts.fitted = two
+		fronts.lived = two
 		check(fronts.setup(styles, folder), "no records for walls apart")
 		fronts.light(Vector3.ONE, Vector3(0.1, 0.8, 0.2), 0.25)
 		far.append(fronts.counted.far_triangles)
 		check(fronts.materials().size() == (4 if two else 2), "%d materials" % fronts.materials().size())
 		check(fronts._solid.shader.code.contains("#define ANKA_WALLS\n") == two and fronts._solid.shader.code.contains("#define ANKA_FITTED\n") == two, "walls have the wrong program")
+		# What people have on their balconies is on far strips too, and curtains near and far are equally light.
+		check(fronts._shell.shader.code.contains("#define ANKA_LIVED\n") == two, "far strips have the wrong program")
+		for mat in fronts.materials(): check((mat.get_shader_parameter("anka_front_curtains") != null) == two and (mat.get_shader_parameter("anka_front_sorts") != null) == two, "a part of the wall knows nothing of those who live there")
 		if two:
 			check(fronts._panes.shader.code.contains("#define ANKA_PANES\n") and fronts._blind.shader.code.contains("#define ANKA_BLIND\n") and not fronts._shell.shader.code.contains("#define ANKA_BLIND\n"), "panes or blind strips have the wrong program")
 			for mat in [fronts._panes, fronts._blind]: check(mat.get_shader_parameter("anka_front_lit") == 0.25, "a part of the wall is told nothing")
@@ -349,6 +353,19 @@ func _initialize():
 			for mat in [street._solid, street._clear]:
 				var drawn_: Texture2DArray = mat.get_shader_parameter("anka_front_guests")
 				check(mat.get_shader_parameter("anka_front_guests_kinds") == kinds.size() and drawn_ and drawn_.get_layers() == kinds.size() * 2, "A wall has not heard of the guests")
+			check(street._solid.get_shader_parameter("anka_front_guests_sets") == 1 and street._solid.get_shader_parameter("anka_front_guests_counter") == -1, "A second company or somebody at the counter out of nowhere")
+			# A second company for the shop next door, all of it or none, and who stands at the back wall.
+			for i in kinds.size() * 2:
+				check(street.guests(guests) and street._solid.get_shader_parameter("anka_front_guests_sets") == 1, "Half a second company")
+				FileAccess.open(guests.path_join("%s.%s.2.bin" % [kinds[i / 2], ["near", "mid"][i % 2]]), FileAccess.WRITE).store_buffer(Image.create_empty(64, 32, false, Image.FORMAT_RGBA8).save_webp_to_buffer())
+			FileAccess.open(guests.path_join("counter.json"), FileAccess.WRITE).store_string(JSON.stringify({kinds[1]: [0.5, 0.25, 4, 3]}))
+			check(street.guests(guests) and street._solid.get_shader_parameter("anka_front_guests_sets") == 2 and street._solid.get_shader_parameter("anka_front_guests_counter") == -1, "Somebody at a counter without a picture")
+			FileAccess.open(guests.path_join("counter.bin"), FileAccess.WRITE).store_buffer(Image.create_empty(64, 32, false, Image.FORMAT_RGBA8).save_webp_to_buffer())
+			check(street.guests(guests), "Nobody at the counter though all are there")
+			for mat in [street._solid, street._shell]:
+				var at: PackedVector4Array = mat.get_shader_parameter("anka_front_counters")
+				check(mat.get_shader_parameter("anka_front_guests").get_layers() == kinds.size() * 4 + 1 and mat.get_shader_parameter("anka_front_guests_counter") == kinds.size() * 4, "The counter's picture is not the last")
+				check(at[0] == Vector4.ZERO and at[1] == Vector4(0.5, 0.25, 4, 3) and at.size() == 4, "Who stands at which counter: %s" % at)
 			# Where no sign has words, a lot is drawn among those that have shelves.
 			check(int(street._solid.get_shader_parameter("anka_front_goods_kinds")) == street._trades.find("restaurant"), "Rooms among the shelves")
 		else: check(not street.guests("user://guests"), "Guests on a plain look")
