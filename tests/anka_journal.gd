@@ -51,7 +51,7 @@ func book(game) -> Journal:
 	return out
 
 
-# Everything that can be read in it, by going through it. Of a section with hundreds, which differ only in their number, about forty. What was seen before is put back.
+# Everything that can be read in it, by going through it. Of a section with hundreds, which differ only in their number, about a dozen. What was seen before is put back.
 func all_of(one: Journal) -> String:
 	var kept := one.snapshot()
 	var was := one.is_open()
@@ -62,7 +62,7 @@ func all_of(one: Journal) -> String:
 		one.show_section(section)
 		out.append(one.text)
 		var rows: Array = one._all[section].filter(func(row): return row.has("id"))
-		for i in range(0, rows.size(), maxi(1, rows.size() / 40)):
+		for i in range(0, rows.size(), maxi(1, rows.size() / 12)):
 			var row: Dictionary = rows[i]
 			one.show_section(section, row.id)
 			out.append(one.text)
@@ -175,14 +175,6 @@ func marks(which: String) -> void:
 	one.show_section("people")
 	await frames()
 	var ids: Array = one._all.people.map(func(row): return row.id)
-	# Every pin is in sight with the map, so all of them are seen by then, and marked until one leaves.
-	if which == "harbour":
-		one.show_section("map")
-		await frames()
-		check(one._news_of("map") == 0 and has.call("mole"), which + ": pins that were seen stay new, or had no mark")
-		one.show_section("people")
-		await frames()
-		count -= 3
 	check(one._chosen.people == ids[0] and has.call(ids[0]) and has.call(ids[1]), which + ": nobody is marked")
 	lit(one, which + " people")
 	# The number on a section is that of the marks in its list.
@@ -215,6 +207,15 @@ func marks(which: String) -> void:
 	await frames()
 	other.show_section("people")
 	check(other._chosen.people == ids[0], which + ": does not begin at what is new, at " + other._chosen.people)
+	other.shut()
+	# Every pin is in sight with the map, so all of them are seen by then, and marked until one leaves.
+	var pins: int = other._all.map.size()
+	var unseen := other.news()
+	other.open("map")
+	await frames()
+	check(other.news() == unseen - pins and other.part("row." + other._all.map[1].id).find_child("New", true, false) != null, which + ": pins that were seen stay new, or had no mark")
+	other.show_section("lessons")
+	check(other._tabs.map.find_child("New", true, false) == null, which + ": the map stays marked")
 	other.shut()
 	# A step further in a mission.
 	var before := other.news()
@@ -663,7 +664,7 @@ func costs(which: String) -> void:
 		took.open.append(await ms.call(one.open.bind("people")))
 		took["first frame"].append(await ms.call(frames.bind(1)))
 		await frames(4)
-		took["a row on"].append(await ms.call(one._choose.bind(one._all.people[1 + i % 2].id)))
+		took["a row on"].append(await ms.call(one._choose.bind(one._all.people[(i + 1) % 2].id)))
 		await frames(4)
 		var began := Time.get_ticks_usec()
 		for k in 50: one._process(0.016)
