@@ -17,6 +17,9 @@ const Blow := preload("../blow.gd")
 const Car := preload("../vehicles/car.gd")
 const Bodywork := preload("../dressing/bodywork.gd")
 
+## Metres from the eye within which a car has its body at once, ready or not.
+const TOUCH := 8.0
+
 signal struck(id: Variant, blow: Dictionary, surface: String)
 ## A car has a body now, a whole one: whoever knows better bends it.
 signal made(id: Variant)
@@ -63,8 +66,8 @@ func sync(rows: Array, eye: Vector3) -> void:
 		if _suspended.has(row.id) or row.at.origin.distance_to(eye) > reach: continue
 		there[row.id] = true
 		if _folder.get(row.id) != row.folder:
-			# In the making: a few pictures more.
-			if _first(row.folder): continue
+			# In the making: a few pictures more, unless somebody can touch it already.
+			if row.at.origin.distance_to(eye) > TOUCH and _first(row.folder): continue
 			_make(row.id, row.folder)
 		if bodies.has(row.id): bodies[row.id].transform = row.at
 	for id in _folder.keys(): if not there.has(id): _drop(id)
@@ -108,7 +111,7 @@ func _wear(id, all: Array) -> void:
 	for i in all.size(): bodies[id].get_child(i).shape = all[i]
 
 
-## Makes the bodies of these folders ready beside the game. A car that comes near before the turn of its kind brings it forward, and has its body some tenths of a second later.
+## Makes the bodies of these folders ready beside the game. A car that comes near before the turn of its kind brings it forward, and has its body some tenths of a second later. One within TOUCH is read at once.
 func prepare(folders: Array) -> void:
 	for one: String in folders: if not _made.has(one) and not one in _due: _due.append(one)
 

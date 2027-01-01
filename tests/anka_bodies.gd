@@ -40,7 +40,7 @@ func car() -> void:
 	root.add_child(hulls)
 	hulls.prepare([CAR])
 	var row := {"id": 1, "folder": CAR, "at": Transform3D(Basis(), Vector3(0, 0, 240))}
-	hulls.sync([row], row.at.origin)
+	hulls.sync([row], row.at.origin + Vector3(20, 0, 0))
 	check(hulls.bodies.is_empty() and not Hulls._made.has(CAR), "a car that is being made ready is read a second time")
 	var until := Time.get_ticks_msec() + 10000
 	while not hulls.prepared() and Time.get_ticks_msec() < until: await process_frame
@@ -60,6 +60,14 @@ func car() -> void:
 	await frames()
 	var hit := root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(-6, 0.7, 240), Vector3(6, 0.7, 240)))
 	check(hit and hit.collider == hulls.bodies[1], "nothing stops at it")
+	# Whoever stands beside one that is not ready can hit it all the same.
+	hulls.sync([], row.at.origin)
+	Hulls._made.erase(CAR)
+	hulls.prepare([CAR])
+	hulls.sync([row], row.at.origin + Vector3(3, 0, 0))
+	check(hulls.bodies.has(1), "a car beside the player has no body")
+	while not hulls.prepared() and Time.get_ticks_msec() < until: await process_frame
+	check(is_same(hulls.bodies[1].get_child(0).shape, Hulls.shapes(CAR).shapes[0]), "it is made a second time")
 	# Taken away while a thread is at work.
 	Hulls._made.erase(CAR)
 	hulls.prepare([CAR])
