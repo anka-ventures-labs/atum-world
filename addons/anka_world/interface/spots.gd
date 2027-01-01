@@ -10,8 +10,9 @@ var rows := {}
 
 
 ## `more.car` is "only" for what is done from the seat, or "also". Otherwise the player has to be on foot. `more.first` puts it before others in reach.
+## `more.action` names the key row id for prompts (optional, e.g. "use" or "enter").
 func offer(id: String, at, radius: float, label, does: Callable, vars := {}, more := {}) -> void:
-	rows[id] = {"id": id, "at": at, "radius": radius, "label": label, "does": does, "vars": vars, "car": more.get("car", "no"), "first": more.get("first", false)}
+	rows[id] = {"id": id, "at": at, "radius": radius, "label": label, "does": does, "vars": vars, "car": more.get("car", "no"), "first": more.get("first", false), "action": more.get("action", "")}
 
 
 func drop(id: String) -> void: rows.erase(id)
@@ -46,3 +47,14 @@ func use(at: Vector3, seated := false) -> bool:
 	if not row: return false
 	row.does.call()
 	return true
+
+
+## What to show for the nearest spot, merged with `cap` resolved through `cap_of` (such as `keys.cap`).
+## Empty when nothing is in reach.
+func hint(at: Vector3, seated := false, cap_of := Callable(), action := "use") -> Dictionary:
+	var row := near(at, seated)
+	if row.is_empty(): return {}
+	var act: String = str(row.get("action", ""))
+	if act.is_empty(): act = action
+	var key_cap: String = str(cap_of.call(act)) if cap_of.is_valid() and not act.is_empty() else ""
+	return row.merged({"cap": key_cap})

@@ -1,5 +1,23 @@
 # Change log
 
+## Gamepad, mouse and rebinding in `interface/keys.gd` · 2 January 2027
+
+`addons/anka_world/interface/keys.gd` now handles mouse buttons, gamepad buttons, triggers and analogue sticks alongside keyboard keys, tracks the last-used device for UI caps, and provides the rebinding/persistence/listen calls that a settings screen needs — keeping every existing row and caller unchanged:
+
+- `interface/keys.gd`:
+  - Optional row fields (`mouse`, `pad`, `triggers`, `axes`, `stick`, `shows_pad`, `locked`, `deadzone`). `pressed()`, `released()`, `held()`, `strength()` and `way()` answer for keyboard, mouse and gamepad.
+  - Analogue sticks use a radial dead zone (`stick_deadzone := 0.2`) with smooth rescaling and diagonal length clamped to `1.0` (while four-key keyboard rows keep `[-1..1]` per axis for existing callers). Triggers and bound directional axes use press/release hysteresis (`trigger_on := 0.5`, `trigger_off := 0.3`).
+  - Multiple pads, hot-plug and unplug via `Input.joy_connection_changed` (weak static registry, zero leak on teardown) and `joy_changed()`; unplugging immediately clears all held buttons, triggers and sticks.
+  - Last-used device (`device`, `using_pad()`, `pad_family`, `changed` signal) ignores stick drift (`pad_switch_threshold := 0.5`) and small mouse jitter (`mouse_switch_px := 48.0`). `Keys.detect_family()` identifies Xbox, PlayStation, Nintendo and generic controllers from desktop SDL GUID vendor bytes and browser Web Gamepad API names, using pure-ASCII text caps (no trademarked icons). `cap()` returns `""` quietly for unknown IDs so `keys.cap` passes straight to `Legend`, `LessonCard`, `Spots` and `Loc`.
+  - Rebinding (`rebind`, `conflicts`, `reserved`, `reset`, `reset_all`, `is_changed`, `groups`) honours existing `in` and `shift` clash rules with `"refuse"`, safe `"swap"` and `"take"` modes; `changes()`/`restore()` persist sparse physical-keycode diffs as plain JSON-safe data that survive rows being added or removed later; `listen()`/`capture()`/`listening()`/`cancel_listen()` provide the press-capture flow with cancel. Backed directly by Godot's `InputEvent` and `Input.get_joy_*` (not `InputMap`, documented in `interface/README.md` alongside G.U.I.D.E and Godot's official input-mapping demo).
+  - Browser character-key fallback (`?`, `$` when `physical_keycode` is absent or shifted) works alongside `Keys.code()`.
+- `interface/spots.gd`: adds optional `more.action` on `offer()` and `hint(at, seated, cap_of, action)` to merge the active device's cap without coupling to `keys.gd`.
+- `interface/marks.gd`: widens multi-character caps (mouse/gamepad labels) into a rounded pill and adjusts `plate_of()` while keeping single-character caps circular and unchanged.
+
+Checked in `tests/anka_keys.gd` (wired into `tests/run.sh`) across two invented games (Harbour Courier and Alpine Observatory) with synthetic events, plus 18 hand-injected faults (all caught). No real hardware gamepad or browser export was tested; real-pad smoke testing remains to be done.
+
+Stays in *Veil* and *Novino*: their own action tables, settings UI screens, touch layouts (`touch.gd`) and game-specific legacy save migrations.
+
 ## Missions as data and coded step host · 1 January 2027
 
 The shared campaign machinery built by hand in *Novino* and *Veil* now lives in `addons/anka_world/journey/`, leaving games with data, assets and domain verbs:
