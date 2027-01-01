@@ -31,7 +31,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 5 | Scenes | `staging/cinema.gd` | Two-shot talks and reading time from Novino `scenes.gd`. Hurry, wall check and drift from Veil `cinema.gd` | Novino, then Veil | here |
 | 6 | Choices, mission cards, papers, menu, settings | Novino `game/ui`. Veil `settings.gd` | One theme: Novino's `kit.gd` goes into `look.gd` | Novino | here. The games have not switched |
 | 7 | Gamepad and changing keys in `interface/keys.gd` | Veil `controls.gd` | | Veil | here |
-| 8 | A journal with map, missions, people, papers, lessons | nobody has a clean one. Veil `ui/book.gd` shows what belongs in it | | Novino | open, after 6 |
+| 8 | A journal with map, missions, people, papers, lessons | nobody has a clean one. Veil `ui/book.gd` shows what belongs in it | | Novino | building |
 | 9 | The game plays itself in a test, and a checker reads the story | Veil `game_ways.gd`, `game_hours.gd`. Novino `play_missions.gd`, `check_story.py` | Spoilers and people in two places at once, which nobody checks yet | Novino, Veil | here |
 | 10 | `starter/new.py --story` with two sample missions | nobody | 2 to 9 | the next game | building |
 | 11 | `GAME_PLAYBOOK.md`, [pull request 133](https://github.com/anka-ventures-labs/atum-world/pull/133) | | Corrected to what 10 really does | | open |
@@ -41,11 +41,11 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
 | 12 | One person for all games. There are four today, and they do not face the same way | `people/actor.gd`, turned to face -Z | Novino's feet, wrists, gestures, moods and words. Veil's hooks for seats and scenes | Novino | the engine half of slices 1 to 6 of [the plan](plans/one-person.md) is here. Left: the games switch (Novino after row 1 and its release seven, then Veil), then the old ones go |
-| 12a | The gestures that two people or a thing need: handshake, fist bump, give, take, toss, catch, phone, laugh, arms crossed, a stool, a chair, lean, clap | Novino `gestures.gd`, where they stay after slice 3 | The distance between two people and the height of a seat come from the caller | Novino | building |
+| 12a | The gestures that two people or a thing need: handshake, fist bump, give, take, toss, catch, phone, laugh, arms crossed, a stool, a chair, lean, clap | Novino `gestures.gd`, where they stay after slice 3 | The distance between two people and the height of a seat come from the caller | Novino | here: `people/gestures.gd` and `gestures/pair.gd`. Novino switches after its release seven |
 | 13 | Guards who see, hear, search and can be fooled | Veil `senses.gd`, `hunt.gd`, `disguise.gd` on `stealth/pursuit.gd` | Novino's tables of offences, zones and lures | Novino | here |
 | 14 | Fights | `fighting/` | Novino's host, Wing Chun and props. Veil's grab and disarm | Novino, then Veil | open, after 12 |
-| 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | building: seats on anything that moves are here (slice 5 of row 12), horses are being brought over |
-| 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | open |
+| 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | horses, riding, carts and riders together are here (`horses/`), seats on anything that moves as well. Open: two wheels, long reins for a cart. Done when Veil switches |
+| 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | here: `walking/climb.gd`, `walking/rope.gd`, `weapons/bow.gd`. Veil switches. Left: from one rope to another in the air, left-handed archers, round corners |
 | 17 | How people feel about the player | `regard/regard.gd` | Veil's next step, Novino's meetings by the hour | Novino, Veil: both ignore the shared one | here. The games have not switched |
 | 18 | Camera that changes between walking, fighting, riding, aiming, talking | `camera/` with Veil `view.gd` | Novino's light on faces at night, `camera/face_light.gd` | Veil | here, `camera/view.gd`. Nobody has watched it move, no game has switched |
 
@@ -56,12 +56,12 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 19 | Lakes and wet streets that mirror | Novino `water`, `shore`, `mirror`, `skyline` | Goes into `lagoon/` and `paving/`, as settings. Novino now changes our shaders by replacing text at run time (`mirror`, `shade`, `turf`, `shops`). When a line moves it warns and falls back to the plain look | Novino | open, after its lane on walls and night |
 | 20 | Evening light of a city, shade in narrow streets, lamp halos, beams, spray, lawns | Novino `rig`, `air`, `shade`, `halo`, `beams`, `spray`, `turf` | Same | Novino | open, same |
 | 20a | Shop windows and walls seen from afar | Novino `shops.gd`, `walls.gd`, which extends `fronts.gd` | Settings of `fronts/` instead of changed shader text | Novino | open, same |
-| 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | open |
+| 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | building |
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | here, off until a game asks. Nobody has listened to it |
-| 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | open |
-| 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | building |
+| 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | building |
+| 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | here (`vehicles/manoeuvre.gd`, `driver.turn_round()`). Nobody has watched it in a real street. Done when Wanderlust switches |
 | 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | here: `tools/streets/furniture.py`, `streets/furniture.gd`, rules for Vietnam, the United States and the United Kingdom. Tried on invented towns only, not on a real map |
-| 26 | Ground under shoes from any mesh | Wanderlust `godot/footing.gd` | | Wanderlust | building |
+| 26 | Ground under shoes from any mesh | Wanderlust `godot/footing.gd` | | Wanderlust | here (`walking/surface.gd`, in every ground). Done when Wanderlust switches |
 
 ## Places as packages
 
@@ -79,7 +79,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open, after 1 |
 | 32 | Mirasa, 526 behind | open, after 1 |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
-| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Left: touch controls. Veil's `ui/touch.gd` is the best and reads Veil's game directly, so it needs a small seam | building: the ladder is here, touch is being brought over |
+| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Touch controls are `interface/touch.gd`, from Veil's `ui/touch.gd`, without its reading of Veil's game. Left: buttons that a player moves, and a hand on a real phone | here. Veil switches |
 | 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | building |
 
 ## Last: does the foundation cover it?

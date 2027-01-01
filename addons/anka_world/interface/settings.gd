@@ -43,7 +43,7 @@ func _init(all: Array, with_keys = null) -> void:
 
 
 ## The rows that every game needs. Each of `with` adds its own: "window" for the picture, "loc" and "names" for the language, and "buses" for the sound, which are names of audio buses and what
-## the player reads.
+## the player reads, and "touch", a touch.gd, for the size and the place of its buttons.
 static func standard(with := {}) -> Array:
 	var out := []
 	var window: Window = with.get("window")
@@ -79,6 +79,14 @@ static func standard(with := {}) -> Array:
 		"apply": func(to: float) -> void: Choice.patience = to})
 	out.append({"id": "sensitivity", "page": "controls", "kind": "slide", "from": 0.2, "to": 3.0, "step": 0.1, "value": 1.0})
 	out.append({"id": "invert", "page": "controls", "kind": "switch", "value": false})
+	var touch = with.get("touch")
+	if touch:
+		# A game may ask for more than these in `on`, and nobody without a touch screen has to read them.
+		var there := func() -> bool: return Screen.touch or DisplayServer.is_touchscreen_available()
+		out.append({"id": "touch_size", "page": "controls", "kind": "pick", "of": [0.85, 1.0, 1.15, 1.3], "value": 1.0, "on": there, "apply": func(to: float) -> void: touch.large = to})
+		out.append({"id": "touch_clear", "page": "controls", "kind": "slide", "from": 0.0, "to": 1.0, "step": 0.1, "value": 0.5, "help": "ui.set.touch_clear.help", "on": there, "apply": func(to: float) -> void: touch.clear = to})
+		out.append({"id": "touch_left", "page": "controls", "kind": "switch", "value": false, "help": "ui.set.touch_left.help", "on": there, "apply": func(on: bool) -> void: touch.left_handed = on})
+		out.append({"id": "touch_fixed", "page": "controls", "kind": "switch", "value": false, "help": "ui.set.touch_fixed.help", "on": there, "apply": func(on: bool) -> void: touch.fixed = on})
 	return out
 
 

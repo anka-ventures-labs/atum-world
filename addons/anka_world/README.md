@@ -22,7 +22,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | [display](display/README.md) | A sharp picture on dense screens |
 | [dressing](dressing/README.md) | Finishes put on a model by the names of its parts |
 | [environment](environment/README.md) | How much sky each spot sees, bounced light and lamps in rooms and under roofs, an eye that adapts, scanned surfaces |
-| [interface](interface/README.md) | Keys and their hints, standing spots, marks, languages, lesson cards, saves, photographs, and the screens of a story: choices, cards, papers, menu, settings |
+| [interface](interface/README.md) | Keys and their hints, standing spots, marks, languages, lesson cards, saves, photographs, and the screens of a story: choices, cards, papers, menu, settings, and the controls for fingers |
 | [interior](interior/README.md) | Light that comes in through glass, and furnished rooms out of a file |
 | [journey](journey/README.md) | Needs, scaled clock, wallet, range, rest, notices, and a data-driven line of stops, steps, and contextual lessons |
 | [lab](lab/README.md) | Records of a camera, a picture, frame time and memory, missing glyphs, and automated story play-through (`walker.gd`) |
@@ -45,8 +45,9 @@ What stands, grows, moves or is met, each for itself.
 | [breaking](breaking/README.md) | Panes, crates and walls that come apart where they are hit |
 | [fighting](fighting/README.md) | Unarmed forms, freeflow strikes and counters, crowd turns and aimed throws |
 | [fronts](fronts/README.md) | Fronts and roofs for every building of a town |
-| [gestures](gestures/README.md) | What hands do beside driving, walking and sitting: a window, an arm on the sill |
+| [gestures](gestures/README.md) | What hands do beside driving, walking and sitting: a window, an arm on the sill, cup/food serving, keyed gestures and synchronized two-person gestures |
 | [handling](handling/README.md) | Doors, curtains, taps, seats and small things to pick up |
+| [horses](horses/README.md) | Procedural horses, mules and oxen, riding, rider seat contacts, reins, carts and road companions |
 | [lagoon](lagoon/README.md) | Lakes, canals and pools with sloping shores |
 | [kerbside](kerbside/README.md) | Poles, wires, lamps, signs, bins and bridges beside the streets of a town, and its pavement |
 | [landscape](landscape/README.md) | Ground from a grid of heights, as far as one sees |

@@ -132,14 +132,19 @@ func move_person(at: Transform3D, dt: float) -> void:
   and the hip and planted ankle heights settle over 0.14 s. Use upright, unscaled roots on fixed ground.
 - `look(world_point)` turns the head, `look(null)` releases it. `act("wave")` starts a gesture,
   `doing()` names it and `rest()` lets it go. Use `sits("sit_kerb", fraction)` for a held pose,
-  `sits_at` for the height above the soles and `sits("")` to clear it. This is a gesture on fixed ground.
+  `sits_at` for seat height above the soles and `sits("")` to clear it. Optional `table_at`,
+  `wall_at` and `wall_gap` (all `NAN` by default) pass caller-supplied table height and wall
+  height/distance to `"table"` and `"wall"` gestures (`lean`, `stool`, `chair`). Gesture rows
+  marked `"carries": true` keep running while walking even when held indefinitely.
 - For moods and speech, attach a configured [Face](face.gd) directly to the figure before setup.
   The controller takes over its clock. Set `talking` or supply `says` and advance the line yourself.
   Without a fitted face only simple blink and jaw shapes move. Set `poses = false` to run gesture
   timing without posing bones.
-- `hold(thing, "right")` takes an unparented node. `hold(null)` frees it. Read `palm()` and `eyes()`
-  in world space immediately after the step. Call `lays(place, share, hand)` then too, with the
-  destination in the +Z figure's frame. Godot updates attachments later when it draws.
+- `hold(thing, "right")` takes a node (reparenting cleanly if needed); `holding("right")` returns it,
+  `release("right")` detaches and returns it without freeing, and `hold(null)` frees it. Read
+  `palm()` and `eyes()` in world space immediately after the step. Call `lays(place, share, hand)`
+  then too, with the destination in the +Z figure's frame. For synchronized two-person gestures
+  (`handshake`, `fist_bump`, `give`/`take`, `toss`/`catch`), see [gestures](../gestures/README.md#two-person-gestures).
 - On an M2, one close test figure took 0.180–0.280 ms per headless step with the same shoe shadows
   as the source (0.175–0.300 ms). The ranges overlap. The game supplies those shadows. No phone timing.
 

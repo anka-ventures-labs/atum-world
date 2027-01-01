@@ -350,7 +350,7 @@ func run_checks(work: String, only: PackedStringArray) -> void:
 func table() -> void:
 	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/anka_screens_words.json"))
 	var code := ""
-	for file in ["screen", "choice", "story_card", "paper", "menu", "settings", "settings_screen"]: code += FileAccess.get_file_as_string("res://addons/anka_world/interface/%s.gd" % file)
+	for file in ["screen", "choice", "story_card", "paper", "menu", "settings", "settings_screen", "touch"]: code += FileAccess.get_file_as_string("res://addons/anka_world/interface/%s.gd" % file)
 	for key_ in Words.WORDS:
 		for lang in words: check(words[lang].has(key_), "words: %s has nothing for %s" % [lang, key_])
 		var made: bool = key_.begins_with("ui.menu.") or key_.begins_with("ui.set.")

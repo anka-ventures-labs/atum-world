@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { brotliDecompressSync } from 'node:zlib'
 import { publish } from '../tools/play/web/publish.mjs'
-import { handler, takes } from '../tools/play/web/serve.mjs'
+import { handler, part, takes } from '../tools/play/web/serve.mjs'
 import { OLD_HEAP_STEP, patchHeap } from '../tools/play/web/heap.mjs'
 import { chooseChunk, connectAudio, hasBom, trackFailures } from '../tools/play/web/pack.mjs'
 
@@ -104,6 +104,15 @@ try {
   assert.equal(packed.heads['content-encoding'], 'br')
   assert.ok(packed.body.length < 1000 && brotliDecompressSync(packed.body).toString() === words)
   assert.equal((await ask('/parts/far%20away/r1.bin', { 'accept-encoding': 'br', 'if-none-match': packed.heads.etag })).code, 304)
+  // A film is asked for in parts.
+  assert.deepEqual([part(undefined, 10), part('bytes=2-4', 10), part('bytes=7-', 10), part('bytes=-3', 10), part('bytes=8-99', 10), part('bytes=10-', 10), part('bytes=4-2', 10), part('bytes=0-1,4-5', 10), part('bytes=-', 10)],
+    [null, [2, 4], [7, 9], [7, 9], [8, 9], false, null, null, null])
+  writeFileSync(join(work, 'page', 'film.mp4'), 'the whole film')
+  const whole = await ask('/film.mp4'), piece = await ask('/film.mp4', { range: 'bytes=4-8' }), past = await ask('/film.mp4', { range: 'bytes=99-' })
+  assert.deepEqual([whole.code, whole.heads['accept-ranges'], whole.heads['content-type'], String(whole.body)], [200, 'bytes', 'video/mp4', 'the whole film'])
+  assert.deepEqual([piece.code, piece.heads['content-range'], piece.heads['content-length'], String(piece.body)], [206, 'bytes 4-8/14', '5', 'whole'])
+  assert.deepEqual([past.code, past.heads['content-range']], [416, 'bytes */14'])
+  assert.equal(String((await ask('/film.mp4', { range: 'bytes=4-8', 'if-range': '"old"' })).body), 'the whole film')
   assert.equal((await ask('/')).body.toString(), '<p>here</p>')
   assert.equal((await ask('/', {}, 'POST')).code, 405)
   for (const path of ['/way-out', '/../secret', '/%2e%2e/secret', '/parts', '/nothing', '/%zz']) assert.equal((await ask(path)).code, 404, path)

@@ -9,12 +9,21 @@ import { createBrotliDecompress } from 'node:zlib'
 import { PIECE, VERSION } from './publish.mjs'
 
 const STREAM_HIGH_WATER_MARK = 256 * 1024
-const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' }
+const KINDS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4' }
 
 // "gzip, br;q=0" names br to refuse it, and * stands for whatever is not named.
 export function takes(said = '', kind) {
   const all = new Map(said.toLowerCase().split(',').map((one) => { const [name, ...more] = one.split(';').map((w) => w.trim()); return [name, Number(more.find((w) => w.startsWith('q='))?.slice(2) ?? 1)] }))
   return (all.get(kind) ?? all.get('*') ?? 0) > 0
+}
+
+// "bytes=0-99", "bytes=100-" or "bytes=-50" of so many bytes, as [first, last]. null: all of it, false: nothing there. A film is asked for like this, and Safari plays none without.
+export function part(said, size) {
+  const [, a, b] = /^bytes=(\d*)-(\d*)$/.exec(said ?? '') ?? []
+  if (a === undefined || (!a && !b)) return null
+  const first = a ? Number(a) : Math.max(size - Number(b), 0), last = a && b ? Math.min(Number(b), size - 1) : size - 1
+  if (a && b && Number(b) < Number(a)) return null
+  return first <= last && first < size ? [first, last] : false
 }
 
 function isImmutable(relPath) {
@@ -65,6 +74,16 @@ export function handler(folder) {
       'x-content-type-options': 'nosniff',
     }
     if (ask.headers['if-none-match'] === mark) { closeSync(from); return answer.writeHead(304, heads).end() }
+    // Parts are only of files that lie there as they are.
+    const plain = !unpack && !packed
+    const some = plain && ask.method === 'GET' && (ask.headers['if-range'] ?? mark) === mark ? part(ask.headers.range, size) : null
+    if (plain) heads['accept-ranges'] = 'bytes'
+    if (some === false) { closeSync(from); return answer.writeHead(416, { ...heads, 'content-range': `bytes */${size}` }).end() }
+    if (some) {
+      const [start, end] = some
+      answer.writeHead(206, { ...heads, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${size}` })
+      return pipeline(createReadStream(null, { fd: from, start, end }), answer, () => {})
+    }
     answer.writeHead(200, { ...heads, ...(unpack ? {} : { 'content-length': size }), ...(packed ? { 'content-encoding': 'br' } : {}) })
     if (ask.method === 'HEAD') { closeSync(from); return answer.end() }
     pipeline([createReadStream(null, { fd: from, highWaterMark: STREAM_HIGH_WATER_MARK }), ...(unpack ? [createBrotliDecompress()] : []), answer], () => {})

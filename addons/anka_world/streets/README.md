@@ -184,6 +184,8 @@ along, water and the edge of the map stop it. `bumped(closing, normal)` is for t
 `arrived` at the end. It returns false when no lane leads there, as in a street cut off by the edge of the map. `stuck` comes after 2.6 s of pushing without getting
 anywhere, or 45 s of standing by itself (`queued`: give a busy town more). Then darken the picture, call `driver.rescue()`, which finds a free place in a lane, and lighten it.
 
+`driver.cruise` is the speed that it holds while it drives itself, in metres a second, whatever the signs say. 0, as it begins, goes by the signs. It can be changed at any time and eases down to a lower one. It still slows for bends, to 3.2 m/s² sideways instead of 2.2, and stops for lights, for whoever stands in the road and for its goal, because it looks as far ahead as it needs to stop. Cars that it comes up behind go along at its speed until it has left them, as nobody overtakes here, and are back to the signs some seconds later. Told to pull in when it is too fast for that, it goes on and says `pull_in_aborted("too_fast")`. By hand the speed is yours: hold it with the pedal. `tests/anka_cruise.gd` drives a country road of 6 km at 12, 20 and 60 m/s and a street with lights.
+
 After two rescues on one trip the third sets it down at the goal. It stops with its nose behind the end of a lane, so up to 4.4 m short of a point at the very end. It
 does not go round corners where its body would touch a house, which can leave narrow old streets without a way.
 
@@ -394,6 +396,8 @@ its triangles and no shadow. Beside a wide road in Malibu 341 cars cost 1.5 to 3
 `driver.pull_in(target, opts)` approaches on-lane, signals toward the kerb, transitions smoothly off-lane along a $C^3$ septic Frenet curve (bounded lateral acceleration and jerk, zero steering jump) while `driver.seen()` keeps traffic informed so following cars pass cleanly. `driver.rejoin(to)` signals back toward the lane, waits for a safe TTC gap in `traffic`, and merges smoothly back onto the lane. Any manual input immediately hands the wheel back to the player. Verified by `tests/anka_parking.gd` on right-hand straight and left-hand sloped winding networks.
 
 For assisted stops along a planned drive, pass `{"on_route": driver.route_to(goal), "continue_to": goal}` to `driver.pull_in(point, ...)`. A closer spur without an exit is left alone. Both a shoulder and a kerb stop must rejoin the same route before its goal. An empty route declines even if the spur is reachable. Compute a fresh route for this request in the active network. The extra route search is only at planning time. Omit this option for a free choice of nearby roads. A caller supplying an explicit bay still owns its route.
+
+A car that moves brakes first and then begins: `true` means that it will try. For low-speed narrow-road turnarounds and parking-lot bays, `driver.turn_round(opts)`, `driver.park_in_bay(bay, opts)` and `driver.leave_bay(exit, opts)` delegate to `vehicles/manoeuvre.gd` using the driver's own vehicle dimensions, `ground.body_clear()`, `traffic.parked`, `traffic.touched()` and `Underfoot.stand()`. While active, `driver.seen()` includes the upcoming swept corridor so approaching traffic yields; any manual pedal, steering or handbrake input cancels the manoeuvre immediately.
 
 ## A roadside on the way
 
