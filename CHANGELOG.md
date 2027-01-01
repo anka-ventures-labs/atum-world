@@ -1,5 +1,13 @@
 # Change log
 
+## Pictures of screens that show the screen · 2 January 2027
+
+`tests/anka_screens.gd -- --pictures` saved black, empty and half faded pictures without a word: macOS does not draw
+a window that is covered or on a display that sleeps, while the game runs on. It now forces a draw for each picture,
+waits by the clock for a screen to fade in, compares each picture with the place behind it and fails when nothing was
+added. Seen failing with the screens hidden by hand (6 of 6). All 126 drawn again on an M2 and looked at.
+Stays in the test: nothing a game runs changed.
+
 ## A person on a moving seat · 2 January 2027
 
 Atum World gained the engine half of [slice 5](docs/plans/one-person.md#slice-5-seats).

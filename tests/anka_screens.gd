@@ -75,7 +75,8 @@ func run(args: PackedStringArray) -> void:
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
 	if "--pictures" in args:
 		await pictures(args[args.find("--pictures") + 1], args[args.find("--only") + 1] if "--only" in args else "")
-		quit()
+		print("%d pictures drawn, %d of them bad" % [did, failed])
+		quit(mini(failed, 1))
 		return
 	await run_checks(args[0] if args else OS.get_user_data_dir().path_join("anka_screens"), args.slice(1))
 	if mice: print("The mouse was held and given back %d times" % mice)
@@ -100,10 +101,30 @@ func view(size: Vector2i, night: bool) -> SubViewport:
 func photo_of(night: bool) -> Texture2D:
 	var from := view(Vector2i(960, 640), night)
 	await frames(3)
-	var image := from.get_texture().get_image()
+	var image := shown(from)
 	image.generate_mipmaps()
 	from.queue_free()
 	return ImageTexture.create_from_image(image)
+
+
+# A window that is covered, or on a display that sleeps, is not drawn, while the game runs on. Without the
+# forced draw the picture is black or an earlier one, without an error.
+static func shown(from: SubViewport) -> Image:
+	RenderingServer.force_draw(false)
+	return from.get_texture().get_image()
+
+
+static func small(from: Image) -> PackedByteArray:
+	var out: Image = from.duplicate()
+	out.convert(Image.FORMAT_RGB8)
+	out.resize(64, 36, Image.INTERPOLATE_BILINEAR)
+	return out.get_data()
+
+
+static func apart(a: PackedByteArray, b: PackedByteArray) -> float:
+	var far := 0
+	for i in a.size(): if absi(a[i] - b[i]) > 6: far += 1
+	return far / float(a.size())
 
 
 func pictures(folder: String, only: String) -> void:
@@ -118,6 +139,8 @@ func pictures(folder: String, only: String) -> void:
 			var keep := Keep.new(folder.path_join("saves/%s/game" % which))
 			for slot in ["auto", "1"]: keep.write(slot, {"at": slot})
 			var on := view(size, night)
+			await frames(3)
+			var bare := small(shown(on))
 			Screen.insets = NOTCH if size.x < 900 else Vector4.ZERO
 			var shots := {
 				"choice": func(one) -> void: one.ask(game.question(12.0)),
@@ -179,8 +202,15 @@ func pictures(folder: String, only: String) -> void:
 				shots[shot].call(one)
 				if shot == "settings-words": one.part("subtitle_size").grab_focus()
 				if shot == "settings-sound": one.part("volume.Sea").grab_focus()
-				await frames(22)
-				on.get_texture().get_image().save_png(folder.path_join("%s-%s-%dx%d.png" % [which, shot, size.x, size.y]))
+				# By the clock: a fast machine runs many frames before a screen has faded in.
+				await wait(0.6)
+				var image := shown(on)
+				var got := small(image)
+				var of := "%s-%s-%dx%d" % [which, shot, size.x, size.y]
+				var blank := got.duplicate()
+				blank.fill(got[0])
+				check(apart(got, blank) > 0.02 and apart(got, bare) > 0.02, of + " shows no screen. Is the display asleep?")
+				image.save_png(folder.path_join(of + ".png"))
 				one.queue_free()
 				for more in on.get_children(): if more is Screen: more.queue_free()
 				await frames(2)
