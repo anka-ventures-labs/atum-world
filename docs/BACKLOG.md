@@ -22,6 +22,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 2a | The arrow for a goal behind the player stays on one side | Novino `marks.gd`, six lines | | Novino | here |
 | 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | here |
 | 3a | Phones: fewer WebGL calls, shaders compiled side by side, walls redone less often | Veil `tools/web/renderer.js`, `occlusion.js` and `game/pace.gd`, `game/web_warm.gd` in its `main` (b904774) | Needs a switch: it reports every shader as compiled, so a broken one is no longer seen on a phone. Measured only in a slowed Chrome: a fight from 23.5 to 32.6 pictures a second | Veil | here |
+| 3b | Smaller and safer packs for a browser | Mirasa `foundation/export_web.py`, `foundation/kit/pack.py`, `budgets.py`, `light_check.mjs` | Scripts packed plainly before Brotli (56 to 70 KB less a pack there). Pictures made smaller, those that cover least first, until a pack fits its budget. A check for two textures on one unit in WebGL2. Measured in one flat only | Mirasa, then Veil | open |
 
 ## A story game from a command
 
@@ -51,6 +52,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 17 | How people feel about the player | `regard/regard.gd` | Veil's next step, Novino's meetings by the hour | Novino, Veil: both ignore the shared one | here. The games have not switched |
 | 18 | Camera that changes between walking, fighting, riding, aiming, talking | `camera/` with Veil `view.gd` | Novino's light on faces at night, `camera/face_light.gd` | Veil | here, `camera/view.gd`. Nobody has watched it move, no game has switched |
 | 18a | Light on faces at night for a whole street: a warm key and a cool rim that reach 60 m, on people and crowds, and follow the lamps nearby | Novino `faces.gd`. `camera/face_light.gd` has one close light | Goes into `face_light.gd` as settings | Novino | building, with 20 |
+| 18b | A house cut open from above: from the eyes of a visitor to a plan in depth and back, turn, tilt, pinch, tap a room to stand in it | Mirasa `class Cutaway` in `foundation/godot/tour.gd`, with its four tests | Costs nothing while closed there. The sharpness that follows the number of pixels, `sharp.gd`, beside `display/panel.gd` and `ladder.gd` | Mirasa | open |
 
 ## World
 
@@ -81,10 +83,11 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | # | What | State |
 | --- | --- | --- |
 | 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open. Nothing in the engine holds it up, `main` at 5766681f is the one to take. Veil finishes its films first |
-| 32 | Mirasa, 526 behind | building since 2 January 2027, on a branch, compared with what is live. Nothing is published |
+| 32 | Mirasa | moved on a branch, 2 January 2027: on `main` at 5766681f, reviewed there, 72 pairs of pictures alike, memory and speed alike, 58 KB less for a first visit. Not published, what is live is untouched. It deleted 14 copies of its own |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
 | 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Touch controls are `interface/touch.gd`, from Veil's `ui/touch.gd`, without its reading of Veil's game. Building: buttons that a player moves. Left: a hand on a real phone | here. Veil switches |
 | 35 | Linting, drawing without a screen, a list of the modules that a game uses for its export, `engine.py` with a light check, offline `store.py`: `tools/play/`. | here. Veil, Novino and Mirasa delete theirs |
+| 35a | What a game must know that takes single files and not the whole addon: folders stay as they are (`walking/` needs `underfoot.gd` above it), new roles of a palette (`tools/interior/finishes.py`, 13 in this step) are named in the change log. An acceptance run that goes on where it stopped | Mirasa `foundation/atum/sync.py`, `foundation/acceptance/run.py` | open, small |
 
 ## Last: does the foundation cover it?
 
