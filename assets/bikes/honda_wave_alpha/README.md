@@ -35,6 +35,7 @@ Four paints, by the names in Honda Viet Nam's catalogue: Đen nhám (matt black)
 - **Simplified:** the decal on the flanks has its shapes and colours, drawn anew, without the pattern of lines round it. HONDA is drawn letter by letter after the photographs. The left flank's word starts in front, so that it reads forwards, as on the real one.
 - **Invented:** cylinder and head, of which the pictures show little, the carburettor behind the openings, the underside, the bowls inside signals and rear lamp. Number plates come from the game.
 - **Missing:** the speedometer's figures, the small decals on the shield, the lettering on engine, tyres and chain case, most cables, folding rests that fold out, the main stand in use, a turning kick starter.
+- The near body has 74,615 triangles (3,058,952 bytes). The sheet still gives the part pivots, rider positions and tyre profiles.
 - The traffic copies aim for 6,000 and 1,500 triangles. Inspect the full body for the paired rows of the clear lamp covers.
 
 The game allows 20 mm of body travel at each axle. This estimate leaves the rolling tyres room under the sprung body. See `recipes/bikes/honda_wave_alpha/README.md` for the clearance checks.

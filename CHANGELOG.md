@@ -1,5 +1,13 @@
 # Change log
 
+## Six lighter bikes close to the eye · 2 January 2027
+
+Went into Atum World. The Honda Vision and Wave Alpha and the VinFast Evo Grand, Klara S, Theon S and Vento S together take 472,124 triangles up close, down from 606,088. Their six bodies take 18.46 MB on disk in place of 22.85 MB. The sheets and both traffic copies stay as they were.
+
+The rims use fewer segments and the springs use fewer steps per turn. The Wave keeps all 36 spokes in each wheel and the flap still touches the back of the plate. The Vision lost the bevel in the honeycomb behind the fan guard. Each finish has its own allowance for thinning. The Vision keeps 85,629 triangles for the reflection along its flank and the piping on the seat. The Theon S keeps 82,648 for the cowl. The Klara S keeps 80,619 to show both rows of stitches at each seat joint. The other three have 74,215 to 74,615 each.
+
+The six recipes take `near` to build the body and sheet alone. Two builds with the CPU tracer at 128 samples gave the same bytes. `tests/special_fairings.py --dense` checked the covers, reflections against the fitted surfaces, plate fit and clearances at 25 steering angles, five stand positions and 15 body poses. At eight headings per bike the largest outline change on switching to the traffic copies stayed at 4.55 pixels at 18 m and 2.65 at 40 m in a picture 1080 pixels high. In four close views of each bike at 960 by 720, the old and new outlines differed over at most 0.54% of the area covered by either body, including the spaces between spokes.
+
 ## Collision bodies after rapid jumps · 1 January 2027
 
 Went into Atum World. `streets/solid.gd` now retires completed jobs for departed blocks before attaching one live body per frame. Each job still waits for its worker before releasing the body. Replacing eight blocks per frame for 32 frames left 224 jobs queued before the fix and seven after it on the MacBook. Twelve scene changes left no orphan nodes. `tests/anka_solid_jumps.gd` failed before the fix and passed after it.
