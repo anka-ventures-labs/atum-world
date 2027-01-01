@@ -1,5 +1,23 @@
 # Change log
 
+## Relationships, memory, delayed word-of-mouth and meetings by the hour · 2 January 2027
+
+`addons/anka_world/regard/` now carries the shared relationship and hourly schedule machinery that *Veil* and *Novino* had each rebuilt on top of custom counters, keeping all existing callers and older saves unchanged and holding no game names, places, prose or scene nodes:
+
+- `addons/anka_world/regard/regard.gd` (additions only; existing `Regard.new(rules, state)`, `move()`, `bond()`, `chapter()`, `visit()` and `act()` callers unchanged):
+  - Standing as named steps from data (`rules.steps` with `from`/`through`/`chapter`/`scale`/`when` and `override: true` states via `step()` / `step_id()`).
+  - Structured next-step guidance tokens (`next_step(day, progress, holds)`) returning `blocked`, `amends`, `story`, `bond`, `wait`, `visit`, `milestone`, `grow` or `max` for localized display without hardcoded English text, plus optional `uncap_when` and post-story visit pacing (`post_story_when` / `post_story_days`).
+  - Feelings on additional named scales (`rules.scales`, `feeling()`, `feelings()`, `shift()`, `min_scales`/`max_scales`) alongside `bond`.
+  - Gifts and dialogue/world choices (`act()`, `choose()`) with `default_gain` for non-favourite items, `limit`, `per_day`, `cooldown_hours`, `bonus`, and diminishing returns via `wear` with `wear_days` or `wear_hours` recovery.
+  - Memories (`remember()`, `knows()`, `memory()`, `forget()`), bounded reason logs (`reasons()`, `last_reason()`, `reason_limit`), and `Regard.circle(rules_by_id, state)` for delayed word-of-mouth (`spread()`, `tell()` cancelling pending rumours, `advance()` / `tick()` with `heard` signal and `unless` cancellation) — with caller-owned JSON state and legacy v1 save loading.
+  - Plain-word `ask()` and `perform()` (`bond`, `feeling`, `standing`, `chapter`, `knows`, `remember`, `forget`, `tell`, `spread`) plugging directly into `journey/line.gd` without glue.
+- `addons/anka_world/regard/schedule.gd`: pure `RefCounted` hourly whereabouts and arranged meetings (`Schedule.new(data)`, `bind_line()`, `bind_trip()`), reading the same schedule JSON format as `tools/story/check.py` (over midnight, day lists and `days_per_cycle`, `when`/`unlock` conditions, `away` slots, priority overrides, and conditional `do` activities). Supports `where()`, `who_at()`, `activities()`, `can_do()`, `next_open()`, `claim()`/`release()`/`sync_claims()` so missions override daily schedules and yield active meetings without blaming the player, arranged meetings (`arrange()`, `arrive()`, `cancel_meeting()`, `meeting_status()`) handling early, on-time, late (`late_by`, `on_late`) and stood-up (`meeting_stood_up`, `on_stood_up`) outcomes, plain-word `ask`/`perform` (`at`, `available`, `can_do`, `claimed`, `meeting`, `claim`, `release`, `meet`, `cancel_meeting`), and JSON `snapshot()`/`restore()`.
+- `tools/story/check.py`: extends schedule ingestion and bilocation linting to understand `{days_per_cycle, people}`, `{who: {schedule, when, unlock}}`, `days` (including overnight spillover across days), mutually exclusive `when` slots, conditional `priority` overrides, `away` slots, and condition checks inside schedule `when`/`do` (verified in `tests/story_check.py`, 50 fault cases).
+
+Checked in `tests/anka_regard.gd` (105 checks, wired into `tests/run.sh`) across two invented settings — a fishing village with 7-day market cycles (`Trip` + `Line`) and a night train crew with 4-day over-midnight shifts (custom clock + `Line`) — verified identical at 20, 60 and 144 Hz, across mid-run JSON save/restore and legacy v1 saves, alongside `tests/anka_gameplay.gd`, `tests/anka_line.gd`, `tests/anka_campaign.gd`, `tests/story_check.py` and `tests/circles.py`, with 25 hand-injected faults (all 25 caught).
+
+Stays in *Veil* and *Novino*: their own relationship rule tables, localized dialogue/UI formatting of `next_step()` tokens, gift inventories and shops, actor spawning/navigation/seating, and game-specific romance/marriage/jealousy scenes.
+
 ## Gamepad, mouse and rebinding in `interface/keys.gd` · 2 January 2027
 
 `addons/anka_world/interface/keys.gd` now handles mouse buttons, gamepad buttons, triggers and analogue sticks alongside keyboard keys, tracks the last-used device for UI caps, and provides the rebinding/persistence/listen calls that a settings screen needs — keeping every existing row and caller unchanged:
