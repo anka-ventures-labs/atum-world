@@ -150,6 +150,11 @@ func mood(id: String, seconds := 0.0, much := 1.0) -> void:
 	if _life: _life.mood(id, seconds, much)
 
 
+## Current facial mood id, or "neutral" when no fitted face is present.
+func feels() -> String:
+	return _life.feels() if _life else "neutral"
+
+
 ## Lets go of a gesture that is held.
 func rest() -> void:
 	for one in _plays: one.ends = true

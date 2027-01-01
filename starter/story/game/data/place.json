@@ -6,6 +6,7 @@
   "hour": 15.5,
   "acoustics": false,
   "start": {"at": [0.0, 0.0, 6.5], "yaw": 0.0},
+  "wait": {"place": "clock_bench", "label": "spot.wait_bench", "radius": 2.5},
   "floors": [
     {"min_x": -14.0, "max_x": 14.0, "min_z": -12.0, "max_z": 12.0, "y": 0.0, "color": "#8b8579", "from": "stand-in"}
   ],
@@ -31,5 +32,17 @@
     "east_shed": {"at": [7.0, 0.0, -4.5], "yaw": -1.57},
     "bell_post": {"at": [0.0, 0.0, -5.4], "yaw": 0.0},
     "clock_bench": {"at": [-5.4, 0.0, 4.5], "yaw": 1.57}
+  },
+  "map": {
+    "credit": "map.credit",
+    "zoom": 14.0,
+    "pins": [
+      {"id": "first_rounds", "place": "keeper_post", "letter": "L", "says": "map.pin.keeper", "note": "map.pin.keeper_note", "colour": "#b97732"},
+      {"id": "notice_board", "place": "notice_board", "letter": "N", "says": "map.pin.board", "colour": "#6d5139"},
+      {"id": "evening_duty", "place": "north_gate", "letter": "G", "says": "map.pin.gate", "colour": "#3d5a73"},
+      {"id": "east_shed", "place": "east_shed", "letter": "S", "says": "map.pin.shed", "colour": "#7c5e45"},
+      {"id": "bell_post", "place": "bell_post", "letter": "B", "says": "map.pin.bell", "colour": "#3c6652"},
+      {"id": "clock_bench", "place": "clock_bench", "letter": "W", "says": "map.pin.bench", "colour": "#7a5b3e"}
+    ]
   }
 }

@@ -316,7 +316,7 @@ with tempfile.TemporaryDirectory() as work:
         new = '"line": (func() -> Dictionary:\n\t\t\tvar s := line.snapshot()\n\t\t\ts.facts.erase("chose.lanterns")\n\t\t\ts.facts.erase("chose.mooring")\n\t\t\treturn s).call(),'
         assert old in text
         return text.replace(old, new, 1)
-    fault_case(story / "game/main.gd", forget_choice,
+    fault_case(story / "game/addons/anka_world/story/story_game.gd", forget_choice,
                [godot_bin, "--headless", "--path", story / "game", "--quit-after", "600", "--script", story / "tests/story.gd"], "STORY TEST FAIL")
 
     # Fault E: mission that opens outside its hours (opening at 14:00 instead of 17:00).

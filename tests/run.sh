@@ -248,6 +248,9 @@ if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 grep '^ANKA WALKER OK' "$log"
 if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 python3 tests/story_check.py
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script res://tests/anka_story_host.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA STORY HOST OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_parking.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PARKING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi

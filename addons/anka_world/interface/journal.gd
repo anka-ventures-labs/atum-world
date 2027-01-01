@@ -33,6 +33,8 @@ var vars := {}
 var closes := ""
 ## What a paper is read with. It tells `put_away(id)`, as anywhere.
 var paper := Paper.new()
+## Optional func(data: Dictionary) -> Dictionary to resolve dynamic rows before showing a mission card.
+var card_prepare := Callable()
 
 var _card := StoryCard.new()
 var _section := ""
@@ -915,7 +917,10 @@ func _mission(rows: Control, one: Dictionary) -> void:
 			across.add_child(words)
 			rows.add_child(across)
 	var cards := _beats(line, "card", one.id).filter(func(beat): return beat.get("data", {}).get("title") and not beat.data.get("short", false))
-	if cards: _foot.add_child(press("card", "ui.journal.card", func() -> void: lay_over(_card, func() -> void: _card.show_card({"vars": vars}.merged(cards.back().data, true))), "", "book"))
+	if cards: _foot.add_child(press("card", "ui.journal.card", func() -> void:
+		var shown := {"vars": vars}.merged(cards.back().data, true)
+		if card_prepare.is_valid(): shown = card_prepare.call(shown)
+		lay_over(_card, func() -> void: _card.show_card(shown)), "", "book"))
 
 
 func _person(rows: Control, one: Dictionary) -> void:

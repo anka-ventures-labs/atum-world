@@ -9,8 +9,10 @@ const BAR := 0.115
 signal finished(skipped: bool)
 signal placed(left: Dictionary)
 signal mark(kind: String, row: Array)
+signal line_changed(shot: int, line: int, tag: String)
 
 var speaker := ""
+var speaker_tag := ""
 var words := ""
 var caption := ""
 var cast := {}
@@ -221,8 +223,10 @@ func _cut() -> void:
 	for pair: Array in _shot.get("eyes", []):
 		mark.emit("eyes", pair)
 		if _stage != stage: return
+	_refresh_words()
+	line_changed.emit(_index, -1, "")
+	if _stage != stage: return
 	_picture()
-	if _line < 0: _refresh_words()
 
 
 static func reading(text: String) -> float: return 1.3 + text.length() * 0.056
@@ -242,12 +246,14 @@ func refresh() -> void:
 
 func _refresh_words() -> void:
 	speaker = ""
+	speaker_tag = ""
 	words = ""
 	caption = ""
 	if not playing(): return
 	if _shot.has("text"): caption = _resolve.call(_shot.text)
 	if _line < 0 or _line >= _shot.get("says", []).size(): return
 	var line: Array = _shot.says[_line]
+	speaker_tag = str(line[0])
 	speaker = _scene.get("cast", {}).get(line[0], {}).get("name", line[0])
 	words = _resolve.call(line[1])
 
@@ -371,7 +377,10 @@ func _clear_eye(look: Vector3, eye: Vector3) -> Vector3:
 func _picture() -> void:
 	var old := _line
 	while _line + 1 < _ends.size() and _time >= _ends[_line + 1]: _line += 1
-	if old != _line: _refresh_words()
+	if old != _line:
+		_refresh_words()
+		line_changed.emit(_index, _line, speaker_tag)
+		if not playing(): return
 	var fade: String = _shot.get("fade", "")
 	var black := 0.0
 	if fade in ["in", "both"]: black = maxf(black, 1 - _time / 0.9)

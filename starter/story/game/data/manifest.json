@@ -1,17 +1,28 @@
 {
   "root": ".",
   "hours_per_day": 24,
+  "title": "game.title",
+  "subtitle": "game.subtitle",
+  "end_title": "card.end_title",
   "languages": ["en", "vi"],
-  "placeholders": ["n", "of", "what", "cap", "other", "hour", "standing", "chosen_task", "move", "use", "wait", "tips"],
+  "language_names": {"en": "English", "vi": "Tiếng Việt"},
+  "placeholders": ["n", "of", "what", "cap", "other", "hour", "move", "use", "wait", "tips", "journal"],
+  "credits": [
+    {"head": "hud.credits_head", "text": "hud.credits_body"}
+  ],
   "cast": ["player", "linh", "tuan"],
   "places": ["square_start", "keeper_post", "notice_board", "north_gate", "east_shed", "bell_post", "clock_bench"],
   "conditions": ["moved", "closed", "bond", "feeling", "standing", "chapter", "knows", "at", "available", "can_do", "claimed", "meeting"],
   "results": ["bond", "feeling", "remember", "forget", "tell", "spread", "claim", "release", "meet", "cancel_meeting"],
-  "external_facts": ["met.linh", "chose.lanterns", "chose.mooring", "board.checked", "duty.done", "story.finished"],
-  "output_facts": ["m1.paid", "evening.done", "dusk.reminder"],
+  "external_facts": ["met.linh", "board.checked", "duty.done", "story.finished"],
+  "output_facts": ["m1.paid", "evening.done"],
   "files": {
     "stops": "missions.json",
     "dialogues": ["dialogues.json"],
+    "choices": "choices.json",
+    "place": "place.json",
+    "people": "people.json",
+    "regard": "regard.json",
     "texts": {"en": "words/en.json", "vi": "words/vi.json"},
     "schedules": "schedules.json"
   }
