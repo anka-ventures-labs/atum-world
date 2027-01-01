@@ -1,5 +1,9 @@
 # Change log
 
+## Repeatable motorway comparisons · 1 January 2027
+
+Went into Atum World. The crash lab reads the display helper directly. The motorway trials use the wheel settings from the same 12.0 sheets as their crush grids, applied to the trial car and a private copy of its wheel table. The stock sheets stay as they are. The five-car trial broke two panes again, the column strike released the left exhaust and the weight and frame comparisons passed at 60 Hz.
+
 ## One upload helper for groves and thickets · 1 January 2027
 
 Went into Atum World. `Thicket` now inherits `Simple` from `Grove`. Declaring it again stopped roads that preload thickets from loading, even where the underfoot trial printed its success marker.
