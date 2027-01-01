@@ -35,7 +35,14 @@ var held := {}
 var air := false
 ## Height of what they sit on over their feet. NAN asks floor_at for the ground behind them.
 var sits_at := NAN
+## After the host moves, seat() returns world contacts for this step or {}.
+var seat := Callable()
+## A last pose supplied by the host, before wrist limits and the face.
+var perform := Callable()
 var speed := 0.0
+
+var _seated_share := 0.0
+var _standing := Transform3D.IDENTITY
 
 var _last := Vector3.INF
 var _facing := 0.0
@@ -71,6 +78,7 @@ func _hang(body: Node3D) -> void:
 	figure = body
 	figure.rotation.y = PI
 	add_child(figure)
+	_standing = figure.transform
 
 
 ## On a new root, give a still figure with one humanoid skeleton and clips fitted to its name.
@@ -96,7 +104,7 @@ func setup(who: Node3D, clips: AnimationLibrary, ground := Callable()) -> void:
 		player.play("Idle")
 		# Two people side by side do not breathe together.
 		player.seek(_random.randf() * player.current_animation_length)
-	for bone in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder", "LeftLowerLeg", "RightLowerLeg"]: _bones[bone] = skeleton.find_bone(bone)
+	for bone in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg"]: _bones[bone] = skeleton.find_bone(bone)
 	var arms: Array = ["left", "right"].map(func(s): return skeleton.get_bone_global_rest(wrists.hands[s].upper).origin)
 	_fit = {"chest": (arms[0] + arms[1]) * 0.5, "head": _rest("Head").origin, "hips": _rest("Hips").origin.y / Gestures.WROTE.hips,
 		"arm": (wrists.hands.right.to_elbow.length() + wrists.hands.right.to_wrist.length()) / Gestures.WROTE.arm}
@@ -174,6 +182,8 @@ func lays(place: Transform3D, share: float, hand := "right") -> void:
 
 ## Somewhere else at once, without a walk there: a cut, a car, a chair.
 func reset() -> void:
+	if _seated_share > 0.0: figure.transform = _standing
+	_seated_share = 0.0
 	_last = Vector3.INF
 	_plays.clear()
 	_joining = 0.0
@@ -229,12 +239,31 @@ func eyes() -> Vector3:
 func step(dt: float) -> void:
 	if dt <= 0.0 or not player: return
 	_time += dt
+	var ride: Dictionary = seat.call() if seat.is_valid() else {}
+	var w := clampf(ride.get("w", 1.0), 0.0, 1.0) if ride and poses else 0.0
+	# The machine's travel is never the first stride back on foot.
+	if w < 1.0 and _seated_share > 0.0:
+		figure.transform = _standing
+		if _seated_share == 1.0: _last = Vector3.INF
+	_seated_share = w
 	_move(dt)
 	if not poses:
 		_gesture(dt)
 		return
 	_advance(dt)
 	_gesture(dt)
+	if w == 1.0:
+		_sit(dt, ride)
+	else:
+		_on_foot(dt)
+		if w > 0.0: _blend(ride, w)
+	_held(dt)
+	if perform.is_valid(): perform.call(dt)
+	wrists.limit()
+	_face(dt)
+
+
+func _on_foot(dt: float) -> void:
 	var keys := []
 	for one in _plays: keys.append(Gestures.pose(one.one, one.t))
 	var how := _body(keys)
@@ -249,9 +278,60 @@ func step(dt: float) -> void:
 		_joining -= dt
 	feet.step(dt, place, floor_at, _velocity, how)
 	_head(dt, keys)
-	_arms(dt, keys)
-	wrists.limit()
-	_face(dt)
+	_arms(keys)
+
+
+# Only a change of seat needs both endpoints. Sample the same clip again
+# without advancing time, then blend local rotations to keep every limb rigid.
+func _blend(ride: Dictionary, w: float) -> void:
+	var standing := figure.transform
+	var hip := skeleton.to_global(skeleton.get_bone_global_pose(_bones.Hips).origin)
+	var before: Array[Transform3D] = []
+	for i in skeleton.get_bone_count(): before.append(skeleton.get_bone_pose(i))
+	skeleton.reset_bone_poses()
+	player.advance(0.0)
+	_sit(0.0, ride)
+	figure.transform = standing.interpolate_with(figure.transform, w)
+	for i in before.size():
+		skeleton.set_bone_pose(i, before[i].interpolate_with(skeleton.get_bone_pose(i), w))
+	# Rotating about the soles would swing the hips out in a wide bank.
+	figure.global_position += hip.lerp(ride.hip, w) - skeleton.to_global(skeleton.get_bone_global_pose(_bones.Hips).origin)
+
+
+func _sit(dt: float, ride: Dictionary) -> void:
+	var way := Basis(Vector3.UP, ride.ahead) * (ride.get("slope", Basis.IDENTITY) as Basis) * Basis(Vector3.UP, ride.turn)
+	figure.global_transform = Transform3D(way, ride.hip) * _standing
+	var above := skeleton.get_bone_global_pose(_bones.Hips)
+	figure.global_position += ride.hip - skeleton.to_global(above.origin)
+	var breath := sin(_time * TAU * 0.24) * 0.008
+	var third := Basis(Vector3.UP, ride.twist / 3.0) * Basis(Vector3.RIGHT, (ride.lean + breath) / 3.0)
+	for bone in ["Spine", "Chest", "UpperChest"]: _spin(bone, third)
+	_spin("Neck", Basis(Vector3.RIGHT, ride.nod - breath * 0.8))
+	var into := skeleton.global_transform.affine_inverse()
+	var turn := into.basis.orthonormalized()
+	var level := skeleton.global_basis.orthonormalized()
+	for i in 2:
+		var leg := feet.legs[i]
+		var name := "Left" if i == 0 else "Right"
+		var knee: Vector3 = ride.lk if i == 0 else ride.rk
+		# The sheet fits a bent leg from Idle. Other seats specify the pole directly.
+		if ride.has("leg_bend"):
+			_spin(name + "UpperLeg", Basis(Vector3.UP, atan2(knee.x, knee.z)) * Basis(Vector3.RIGHT, ride.leg_bend.x))
+			_spin(name + "LowerLeg", Basis(Vector3.RIGHT, ride.leg_bend.y))
+			knee = Vector3.ZERO
+		var shoe := level * Basis(Vector3.UP, leg.side * 0.12)
+		feet._bend(leg, above, into, skeleton.global_transform, [ride.lf if i == 0 else ride.rf, shoe, shoe], knee)
+	_head(dt, [])
+	for i in 2:
+		var side := "left" if i == 0 else "right"
+		var elbow: Vector3 = ride.le if i == 0 else ride.re
+		if ride.has("grips"):
+			var palm: Array = ride.palms[i]
+			wrists.place(side, into * (ride.grips[i] as Vector3), elbow, turn * (palm[0] as Vector3), turn * (palm[1] as Vector3))
+			wrists.shape(side, Wrists.SHAPES.cup if ride.get("passenger", false) else Wrists.SHAPES.grip)
+		else:
+			wrists.reach(side, into * (ride.L if i == 0 else ride.R), elbow)
+			wrists.shape(side, Wrists.SHAPES.fist, ride.get("fist", 0.8))
 
 
 # --- going
@@ -273,7 +353,7 @@ func _move(dt: float) -> void:
 	_facing = yaw
 	# Somebody who is turned at once still turns in a moment.
 	_lag -= clampf(_lag * 9.0, -6.5, 6.5) * dt if absf(_lag) > 0.002 else _lag
-	figure.rotation.y = PI + _lag
+	if _seated_share < 1.0: figure.rotation.y = PI + _lag
 	_velocity = _velocity.lerp(went / dt, 1.0 - exp(-18.0 * dt))
 	speed = _velocity.length()
 	var clip: String = player.current_animation
@@ -295,7 +375,7 @@ func _shown() -> float: return fposmod(_phase + _gaits[player.current_animation]
 func _advance(dt: float) -> void:
 	var was: String = player.current_animation
 	var clip := "Idle"
-	if speed >= STROLL: clip = "Run" if "Run" in _gaits and speed > (WALKS if was == "Run" else RUNS) else "Walk"
+	if speed >= STROLL and _seated_share == 0.0: clip = "Run" if "Run" in _gaits and speed > (WALKS if was == "Run" else RUNS) else "Walk"
 	if player.has_animation(clip) and was != clip:
 		if was not in _gaits and clip in _gaits:
 			# The foot that is further back goes first.
@@ -303,7 +383,7 @@ func _advance(dt: float) -> void:
 			var soles := feet.legs.map(func(leg): return (leg.ankle as Vector3).z + leg.offset.dot(front))
 			_phase = 0.24 if soles[0] >= soles[1] else 0.74
 		# After a cut they stand as they stand. Feet that were set down out of half a step would have to sort themselves out first.
-		player.play(clip, 0.0 if _cut else 0.22 if clip != "Idle" else 0.30)
+		player.play(clip, 0.0 if _cut or _seated_share == 1.0 else 0.22 if clip != "Idle" else 0.30)
 	_cut = false
 	if player.current_animation in _gaits:
 		var long := player.current_animation_length
@@ -436,7 +516,7 @@ func _frame(to: String, at: Vector3, side: String) -> Array:
 	return [chest.orthonormalized() * (_fit.chest + (at - Gestures.WROTE.chest) * _fit.arm), chest.basis.orthonormalized()]
 
 
-func _arms(dt: float, keys: Array) -> void:
+func _arms(keys: Array) -> void:
 	for i in keys.size():
 		var one := _plays[i]
 		var pose: Dictionary = keys[i]
@@ -460,6 +540,9 @@ func _arms(dt: float, keys: Array) -> void:
 				turned = aim * turned
 			wrists.place(side, at, turned * pose[s + "e"], turned * looks, turned * ahead, pose[s + "b"], share)
 			if pose.has(s + "h"): wrists.shape(side, pose[s + "h"], share)
+
+
+func _held(dt: float) -> void:
 	for side in ["left", "right"]:
 		if held.has(side) and (not is_instance_valid(held[side]) or not held[side].get_child(0).get_child_count()):
 			hold(null, side)

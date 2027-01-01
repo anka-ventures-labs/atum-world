@@ -143,6 +143,45 @@ func move_person(at: Transform3D, dt: float) -> void:
 - On an M2, one close test figure took 0.180–0.280 ms per headless step with the same shoe shadows
   as the source (0.175–0.300 ms). The ranges overlap. The game supplies those shadows. No phone timing.
 
+## Riding
+
+On the same controller, let the machine supply the contacts after moving and settling its springs.
+The host still places the upright −Z root on the ground and calls `person.step(dt)` once.
+
+```gdscript
+# On the machine. fork_turn is the local rotation about the fork pivot.
+const Seat := preload("res://addons/anka_world/people/seat.gd")
+
+func riding_pose() -> Dictionary:
+    var pose := Seat.pose(sheet.rider, global_transform * springs.body(), fork_turn)
+    pose.w = share
+    return pose
+
+# When lending the person to this machine
+func borrow(person) -> void:
+    person.seat = riding_pose
+```
+
+- Give [the rider or pillion sheet](../vehicles/README.md#two-wheels) and the final world transform.
+  Use identity for a straight bar. The sheet is in metres, right side given, lean in degrees.
+  The fitted pose adds 2 cm at the hip and 0.05 rad of lean. Check the fit through both steering
+  locks for each body. A joint or grip past the comfortable reach of that body can miss.
+- Or supply `seat()` directly. Give world points `hip`, `L` and `R` (wrists), `lf` and `rf` (ankles).
+  Give world yaw `ahead`, extra body `turn`, forward `lean`, chest `twist` and head `nod` in radians.
+  Optional `slope` is the bank and pitch basis after yaw, before turn. Elbow and knee directions
+  `le re lk rk` are in the seated +Z figure. Optional `fist` sets finger closure, normally 0.8.
+  Sheet poses seed the thigh and shin with `leg_bend` and use the knee directions for splay.
+  They target `grips` (two world palm centres) with `palms` (two pairs of world directions,
+  palm normal then fingers), left first, in place of the wrist points.
+- Drive `w` from 0 (on foot) to 1 (seated) or back, reversing anywhere. Only a partial weight
+  solves both poses. At full weight the road is never sampled. The machine owns any boarding
+  path. Return `{}`, clear `person.seat = Callable()` or free the provider to stand in the next step.
+  Save and restore a previous callable when borrowing. Use a bound method for a provider that can disappear.
+- Optional `person.perform` receives `dt` after hands and held objects. Pose bones there, leave the
+  root alone. Wrist limits and face follow. Read palms and eyes on return as on foot.
+- One seated test body on M2 took 0.162–0.240 ms per headless step including the sheet,
+  against 0.159–0.208 ms for the original seat solve. No phone timing.
+
 ## Feet, wrists, words and faces
 
 Four engine modules serve any character controller on a skeleton with Godot humanoid bone names:
@@ -265,6 +304,7 @@ shapes and cuts one garment to two bodies in different frames and units.
 `tests/anka_person_contacts.gd` checks `feet.gd` and `wrists.gd` from bone poses and skinned shoe vertices on both made-up body sizes across flat ground, a 0.15 m kerb, standing, turning, jumping, arm reach and wrist limits.
 `tests/anka_person_talk.gd` checks `words.gd`, `face.gd` (bone lids, shape lids, partial shapes, distances and timed moods) and `gestures/play.gd` with two invented languages.
 `tests/anka_person_walk.gd` checks travel, foot contact, crowd handoff, gestures and the final pose at draw time.
+`tests/anka_person_seat.gd` checks moving seats, fork travel, interrupted blends, a late wrist turn and the return to planted feet.
 `tests/person_maps.py` checks the maps on a drawn atlas. `tests/stand_person.py` and `tests/anka_visitors.gd` check who stands about, and `tests/anka_visitors_views.gd`, which needs a GPU, that nobody leaves their way
 between two recorded frames.
 `tests/anka_passes.gd` holds baked and merged meshes against their sources. Run it once more with a window and `--rendering-method gl_compatibility` for the pose at rest, which needs a graphics card.

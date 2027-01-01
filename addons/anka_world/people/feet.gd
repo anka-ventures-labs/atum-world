@@ -828,8 +828,8 @@ func _place(leg: Leg, dt: float, goal: Vector3, turned: Basis, toes: Basis, low:
 	return [ankle, foot, toes]
 
 
-# Two links from the hip to the ankle, the knee on the side where the clip has it.
-func _bend(leg: Leg, above: Transform3D, to_rig: Transform3D, _to_world: Transform3D, show: Array) -> void:
+# Two links from the hip to the ankle, the knee where the clip has it unless the seat gives a pole.
+func _bend(leg: Leg, above: Transform3D, to_rig: Transform3D, _to_world: Transform3D, show: Array, knee_side := Vector3.ZERO) -> void:
 	var thigh := above * rig.get_bone_pose(leg.hip)
 	var shin := thigh * rig.get_bone_pose(leg.shin)
 	var foot := shin * rig.get_bone_pose(leg.foot)
@@ -842,7 +842,7 @@ func _bend(leg: Leg, above: Transform3D, to_rig: Transform3D, _to_world: Transfo
 	var turned: Basis = to_rig.basis.orthonormalized() * (show[1] as Basis)
 	var pole := (shin.origin - a).slide((foot.origin - a).normalized())
 	var front := (Vector3.BACK * 0.02 + turned.z * 0.01) * (1.0 + clampf(0.03 - pole.length(), 0.0, 0.03) * 60.0)
-	pole = (pole + front).slide(way).normalized()
+	pole = (pole + front if knee_side == Vector3.ZERO else knee_side).slide(way).normalized()
 	var knee := a + way * along + pole * sqrt(maxf(0.0, leg.upper * leg.upper - along * along))
 	var end := a + way * dist
 	var up := Basis(Quaternion((shin.origin - a).normalized(), (knee - a).normalized())) * thigh.basis
