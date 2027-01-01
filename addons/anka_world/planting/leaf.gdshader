@@ -102,11 +102,9 @@ void fragment() {
 	vec3 colour = leaf.rgb * tint * mix(0.72, 1.1, open);
 #endif
 #ifdef ANKA_RICH_FOLIAGE
-	ALBEDO = colour;
 	if (box > 0.5 && PROJECTION_MATRIX[3][3] < 0.5 && dot(leaf.rgb, vec3(0.3, 0.6, 0.1)) < 0.22 * (1.0 - smoothstep(0.05, 0.45, abs(dot(NORMAL, VIEW))))) discard;
-#else
-	ALBEDO = colour;
 #endif
+	ALBEDO = colour;
 	// A smaller copy of a leafy picture is thinner than the leaves. This gives them their width back.
 	ALPHA = clamp(leaf.a * (1.0 + 0.22 * smaller), 0.0, 1.0);
 	// Not ALPHA_ANTIALIASING_EDGE: that would draw all leaves among the transparent things, at twice the price. README.md has the numbers.

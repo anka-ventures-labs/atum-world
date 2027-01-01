@@ -244,6 +244,7 @@ func setup(overrides: Dictionary = {}, sky_shader: Shader = null) -> void:
 	moon.directional_shadow_max_distance = 90.0
 	moon.shadow_blur = 1.5
 	moon.shadow_enabled = false
+	moon.light_energy = 0.0
 	moon.visible = false
 	add_child(moon)
 	moon.look_at_from_position(Vector3.ZERO, -(profile.moon_direction as Vector3).normalized())

@@ -163,6 +163,15 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 cat "$log"
 grep -q '^ANKA SEA MIST OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+if python3 -c 'import numpy, PIL' 2>/dev/null; then
+  python3 tests/evening_light_data.py "$work/evening_light" | grep '^EVENING LIGHT DATA OK'
+  "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_evening_light.gd -- "$work/evening_light" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  cat "$log"
+  grep -q '^ANKA EVENING LIGHT OK' "$log"
+  if grep -q 'ERROR:' "$log"; then exit 1; fi
+else
+  echo 'SKIP evening light: numpy or Pillow is not installed'
+fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script res://tests/anka_architecture.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^Anka architecture passed' "$log"
