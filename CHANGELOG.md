@@ -1,5 +1,9 @@
 # Change log
 
+## One person · 2 January 2027
+
+Atum World gained a [migration plan](docs/plans/one-person.md) for a shared person controller, with the facing conversions, compatibility steps and tests for each switch.
+
 ## Missions as data and coded step host · 1 January 2027
 
 The shared campaign machinery built by hand in *Novino* and *Veil* now lives in `addons/anka_world/journey/`, leaving games with data, assets and domain verbs:
