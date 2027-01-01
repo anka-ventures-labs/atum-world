@@ -41,7 +41,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
 | 12 | One person for all games. There are four today, and they do not face the same way | `people/actor.gd`, turned to face -Z | Novino's feet, wrists, gestures, moods and words. Veil's hooks for seats and scenes | Novino | the engine half of slices 1 to 6 of [the plan](plans/one-person.md) is here. Left: the games switch (Novino after row 1 and its release seven, then Veil), then the old ones go |
-| 12a | The gestures that two people or a thing need: handshake, fist bump, give, take, toss, catch, phone, laugh, arms crossed, a stool, a chair, lean, clap | Novino `gestures.gd`, where they stay after slice 3 | The distance between two people and the height of a seat come from the caller | Novino | open, after slice 4 |
+| 12a | The gestures that two people or a thing need: handshake, fist bump, give, take, toss, catch, phone, laugh, arms crossed, a stool, a chair, lean, clap | Novino `gestures.gd`, where they stay after slice 3 | The distance between two people and the height of a seat come from the caller | Novino | building |
 | 13 | Guards who see, hear, search and can be fooled | Veil `senses.gd`, `hunt.gd`, `disguise.gd` on `stealth/pursuit.gd` | Novino's tables of offences, zones and lures | Novino | here |
 | 14 | Fights | `fighting/` | Novino's host, Wing Chun and props. Veil's grab and disarm | Novino, then Veil | open, after 12 |
 | 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | building: seats on anything that moves are here (slice 5 of row 12), horses are being brought over |
@@ -60,7 +60,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | here, off until a game asks. Nobody has listened to it |
 | 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | open |
 | 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | building |
-| 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | building |
+| 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | here: `tools/streets/furniture.py`, `streets/furniture.gd`, rules for Vietnam, the United States and the United Kingdom. Tried on invented towns only, not on a real map |
 | 26 | Ground under shoes from any mesh | Wanderlust `godot/footing.gd` | | Wanderlust | building |
 
 ## Places as packages
@@ -80,7 +80,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 32 | Mirasa, 526 behind | open, after 1 |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
 | 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Left: touch controls. Veil's `ui/touch.gd` is the best and reads Veil's game directly, so it needs a small seam | building: the ladder is here, touch is being brought over |
-| 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | open |
+| 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | building |
 
 ## Last: does the foundation cover it?
 
