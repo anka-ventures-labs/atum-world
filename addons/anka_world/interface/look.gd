@@ -212,8 +212,9 @@ static var _themes := {}
 
 ## All the screens in one Godot Theme, for a point that is `unit` pixels. Words also follow `text_scale`. It comes from the colours and faces above and from nothing else.
 ## Kinds of Label: Title, Heading, Quiet, Kicker. Of Button: Row, Option, Primary, Cap. Of PanelContainer: Sheet, Band, Paper, Line, LineOn.
-static func theme(unit: float) -> Theme:
-	var key := str([unit, text_scale, ink, quiet, plate, accent, danger, paper, paper_ink, edge, corner, TITLE.get_instance_id(), PLAIN.get_instance_id()])
+## `tight` is for a window of little more than 300 points across: plates and buttons keep half of the room around their words.
+static func theme(unit: float, tight := false) -> Theme:
+	var key := str([unit, tight, text_scale, ink, quiet, plate, accent, danger, paper, paper_ink, edge, corner, TITLE.get_instance_id(), PLAIN.get_instance_id()])
 	if _themes.has(key): return _themes[key]
 	# A window that is being dragged passes through many sizes.
 	if _themes.size() > 7: _themes.clear()
@@ -234,25 +235,28 @@ static func theme(unit: float) -> Theme:
 		made.set_color("font_color", row[0], Color(row[4], 1.0))
 		made.set_constant("line_spacing", row[0], roundi(3.0 * unit))
 	var u := unit
-	var none := padded(Color.TRANSPARENT, 0, 16 * u, 10 * u)
-	var held := padded(lit(), corner * 0.6 * u, 16 * u, 10 * u)
+	# Room around words, across and down.
+	var ax := (8.0 if tight else 16.0) * u
+	var ay := 10.0 * u
+	var none := padded(Color.TRANSPARENT, 0, ax, ay)
+	var held := padded(lit(), corner * 0.6 * u, ax, ay)
 	# The sign of the family: a bar at the left of whatever one is on.
-	var on := padded(lit(), corner * 0.6 * u, 16 * u, 10 * u, mark)
+	var on := padded(lit(), corner * 0.6 * u, ax, ay, mark)
 	on.border_width_left = roundi(5 * u)
 	# Straight, for a bar that follows a round corner curls up at its ends.
 	on.corner_radius_top_left = 0
 	on.corner_radius_bottom_left = 0
-	var outline := padded(Color.TRANSPARENT, corner * 0.6 * u, 16 * u, 10 * u, ring, 2.5 * u)
-	var around := padded(Color.TRANSPARENT, corner * 0.6 * u + 4 * u, 16 * u, 10 * u, mark, 2.5 * u)
+	var outline := padded(Color.TRANSPARENT, corner * 0.6 * u, ax, ay, ring, 2.5 * u)
+	var around := padded(Color.TRANSPARENT, corner * 0.6 * u + 4 * u, ax, ay, mark, 2.5 * u)
 	around.draw_center = false
 	around.set_expand_margin_all(4 * u)
-	var plain := padded(lift(), corner * 0.6 * u, 16 * u, 10 * u)
+	var plain := padded(lift(), corner * 0.6 * u, ax, ay)
 	var bright := Color(accent, 1.0)
 	var upon := legible(ground, bright) if contrast(ground, bright) >= contrast(Color(ink, 1.0), bright) else legible(ink, bright)
 	# normal, hover, pressed, focus, the letters, their size
 	for row in [["Button", "", plain, plain, held, outline, ink, inter(600), 18], ["Row", "Button", none, none, held, on, ink, inter(600), 19],
 			["Option", "Button", plain, plain, held, on, ink, inter(550), 18.5], ["Cap", "Button", plain, plain, held, outline, ink, inter(650), 16],
-			["Primary", "Button", padded(bright, corner * 0.6 * u, 24 * u, 10 * u), padded(bright, corner * 0.6 * u, 24 * u, 10 * u), padded(bright.darkened(0.15), corner * 0.6 * u, 24 * u, 10 * u), around, upon, inter(700), 18]]:
+			["Primary", "Button", padded(bright, corner * 0.6 * u, ax * 1.5, ay), padded(bright, corner * 0.6 * u, ax * 1.5, ay), padded(bright.darkened(0.15), corner * 0.6 * u, ax * 1.5, ay), around, upon, inter(700), 18]]:
 		if row[1]: made.set_type_variation(row[0], row[1])
 		for state in [["normal", 2], ["hover", 3], ["pressed", 4], ["hover_pressed", 4], ["disabled", 2], ["focus", 5]]: made.set_stylebox(state[0], row[0], row[state[1]])
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
@@ -261,12 +265,12 @@ static func theme(unit: float) -> Theme:
 		made.set_font("font", row[0], row[7])
 		made.set_font_size("font_size", row[0], points(row[8], unit))
 		made.set_constant("h_separation", row[0], roundi(10 * u))
-	var large := padded(sheet(), corner * u, 28 * u, 22 * u, edge, maxf(1.0, u))
+	var large := padded(sheet(), corner * u, (14.0 if tight else 28.0) * u, (14.0 if tight else 22.0) * u, edge, maxf(1.0, u))
 	var band := padded(sheet(), 0, 0, 30 * u)
-	var leaf := padded(Color(paper, 1.0), 3 * u, 34 * u, 30 * u)
+	var leaf := padded(Color(paper, 1.0), 3 * u, (16.0 if tight else 34.0) * u, (16.0 if tight else 30.0) * u)
 	leaf.shadow_color = Color(0, 0, 0, 0.35)
 	leaf.shadow_size = roundi(14 * u)
-	for row in [["Sheet", large], ["Band", band], ["Paper", leaf], ["Line", padded(Color.TRANSPARENT, 0, 16 * u, 8 * u)], ["LineOn", padded_as(on, 8 * u)]]:
+	for row in [["Sheet", large], ["Band", band], ["Paper", leaf], ["Line", padded(Color.TRANSPARENT, 0, ax, 8 * u)], ["LineOn", padded_as(on, 8 * u)]]:
 		made.set_type_variation(row[0], "PanelContainer")
 		made.set_stylebox("panel", row[0], row[1])
 	made.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())

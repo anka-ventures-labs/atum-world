@@ -136,9 +136,9 @@ func _build() -> void:
 	var around := frame()
 	var plate := Look.panel("Sheet")
 	plate.mouse_filter = MOUSE_FILTER_STOP
-	var room := safe(16.0 if low() else 36.0).size
-	# On a phone that lies on its side the question stands beside the answers, for there is no height to put it above them.
-	var beside := low() and not middle
+	var room := safe(edge()).size
+	# On a phone that lies on its side the question stands beside the answers, for there is no height to put it above them. In a window that is also narrow each would get a few letters a line.
+	var beside := low() and not middle and room.x / unit() >= 560.0
 	plate.custom_minimum_size.x = minf(room.x, u(1040.0 if beside else 620.0 if middle else 800.0) * lerpf(1.0, Look.text_scale, 0.6))
 	plate.size_flags_horizontal = SIZE_SHRINK_CENTER
 	plate.size_flags_vertical = SIZE_SHRINK_CENTER if middle else SIZE_SHRINK_END
@@ -201,4 +201,4 @@ func _row(option: Dictionary, number: int, vars: Dictionary) -> Button:
 	var more := [] if not option.get("note") else [say(option.note, its)]
 	if barred: more = [say("ui.not_now" if option.shut is bool else option.shut, its)]
 	elif is_finite(_left) and _now.otherwise == option.id: more.append(say("ui.choice.otherwise"))
-	return entry(option.id, say(option.text, its), " · ".join(more), barred, answer.bind(option.id), "Option", null, "" if barred or touch or keys.using_pad() else str(number))
+	return entry(option.id, say(option.text, its), " · ".join(more), barred, answer.bind(option.id), "Option", null, "" if barred or fingers() or keys.using_pad() else str(number))

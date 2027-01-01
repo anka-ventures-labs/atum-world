@@ -140,7 +140,7 @@ func _build() -> void:
 # The first page: a column at the left on a ground that fades towards the picture.
 func _column(page: String) -> void:
 	var wide := u(430) * lerpf(1.0, Look.text_scale, 0.7)
-	var margin := 20.0 if low() else 56.0
+	var margin := edge() if tight() else 20.0 if low() or narrow() else 56.0
 	var from := safe(margin).position.x
 	var ground := TextureRect.new()
 	var ramp := Gradient.new()
@@ -172,7 +172,7 @@ func _column(page: String) -> void:
 			all.add_child(image)
 		else:
 			var large := Look.label(say(title), "Title")
-			large.add_theme_font_size_override("font_size", Look.points(32 if low() else 54, unit()))
+			large.add_theme_font_size_override("font_size", Look.points(28 if tight() else 32 if low() or narrow() else 54, unit()))
 			large.add_theme_constant_override("line_spacing", roundi(u(-4)))
 			all.add_child(large)
 		if line:
@@ -199,7 +199,7 @@ func _page_sheet(page: String) -> void:
 	var what: Dictionary = pages[page]
 	var plate := Look.panel("Sheet")
 	plate.mouse_filter = MOUSE_FILTER_STOP
-	var room := safe(16.0 if low() else 36.0).size
+	var room := safe(edge()).size
 	plate.custom_minimum_size.x = minf(room.x, u(780) * lerpf(1.0, Look.text_scale, 0.6))
 	plate.size_flags_horizontal = SIZE_SHRINK_CENTER
 	plate.size_flags_vertical = SIZE_SHRINK_CENTER

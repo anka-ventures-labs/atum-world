@@ -6,7 +6,7 @@ Shared host for data-driven story games (`Node3D`). A game keeps its data, place
 | --- | --- |
 | `story_game.gd` | `Node3D` host: loads `manifest.json` and story JSON tables, runs `line` + `step_host` + `regard` + `schedule` + `clock`, spots/marks/notices/wait spots, player/camera/audio hooks, and coordinates `cast.gd`, `screens.gd` and `saves.gd` |
 | `cast.gd` | Cast library (`People` or `StandIn`), world `Controller`s, and staged `Cinema.talk` conversations driving facial moods and talking (`people/face.gd`) and everyday gestures (`people/gestures.gd`) cleanly across hurry, skip and abort |
-| `screens.gd` | `Loc`, `Keys`, `Settings`, `SettingsScreen`, `Menu`, `Choice`, `StoryCard` (with data-driven `standing` and `first` rows), `Paper`, `Journal`, `Touch`, `Presenting`, `Spots`, `Marks`, `LessonCard`, `Legend`, HUD and subtitles |
+| `screens.gd` | `Loc`, `Keys`, `Settings`, `SettingsScreen`, `Menu`, `Choice`, `StoryCard` (with data-driven `standing` and `first` rows), `Paper`, `Journal`, `Touch`, `Presenting`, `Spots`, `Marks`, `LessonCard`, `Legend`, HUD and subtitles, laid out in points (see below) |
 | `saves.gd` | Versioned saves (`FORMAT_VERSION = 2`) over `interface/keep.gd`, `v1 -> v2` migration, partial/junk save recovery via `like` + sanitization, and refusing saves mid-conversation |
 
 ## Smallest game
@@ -51,6 +51,19 @@ Override any hook on a subclass of `StoryGame` (or pass callbacks / call registr
 | `can_save()`, `save_extra()`, `restore_extra(data)`, `upgrade_save(from_version, data)` | Extra save state, version upgrades and save guards |
 | `step_extra(dt)` / `world_stepped(dt)` | Per-frame game hook |
 
+## What lies over the game
+
+Everything that `screens.gd` puts over the world is measured in points of `Screen.point()`, so it has one size on a laptop, a Mac with a Retina screen and a phone with three pixels a point,
+and the clock, the notices, the keys, the tip and the marks follow the player's size of letters on top (`Look.text_scale`). Subtitles follow their own size from the settings.
+
+Each picture it is laid out again, in this order: the buttons of the fingers for the state; the hour at the top left, or where a left hand leaves room; the strip of a new mission below both
+(`story_card.gd` `keep_clear`); the tip under the buttons, at the right of a wide window and in the middle of a narrow one, and not while the strip is there; the keys at the bottom; the notice near
+a fifth from the top; the marks around all of that. Each goes to the nearest place that is inside what the notch and the bar of the system leave (`safe_area(room)`, 12 points in) and touches
+nothing before it. Subtitles stand at the bottom, above the buttons of the fingers or between them where that leaves a line of 360 points (`subtitle_area(room)`), in a box as wide as their
+words. `laid_out()` gives all of it as `[name, Rect2, can be pressed]`, for a check.
+
+`starter/story` draws itself with `-- --capture FOLDER [--touch | --pad] [--scale 2] [--lang vi] [--notch 47,0,47,21]`, which shows a window of another density, hand or notch on any machine.
+
 ## Cost and limits
 
 - Measured headless in Godot 4.7.2 on Linux (4 turns of 300 walk frames and 120 talk frames on the sample story, shared machine):
@@ -58,4 +71,5 @@ Override any hook on a subclass of `StoryGame` (or pass callbacks / call registr
   - After (`addons/anka_world/story/` with live `Touch`, `Journal`, `Face` + `Gestures` actor stepping): walk `1,274–1,424 µs/frame` (+100–245 µs), talk `1,013–1,214 µs/frame` (+437–574 µs because cinema speakers now animate face moods, speech and gestures every frame instead of standing still).
 - Uses `Cinema.talk()` for dialogue scenes; multi-camera authored cutscenes should be supplied by a custom `present_ways` handler or `staging/cinema.gd` directly.
 - Saves refuse to write while `cinema.playing()` is true so a player is never stranded mid-conversation; autosaves happen cleanly at spot/choice boundaries. A slot without campaign data (`line`) or whose player position is not three finite numbers is refused without disturbing a live game; corrupt auxiliary fields inside a valid v2 save (bad clock, non-finite yaw, broken schedule/extra) are replaced with safe defaults while preserving valid campaign and regard progress.
-- Verified by `tests/anka_story_host.gd` (second unlike story: winter relay station, French/German, 3 people, 3 missions with a losable step, no opening hours, custom rover player, custom `calibrate` step kind, mood/act, journal, touch, save versioning/junk/mid-conversation guards) and `tests/starter.py`.
+- Verified by `tests/anka_story_host.gd` (second unlike story: winter relay station, French/German, 3 people, 3 missions with a losable step, no opening hours, custom rover player, custom `calibrate` step kind, mood/act, journal, touch, save versioning/junk/mid-conversation guards) and `tests/starter.py`. `-- --shapes` runs only `_test_every_shape`: six shapes of window, from a television to 195 by 422 points, each at one, two and three pixels a point, in French and German, with fingers and keys: nothing outside what the notch leaves, nothing over anything that can be pressed, no letters under 11 points or cut off, buttons of 44 points, subtitles inside their box and clear of the buttons, the speaker in the picture. The half second in which `camera/view.gd` hands the picture to a talk is not judged, and counted.
+- Laying out the HUD costs a handful of rectangle tests each picture. Measured headless: the 36 windows with all checks take 15 to 20 s.

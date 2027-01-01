@@ -533,7 +533,7 @@ func _build() -> void:
 		_section = _first_section()
 		_deep = false
 		if _section: _choose_first()
-	var room := safe(16.0 if low() else 36.0).size
+	var room := safe(edge()).size
 	# A phone that stands has no width to give away.
 	var upright := room.x / unit() < 560.0
 	var around := frame(8.0 if low() or upright else 36.0)
@@ -604,7 +604,7 @@ func _build_head(all: Control, inner: float) -> void:
 		for section in there:
 			var made := _tab(section, names == "all" or names == "one" and section == _section)
 			row.add_child(made)
-			made.custom_minimum_size = made.get_child(0).get_combined_minimum_size().max(Vector2(u(48), u(48)))
+			made.custom_minimum_size = made.get_child(0).get_combined_minimum_size().max(Vector2.ONE * maxf(u(48), least()))
 		named = names
 		if row.get_combined_minimum_size().x <= room: break
 	for i in there.size(): _tabs[there[i]] = row.get_child(i)

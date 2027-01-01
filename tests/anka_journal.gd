@@ -7,7 +7,8 @@ const Books := preload("res://tests/anka_journal_games.gd")
 const Journal := preload("res://addons/anka_world/interface/journal.gd")
 
 # size, what a notch takes
-const SCREENS := {"720p": [Vector2i(1280, 720), Vector4.ZERO], "1080p": [Vector2i(1920, 1080), Vector4.ZERO], "phone": [Vector2i(844, 390), NOTCH], "upright": [Vector2i(390, 844), Vector4(0, 47, 0, 34)], "tablet": [Vector2i(1180, 820), Vector4(0, 24, 0, 20)]}
+const SCREENS := {"720p": [Vector2i(1280, 720), Vector4.ZERO], "1080p": [Vector2i(1920, 1080), Vector4.ZERO], "phone": [Vector2i(844, 390), NOTCH], "upright": [Vector2i(390, 844), Vector4(0, 47, 0, 34)], "tablet": [Vector2i(1180, 820), Vector4(0, 24, 0, 20)],
+	"small window": [Vector2i(195, 422), Vector4.ZERO]}
 
 var cut := Vector4.ZERO
 
@@ -590,29 +591,33 @@ func all_sizes(which: String) -> void:
 	var lowest := 99.0
 	var seen := 0
 	for screen in SCREENS:
-		root.size = SCREENS[screen][0]
-		cut = SCREENS[screen][1]
-		Screen.insets = cut
-		for scale in [1.0, 1.5]:
-			Look.text_scale = scale
-			var one := book(game)
-			one.open()
-			for section in Journal.SECTIONS.filter(one._has):
-				var ids: Array = one._all[section].filter(func(row): return row.has("id")).map(func(row): return row.id)
-				# The list, or the list with its first beside it. Then those that are unlike: the longest, one that is over, one with a picture.
-				for id in [""] + ([] if section == "map" else ids.slice(0, 3)):
-					one.show_section(section, id)
-					await frames(4)
-					var what := "%s %s %s, %s, letters %.1f" % [which, section, id, screen, scale]
-					seen += 1
-					lowest = minf(lowest, await whole(one, what))
-					apart_from_each_other(one, what)
-			one.shut()
-			one.queue_free()
-			await frames()
+		for density in [1.0, 2.0, 3.0]:
+			Screen.density = density
+			root.size = Vector2i((Vector2(SCREENS[screen][0]) * density).round())
+			cut = SCREENS[screen][1] * density
+			Screen.insets = cut
+			# Both sizes of letters at one pixel a point, and at two and three what rounds otherwise.
+			for scale in ([1.0, 1.5] if density == 1.0 else [1.0]):
+				Look.text_scale = scale
+				var one := book(game)
+				one.open()
+				for section in Journal.SECTIONS.filter(one._has):
+					var ids: Array = one._all[section].filter(func(row): return row.has("id")).map(func(row): return row.id)
+					# The list, or the list with its first beside it. Then those that are unlike: the longest, one that is over, one with a picture.
+					for id in [""] + ([] if section == "map" else ids.slice(0, 3 if density == 1.0 else 1)):
+						one.show_section(section, id)
+						await frames(4)
+						var what := "%s %s %s, %s ×%d, letters %.1f" % [which, section, id, screen, int(density), scale]
+						seen += 1
+						lowest = minf(lowest, await whole(one, what))
+						apart_from_each_other(one, what)
+				one.shut()
+				one.queue_free()
+				await frames()
 	check(lowest >= 4.5, "%s: words with a contrast of %.2f" % [which, lowest])
 	print("%s: %d pages, least contrast of words %.2f" % [which, seen, lowest])
 	Screen.insets = null
+	Screen.density = 0.0
 	cut = Vector4.ZERO
 	root.size = Vector2i(1280, 720)
 
@@ -627,7 +632,7 @@ func whole(one: Control, what: String) -> float:
 		var in_roll := _roll_of(node, one)
 		var at: Rect2 = node.get_global_rect()
 		if node is BaseButton:
-			check(node.size.x >= 47.5 * one.unit() and node.size.y >= 47.5 * one.unit(), "%s: %s is %s large" % [what, node.get_meta("id", "?"), node.size])
+			check(node.size.x >= 44.0 * Screen.point(one, Vector2(root.size)) - 0.5 and node.size.y >= 44.0 * Screen.point(one, Vector2(root.size)) - 0.5, "%s: %s is %s large" % [what, node.get_meta("id", "?"), node.size])
 			if not in_roll or at.intersects(in_roll.get_global_rect()): check(room.encloses(at.intersection(in_roll.get_global_rect()) if in_roll else at), "%s: %s lies outside, %s" % [what, node.get_meta("id", "?"), at])
 			for child in node.get_children(): if child is Control: check(child.get_combined_minimum_size().x <= node.size.x + 1.0 and child.get_combined_minimum_size().y <= node.size.y + 1.0, "%s: %s is too small for what is in it" % [what, node.get_meta("id", "?")])
 		if node is ScrollContainer: check(room.encloses(at) and node.size.y >= 90.0 * one.unit(), "%s: a window of %s at %s" % [what, node.size, at.position])
@@ -638,7 +643,7 @@ func whole(one: Control, what: String) -> float:
 		else: check(at.position.y >= room.position.y and at.end.y <= room.end.y, "%s: “%s” is cut off above or below, %s" % [what, node.text.left(20), at])
 		check(node.size.y >= node.get_minimum_size().y - 0.5 and node.get_visible_line_count() == node.get_line_count(), "%s: “%s” has lines that are not drawn" % [what, node.text.left(20)])
 		check(node.get_line_count() <= node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n") + node.text.count("-"), "%s: “%s” is broken inside its words" % [what, node.text.left(20)])
-		check(node.get_theme_font_size("font_size") >= 12.0 * one.unit(), "%s: “%s” has letters of %d" % [what, node.text.left(20), node.get_theme_font_size("font_size")])
+		check(node.get_theme_font_size("font_size") >= roundi(Screen.SMALLEST * Screen.point(one, Vector2(root.size))), "%s: “%s” has letters of %d" % [what, node.text.left(20), node.get_theme_font_size("font_size")])
 		if in_roll and not at.intersects(in_roll.get_global_rect()) or node.modulate.a < 1.0 or node.get_parent().modulate.a < 1.0: continue
 		var value := Look.contrast(node.get_theme_color("font_color"), _ground(node, one))
 		if value < 4.5: print("  %s: “%s” %.2f" % [what, node.text.left(20), value])

@@ -158,7 +158,7 @@ func run(args: PackedStringArray) -> void:
 		quit(mini(failed, 1))
 		return
 	for which in ["shore", "night"]:
-		for part in ["table", "first", "every", "stick", "gestures", "lost", "places", "others", "cost"]:
+		for part in ["table", "first", "every", "stick", "gestures", "lost", "places", "arranged", "others", "cost"]:
 			if args and part not in args: continue
 			begin(which)
 			of = which + ", " + part
@@ -701,6 +701,128 @@ func places() -> void:
 			var seen: Color = behind.lerp(ground, solid)
 			check(Look.contrast(touch._ink, seen) >= 4.5, "words on %s, %.0f %% clear" % [behind.to_html(false), clear * 100.0], Look.contrast(touch._ink, seen))
 		check(Look.contrast(touch._upon, Look.accent) >= 4.5, "words on a button that is held", Look.contrast(touch._upon, Look.accent))
+
+
+# The player puts buttons and the stick elsewhere and makes them larger and smaller, with either hand, by finger, mouse, keys and gamepad. The settings keep it through JSON, a reset gives the first
+# arrangement back, and whatever is asked for, nothing leaves the safe area or lies over another button or the stick.
+func arranged() -> void:
+	await wake()
+	var settings := Settings.new(Settings.standard({"touch": touch}))
+	var first := {}
+	now(states()[0])
+	for b in touch.buttons: first[b.slot] = b.rect
+	# Everything onto one spot, as large as it gets, and one into the corner under the notch.
+	var crowd := {"move": {"x": 0.5, "y": 0.5}, "main": {"x": 0.5, "y": 0.5, "size": 1.4}, "near.0": {"x": 0.0, "y": 0.0, "size": 1.4}, "near.1": {"x": 0.52, "y": 0.5, "size": 0.75},
+		"top.0": {"x": 0.5, "y": 0.52}, "far.0": {"x": 1.0, "y": 1.0, "size": 1.4}, "side.0": {"x": 0.49, "y": 0.49}}
+	var tried := 0
+	for where in ["phone", "upright phone", "dense phone", "old phone", "tablet"]:
+		place(where)
+		for left in [false, true]:
+			touch.left_handed = left
+			check(settings.put("touch_layout", crowd), "a layout is taken by the settings")
+			for state in states():
+				now(state)
+				tried += 1
+				var what := "%s, %s, arranged, %s" % [where, "left" if left else "right", state]
+				stands_well(what)
+				var ring := Rect2(touch._home, Vector2.ZERO).grow(Touch.RING * touch._px)
+				for b in touch.buttons: if touch._does.has("move") and apart(ring, b.rect) < 0.0: check(false, "%s: %s lies on the stick" % [what, b.id])
+			# Mirrored for the other hand: a share of the width from the side of the stick.
+			touch.layout = {"main": {"x": 0.2, "y": 0.5}}
+			now(states()[0])
+			var at: float = touch.buttons.filter(func(b): return b.slot == "main")[0].rect.get_center().x
+			var want: float = touch._room.end.x - 0.2 * touch._room.size.x if left else touch._room.position.x + 0.2 * touch._room.size.x
+			check(absf(at - want) < 1.0, "%s: the large button stands where it was put for this hand" % where, [at, want])
+	print("  %s: %d arranged layouts" % [of, tried])
+	place("phone")
+	touch.left_handed = false
+	settings.put("touch_layout", crowd)
+	var kept = JSON.parse_string(JSON.stringify(settings.snapshot()))
+	check(kept.values.has("touch_layout"), "the layout is saved")
+	var other := Settings.new(Settings.standard({"touch": touch}))
+	touch.layout = {}
+	other.restore(kept)
+	check(touch.layout == Touch.fits_layout(crowd), "the layout comes back from a save", touch.layout)
+	check(other.restore({"values": {"touch_layout": {"main": {"x": "left", "y": NAN}, "nowhere": {"x": 0.1, "y": 0.1}, "near.9": {"x": 0.1, "y": 0.1}}}}).is_empty() and touch.layout.is_empty(), "a broken layout is left out", touch.layout)
+	other.put("touch_layout", crowd)
+	other.reset("controls")
+	check(touch.layout.is_empty(), "a reset forgets the layout")
+	now(states()[0])
+	for b in touch.buttons: check(b.rect.is_equal_approx(first[b.slot]), "%s stands where it stood at first after a reset" % b.id, [b.rect, first[b.slot]])
+	await arranging(settings)
+
+
+# The screen of arranging, by mouse, keys and gamepad.
+func arranging(settings) -> void:
+	place("phone")
+	now(states()[0])
+	await wake()
+	var row: Dictionary = settings.row("touch_arrange")
+	check(row.get("kind") == "do" and row.does.get_argument_count() == 1, "the settings have a button that opens it")
+	row.does.call(settings)
+	await frames(4)
+	var screen = Screen.top()
+	check(screen != null and screen.get_script().resource_path.ends_with("touch_arrange.gd"), "it opens")
+	if screen == null: return
+	var main: Control = screen.part("slot main")
+	check(main != null and main.size.x >= points(44) - 0.5 and main.size.y >= points(44) - 0.5, "the large button can be taken hold of", main.size if main else null)
+	# The mouse, which a finger also is on a screen, drags it.
+	var from: Vector2 = main.get_global_rect().get_center()
+	var to := from + Vector2(-points(160), -points(60))
+	for ev in [[from, true], [from + Vector2(-points(20), 0), null], [to, null], [to, false]]:
+		if ev[1] == null:
+			var move := InputEventMouseMotion.new()
+			move.position = ev[0]
+			move.global_position = ev[0]
+			move.button_mask = MOUSE_BUTTON_MASK_LEFT
+			send(move)
+		else:
+			var press := InputEventMouseButton.new()
+			press.position = ev[0]
+			press.global_position = ev[0]
+			press.button_index = MOUSE_BUTTON_LEFT
+			press.pressed = ev[1]
+			press.button_mask = MOUSE_BUTTON_MASK_LEFT if ev[1] else 0
+			send(press)
+		await frames(1)
+	await frames(3)
+	check(screen.layout.has("main") and Vector2(screen.controls._at_share(screen.layout.main)).distance_to(to) < points(4), "dragging puts it down where it was let go", screen.layout.get("main"))
+	# Keys: choose, pick up, three steps to the right, put down, and smaller.
+	var near: Control = screen.part("slot near.0")
+	near.grab_focus()
+	await frames(2)
+	var before: Vector2 = near.get_global_rect().get_center()
+	for code in [KEY_ENTER, KEY_RIGHT, KEY_RIGHT, KEY_RIGHT, KEY_ENTER, KEY_MINUS]:
+		key(code)
+		await frames(1)
+		key(code, false)
+		await frames(2)
+	await frames(2)
+	var moved: Vector2 = screen.controls._at_share(screen.layout.get("near.0", {"x": 0, "y": 0, "size": 1.0}))
+	check(absf(moved.x - before.x - points(36)) < points(2) and absf(moved.y - before.y) < points(2), "the arrows move what was picked up", [before, moved])
+	check(is_equal_approx(screen.layout.get("near.0", {}).get("size", 0.0), 0.9), "minus makes it smaller", screen.layout.get("near.0"))
+	# A gamepad: A picks up, the cross moves, B puts down, the shoulder makes it larger.
+	screen.part("slot main").grab_focus()
+	await frames(2)
+	var was: Dictionary = screen.layout.main.duplicate()
+	for button in [JOY_BUTTON_A, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = button
+		ev.pressed = true
+		send(ev)
+		await frames(1)
+		ev = ev.duplicate()
+		ev.pressed = false
+		send(ev)
+		await frames(2)
+	check(screen.layout.main.y > was.y and screen.layout.main.size > was.size and screen.is_open(), "a gamepad moves and enlarges it, and B only puts it down", [was, screen.layout.main])
+	# Done keeps it, in the game and in the settings.
+	screen.part("done").pressed.emit()
+	await frames(3)
+	check(not screen.is_open() and touch.layout == screen.layout and settings.of("touch_layout") == touch.layout, "done keeps the layout in the settings", touch.layout)
+	now(states()[0])
+	stands_well("after arranging")
+	settings.reset("controls")
 
 
 # The smallest side of anything to hit, in points, or a fault.

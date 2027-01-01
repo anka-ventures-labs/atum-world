@@ -120,10 +120,10 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 	hint.font = Look.PLAIN
 	for lbl in [clock_label, notice_label]:
 		lbl.add_theme_font_override("font", Look.PLAIN)
-		lbl.add_theme_font_size_override("font_size", 16)
 		lbl.add_theme_color_override("font_color", Look.ink)
 		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-		lbl.add_theme_constant_override("outline_size", 4)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_letters(1.0)
 	for node in [marks, hint, lesson_card, clock_label, notice_label]: hud_layer.add_child(node)
 
 	touch.loc = loc
@@ -132,9 +132,6 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 
 	subtitle_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	subtitle_box.alignment = BoxContainer.ALIGNMENT_END
-	subtitle_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	subtitle_box.offset_top = -360
-	subtitle_box.offset_bottom = -84
 	sub_layer.add_child(subtitle_box)
 
 	settings_page.settings = settings
@@ -243,58 +240,141 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 	var in_scene: bool = bool(ctx.get("in_scene", false))
 	sync_layers(started, in_scene)
 	var room: Vector2 = _owner.get_viewport().get_visible_rect().size
-	var cut := Screen.cut_off(touch, room)
-	notice_label.visible = _notice_left > 0.0 and not in_scene
+	var unit := Screen.point(touch, room)
+	# The panels follow the size of letters that the player chose. Subtitles have their own.
+	var letters := unit * Look.text_scale
+	var safe := safe_area(room)
+	var gap := 8.0 * unit
+	_letters(letters)
+	marks.unit = letters
+	hint.unit = letters
+	lesson_card.unit = letters
+	lesson_card.width = safe.size.x / letters
+	# First what stands under the fingers, for everything else keeps clear of it.
+	var spot_row := {}
+	if in_scene:
+		touch.prompts = []
+		touch.show_state("scene")
+	else:
+		spot_row = spots.hint(ctx.player_pos, bool(ctx.get("seated", false)), keys.cap, "use")
+		var away: Array = []
+		if not bool(ctx.get("can_wait", false)): away.append("wait")
+		touch.prompts = []
+		touch.show_state("play", {"calls": ["use"] if not spot_row.is_empty() else [], "away": away})
+	var places: Array = touch.places()
+	# The hour at the top left, or where the buttons of a left hand leave room.
 	clock_label.visible = not in_scene
 	clock_label.text = str(ctx.get("clock_text", ""))
-	clock_label.position = Vector2(maxf(20.0, cut.x + 12.0), maxf(16.0, cut.y + 12.0))
-	notice_label.position = Vector2((room.x - notice_label.size.x) * 0.5, room.y * 0.22)
+	clock_label.reset_size()
+	clock_label.position = _beside(Rect2(safe.position, clock_label.size), places, safe, gap)
+	var taken: Array = places.duplicate()
+	if clock_label.visible: taken.append(_rect_of(clock_label))
+	# The strip of a new mission goes below all of that.
+	card.keep_clear = taken
+	var strip := card.strip()
+	if strip.has_area(): taken.append(strip)
+	notice_label.visible = _notice_left > 0.0 and not in_scene
 	if in_scene:
 		marks.show_marks(ctx.camera, [])
 		lesson_card.visible = false
-		_sync_subtitle(str(ctx.get("speaker", "")), str(ctx.get("words", "")), room)
+		touch.taken = [strip] if strip.has_area() else []
 		var skip_word := say("hud.skip_again" if bool(ctx.get("asks_skip", false)) else "hud.skip")
 		if keys.device == "touch":
 			hint.show_rows([])
 		else:
 			hint.show_rows([[[keys.cap("hurry"), say("hud.hurry")], [keys.cap("skip"), skip_word]]])
-			hint.position = Vector2((room.x - hint.size.x) * 0.5, room.y - hint.size.y - maxf(12.0, cut.w + 8.0))
-		touch.taken = []
-		touch.prompts = []
-		touch.show_state("scene")
+			_fit_width(hint, letters, safe.size.x)
+			hint.position = _beside(Rect2(Vector2((room.x - hint.size.x) * 0.5, safe.end.y - hint.size.y), hint.size), taken, safe, gap)
+		_sync_subtitle(str(ctx.get("speaker", "")), str(ctx.get("words", "")), room, [_rect_of(hint)] if hint.visible else [])
+		_place_notice(taken, safe, room, gap)
 		return
 	clear_subtitle()
-	var at: Vector3 = ctx.player_pos
-	var seated: bool = bool(ctx.get("seated", false))
-	var spot_row := spots.hint(at, seated, keys.cap, "use")
 	var rows := []
 	if not spot_row.is_empty():
 		rows.append([[spot_row.cap, say(spot_row.label, spot_row.get("vars", {}), keys.cap), 1.0]])
 	if keys.device != "touch":
 		rows.append([[keys.cap("journal"), say("ui.journal"), 0.65], [keys.cap("pause"), say("key.pause"), 0.65]])
 	hint.show_rows(rows)
-	hint.position = Vector2((room.x - hint.size.x) * 0.5, room.y - hint.size.y - maxf(18.0, cut.w + 12.0))
 	var lrow: Dictionary = ctx.get("lesson", {})
 	var ltext := say(lrow.get("text", ""), {}, keys.cap) if not lrow.is_empty() else ""
 	lesson_card.present(lrow, ltext, keys.cap, keys.cap("use"), say("hud.hide_tips"))
-	var away: Array = []
-	if not bool(ctx.get("can_wait", false)): away.append("wait")
-	touch.show_state("play", {"calls": ["use"] if not spot_row.is_empty() else [], "away": away})
-	var top_clear := maxf(18.0, cut.y + 12.0)
-	for b in touch.buttons:
-		if b.seat == "top": top_clear = maxf(top_clear, b.rect.end.y + 10.0)
-	var narrow := room.x < 600.0
-	if narrow:
-		lesson_card.position = Vector2(maxf(12.0, (room.x - lesson_card.size.x) * 0.5), maxf(top_clear, 52.0))
-	else:
-		lesson_card.position = Vector2(room.x - lesson_card.size.x - maxf(18.0, cut.z + 12.0), top_clear)
-	touch.taken = [lesson_card.get_rect()] if lesson_card.visible else []
-	touch.prompts = []
-	var goal_marks: Array = ctx.get("goal_marks", [])
-	var taken: Array = [hint.get_rect()] + ([lesson_card.get_rect()] if lesson_card.visible else [])
-	for r in touch.places(): taken.append(r)
+	# One thing at a time at the upper edge: the strip of a new mission goes first, and the tip waits.
+	if strip.has_area(): lesson_card.visible = false
+	if lesson_card.visible:
+		# Under the buttons at the top, at the right of a wide screen and in the middle of a narrow one.
+		var wide := safe.size.x / unit >= 600.0
+		var from := Vector2(safe.end.x - lesson_card.size.x if wide else safe.position.x + (safe.size.x - lesson_card.size.x) * 0.5, safe.position.y)
+		lesson_card.position = _beside(Rect2(from, lesson_card.size), taken, safe, gap)
+		taken.append(_rect_of(lesson_card))
+	_fit_width(hint, letters, safe.size.x)
+	if hint.visible:
+		hint.position = _beside(Rect2(Vector2((room.x - hint.size.x) * 0.5, safe.end.y - hint.size.y), hint.size), taken, safe, gap)
+		taken.append(_rect_of(hint))
+	var pressed: Array = []
+	if lesson_card.visible: pressed.append(_rect_of(lesson_card))
+	if strip.has_area(): pressed.append(strip)
+	touch.taken = pressed
+	_place_notice(taken, safe, room, gap)
+	if notice_label.visible: taken.append(_rect_of(notice_label))
 	marks.taken = taken
-	marks.show_marks(ctx.camera, goal_marks)
+	marks.inside = safe
+	marks.show_marks(ctx.camera, ctx.get("goal_marks", []))
+
+
+## What a notch, a rounded corner and the bar of the system leave of the window, less a margin of 12 points: where the panels stand.
+func safe_area(room: Vector2) -> Rect2:
+	var cut := Screen.cut_off(touch, room)
+	var margin := 12.0 * Screen.point(touch, room)
+	return Rect2(Vector2.ZERO, room).grow_individual(-maxf(cut.x, margin), -maxf(cut.y, margin), -maxf(cut.z, margin), -maxf(cut.w, margin))
+
+
+## Everything that the story shows over the game now, as [name, Rect2 in pixels, whether it can be pressed], for a check that nothing lies outside or over another.
+func laid_out() -> Array:
+	var out := []
+	for pair in [["clock", clock_label], ["notice", notice_label], ["keys", hint], ["tip", lesson_card]]:
+		if pair[1].is_visible_in_tree(): out.append([pair[0], _rect_of(pair[1]), pair[0] == "tip"])
+	if card.strip().has_area(): out.append(["strip", card.strip(), true])
+	if touch.is_visible_in_tree():
+		for b in touch.buttons: if touch.places().has(b.rect): out.append(["touch " + b.id, b.rect, true])
+	for panel in subtitle_box.get_children(): if panel is Control and panel.is_visible_in_tree(): out.append(["subtitle", panel.get_global_rect(), false])
+	return out
+
+
+static func _rect_of(node: Control) -> Rect2: return Rect2(node.position, node.size)
+
+
+# The nearest place to `one` that is inside `room` and touches nothing of `others`.
+static func _beside(one: Rect2, others: Array, room: Rect2, gap: float) -> Vector2:
+	var grown := others.map(func(r: Rect2) -> Rect2: return r.grow(gap * 0.5))
+	return Marks.beside(one, grown, room)
+
+
+# A legend that is wider than the room gets smaller letters, down to 11 points.
+static func _fit_width(legend: Legend, letters: float, room: float) -> void:
+	legend.unit = letters
+	if legend.size.x > room: legend.unit = maxf(letters * Screen.SMALLEST / float(legend.text_size), letters * room / legend.size.x)
+
+
+func _place_notice(taken: Array, safe: Rect2, room: Vector2, gap: float) -> void:
+	if not notice_label.visible: return
+	# One line where it fits, several lines in a narrow window. It always wraps, and is as wide as its words or the room.
+	notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var font := notice_label.get_theme_font("font")
+	var wide := minf(safe.size.x, ceilf(font.get_string_size(notice_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, notice_label.get_theme_font_size("font_size")).x) + 2.0)
+	notice_label.custom_minimum_size = Vector2(wide, 0.0)
+	notice_label.size = Vector2(wide, notice_label.size.y)
+	notice_label.size = Vector2(wide, notice_label.get_minimum_size().y)
+	notice_label.position = _beside(Rect2(Vector2((room.x - notice_label.size.x) * 0.5, room.y * 0.22), notice_label.size), taken, safe, gap)
+
+
+# Letters of the clock and the notices, in pixels, when they change.
+func _letters(letters: float) -> void:
+	var size := maxi(1, roundi(16.0 * letters))
+	for lbl in [clock_label, notice_label]:
+		if lbl.has_theme_font_size_override("font_size") and lbl.get_theme_font_size("font_size") == size: continue
+		lbl.add_theme_font_size_override("font_size", size)
+		lbl.add_theme_constant_override("outline_size", maxi(2, roundi(4.0 * letters)))
 
 
 func eval_card_rows(raw_rows: Array, line, regard) -> Array:
@@ -330,25 +410,57 @@ func dispose() -> void:
 	settings = null
 
 
-func _sync_subtitle(speaker: String, words: String, room: Vector2) -> void:
+func _sync_subtitle(speaker: String, words: String, room: Vector2, more := []) -> void:
 	if not bool(settings.of("subtitles")) or words == "":
 		clear_subtitle()
 		return
 	var who_name := say(speaker) if speaker != "" else ""
 	var text := "%s: %s" % [who_name, words] if who_name != "" else words
-	var bottom_pad := -118.0 if keys.device == "touch" else -76.0
-	var key := "%s|%s|%s|%d|%d" % [text, settings.of("subtitle_size"), settings.of("subtitle_ground"), int(room.x), int(bottom_pad)]
+	var unit := Screen.point(touch, room)
+	var area := subtitle_area(room, more)
+	var key := "%s|%s|%s|%s|%s" % [text, settings.of("subtitle_size"), settings.of("subtitle_ground"), area, unit]
 	if key == _sub_key: return
 	_sub_key = key
 	clear_subtitle(false)
-	subtitle_box.offset_bottom = bottom_pad
-	subtitle_box.offset_top = bottom_pad - 320.0
-	var unit := maxf(1.0, minf(room.x / 1280.0, room.y / 720.0))
-	var panel := Look.subtitle(text, unit, float(settings.of("subtitle_size")), float(settings.of("subtitle_ground")))
+	subtitle_box.position = area.position
+	subtitle_box.size = area.size
+	var size := float(settings.of("subtitle_size"))
+	var panel := Look.subtitle(text, unit, size, float(settings.of("subtitle_ground")))
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var pad := 36.0 if room.x < 600.0 else 160.0
-	panel.custom_minimum_size.x = minf(840.0 * unit, maxf(200.0, room.x - pad))
+	# As wide as the words, and no wider than the room: they break into lines there, inside their box.
+	var one_line := Look.inter(600).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(21 * unit * size)).x + panel.get_theme_stylebox("panel").get_minimum_size().x + 2.0
+	panel.custom_minimum_size.x = minf(area.size.x, ceilf(one_line))
 	subtitle_box.add_child(panel)
+
+
+## Where subtitles stand, in pixels: at the bottom of what the notch leaves, above the buttons of the fingers or between them where that leaves room for a line. `more` is what else stands there.
+func subtitle_area(room: Vector2, more := []) -> Rect2:
+	var unit := Screen.point(touch, room)
+	var safe := safe_area(room)
+	var gap := 10.0 * unit
+	var wide := minf(840.0 * unit, safe.size.x)
+	var fingers: Array = touch.places().filter(func(r: Rect2) -> bool: return r.end.y > room.y * 0.5)
+	var left := (room.x - wide) * 0.5
+	var right := left + wide
+	var lowest := func(from: float, to: float) -> float:
+		var out := safe.end.y
+		for r: Rect2 in fingers + more: if r.end.y > room.y * 0.5 and r.position.x < to and r.end.x > from: out = minf(out, r.position.y - gap)
+		return out
+	var bottom: float = lowest.call(left, right)
+	if bottom < safe.end.y and not fingers.is_empty():
+		var from := safe.position.x
+		var to := safe.end.x
+		for r: Rect2 in fingers:
+			if r.get_center().x < room.x * 0.5: from = maxf(from, r.end.x + gap)
+			else: to = minf(to, r.position.x - gap)
+		var middle := (from + to) * 0.5
+		var across := minf(wide, to - from)
+		if across >= minf(wide, 360.0 * unit) and lowest.call(middle - across * 0.5, middle + across * 0.5) > bottom:
+			left = middle - across * 0.5
+			right = middle + across * 0.5
+			bottom = lowest.call(left, right)
+	var top := safe.position.y + safe.size.y * 0.3
+	return Rect2(left, top, right - left, maxf(0.0, bottom - top))
 
 
 func _on_visibility_changed() -> void:
