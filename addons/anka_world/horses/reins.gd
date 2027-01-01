@@ -268,13 +268,22 @@ func _update_long() -> void:
 			for s: int in [-1, 1]: _terrets.append(_terret_of(h, s))
 	_emit_bight(hand_l, hand_r, lead_fwd)
 	_mesh.surface_end()
-	_terret_view.visible = show_terrets and not _terrets.is_empty()
-	if _terret_view.visible:
-		_terret_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	_terret_view.visible = false
+	if show_terrets and not _terrets.is_empty():
+		var need_fallback := false
 		for idx in _terrets.size():
 			var h := team[0] if team.size() == 1 else team[idx >> 1]
-			_emit_terret(_terrets[idx], h.global_basis.orthonormalized())
-		_terret_mesh.surface_end()
+			if not (h.has_method("harnessed") and h.harnessed()):
+				need_fallback = true
+				break
+		if need_fallback:
+			_terret_view.visible = true
+			_terret_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+			for idx in _terrets.size():
+				var h := team[0] if team.size() == 1 else team[idx >> 1]
+				if not (h.has_method("harnessed") and h.harnessed()):
+					_emit_terret(_terrets[idx], h.global_basis.orthonormalized())
+			_terret_mesh.surface_end()
 
 
 func _terret_of(h: Node3D, s: int) -> Vector3:
@@ -303,7 +312,7 @@ func _build_long_strand(h: Node3D, s: int, target: Vector3, own_clear: Dictionar
 		front.resize(m + 1)
 		for i in m + 1:
 			var t := float(i) / float(m)
-			var p := model_line[i] + to_bit * (1.0 - t) * (1.0 - t) + to_ring * t * t + out_dir * (CLEAR * 1.6 * withers * sin(PI * t))
+			var p := model_line[i] + to_bit * (1.0 - t) * (1.0 - t) + to_ring * t * t + out_dir * (CLEAR * 1.9 * withers * sin(PI * t))
 			if i > 0 and i < m:
 				p = _clear_neck(p, own_clear, out_dir)
 			front[i] = p
@@ -320,37 +329,94 @@ func _build_long_strand(h: Node3D, s: int, target: Vector3, own_clear: Dictionar
 				p = _clear_neck(p, own_clear, out_dir)
 			front[i] = p
 
-	# 2) Back span: terret ring -> target (palm or coupling buckle), sagging with body & front-board clearance.
+	# 2) Back span: terret ring -> target (palm or coupling buckle), one smooth sagging curve
+	# lifted only where the horse's real dorsal profile or the cart's front board is in the way,
+	# via a 2D upper-convex-hull envelope so there is never a mid-air corner.
 	var back := PackedVector3Array()
 	back.resize(BACK_SEGMENTS + 1)
 	var b_dist := ring.distance_to(target)
 	var b_rest := maxf(b_dist, b_dist * long_slack)
 	var sag := clampf(sqrt(maxf(0.0, b_rest - b_dist) * 0.14), 0.04, 0.16)
-	var raw_pts := PackedVector3Array()
-	raw_pts.resize(BACK_SEGMENTS + 1)
-	var lifts := PackedFloat32Array()
-	lifts.resize(BACK_SEGMENTS + 1)
+	var free_y := PackedFloat32Array()
+	var ceil_y := PackedFloat32Array()
+	var xs := PackedFloat32Array()
+	var zs := PackedFloat32Array()
+	free_y.resize(BACK_SEGMENTS + 1)
+	ceil_y.resize(BACK_SEGMENTS + 1)
+	xs.resize(BACK_SEGMENTS + 1)
+	zs.resize(BACK_SEGMENTS + 1)
+	var hits := false
 	for i in BACK_SEGMENTS + 1:
 		var t := float(i) / float(BACK_SEGMENTS)
-		var arch := 4.0 * t * (1.0 - t)
-		var p := ring.lerp(target, t) - Vector3.UP * (sag * arch)
-		raw_pts[i] = p
+		var base := ring.lerp(target, t)
+		xs[i] = base.x
+		zs[i] = base.z
+		var fy := base.y - sag * (4.0 * t * (1.0 - t))
+		free_y[i] = fy
 		if i == 0 or i == BACK_SEGMENTS:
-			lifts[i] = 0.0
+			ceil_y[i] = -INF
 			continue
-		var need := 0.0
+		var p := Vector3(base.x, fy, base.z)
+		var floor_req := -INF
 		for info in team_clear:
-			need = maxf(need, _horse_lift(p, info))
+			floor_req = maxf(floor_req, _horse_ceiling(p, info))
 		if not board_info.is_empty():
-			need = maxf(need, _board_lift(p, board_info))
-		lifts[i] = need
-	# Smooth the clearance envelope so the sagging curve lifts gently without kinks while still guaranteeing >= lifts[i].
-	var smooth := lifts.duplicate()
-	for _pass in 2:
-		for i in range(1, BACK_SEGMENTS):
-			smooth[i] = maxf(lifts[i], (smooth[i - 1] + 2.0 * smooth[i] + smooth[i + 1]) * 0.25)
+			floor_req = maxf(floor_req, _board_ceiling(p, board_info))
+		ceil_y[i] = floor_req
+		if floor_req > fy:
+			hits = true
+
+	var ys := free_y.duplicate()
+	if hits:
+		# Upper convex hull of endpoints + violated obstacle ceilings in (i, y) space.
+		var hull: Array[int] = [0]
+		var hy: Array[float] = [ring.y]
+		for i in range(1, BACK_SEGMENTS + 1):
+			var yi := target.y if i == BACK_SEGMENTS else ceil_y[i]
+			if i < BACK_SEGMENTS and yi <= free_y[i]:
+				continue
+			while hull.size() >= 2:
+				var ha := hull[-2]
+				var hb := hull[-1]
+				var ya := hy[-2]
+				var yb := hy[-1]
+				if (yb - ya) * float(i - hb) <= (yi - yb) * float(hb - ha):
+					hull.pop_back()
+					hy.pop_back()
+				else:
+					break
+			hull.append(i)
+			hy.append(yi)
+		# Fill each sub-span between consecutive hull vertices with bounded natural sag.
+		for seg in hull.size() - 1:
+			var ia := hull[seg]
+			var ib := hull[seg + 1]
+			var ya := hy[seg]
+			var yb := hy[seg + 1]
+			ys[ia] = ya
+			ys[ib] = yb
+			if ib - ia <= 1: continue
+			var span_frac := float(ib - ia) / float(BACK_SEGMENTS)
+			var sub_sag := sag * span_frac * span_frac
+			for j in range(ia + 1, ib):
+				var u := float(j - ia) / float(ib - ia)
+				var chord := lerpf(ya, yb, u)
+				if ceil_y[j] > -INF:
+					sub_sag = minf(sub_sag, maxf(0.0, (chord - ceil_y[j]) / maxf(4.0 * u * (1.0 - u), 0.01)))
+			for j in range(ia + 1, ib):
+				var u := float(j - ia) / float(ib - ia)
+				ys[j] = lerpf(ya, yb, u) - sub_sag * (4.0 * u * (1.0 - u))
+		# Gently round any sharp apex over a narrow obstacle while keeping ys[i] >= ceil_y[i].
+		for _pass in 4:
+			var prev := ys.duplicate()
+			for i in range(1, BACK_SEGMENTS):
+				var avg := (prev[i - 1] + 2.0 * prev[i] + prev[i + 1]) * 0.25
+				if ceil_y[i] > -INF:
+					ys[i] = maxf(ceil_y[i], avg)
+				else:
+					ys[i] = maxf(ys[i], avg) if (ceil_y[i - 1] > -INF or ceil_y[i + 1] > -INF) else avg
 	for i in BACK_SEGMENTS + 1:
-		back[i] = raw_pts[i] + Vector3.UP * smooth[i]
+		back[i] = Vector3(xs[i], ys[i], zs[i])
 
 	var out := PackedVector3Array()
 	out.append_array(front)
@@ -362,23 +428,33 @@ func _build_long_strand(h: Node3D, s: int, target: Vector3, own_clear: Dictionar
 func _horse_clear_data(h: Node3D) -> Dictionary:
 	var h_inv := h.global_transform.orthonormalized().affine_inverse()
 	var withers := float(h.size.get("withers", 1.3))
-	var top_y := h.global_position.y + maxf(float(h.size.get("height", 1.2)), withers) + 0.08
 	var neck: Array = []
+	var prof_x := PackedFloat32Array()
+	var prof_z := PackedFloat32Array()
+	var prof_y := PackedFloat32Array()
+	var prof_hw := PackedFloat32Array()
 	if h.has_method("body_clearance"):
 		var info: Dictionary = h.body_clearance()
-		var chest_y: float = (info.chest as Vector3).y
-		var body_y: float = (info.body as Vector3).y
-		var pelvis_y: float = (info.pelvis as Vector3).y
-		var rump_y: float = (info.rump as Vector3).y
 		withers = float(info.withers)
-		top_y = maxf(maxf(chest_y, body_y), maxf(pelvis_y, rump_y)) + 0.050 * withers
 		neck = info.neck
+		if info.has("profile"):
+			for row: Dictionary in info.profile:
+				var loc: Vector3 = h_inv * (row.at as Vector3)
+				prof_x.append(loc.x)
+				prof_z.append(loc.z)
+				prof_y.append((row.at as Vector3).y)
+				prof_hw.append(float(row.hw))
 	return {
 		"inv": h_inv,
-		"half_w": float(h.size.get("width", 0.56)) * 0.5 + 0.06,
-		"nose": float(h.size.get("nose", -1.0)) - 0.05,
-		"rump": float(h.size.get("rump", 0.95)) + 0.08,
-		"top_y": top_y,
+		"withers": withers,
+		"half_w": float(h.size.get("width", 0.56)) * 0.5,
+		"nose": float(h.size.get("nose", -1.0)),
+		"rump": float(h.size.get("rump", 0.95)),
+		"fallback_y": h.global_position.y + maxf(float(h.size.get("height", 1.2)), withers) + 0.04,
+		"prof_x": prof_x,
+		"prof_z": prof_z,
+		"prof_y": prof_y,
+		"prof_hw": prof_hw,
 		"neck": neck,
 		"neck_r": (0.21 if h.get("kind") == "ox" else 0.145) * withers,
 	}
@@ -388,10 +464,12 @@ func _board_clear_data() -> Dictionary:
 	if not is_instance_valid(cart) or not cart.has_method("front_board"): return {}
 	var fb: Dictionary = cart.front_board()
 	if fb.is_empty(): return {}
+	var xf := cart.global_transform.orthonormalized()
 	return {
-		"inv": cart.global_transform.orthonormalized().affine_inverse(),
+		"xf": xf,
+		"inv": xf.affine_inverse(),
 		"z": float(fb.z),
-		"half_x": float(fb.half_x) + 0.08,
+		"half_x": float(fb.half_x) + 0.06,
 		"top": float(fb.top),
 	}
 
@@ -410,25 +488,39 @@ func _clear_neck(p: Vector3, info: Dictionary, out_dir: Vector3) -> Vector3:
 	return p
 
 
-func _horse_lift(p: Vector3, info: Dictionary) -> float:
+## Minimum world Y needed to clear the horse's actual dorsal hide surface at `p`, or -INF if outside the body.
+func _horse_ceiling(p: Vector3, info: Dictionary) -> float:
 	var loc: Vector3 = (info.inv as Transform3D) * p
-	var half_w: float = info.half_w
-	var rump: float = info.rump
-	if loc.z < float(info.nose) or loc.z > rump + 0.42 or absf(loc.x) > half_w + 0.14: return 0.0
-	var need := maxf(0.0, float(info.top_y) - p.y)
-	if need <= 0.0: return 0.0
-	var fade_z := 1.0 - smoothstep(rump, rump + 0.42, loc.z)
-	var fade_x := 1.0 - smoothstep(half_w, half_w + 0.14, absf(loc.x))
-	return need * fade_z * fade_x
+	var px: PackedFloat32Array = info.prof_x
+	var pz: PackedFloat32Array = info.prof_z
+	var py: PackedFloat32Array = info.prof_y
+	var phw: PackedFloat32Array = info.prof_hw
+	var n := pz.size()
+	if n >= 2:
+		if loc.z < pz[0] - 0.04 or loc.z > pz[n - 1] + 0.08: return -INF
+		var idx := 0
+		while idx < n - 2 and pz[idx + 1] < loc.z:
+			idx += 1
+		var span := maxf(pz[idx + 1] - pz[idx], 1e-4)
+		var u := clampf((loc.z - pz[idx]) / span, 0.0, 1.0)
+		var spine_x := lerpf(px[idx], px[idx + 1], u)
+		var hw := lerpf(phw[idx], phw[idx + 1], u)
+		var lat := absf(loc.x - spine_x)
+		if lat > hw + 0.055: return -INF
+		var top_y := lerpf(py[idx], py[idx + 1], u)
+		var frac := clampf((lat / maxf(hw, 0.06) - 0.50) / 0.50, 0.0, 1.0)
+		return top_y - frac * frac * 0.022 * float(info.withers) + 0.032
+	if loc.z < float(info.nose) or loc.z > float(info.rump) + 0.06 or absf(loc.x) > float(info.half_w) + 0.045:
+		return -INF
+	return float(info.fallback_y)
 
 
-func _board_lift(p: Vector3, fb: Dictionary) -> float:
+## Minimum world Y needed to clear the cart's front board at `p`, or -INF if not over the board.
+func _board_ceiling(p: Vector3, fb: Dictionary) -> float:
 	var loc: Vector3 = (fb.inv as Transform3D) * p
 	var bz: float = fb.z
-	if absf(loc.x) > float(fb.half_x) or absf(loc.z - bz) > 0.35: return 0.0
-	var margin := 0.045 * (1.0 - smoothstep(0.08, 0.35, absf(loc.z - bz)))
-	var want_y := float(fb.top) + maxf(0.035, margin)
-	return maxf(0.0, want_y - loc.y)
+	if absf(loc.x) > float(fb.half_x) or absf(loc.z - bz) > 0.14: return -INF
+	return ((fb.xf as Transform3D) * Vector3(loc.x, float(fb.top) + 0.032, bz)).y
 
 
 func _hand(side_sign: float) -> Vector3:
