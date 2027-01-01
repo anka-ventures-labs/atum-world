@@ -50,7 +50,7 @@ func _all() -> void:
 			tuck.lay(area, dt)
 		lay.call(0.016)
 		for id in panels: check(panels[id].position == homes[id].position and tuck._rows[id].button.visible and not tuck._rows[id].tab.visible, "%s is at home, with a button and no tab" % id)
-		for id in panels: check(Rect2(homes[id]).encloses(tuck._rows[id].button.get_rect()), "its button is on it")
+		for id in panels: check(Rect2(homes[id]).intersects(tuck._rows[id].button.get_rect()) and Rect2(Vector2.ZERO, area).encloses(tuck._rows[id].button.get_rect()) and not Rect2(homes[id]).grow(-8.0).intersects(tuck._rows[id].button.get_rect()), "its button is at its corner and not on its words")
 		for id in panels: press(tuck._rows[id].button)
 		check(heard.size() == 6 and tuck.away().size() == 6, "a press puts it away and says so: %s" % [heard])
 		lay.call(0.1)

@@ -132,8 +132,8 @@ func lay(area: Vector2, dt: float) -> void:
 		panel.position += out * gone
 		var button: Knob = row.button
 		button.visible = there and row.gone == 0.0
-		var inset := ((big - button.size) * 0.5).clamp(Vector2.ZERO, Vector2(6, 6))
-		button.position = panel.position + inset + (big - button.size - inset * 2.0) * row.corner
+		# Across the corner and not in it, where the panel has its words. Never over the edge of the screen.
+		button.position = (panel.position + big * row.corner - button.size * 0.5 + (row.corner * 2.0 - Vector2.ONE) * 3.0).clamp(Vector2.ZERO, area - button.size)
 		# Seen when one looks for it, and hardly otherwise.
 		button.modulate.a = panel.modulate.a * (1.0 if button.over else 0.5)
 		button.tooltip_text = "%s · %s" % [hides, button.label]
