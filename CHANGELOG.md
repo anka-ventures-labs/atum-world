@@ -1,5 +1,44 @@
 # Change log
 
+## A person on a moving seat · 2 January 2027
+
+Atum World gained the engine half of [slice 5](docs/plans/one-person.md#slice-5-seats).
+A host supplies a `seat()` and may pose bones in `perform(dt)` before wrist limits and the face.
+[Seat.pose](addons/anka_world/people/seat.gd) takes a rider or passenger sheet, the already sprung
+machine and the local fork transform. A host with wrist and ankle targets can supply them directly.
+The same skeleton, player and limb solvers serve both. Only a partial weight needs both poses.
+
+- Sources read on main, Novino `6d14387a3fd987d353d53ddd926ccd06e0af8bed` (`game/place/astride.gd`)
+  and Veil `b904774bf96641cd735c638a4bce5ddfb75e11d7` (`people/ride.gd` and `people/person.gd`).
+  Compared Novino's original `_sit` through the face step against the shared step on the same
+  fixture controller and solvers. No helmet, clothes, wind or foot on the road. Same clocks and
+  seed 1341321469, 600 ticks per size at 60 Hz with yaw, pitch, 0.3 rad bank and ±0.7 rad fork.
+  All 75,600 figure-relative bone positions within 0.063 mm, worst at the left little finger.
+  Largest basis column difference 0.000739. The shared step applies the head before the hands.
+- Godot 4.7.2 on M2. In Forward+ and Compatibility, 14 moments on the taller body from both
+  sides and behind. Of 42 pairs per renderer, 20 and 12 respectively matched pixel for pixel.
+  Largest Godot image metric mean difference 0.000215 and 0.000333. In the views inspected,
+  the rider banks with the seat, shoes stay over the board and hands follow the bar. The rigid
+  boxes show little of the back bend and cannot show finger wrap or garment clearance.
+- One seated body, headless, old/new/new/old twice, 200 warmup then 2,400 ticks each run.
+  Mean step before 0.159–0.208 ms, after 0.162–0.240 ms. The new path includes the callback and
+  sheet conversion. Paired means increased by 0.003–0.032 ms. Two earlier rounds without separate
+  warmup per run were noisier (0.160–0.333 and 0.194–0.776 ms). Equal cost remains unproven.
+- Picture, unchanged walk, gestures and module checks passed. Two sizes, turned parent, sprung
+  scooter lock to lock and high saddle, with hips and ankles within 0.001 mm and palms or wrists
+  within 8.51 mm. The first invented bar (42 cm wide, 27 cm ahead of hips) missed by 29.3 mm
+  on the taller body at lock, also on the original solver. The test fits a 46 cm bar 35 cm ahead.
+  Reversing halfway and going all the way back held at 20, 60 and 144 Hz. The pose at draw time
+  matched the return from the step. Removing a provider restored both feet on the next tick.
+- Faults inserted and removed. Double suspension missed a hand by 74.7 mm, local answers missed
+  an ankle by 7.06 m and ground planting by 751 mm. Missing bank gave a vertical dot of 0.955.
+  Asking twice failed all 484 call counts. Snapping to the seat jumped 678 mm. Keeping its frame
+  slid a shoe 12.3 mm. Late performance bent a wrist sideways 127°. A displaced passenger grip
+  missed by 112 mm.
+- Novino still owns the loan, helmet, clothes and foot on the road. Replace its solve after the pin
+  and compare the two rider views there. Row 15 supplies saddle points, reins and the path on and off.
+  No game build, real rider, phone or WebGL measurement, live motion judgment or independent review here.
+
 ## One step for a person on foot · 2 January 2027
 
 Atum World gained the engine half of [slice 4](docs/plans/one-person.md#slice-4-the-step).
