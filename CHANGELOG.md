@@ -12,6 +12,98 @@ Added row 10 of the foundation backlog: `python3 starter/new.py my-game --story`
 - **Proof:** `tests/starter.py` and `starter/story/tests/story.gd` verify clean headless boot with zero error or leak lines, `tools/story/check.py --strict` (0 errors, 0 warnings), `lab/walker.gd` across both choice branches, opening hours and mid-run save/restore, EN/VI parity, glyph coverage and live switching, synthetic keyboard and gamepad input plus key rebinding, and five hand-injected faults (missing word, impossible step, unreachable spot, forgotten choice on save, mission opening outside hours).
 - **Views:** 8 screenshots drawn on Mesa llvmpipe (`gl_compatibility` via `xvfb-run`) and inspected visually; caught and fixed back-to-back cinema speakers (switched `_cinema_actor` to `People.spawn()`), 1-character collapsed subtitle panel, lingering HUD hint under modal screens, and notice overlap under the short mission banner. Kept out of Git.
 
+## Climbing and the bow: low walls, places without physics, many arrows · 2 January 2027
+
+Read and looked at while merging row 16. Each was seen failing first (`tests/anka_climbing.gd`, now 569 checks, `tests/anka_bow.gd`, 168):
+
+- At every wall lower than somebody hangs, 1.7 m and less, the body went through the floor: by 1.44 m at a wall of 0.5 m. They now
+  stand on the floor, bend to the edge and push up. Somebody small could not climb down any wall, for want of room that they do not need.
+- No arrow ever landed where the ground is not in the physics. It now sticks in the floors and meshes of `ground.gd`, also on a slope
+  and at -430 m, and flies on under a bridge.
+- Twelve arrows over 4,000 walls took 16 ms a step, since they shared one list of the walls nearby and threw it away for each other.
+  Now 0.56 ms.
+- How long a ladder is kept free was written by one climber's clock and read by another's. Somebody new waited 20 s for 0.05.
+- Somebody idle kept the walls of the last district and climbed one that was gone.
+- New: `walking/near.gd`, one definition of "the walls round about" and of what a line meets, instead of three copies in climbing,
+  the bow and horses. A step of climbing in 4,001 walls fell from 114 to 18 us.
+- Seen and left: at half of a pull-up the knee of somebody small goes up to 5 cm into the edge.
+
+## Gestures for two: what a game would have met first · 2 January 2027
+
+Read and looked at while merging row 12a. Each was seen failing first (`tests/anka_gestures_two.gd`):
+
+- Two people right under the root of the tree could do nothing together: the parent had to be a `Node3D`, and a window is none.
+  The pictures found it, the tests all had a room.
+- Somebody who walked away while the other came closer was pulled back for up to 4.5 s, at 0.8 instead of 1.4 m/s. Now they are
+  let go within 0.3 s. After a walk that nobody finished both kept staring at each other.
+- A thing that changed hands or was caught turned at once, by up to half a turn in one picture, and lost its size. It now keeps
+  both and comes to lie in the new hand within 0.28 s. The hand changes after the arms are posed: before, the thing was for one
+  step where the arm hangs at rest.
+- `Controller.hold()` forgot how a game had laid the thing in the hand. It and `lays()` keep that, and a hand that gave its thing
+  to the other one no longer grips air. New: `grasp(hand)`, the palm with the way it is turned.
+- A second gesture began under a thing in flight and left it hanging at 1.25 m. Now `start()` answers `busy`.
+- Left open: two pairs with the same person, things in the way between the two, walls and ceilings in the way of a throw.
+
+## The same keys under the fingers · 2 January 2027
+
+Atum World gained [controls for the fingers](addons/anka_world/interface/README.md#fingers), `interface/touch.gd`: a stick, a picture to look about with and buttons that change with what goes on, made out of a game's own
+`keys.gd`. Touch half of row 34.
+
+- Read: Veil `b904774bf96641cd735c638a4bce5ddfb75e11d7`, `ui/touch.gd`, `ui/touch_icons.gd`, `tests/game_touch.gd` and the phone notes in `docs/WEB.md`. Taken over as ideas: a finger owns what it touched first, also over another
+  button; a finger that holds a button turns the view; running over the rim; a touch whose end the browser lost; asking for the notch again after a turn; fewer buttons when there is less to do. Written anew, since Veil's reads its game
+  in some hundred places. Its colours, places and numbers stayed there.
+- New against Veil: one table for all devices, a stick that never covers a button, a double tap and a hold, left-handed, letters at 150 %, words that stay readable however much shows through, upright phones, and the end of a lost finger told
+  apart from a lifted one.
+- `keys.gd` knows `"touch"` as a third device. Only with the node: then Godot's mouse out of a finger no longer counts as a mouse button. `screen.gd` gives its size of a point and its notch to others (`point`, `cut_off`), `settings.gd` has four
+  rows more with `{"touch": touch}`, `words.gd` their words, and the tests French and Vietnamese ones.
+- `tests/anka_touch.gd`: 2,384 checks in two invented games. Every button in every state at three sizes acts once and is long enough for a game that only asks. Fourteen ways to lose four held actions leave none. 672 layouts on eight screens,
+  both hands, three sizes and two sizes of letters: nothing overlaps or leaves the safe area, the smallest target is 46 points.
+- 26 faults put in by hand, each seen failing: a cancelled touch taken for a lifted one, an opened screen, a lost focus, a turned screen, a lost end, a button that goes away, a removed layer, another device and a tree that stands still not noticed;
+  the end told only in its own state; Godot's mouse counted as a mouse, or let through to the game; a first finger that presses what nobody saw; a tap too quick for a game that asks; a second finger not counted; a third tap as a double tap; a rim
+  without slack; a view turned by pixels; a stick that walks on landing; the notch not asked; buttons too close or too small; a stick under other buttons; plates too clear; a drawing for every move; measuring when nothing changed.
+  Six of them went unseen at first. Two needed the other invented game, two another way to put them in, and two a better test.
+- Found by the test in the first version: a third tap was a double tap again, and a game that had changed its state never heard the end of a press.
+- 70 pictures of both games in every state, at rest and in use, on two phones, an upright one, a dense one and a tablet, drawn with OpenGL in software on Linux, each after a forced draw and compared with the bare place. They are not in Git.
+  Contact sheets of the phones, the upright phone and the tablet were looked at: words can be read on sand and at night, nothing lies over anything, left-handed is a mirror of right-handed. Seen and mended: Vietnamese marks touched the icon over them.
+- Not proven: no real phone, no real thumb, no browser, no iOS, no screen reader. The time of a step was measured on a busy Linux computer and not on a phone. Nobody has reviewed it yet.
+- Veil can switch once its actions are rows of `keys.gd` (row 7). Then it deletes from `ui/touch.gd` (857 lines) the fingers, the stick, `SPOTS` and the five tables of states, the notch and the size, `_layout`, `_hit`, `_send`, `_release` and all drawing, and
+  `ui/touch_icons.gd` once its pictures are paths in `Look.icons`, with the touch words and `side` of `game/controls.gd`. It keeps, until somebody else wants them: help with aiming, the quick swipe that dodges, running on without a thumb, the
+  second stick, vibration, moving the buttons about, the sheet with more tools and the gestures on its book. Buttons that can be moved are the next thing to bring here, since a second game will ask for them.
+## Two-person gestures and shared everyday gesture rows · 2 January 2027
+
+Atum World gained the shared everyday/prop gesture rows and synchronized two-person gesture host for row 12a, drawn from Novino `main` (`6d14387a3fd987d353d53ddd926ccd06e0af8bed`, `game/place/gestures.gd` and `game/place/actor.gd`) with no game names, places or story. Everything new is off or `NAN` by default so callers who do not use it get bone-for-bone identical output.
+
+- **Shared rows and controller hooks (`addons/anka_world/people/gestures.gd`, `controller.gd`):**
+  - Added Novino's rows (`arms_crossed`, `laugh`, `hold_phone`, `phone_call`, `stool`, `chair`, `lean`, `handshake`, `fist_bump`, `give`, `take`, `toss`, `catch`) plus a new rhythmic two-hand `clap` row. `Play.add(rows)` stays the way for a game to register its own one-person or paired gestures.
+  - Added opt-in caller-supplied geometry on `People.Controller` (`table_at`, `wall_at`, `wall_gap`, all `NAN` by default beside `sits_at`), `"carries": true` support so carried gestures (such as a tray) persist while walking even with indefinite holds, `holding()`, `release()` (detach without freeing) and `is_seated()`.
+- **Two-person gesture host (`addons/anka_world/gestures/pair.gd`):**
+  - Drives `handshake`, `fist_bump`, `give`/`take`, `toss`/`catch` and custom `"pair"` rows on one shared clock.
+  - Solves the meeting point live from both post-lean shoulder positions via exact closed-form sphere-intersection projection, pushes points clear of both torso boxes, settles residual palm offset after `Wrists.limit()`, and supports stepping closer or refusing with a reason (`too_far`, `out_of_reach`, `hands_busy`, `not_facing`, `unknown_gesture`, `same_person`, `no_thing`).
+  - Handles left- and right-handed pairs (all four combinations), seated partners (staying seated while standing partner approaches), one-handed carrying (auto-selecting the free hand; refusing two-handed carry), atomic single-step ownership transfer in `give`/`take`, real ballistic gravity throws in `toss`/`catch` with catcher gaze tracking, and gentle interruption recovery (walk off, hit, scene takeover, freed) where mid-flight objects fall to the ground instead of hanging in air.
+- **Proof (`tests/anka_gestures_two.gd`, wired into `tests/run.sh`, Godot 4.7.2 on Linux):**
+  - **Bone-for-bone parity vs Novino `6d14387a`:** all 13 copied gesture rows compared over 1,560 steps at 60 Hz (780 steps per size across fixture sizes 0.8 and 1.1, 98,280 bone checks): max position difference `0.000000 mm`, max basis column difference `0.000000`.
+  - **Two-person checks across two unlike settings** (raised turned courtyard with 10% slope + 0.16 m step at three height differences; turned terrace with all four handedness combos, seated partner, carried objects and custom `"test_toast"` via `add()`), plus interruptions at every tenth (`0.1..0.9`, walk/hit/scene, 27 cases) and 20/60/144 Hz: max palm separation `1.493 mm` (< 10 mm), max bone step `0.0851 m`, max wrist angles `59.4° / 28.3° / 33.9°` (within `68° / 30° / 42°`), `0` chest penetrations, `0` ownership errors.
+  - **11 hand-injected faults all seen failing:** offset partner hand (`Bone jump 0.0964 m`), ignoring short partner reach sphere (`Palms missed 95.133 mm`), dropping object into neither hand on transfer (`holders=0`), near-zero gravity toss (`did not finish`), catcher ignoring flying object (`end_y=-0.035`), mid-flight object hanging in air on interruption (`53 errs`), snapping arm on interruption (`Gentle end jumped 0.6747 m`), moving seated partner during approach (`172 errs`), bypassing vertical reach refusal (`3 errs`), ignoring `carries: true` while walking (`2 errs`), ignoring caller `table_at` (`dy=0.0000`).
+  - **Headless cost on shared Linux host** (4 alternating turns × 1,200 ticks at 60 Hz, two 1.0-scale fixture bodies): idle pair `531.8–651.9 µs/step`, active handshake pair `1,151.7–1,809.9 µs/step`, `pair.step()` alone `554.4–775.5 µs/step` (noisy shared host).
+  - **Pictures inspected (Compatibility/llvmpipe via `RenderingServer.force_draw(false)`, kept out of Git):** side and front walking-distance views of short-vs-tall handshake across a 0.16 m step, tall standing giving a red box to short seated on a 0.34 m stool, toss mid-flight with catcher tracking the arc, clap from the front, and low-wall lean from the side (first render caught low-wall hands dipping into the wall front edge; raised onto the top surface with outward-forward fingers and re-verified visually).
+- **What Novino can delete after switching:** the 13 copied rows (`arms_crossed`, `laugh`, `hold_phone`, `phone_call`, `stool`, `chair`, `lean`, `handshake`, `fist_bump`, `give`, `take`, `toss`, `catch`) and table playback boilerplate from `game/place/gestures.gd` (keeping only Novino's story/meal/prop rows registered through `Gestures.add(rows)`), plus manual pair timing/drop-and-hold beats in `game/place/scenes.gd` once cutscenes drive `gestures/pair.gd`.
+- **Unproven:** real game cast rigs and cloth/garment clearance, Forward+ renders on real GPU hardware, M2/phone timing, live motion inspection at 60 fps, obstacle avoidance during approach, and independent review.
+## Climbing, ladders, rope and bow · 2 January 2027
+
+What went into Atum World (row 16, generalised from `anka-ventures-labs/veil` `main` commit `b904774bf96641cd735c638a4bce5ddfb75e11d7` — `game/player/player.gd` mantle/ladder/rope, `game/player/rope.gd`, `game/watch/climbs.gd`, `game/player/bow.gd`, `game/watch/bolts.gd`, `people/person.gd` rung alignment — with no game, place, faction or currency names and `walking/vault.gd` kept unchanged for jumps and low obstacles):
+
+- `addons/anka_world/walking/climb.gd`: hold discovery (ledges, wall tops, declared ladders with any rung spacing and lean, pipes, and ropes) across `walking/ground.gd` `blocks` (spatial 18 m near-cache for 4,000+ walls), Godot 3D physics (`space` with collision exceptions), and declared holds at any elevation (`-400 m`, `0 m`, `+2000 m`). Plain numeric input, explicit refusal reasons (`too_high`, `too_low`, `too_steep`, `blocked_overhead`, `no_room`, `low_stamina`, `occupied`, `cooldown`, `forbidden`, `can_climb`), low-headroom crouch mantles (`ended_crouched`), top and bottom ladder entry, smooth reversal on mid-pull-up / mid-climb-down cancellation, safe wall-clear drop, and `people/controller.gd` `person.seat` contacts placing hands and feet on the actual hold.
+- `addons/anka_world/walking/rope.gd`: upward grappling-hook throw (`WHIRLING -> FLYING -> ANCHORED`) and downward rappel anchor discovery (overhead swing clearance, eaves, landing room, mid-span rope clearance), plus fixed/free-hanging ropes with catenary sag from length (`sqrt(3/8 * (L^2 - d^2))`), pendulum swing, live curve queries for hand contact, and procedural 3D rope + 3-claw iron hook visuals.
+- `addons/anka_world/weapons/bow.gd` and `addons/anka_world/weapons/sheets/recurve_bow.json`: hand bow (`nock`, `begin_draw`, full-draw sway and `hold_stamina` tiring, `loose`, `let_down`, `cancel`) and crossbow winding/raising (`wind`, `raise`, `loose`, `cancel` on existing `sheets/crossbow.json`), reusing `weapons/flight.gd` directly with no second projectile integrator. Published recurve arrow ballistics with sources (`450 gr` at `58.0 m/s`, `G1 BC 0.0485` matching `Cd*A = 1.6e-4 m^2`), flexed 3D bow/string/arrow rig, `archer_pose()` contacts for `person.seat` where bow hand, draw hand, string nock and arrow nock meet, between-ends wall and torso checks, sticky arrows that ride moving bodies or `ground.blocks` walls, and pickup (`nearby_arrows`, `pick_up`).
+
+Verified in `tests/anka_climbing.gd` (417 checks) and `tests/anka_bow.gd` (130 checks), both wired into `tests/run.sh` part `things`, plus `tests/circles.py` and `tests/weapon_roster.py`:
+- Two unlike contexts: a stone house courtyard (`ground.blocks` only: ledges, low headroom, overhangs, leaning ladder across 0.22/0.29/0.38 m rung spacings on both `Fixture.SIZES [0.8, 1.1]`, drainpipe, occupancy/cooldown, climb-down) and a `-400 m` / `+2000 m` cliff & mountain ridge (physics-only walls with player collision exception, grappling rope throw/sag/swing, thin-air crossbow and `ground.blocks` targets), at 20, 60 and 144 Hz including full-speed (`6 m/s`) entry and mid-action cancellation.
+- Independent bone contact errors: ladder hand/foot `10.25 / 0.00 mm`, ledge hand `0.54 mm`, rope hand `0.75 mm`, bow hand `2.06 mm`, draw-hand/string/arrow `1.08 mm`.
+- Faults seen failing before fix or by hand injection (4 caught on first run: short-figure wide-rung reach, roof hiding low-headroom ledge, `climb_down` probing below floor, reversed archery stance clipping chest; plus 9/9 hand-injected faults caught: crossbow `require_raised`, ignored player collision exception, `-8 m` absolute floor clamp, 4,000-wall full scan at `9,481 us`, skipped arrow wall guard, skipped shimmy wall guard, 6 cm climbing hand detach, 6 cm draw-hand detach, and full-speed approach snap).
+- Rendered and inspected 8 Forward+ stills on Apple M2 with `tests/person_fixture.gd` figures (ladder side/back, ledge hang, mid pull-up, rope climb, bow brace, bow full draw side/back + stuck arrow). Visual inspection caught and fixed two issues before final capture: pull-up shins clipping the wall edge (now hands press the top edge while legs stay clear outside the wall) and a high chicken-wing draw elbow (now level behind the arrow shaft, with draw-hand error dropping from `4.22` to `1.08 mm`).
+- Measured headless M2 CPU cost (Godot 4.7.2, 6 alternating turns): `Climb` shimmy `9.7–11.0 us/step` (1 wall) and `92.6–112.6 us/step` (4,001 walls); ladder + `people/controller.gd` pose `81.3–127.9 us/step`; swinging `Rope` `45.7–48.0 us/step`; `Bow` + `Flight` arrow `52.9–57.8 us/step` (1 wall) and `66.6–70.4 us/step` (4,001 walls).
+- **What Veil can delete once switched:** `game/player/rope.gd`, the mantle/ladder/rope discovery, climbing state and occupancy/cooldown boilerplate in `game/player/player.gd` and `game/watch/climbs.gd`, and the bolt flight/wind/drop/pickup state machine in `game/player/bow.gd` and `game/watch/bolts.gd` (replacing Veil's custom bolt integrator with `weapons/bow.gd` over `weapons/flight.gd`). **What stays in Veil:** watchtower/story rules (`only_by_ladder`, mission/lesson gates, `city_lesson.return_line`), thrown-knife combat/takedowns (`reach.gd`), guard AI climbing decisions (`guard.gd`), inventory/shop/noise/damage hooks, and key bindings.
+
 ## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
 
 Read while merging rows 24 and 26. Each was seen failing first (`tests/anka_manoeuvre.gd`, now 90 checks):
@@ -282,6 +374,20 @@ Places can now live in their own lightweight Git repositories (text data in Git,
 Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py` and `starter.py`) across two unlike invented places (one with `store.py` packs + scene/texture/data, one text-only) in two unlike invented games at two different commits, plus real Godot 4.7.2 `--import`, `place.gd` overlays, real Mac `.app` export (`package_mac.py`), real Web export (`tools/play/web/{pack,publish}.mjs`), and four hand-injected faults (changed file, broken download, path with `..`, wrong engine) each confirmed failing.
 
 Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
+## A speed of one's own, a way on foot, and panels put away · 1 January 2027
+
+Wanderlust's players asked to set a cruising speed, to be shown the way on foot, and to put parts of the screen away. What any place can use is here now. All of it is off until a game asks for it:
+
+- `driver.cruise` [holds a speed of one's own](addons/anka_world/streets/README.md) whatever the signs say, and still slows for bends and stops for lights and others. Cars ahead go along. `network.bends()` is the pace of a bend without the sign. On an invented country road of 6 km a trip took 348 s by the signs of 20 m/s, 556 s at 12 and 171 s at 60, with at most 18.5 m/s in a bend of 90 m and 3.3 m/s² of braking. In `tests/anka_cruise.gd`.
+- `walking/footpath.gd` [finds a way on foot](addons/anka_world/walking/README.md#without-a-grid) over any ground, without a grid made beforehand, and `walking/arrows.gd` lays arrowheads along it. Checked up a stair to a second storey and round a slanted wall in a yard 700 m from the origin, in `tests/anka_footpath.gd`.
+- `interface/tuck.gd` puts any panel away to a tab on the edge of the screen. Its button lies across the panel's corner: inside, it covered words in Wanderlust. `card.gd` without a count keeps some room below its last line. `chart.show_route()` changes the way on the small map and leaves its ground, and `pace.gd` marks the speed that the car holds. In `tests/anka_tuck.gd`.
+
+- `player.gd` can [dress a figure in other colours](addons/anka_world/people/PLAYER.md#other-colours): skin, hair and clothes, with the folds and the shading of the scan, for no more shaders or draws. `spin` turns it on the spot, and `glow()` lights it from one side without a lamp. In `tests/anka_looks.gd`.
+- An independent review found eight faults in these before any game had them. A car at 60 m/s ran over somebody who stood in the road, since it looked only 3.5 s ahead. Cars that went along hurried the next ones for ever, all round a ring. A goal just behind the beginning of a lane was passed by up to 283 m, a bay taken with a drop from 45 to 16 m/s in one picture, and both were older faults that speed made worse: without a speed of its own a car passed such a goal by 13 m. A lower speed made everybody brake at the limit on short lanes. A panel that was away lost its tab. Cars in a ring stayed in memory after their town, in every game. The last call of a long way on foot asked the ground 820 questions. Each has a check now in `anka_cruise`, `anka_tuck` or `anka_footpath`: the car stops 3.7 m short of somebody at 69 m/s, brakes at no more than 3.5 m/s² for a lower speed or a bay, and no step of a way asks more than 17 questions.
+- `tools/play/web/serve.mjs` names films, styles and fonts as what they are, and hands out [a part of a file](tools/play/README.md) when a browser asks for one. Without that Safari plays no film at all, and others cannot jump in one. In `tests/page.mjs`.
+
+Veil has arrows of its own, over a grid that is baked for its city. They stay there. Stays in Wanderlust: the keys, what is the next thing to do, and who walks by themselves.
+
 ## Campaign, controls and web export review · 2 January 2027
 
 These fixes went into Atum World.
