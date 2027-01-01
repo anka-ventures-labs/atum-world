@@ -1,5 +1,9 @@
 # Change log
 
+## Shipped bike and palm costs · 1 January 2027
+
+Went into Atum World. The asset audit reads both planting recipes and compares each near and middle mesh with the counts in its book. Six existing bike bodies and three palm files have individual ceilings at their current counts, listed in [the asset guide](assets/README.md). All other files keep the general limits. Negative checks reject growth in a listed file and an over-budget new file. The headless audit passed. Lighter bike bodies remain to be made and checked against the fitted originals. No bike or palm meshes changed.
+
 ## Shop windows within the browser texture limit · 1 January 2027
 
 Went into Atum World. The base front shaders stay within eleven textures. Native fronts add the room and guest arrays only to the two programs that draw shop interiors when the room pack loads. Web builds use the existing simpler trades. The shader checks passed, and `anka_fronts.gd` verified the combined and split walls, their room uniforms, light and paint on 20 houses.

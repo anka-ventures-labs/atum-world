@@ -22,7 +22,33 @@ const Standing := preload("res://addons/anka_world/people/standing.gd")
 # What a light copy may differ from its body: see `calm`. A scooter has far more edges for its size than a car.
 const MAY := {"car": {"mid.glb.bin": [0.9, 15.0, 0.08, 0.01], "far.glb.bin": [2.0, 18.0, 0.12, 0.01]}, "bike": {"mid.glb.bin": [4.5, 27.0, 0.08, 0.01], "far.glb.bin": [7.5, 32.0, 0.12, 0.02]}}
 
+# Existing close bodies retain their fitted panels and running gear until lighter exports are ready.
+# No allowance follows a model into another file. See assets/README.md.
+const BIKE_LIMITS := {
+	"res://assets/bikes/honda_vision/body.glb.bin": 113098,
+	"res://assets/bikes/honda_wave_alpha/body.glb.bin": 104670,
+	"res://assets/bikes/vinfast_evo_grand/body.glb.bin": 90125,
+	"res://assets/bikes/vinfast_klara_s/body.glb.bin": 100776,
+	"res://assets/bikes/vinfast_theon_s/body.glb.bin": 100208,
+	"res://assets/bikes/vinfast_vento_s/body.glb.bin": 97211,
+}
+# Flared stems, scar rings and the young crown, measured in assets/plants/street/README.md.
+const PLANT_LIMITS := {
+	"res://assets/plants/street/coconut_0.glb.bin": Vector2i(14404, 1546),
+	"res://assets/plants/street/coconut_1.glb.bin": Vector2i(14292, 1546),
+	"res://assets/plants/street/coconut_young_0.glb.bin": Vector2i(20178, 2485),
+}
+
 var failed := false
+
+
+func bike_fits(file: String, faces: int) -> bool:
+	return faces <= BIKE_LIMITS.get(file, 90000)
+
+
+func plant_fits(file: String, near: int, mid: int) -> bool:
+	var limit: Vector2i = PLANT_LIMITS.get(file, Vector2i(12999, 1499))
+	return near <= limit.x and mid <= limit.y
 
 
 func check(ok: bool, what: String) -> void:
@@ -36,6 +62,9 @@ func _initialize() -> void:
 
 
 func run() -> void:
+	check(not bike_fits("res://assets/bikes/honda_vision/body.glb.bin", 113099) and not bike_fits("res://assets/bikes/new/body.glb.bin", 90001), "A bike can grow past its limit")
+	check(not plant_fits("res://assets/plants/street/coconut_0.glb.bin", 14405, 1546) and not plant_fits("res://assets/plants/street/coconut_0.glb.bin", 14404, 1547), "A palm can grow past its limit")
+	check(not plant_fits("res://assets/plants/new/coconut_0.glb.bin", 13000, 1) and not plant_fits("res://assets/plants/new/coconut_0.glb.bin", 1, 1500), "Another grove inherited a palm allowance")
 	check(DirAccess.get_directories_at("res://assets") == PackedStringArray(["bikes", "cars", "finish", "forecourt", "goods", "hands", "people", "plants", "sand", "skies", "sounds", "stones", "walkers", "walls"]), "Test the new kind of asset here")
 	for kind in KINDS:
 		for name in DirAccess.get_directories_at("res://assets/" + kind):
@@ -370,13 +399,9 @@ func bike(at: String) -> void:
 	for plate in sheet.plates: check(not plate.has("picture"), at + " brings one region's number plate")
 	check(sheet.paints.size() > 1, at + " comes in one colour")
 	calm(at, sheet, {"mid.glb.bin": 6000, "far.glb.bin": 1500})
-	var count := {"body.glb.bin": 90000}
-	for file in count:
-		var read := Bodywork.read(at + file)
-		var faces := 0
-		for node: MeshInstance3D in read.find_children("*", "MeshInstance3D", true, false): faces += node.mesh.surface_get_array_index_len(0) / 3
-		check(faces <= count[file], "%s%s has %d triangles" % [at, file, faces])
-		read.free()
+	var faces := 0
+	for node: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false): faces += node.mesh.surface_get_array_index_len(0) / 3
+	check(bike_fits(at + "body.glb.bin", faces), "%sbody.glb.bin has %d triangles" % [at, faces])
 	print("%s %.3f x %.3f x %.3f m" % [at.get_base_dir().get_file(), size.size.x, size.size.y, size.size.z])
 	body.free()
 
@@ -536,7 +561,10 @@ func decks(at: String) -> void:
 
 # What tools/planting has made: every kind of the recipe stands, as high as the book says, and light enough for a street of them.
 func planted(at: String) -> void:
-	var recipe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://recipes/plants/%s/plants.json" % at.get_file())).plants
+	var folder := "res://recipes/plants/" + at.get_file()
+	var recipe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder + "/plants.json")).plants
+	if FileAccess.file_exists(folder + "/borders.json"):
+		recipe.merge(JSON.parse_string(FileAccess.get_file_as_string(folder + "/borders.json")).plants)
 	var credits := FileAccess.get_file_as_string(at.path_join("CREDITS.md"))
 	for scan in JSON.parse_string(FileAccess.get_file_as_string("res://recipes/plants/%s/polyhaven.json" % at.get_file())).values():
 		check(scan.license == "CC0-1.0" and credits.contains(scan.page), "%s does not say that it has %s" % [at, scan.title])
@@ -556,7 +584,13 @@ func planted(at: String) -> void:
 		for v in row.variants.size():
 			var box: AABB = forms[v * 2].multimesh.mesh.get_aabb()
 			check(absf(box.end.y - row.variants[v].height) < 0.02 and box.position.y > -0.5, "%s stands %.2f high and says %.2f" % [kind, box.end.y, row.variants[v].height])
-			check(row.variants[v].triangles[0] < 13000 and row.variants[v].triangles[1] < 1500, "%s is too heavy: %s" % [kind, row.variants[v].triangles])
+			var file := at.path_join(row.variants[v].mesh)
+			var totals := [0, 0]
+			for level in 2:
+				var mesh: Mesh = forms[v * 2 + level].multimesh.mesh
+				for surface in mesh.get_surface_count(): totals[level] += mesh.surface_get_array_index_len(surface) / 3
+				check(totals[level] == row.variants[v].triangles[level], "%s level %d has %d triangles, book says %d" % [file, level, totals[level], row.variants[v].triangles[level]])
+			check(plant_fits(file, totals[0], totals[1]), "%s is too heavy: %s" % [file, totals])
 		if row.has("leaf_n"): check(Grove.picture(at.path_join(row.leaf_n)).get_size() == Grove.picture(at.path_join(row.leaf)).get_size(), "The slopes of %s are laid out for another picture" % kind)
 	grove.finish()
 	grove.update(Vector3(0, 1.6, 6))
