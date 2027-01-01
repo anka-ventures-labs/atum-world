@@ -40,7 +40,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
-| 12 | One person for all games. There are four today, and they do not face the same way | `people/actor.gd`, turned to face -Z | Novino's feet, wrists, gestures, moods and words. Veil's hooks for seats and scenes | Novino | open, needs a plan first |
+| 12 | One person for all games. There are four today, and they do not face the same way | `people/actor.gd`, turned to face -Z | Novino's feet, wrists, gestures, moods and words. Veil's hooks for seats and scenes | Novino | building, by the eight slices of [the plan](plans/one-person.md) |
 | 13 | Guards who see, hear, search and can be fooled | Veil `senses.gd`, `hunt.gd`, `disguise.gd` on `stealth/pursuit.gd` | Novino's tables of offences, zones and lures | Novino | here |
 | 14 | Fights | `fighting/` | Novino's host, Wing Chun and props. Veil's grab and disarm | Novino, then Veil | open, after 12 |
 | 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | open, after 12 |
