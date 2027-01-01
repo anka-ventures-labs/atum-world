@@ -180,21 +180,19 @@ func start(gesture_id: String, first: Controller, second: Controller, opts := {}
 				target_dist = clampf(d_now, 0.90, max_approach)
 				needs_approach = true
 	else:
-		var reach_sum := (ra + rb) * 0.94
-		var dy_eff := maxf(0.0, dy - 0.10)
-		if dy_eff >= reach_sum - 0.08:
+		var reach_sum := (ra + rb) * 0.96
+		if dy >= reach_sum - 0.08:
 			return _refuse("out_of_reach")
 		var same_side := picked_a != picked_b
-		var lat := 0.0 if same_side else 0.18 * (_body_scale(pa) + _body_scale(pb))
-		var lat_eff := maxf(0.0, lat - 0.10)
-		var horiz_sq := reach_sum * reach_sum - dy_eff * dy_eff - lat_eff * lat_eff
+		var lat := 0.0 if same_side else 0.19 * (_body_scale(pa) + _body_scale(pb))
+		var horiz_sq := reach_sum * reach_sum - dy * dy - lat * lat
 		if horiz_sq <= 0.0:
 			return _refuse("out_of_reach")
-		var max_d := sqrt(horiz_sq) + 0.08
+		var max_d := sqrt(horiz_sq)
 		if max_d < d_min:
 			return _refuse("out_of_reach")
 		if is_finite(caller_dist):
-			if caller_dist > max_d + 0.03:
+			if caller_dist > max_d + 0.01:
 				return _refuse("too_far")
 			if caller_dist < d_min - 0.04:
 				return _refuse("out_of_reach")
@@ -208,7 +206,7 @@ func start(gesture_id: String, first: Controller, second: Controller, opts := {}
 			if not ok_now:
 				if d_now > max_approach:
 					return _refuse("too_far")
-				target_dist = clampf(max_d * 0.84, d_min, max_d)
+				target_dist = clampf(max_d * 0.86, d_min, max_d)
 				needs_approach = true
 
 	if needs_approach:

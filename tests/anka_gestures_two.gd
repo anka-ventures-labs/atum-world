@@ -257,7 +257,7 @@ func _test_setting_a_courtyard_slope_heights() -> void:
 	# 3) Different height (0.8 low vs 1.1 high) on 10% slope + 0.16 m step (~0.62 m shoulder diff!)
 	var cases := [
 		["equal_flat", book_t, 1.1, book_t, 1.1, flat_yard, 0.90],
-		["short_tall_flat", book_s, 0.8, book_t, 1.1, flat_yard, 0.80],
+		["short_tall_flat", book_s, 0.8, book_t, 1.1, flat_yard, 0.86],
 		["slope_and_step", book_s, 0.8, book_t, 1.1, slope_step, 0.72],
 	]
 
