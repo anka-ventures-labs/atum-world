@@ -47,6 +47,7 @@ Key caps show what is printed on the player's keyboard, or the connected gamepad
 
 - `conflicts(id, slot, event)` reports clashes under the existing `in` and `shift` rules (keyboard `shift` separates key/mouse rows, never pad rows).
 - `rebind(id, slot, event, on_clash := "refuse")` supports `"refuse"`, `"swap"` (refused if swapping would create a secondary clash or touch a locked/reserved row) and `"take"` (clears displaced binding, but never one of four walking keys: offer `"swap"` there). `slot` is `"key"`, `"pad"`, `"key:N"`, `"pad:N"`, or an integer index `N` (4-way rows require an indexed slot). Passing `event == null` unbinds the slot.
+- Each direction in a four-key or four-button row needs a replacement of the same type. If new actions conflict with a saved layout, restore can drop conflicting overrides to keep movement available.
 - `reserved` (default `[KEY_ESCAPE]`) names keys or tokens (`"key:N"`, `"mouse:N"`, `"pad:N"`, `"axis:N+"`) that `rebind()` and `restore()` refuse.
 - `reset(id, slot := "")` restores one row (resolving clashes cleanly), `reset_all()` restores all rows, `is_changed(id := "")` checks whether defaults were modified, and `groups()` lists headings in order.
 - `changes()` returns a sparse plain-data `Dictionary` of modified sides only, stored by physical keycode so an AZERTY/QWERTZ keyboard stays right and JSON/Keep round-trips losslessly. `restore(data)` ignores removed rows, keeps new defaults on untouched sides, drops malformed/reserved entries, and guarantees `clashes().is_empty()` even when newly added rows collide with an older save.
@@ -96,6 +97,72 @@ func keep_picture(frame: Image):
 Only call `take` when the world is in view. It returns false when busy, outside the tree or headless. While in the tree it reports one image, or null after two idle frames without a draw. Leaving the tree cancels the shot. A stamp is an optional stable string ID. Pick a capacity with room for every stamp and any extra shots. At capacity the oldest unstamped picture makes way. `add` returns false for a duplicate stamp, a full book of stamps, an empty image or a failed write. `image(i)` returns null if that page has gone or is unreadable.
 
 Each of the 32 slots by default stores one JPEG up to 960 × 540 and 96 KiB, plus up to 240 characters each of title, caption, stamp, date and clock. The active JPEGs use at most 3 MiB. Each slot can have one reserve, with a temporary or damaged file during recovery. Pictures stay outside normal autosaves. Opening reads and checks one slot at a time and retains only the text and page order. Decode just the page on display. Capturing reads a full frame and compresses on the main thread, so use it for stills. `tests/anka_prints.gd -- FOLDER` exercises a survey and portraits. `tests/anka_shutter.gd` checks capture and cancellation. Run the latter with a display to check pixels, or add `--disable-render-loop -- --dark` to test the timeout.
+
+## Screens of a story
+
+Questions in a talk, cards, papers, the menu and the settings: one family on one base, in the game's own colours and type. They show data and send signals. What a choice means, what a save holds and what is paid stays with the game.
+
+| File | Is handed |
+| --- | --- |
+| `choice.gd` | `ask({"over", "ask", "note", "options": [{"id", "text", "note", "shut"}], "seconds", "otherwise", "leave", "first", "vars"})`. Two to four answers. Tells `chosen(id, by)`, where `by` is `player`, `time` or `left`, and `refused(id)` for one that is shut. `Choice.fault(question)` says what is wrong with one, for a check that reads a whole story |
+| `story_card.gd` | `show_card({"kicker", "title", "note", "accent", "rows": [[name, value]], "go_on", "vars", "short", "seconds", "grand"})`. Tells `dismissed(card)`. Held, it stops the world and waits. `short` is a strip at the top that takes neither keys nor time. `grand` fills the screen |
+| `paper.gd` | `hold({"id", "title", "vars", "pages": [{"picture", "text", "heading", "rows", "sign", "face", "ground", "ink"}]})`. Tells `turned(page)` and `put_away(id)`. A page with a `picture` shows it, one without is typed on paper. Zoom up to fourfold, and always the same words in plain type |
+| `presenting.gd` | `Presenting.new(line, {"card": card.present, "paper": paper.present, "scene": func(entry, done): ...})` shows the queue of [`journey/line.gd`](../journey/README.md) one after the other, and finishes each token once |
+| `menu.gd` | `menu.pages.pause = {"rows": ["resume", "save", "load", "settings", {"id": "to_title", "loses": unsaved}]}` and `menu.open("pause")`. Pages are rows, save slots of a `keep.gd`, credits, a `make` of the game's own or another `screen`. Tells `picked(page, id)`. It neither loads nor saves |
+| `settings.gd` | Rows as data. `Settings.standard({"window", "loc", "names", "buses"})` has those that every game needs. `of`, `put`, `reset`, `snapshot`, `restore`, `try_out` and `settle`. Tells `changed(id, value)` |
+| `settings_screen.gd` | Draws a `settings.gd`, and the keys and buttons of a `keys.gd` with listening, swapping and resetting |
+| `words.gd` | The one table of what these screens say by themselves, in plain English. To translate or polish, put the same `ui.` keys into the game's own language tables. `tests/anka_screens_words.json` has French and Vietnamese to begin with |
+| `screen.gd` | What they share. A screen of the game's own that extends it gets all of the next section |
+
+```gdscript
+# In a CanvasLayer over the game. Each gets the game's words and keys.
+for one in [choice, card, paper, menu]:
+	layer.add_child(one)
+	one.loc = loc
+	one.keys = keys
+settings = Settings.new(Settings.standard({"window": get_window(), "loc": loc, "names": {"en": "English"}, "buses": {"Master": "set.all"}}), keys)
+settings.restore(keep.read("settings"))
+settings.changed.connect(func(_id, _value): keep.write("settings", settings.snapshot()))
+settings_page.settings = settings
+menu.pages.pause = {"rows": ["resume", "settings", "quit"]}
+menu.pages.settings = {"screen": settings_page}
+```
+
+### What every screen does
+
+- **Focus.** One thing is lit at any time, also after a click, a change of language or a screen that closes over another. The mouse moves the same light. An arrow cannot leave the screen. Godot binds neither `ui_accept` nor `ui_cancel` to a gamepad, so `screen.gd` gives them the two lower buttons, and repeats a held direction.
+- **Back as it was.** Screens lie on a pile. The top one hears the keys and only its clock runs. When the last closes, focus, mouse mode and `SceneTree.paused` are what they were, also if it is freed or closes out of turn.
+- **The world.** An open screen pauses the tree. Set `holds = false` for a question in the middle of a chase. Then the game asks `Screen.any_open()` before it moves somebody: keys that were pressed do not reach `_unhandled_input`, but a game that polls sees them. Shader time is not stopped.
+- **Words.** A word is a key of the loc table, a pair such as `{"en": ..., "fr": ...}`, plain text or a `func() -> String`. Everything is said anew when the language changes.
+- **Size.** Sizes are points. A point is the larger of a real one on a dense screen and a share of 1280 by 720, so buttons are 48 points high or more. `Look.text_scale` is 0.8 to 1.5. Long things scroll, and the page follows the focus. Page Up, Page Down and the right stick move long text.
+- **Notch.** Android and iOS are asked, and in a browser `tools/play/web/shell.html` is. `Screen.insets = Vector4(left, top, right, bottom)` in pixels answers for anything else, set again with `Screen.refresh_all()` when the window changes, and `Screen.density` says how many pixels a point has where the system does not know.
+- **Motion.** A short fade when something opens, and none with `Look.calm`. The bar of a time limit still moves.
+- **A key too many.** A question, a card and a paper take no answer in their first 0.3 s (`guard`), so that the key that ended a line does not choose.
+
+### One theme
+
+`Look.theme(unit)` makes one Godot `Theme` from the colours and faces of `look.gd`, and nothing else. Set those before the first screen opens, as for the panels: `Look.ink`, `quiet`, `plate`, `edge`, `accent`, `danger`, `shade`, `paper`, `paper_ink`, `corner`, and `Look.set_type(title, plain)` for a game's own fonts, which keep the letters of ours behind them. A light plate with dark ink works as well as the other way round. `Screen.refresh_all()` shows a change at once.
+
+An accent may be too pale to be read. `Look.legible(colour, ground, least)` moves it towards black or white until it has the contrast of 4.5 for words or 3 for marks, and leaves one that can be read alone. `label`, `stack`, `panel`, `sign_of`, `padded` and `subtitle` are the builders. `Look.subtitle(words, unit, size, ground)` is what the settings show as a sample: use it for the game's subtitles too.
+
+### Settings
+
+- `put` refuses what a row cannot have, and applies the rest at once. `reads` tells what is true now for what also changes elsewhere, such as full screen and the language.
+- A `risky` row asks whether all is well and goes back by itself after ten seconds. Until the player says yes the old value is what `snapshot` gives, and no setting lengthens that time.
+- `snapshot` has only what differs from the first values, as plain data that also survives JSON. `restore` drops a value that a row can no longer have, gives its id back, and hands on what belongs to rows that this version does not know.
+- What the game itself does with `shake`, `sensitivity`, `invert` and the subtitles it reads with `of`. `text_scale`, `calm`, `patience`, the buses, the window and the language need nothing more.
+
+### Cost and limits
+
+- A screen is built again after a change of size, language, device or setting, and otherwise only draws. Measured on a laptop with twelve threads that other builds were using (Godot 4.7.2, headless, nine times each): a card of 30 controls 4 to 75 ms, middle 9, a question of 54 14 to 38 ms, middle 25, and the page of keys with 121 controls 25 to 94 ms, middle 37. That is a frame or two when it opens and nothing while it stands. Closed, it costs nothing. On a phone nobody has measured it.
+- Save slots read every save in full, since a `keep.gd` has no headline. Keep them to a handful or the page opens late.
+- No deleting of saves: `keep.gd` has none.
+- A stick that walks can be seen on the keys page and not changed there. Key names (`Enter`, `Shift`) come from Godot and are not translated.
+- Right-to-left scripts follow Godot's own mirroring and nobody has looked at them. No real gamepad, phone or screen reader has been tried, only their events.
+- A browser may refuse to catch the mouse again after Escape. That is its rule, and the next click does it.
+- Considered: [Maaack's Menus Template](https://github.com/Maaack/Godot-Menus-Template) (MIT). Not used: it is scenes, autoloads and an editor plugin around `InputMap` and one global settings file, which this addon does without. Its cases were taken as a list to check against: the focus after a closed window, a first press that is swallowed while listening for a key, no Quit in a browser, and a question before leaving.
+
+`tests/anka_screens.gd -- FOLDER` drives two invented games by synthetic keys, mouse, fingers and gamepad. `-- --pictures FOLDER` with a display draws every screen of both at three sizes. Look at them after a change.
 
 ## Panels
 

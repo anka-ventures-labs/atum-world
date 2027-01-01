@@ -8,7 +8,7 @@ A new module gets its row here, `| [name](name/README.md) | What it is |`. Which
 is about things of one kind, or of several that have nothing to do with each other, is a thing. One that joins several kinds and keeps them going is a system. What knows a name, a coordinate or a story belongs to the place.
 
 What lies loose beside this page is no module, needs none, and is there for all: `origin.gdshaderinc` for patterns in a world that moves, `finite.gdshaderinc` for places on the horizon that have no value, `smaller.gdshaderinc` for pixel scale, `pictures_pack.gd` for GPU textures, `pictures.gd` for pictures from files, `threads.gd` for work on other threads, `matter.gd` with
-`matter.json` for what things are made of, `underfoot.gd`, which says what may be asked of the ground, `blow.gd`, which says what a blow is and how whatever is hit answers, `surroundings.gd` for what paint and glass mirror, and
+`matter.json` for what things are made of, `underfoot.gd`, which says what may be asked of the ground, `blow.gd`, which says what a blow is and how whatever is hit answers, `surroundings.gd` for what paint and glass mirror, `place.gd` for reading mounted place packages with a game's own JSON overlay, and
 `lamplight.gdshaderinc` for the light of street lamps on whatever they reach.
 
 ## Basics
@@ -18,11 +18,11 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | Module | Is |
 | --- | --- |
 | [audio](audio/README.md) | Recordings played where and when the thing happens |
-| [camera](camera/README.md) | An eye that follows somebody through rooms |
+| [camera](camera/README.md) | Follow boom, analytic sight, data-driven multi-mode camera (`view.gd`) and opt-in night face light (`face_light.gd`) |
 | [display](display/README.md) | A sharp picture on dense screens |
 | [dressing](dressing/README.md) | Finishes put on a model by the names of its parts |
 | [environment](environment/README.md) | How much sky each spot sees, bounced light and lamps in rooms and under roofs, an eye that adapts, scanned surfaces |
-| [interface](interface/README.md) | Keys and their hints, standing spots, marks, languages, lesson cards, saves, photographs |
+| [interface](interface/README.md) | Keys and their hints, standing spots, marks, languages, lesson cards, saves, photographs, and the screens of a story: choices, cards, papers, menu, settings |
 | [interior](interior/README.md) | Light that comes in through glass, and furnished rooms out of a file |
 | [journey](journey/README.md) | Needs, scaled clock, wallet, range, rest, notices, and a data-driven line of stops, steps, and contextual lessons |
 | [lab](lab/README.md) | Records of a camera, a picture, frame time and memory, missing glyphs, and automated story play-through (`walker.gd`) |

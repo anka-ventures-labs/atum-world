@@ -1,9 +1,166 @@
 # Change log
 
+## Signs on the line of a road · 2 January 2027
+
+Read while merging `tools/streets/furniture.py`. Each was seen failing first (`tests/street_furniture.py`):
+
+- Maps put STOP, GIVE WAY and speed on the line of the road, where both directions are as near. The sign went to either, so it
+  could turn its back on the drivers it is for. Now `direction` decides, and without it the nearest end of a lane.
+- A junction that the map has signed got a derived GIVE WAY beside it, and a street with a mapped limit a second one.
+- Each try of a spot counted as a dropped thing, also when the next spot was free. Now one thing is dropped once or not at all.
+
+## The camera after a scene and after a slow picture · 2 January 2027
+
+Read while merging `camera/view.gd`, each seen failing before it was mended (`tests/anka_camera.gd`, 111 checks):
+
+- A game that opens with a scene had no camera place in the picture after it, and no smoothing of height from then on.
+- A player whom a scene put more than 4 m away got a cut of 5 m and not the smooth way back.
+- One slow picture at 137 km/h counted as a jump to another place: the lens went from 72.5 to 66 degrees in one picture.
+
+## Pictures of screens that show the screen · 2 January 2027
+
+`tests/anka_screens.gd -- --pictures` saved black, empty and half faded pictures without a word: macOS does not draw
+a window that is covered or on a display that sleeps, while the game runs on. It now forces a draw for each picture,
+waits by the clock for a screen to fade in, compares each picture with the place behind it and fails when nothing was
+added. Seen failing with the screens hidden by hand (6 of 6). All 126 drawn again on an M2 and looked at.
+Stays in the test: nothing a game runs changed.
+
+## A person on a moving seat · 2 January 2027
+
+Atum World gained the engine half of [slice 5](docs/plans/one-person.md#slice-5-seats).
+A host supplies a `seat()` and may pose bones in `perform(dt)` before wrist limits and the face.
+[Seat.pose](addons/anka_world/people/seat.gd) takes a rider or passenger sheet, the already sprung
+machine and the local fork transform. A host with wrist and ankle targets can supply them directly.
+The same skeleton, player and limb solvers serve both. Only a partial weight needs both poses.
+
+- Sources read on main, Novino `6d14387a3fd987d353d53ddd926ccd06e0af8bed` (`game/place/astride.gd`)
+  and Veil `b904774bf96641cd735c638a4bce5ddfb75e11d7` (`people/ride.gd` and `people/person.gd`).
+  Compared Novino's original `_sit` through the face step against the shared step on the same
+  fixture controller and solvers. No helmet, clothes, wind or foot on the road. Same clocks and
+  seed 1341321469, 600 ticks per size at 60 Hz with yaw, pitch, 0.3 rad bank and ±0.7 rad fork.
+  All 75,600 figure-relative bone positions within 0.063 mm, worst at the left little finger.
+  Largest basis column difference 0.000739. The shared step applies the head before the hands.
+- Godot 4.7.2 on M2. In Forward+ and Compatibility, 14 moments on the taller body from both
+  sides and behind. Of 42 pairs per renderer, 20 and 12 respectively matched pixel for pixel.
+  Largest Godot image metric mean difference 0.000215 and 0.000333. In the views inspected,
+  the rider banks with the seat, shoes stay over the board and hands follow the bar. The rigid
+  boxes show little of the back bend and cannot show finger wrap or garment clearance.
+- One seated body, headless, old/new/new/old twice, 200 warmup then 2,400 ticks each run.
+  Mean step before 0.159–0.208 ms, after 0.162–0.240 ms. The new path includes the callback and
+  sheet conversion. Paired means increased by 0.003–0.032 ms. Two earlier rounds without separate
+  warmup per run were noisier (0.160–0.333 and 0.194–0.776 ms). Equal cost remains unproven.
+- Picture, unchanged walk, gestures and module checks passed. Two sizes, turned parent, sprung
+  scooter lock to lock and high saddle, with hips and ankles within 0.001 mm and palms or wrists
+  within 8.51 mm. The first invented bar (42 cm wide, 27 cm ahead of hips) missed by 29.3 mm
+  on the taller body at lock, also on the original solver. The test fits a 46 cm bar 35 cm ahead.
+  Reversing halfway and going all the way back held at 20, 60 and 144 Hz. The pose at draw time
+  matched the return from the step. Removing a provider restored both feet on the next tick.
+- Faults inserted and removed. Double suspension missed a hand by 74.7 mm, local answers missed
+  an ankle by 7.06 m and ground planting by 751 mm. Missing bank gave a vertical dot of 0.955.
+  Asking twice failed all 484 call counts. Snapping to the seat jumped 678 mm. Keeping its frame
+  slid a shoe 12.3 mm. Late performance bent a wrist sideways 127°. A displaced passenger grip
+  missed by 112 mm.
+- Novino still owns the loan, helmet, clothes and foot on the road. Replace its solve after the pin
+  and compare the two rider views there. Row 15 supplies saddle points, reins and the path on and off.
+  No game build, real rider, phone or WebGL measurement, live motion judgment or independent review here.
+
+## One step for a person on foot · 2 January 2027
+
+Atum World gained the engine half of [slice 4](docs/plans/one-person.md#slice-4-the-step).
+`People.figure` supplies a still library actor. Give it and fitted clips to `People.Controller.setup`,
+move the −Z root and call `step(dt)` once. On return the bones are final. Visitors still run themselves.
+The gesture table moved beside wrists, with the previous path inheriting it. The only new input to
+`feet.step` is the optional `joining` share after a crowd change.
+
+- Godot 4.7.2, M2. Compared against Novino `6d14387a3fd987d353d53ddd926ccd06e0af8bed`
+  with its original actor, feet, wrists and gestures. A minimal wardrobe figure wrapped the mannequin.
+  A clip provider supplied the fixture library with a walk copy for the required, unused run.
+  Seed 1341321469, 600 steps at 60 Hz per size, walk, quarter turn, stand, look, wave, hold,
+  talk and point. All 75,600 figure-relative bone positions and bases matched exactly.
+- Front and side at 16 moments on the taller mannequin, neutral material and game shoe shadows hidden.
+  Old and new pixels matched in Forward+ and in Compatibility. The feet alternated, the body turned
+  through profile and the raised right hand rocked and came down. The clip has no arm swing.
+- Headless CPU cost for one talking figure, with shoe shadows on both via a temporary game subclass,
+  two old/new/new/old rounds of 2,400 steps each run after warmup. Before 0.175–0.300 ms per step,
+  after 0.180–0.280 ms. Both drifted up together. No clear difference.
+- `tests/anka_person_walk.gd` on sizes 0.8 and 1.1 at 20, 60 and 144 Hz under a turned parent.
+  Flat and 4% uphill, 12 m in ten seconds, 9.958–10.031 strides, max bearing slide 0.271 mm.
+  At all 24 phases the first step after `goes_on` stayed within 11.429 mm of a separately sampled
+  distant clip. Peak slide over the next 0.2 s was 1.713 mm. The complete pose at `skeleton_updated`
+  equalled the pose on return, with palm error below 0.001 mm. Picture, gestures and module checks passed.
+- Faults injected and removed. Two steps per tick produced 11.802–13.730 strides. Moving late missed
+  the first walk tick at all rates. Dropping the half turn gave a toe dot of −0.956. Omitting pose
+  reset bent the back by 0.243–1.765 rad. Ignoring the incoming phase missed by up to 635 mm.
+  Blending whole leg poses failed 133 handoffs. A late contact solver changed bones even when the
+  palm stayed put. Returning the wrist missed the palm by 68–88 mm. Solving with poses off and
+  leaving a held sit frozen after release also failed.
+- The game still owns its wardrobe, clips, shoe shadows, words and caller migration. Compare again
+  after release seven for the tray and table changes. No game build, private assets, actual crowd swap,
+  phone/WebGL timing or independent review here.
+## One multi-mode camera and opt-in night face light · 2 January 2027
+
+`addons/anka_world/camera/` now holds a single data-driven camera rig (`view.gd`) and an opt-in night face light (`face_light.gd`), adapted from *Veil* (`b904774bf96641cd735c638a4bce5ddfb75e11d7`, `game/player/view.gd` and `people/v25/camera.gd`) and *Novino* (`6d14387a3fd987d353d53ddd926ccd06e0af8bed`, `game/place/shoulder.gd` and `game/place/faces.gd`), with zero game names, places or people, zero dependencies outside `camera/` (`tests/circles.py`: `camera needs nobody`), and all existing `boom.gd`, `shoulder.gd` and `sight.gd` callers untouched:
+
+- `addons/anka_world/camera/view.gd`:
+  - **Modes as data:** built-in `"walk"`, `"fight"`, `"ride"`, `"drive"`, `"aim"` and `"talk"` specs plus `add_mode()` / `mode_spec()` / `set_mode()`. Critically damped mode parameters (`distance`, `height`, `side`, `fov`, `down`, `eye_lift`, `tilt` and `arm_tilt` limits) transition smoothly without cuts, pitch snaps or FOV jumps, including when interrupted halfway.
+  - **Fighting (`"fight"`):** weighted focus between player and 1 or several opponents, oblique yaw scoring for silhouette separation, wall clearance and keeping all nearby foes in front of the lens, plus projected-point distance/FOV adaptation so player and multiple opponents stay framed even in narrow streets.
+  - **Riding and driving (`"ride"`, `"drive"`):** trails behind moving mounts/vehicles with heading-rate feedforward plus `turn_lead` so the camera looks into the turn rather than lagging behind it, widens distance/FOV gently with speed, and filters slope.
+  - **Aiming (`"aim"`):** over either shoulder (`set_shoulder()` / `swap_shoulder()`), probing shoulder offset inward via `_aim_shoulder_clearance()` so the aim ray (`aim_origin`, `aim_direction`, `aim_distance`) clears near corner walls instead of crossing them.
+  - **Talking (`"talk"`):** smooth handover into `staging/cinema.gd` (`Cinema.talk()` and scripted scenes, preserving internal shot cuts) and seamless take-back via wall-clamped cylindrical orbit interpolation (`_orbit_lerp`) so front-to-back returns arc around the player instead of passing through them; also supports standalone speaker framing without `cinema`.
+  - **Walls, ground, crowds, stairs and moving decks:** uses existing `camera/boom.gd` through a zero-allocation `_Clearance` adapter combining `sight.gd`/callables, ground height, bystander body/head exclusion and opponent eye exclusion, with hard non-penetration, bounded `wall_grace` (`0.08 s`) and gentle `boom.let_out`. Critically damped vertical focus smooths discrete stair risers; horizontal anchoring and `platform_velocity.y * dt` vertical advance eliminate lag and jitter on moving decks.
+  - **Input, `interface/keys.gd` and comfort:** per-device rates/multipliers for mouse, stick (`turn_from_keys()` reading `keys.way()` and `keys.stick_deadzone` via duck-typing) and touch, FOV turn scaling, `invert_x`/`invert_y`, and `manual_hold` so the player's hand always wins over auto-turns. `shake_scale`, `sway_scale` and `fov_scale` (`0..1`) scale shake/jolt/knock (including optional `fighting/eye.gd` `eye_fx` and `weapons/jolt.gd` `jolt_xform`), walk bob/turn roll, and FOV changes down to zero. Closed-form springs plus `MAX_SUBSTEP = 1/60 s` keep 20, 60 and 144 Hz aligned. Reads `subject.eyes()` and `-Z` facing (`docs/plans/one-person.md`).
+- `addons/anka_world/camera/face_light.gd`: opt-in `Node3D` (`enabled := false` by default) placing one weak shadowless short-throw `OmniLight3D` (`throw_range := 3.2 m`, `max_energy := 0.48`) on an isolated light layer (`1 << 21`) with `mark(node, on)` so only marked speaker faces take the light at night and walls/streets take none.
+- Considered and left out (documented in `addons/anka_world/camera/README.md`): Godot `SpringArm3D`, `Tween`, `CameraAttributes`, and MIT **Phantom Camera** (`ramokz/phantom-camera`).
+
+Checked headlessly in `tests/anka_camera.gd` (96 checks, wired into `tests/run.sh`) across two unlike invented settings — a narrow walled street with 1v1/1v3 swordfights, corner aiming, stairs, bystanders and a `Cinema.talk` conversation; and an open coast with hills, rider, car, moving ferry deck and custom `"lookout"` mode — alongside `tests/anka_craft.gd`, `tests/anka_staging.gd`, `tests/anka_scenes.gd`, `tests/anka_keys.gd` and `tests/circles.py`. All 14 hand-injected faults failed (straight-line cinema return, hard pitch clamp, instant distance cut, disabled aim near-wall clearance, disabled fight framing, inverted turn lead, auto-turn overriding manual input, ignored `fov_scale`, ignored `sway_scale`, disabled wall-grace pull-in, disabled bystander exclusion, disabled moving-deck compensation, Euler lerp frame-rate drift, and face light enabled by default). Headless cost on the shared Linux host (4 alternating turns × 600 steps at 60 Hz): baseline `shoulder.eye()` `135–197 µs/frame` vs `view.step()` walk `274–595 µs/frame` and 1v3 crowded fight `515–1,058 µs/frame`. **Unproven:** nobody has watched it in rendered motion or tested mouse/stick/touch feel on real hardware.
+
+Stays in *Veil* and *Novino*: *Veil*'s rifle/scope/first-person arms glue, screen-space shockwave shader pass, takedown closeup, title overlook and `veil_part` prop parting; *Novino*'s player wardrobe/actor dressing and shadow-only mesh wiring. Once switched, *Veil* can delete the third-person follow, brawl framing, riding pullback, shoulder aiming, standalone talk, input turn/invert/comfort plumbing and `_night_fill` from `game/player/view.gd` and `people/v25/camera.gd`; *Novino* can delete `game/place/faces.gd` and replace its `Shoulder` camera plumbing in `game/place/shoulder.gd` with `camera/view.gd`.
+## Street furniture and road signs for any country · 2 January 2027
+
+Moved general street-furniture placement, procedural sign atlas rendering and runtime MultiMesh drawing from *Wanderlust* (`feat/ocean-park`, `6834201bf4`) into Atum World with country rules as data:
+
+- `addons/anka_world/streets/furniture_standards/{vn,us,gb}.json`: data-driven country rule files for Vietnam (QCVN 41:2024/BGTVT, right-hand, km/h), the United States (FHWA MUTCD 11th Edition, right-hand, mph) and the United Kingdom (TSRGD 2016 / DfT Traffic Signs Manual, left-hand, mph), each number tagged `published`, `estimated` or `stand-in` with its source.
+- `tools/streets/signs.py` and `tools/streets/furniture.py`: reads OSM/Overture `map.osm` plus built `town.json`/`network.json`/`levels.bin`/`walls.bin`, places mapped furniture (`"source": "map"`), derives missing rule-mandated items (`"source": "derived"`: minor-junction give-way/stop, post-junction speed limits, one-way exit no-entry, crossing signs, street nameplates, bus stop poles/plaques, street lighting, hydrants, benches, bins, drainage), enforces clear lanes (`envelope.Way`), crossings/ramps, driveways, doors, minimum pedestrian width, no overlaps and unobstructed driver sightlines, counts and names every drop, and packs procedural signs into one lossless WebP atlas (`signs.bin`) using bundled SIL OFL 1.1 fonts (`assets/finish/common/fonts/`) or stroke-letter fallback.
+- `addons/anka_world/streets/furniture.gd` (with `Kit.hydrant`, LHT `arm_side` on `Kit.signal_post`, style-aware `Kit.post`, and `Spread.lay` `from_dist`/`block_side`/`slot_map`): one near mesh and one low-poly far silhouette mesh per kind in block MultiMeshes, single sign atlas (`plate.gdshader`), night lamp pools (`lamps.gd`), exact `footing` solids matching drawn obstacles, and opt-in breakaway knock-over via existing `roadside/furniture.gd` and `blow.gd`.
+- Tested in `tests/street_furniture.py` and `tests/anka_street_furniture.gd` (wired into `tests/run.sh`, plus `tests/circles.py`) on a dense right-hand old quarter (`vn`) and a wide left-hand boulevard with driveways (`gb`), plus `us` sign rules and 9 hand-injected faults seen failing. Verified visually in Metal Forward+ at walking height by day across VN, GB and US (catching and fixing an `oswald` `.notdef` ASCII subset bug and `GIVE WAY` inverted-triangle text margin). Cost on an invented 4x4 town (529 items, 84 signs, Apple M2): build `697–807 ms`, `+65` draw calls (`111 -> 176`), `+1.5–1.9 MB` VRAM, `+3.2–3.6 MB` static RAM.
+- Stays in places (*Wanderlust* / *Novino*): bespoke site hoardings, tower cranes, bus depots, beach huts/loungers and sports-court layouts until a second place shares them.
+
 ## Somebody who is hit may face -Z · 2 January 2027
 
 - `reacting/body.gd` takes the front of its character as a last argument, `Vector3.BACK` unless said. It decides two things: which way a walker turns, and whether the clip plays forwards. Old callers change nothing.
 - `tests/anka_reacting.gd` walks, pushes over and gets up both of its bodies with either front, and reads the drawn toes. Three faults seen failing: the turn left out (toes at -1.00), the direction of the clip left out (clip at -1.00), the model not turned under the character (toes at -0.99). Headless only. Novino's fighters turn with its next pin.
+## Feet, wrists, words, faces and everyday gestures · 2 January 2027
+
+Moved the engine halves of slices 2 and 3 of [One person for all games](docs/plans/one-person.md) from
+*Novino* (`6d14387a`) into Atum World, with zero game names, places, cast names or spoken languages in
+shared code:
+
+- `people/feet.gd` and `people/wrists.gd`: copied from *Novino* with only comment references updated.
+- `people/words.gd`: turns sound rows into deterministic mouth shapes, brow lift and head nod at any
+  moment `t`, separated from language spelling rules by a `reader(text)` callable and `pace` parameter.
+- `people/face.gd`: replaces parent/grandparent lookups with plain `says` and `talking` fields, makes
+  `near` (8 m) and `seen` (22 m) configurable settings, supports both bone-based (`LIDS`) and
+  shape-based (`LID_SHAPES`) eyelids, and skips mood shapes absent from a mesh.
+- `gestures/play.gd`: moves key playback and the 10 everyday gestures (`talk_a`, `talk_b`, `talk_c`,
+  `nod`, `shake_head`, `shrug`, `point`, `hands_up`, `sit_kerb`, `wave`) in source order and names,
+  and adds `add(rows)` (warning and preserving the existing entry on duplicate ids).
+- Parity against the *Novino* `6d14387a` originals on both made-up body sizes (0.8 and 1.1): largest
+  difference was `0.000000000000` m and `0.000000000000` basis across 75,600 bone checks (600 steps of
+  walk, kerb, turn, stand, wrist reach/shape/limit), `0.000000000000` across 400 speech moments (200 in
+  each language), `0.000000000000` across 240 face ticks, and `0.000000000000` across 4,835 gesture
+  pose key checks.
+- Checked in `tests/anka_person_contacts.gd` and `tests/anka_person_talk.gd` (wired into `tests/run.sh`,
+  plus `tests/circles.py`) across both sizes and two invented languages (`Kora` and `Veln`), at 20, 60
+  and 144 Hz. All 7 plan faults were injected by hand and seen failing: person transform instead of
+  figure (−0.0720 m / −0.0900 m backward shift at kerb edge), `feet.step()` before clip (0.1388–0.2547 m
+  slide and 0.1509 m kerb penetration), skipped `reset()` after jump (0.2105 m / 0.1258 m hip lag and
+  0.46–0.48 m stranded feet), swapped elbow sides (elbow X inverted to ∓0.8187), speech line advanced
+  twice per tick (mouth delta up to 0.9000 at 1.2 s), broken gesture keeping weight (weight 1.0000 and
+  hands 0.5787 m / 0.7950 m off idle after 0.5 s), and duplicate `add()` without warning.
+- Stays in *Novino*: Vietnamese and English text readers, cast name list, and story/prop/stall/fight/two-person
+  gestures (until a second game needs the same language pack or gesture set). Unproven here: game-side
+  *Novino* switch/pin, release-seven `heel`/`TRAY`/`HIGHER` additions, phone/WebGL frame timing, and
+  visual motion inspection.
 
 ## One visitor facing −Z · 2 January 2027
 
@@ -22,6 +179,28 @@ Sitting and boarding remain outside the new root because the actor can move itse
   old/new/new/old order, ranged from 74–90 µs before and 82–84 µs after. No clear difference.
 - No private collection, game pin, phone measurement or in-game motion review. The game-side test
   changes wait for the next pin as described in [the plan](docs/plans/one-person.md#slice-1-one-visitor).
+## Places as packages (`place.package.json` and `tools/play/place.py`) · 2 January 2027
+
+Places can now live in their own lightweight Git repositories (text data in Git, heavy built binaries in `store.py` packs, `CREDITS.md`, no storyline) and be mounted read-only into any number of games under `res://places/<id>/`, replacing ad-hoc unpacking into `game/data/`:
+
+- `tools/play/engine.py`: extracts shared Git pinning helpers (`normalize_repo`, `reader`, `check_ancestor`, `read_tree` batched via `git cat-file --batch`, `scan_files`, `diff_files`) while staying self-contained for standalone `<game>/engine.py` copies.
+- `tools/play/place.py`: `take`, `check`, `drop`, `list` over `place.package.json` (format 1) and `places.lock.json` (version 1). Uses `engine.py` for commit/origin/tree pinning and minimum Atum World ancestry checks (`atum.lock.json`), and `store.py` for verified pack downloads/unpacking. Mounts files read-only (`0444`/`0555`) inside writable directories (`0755`) — measured in Godot 4.7.2 so `--import` writes local `.import`/`.uid` sidecars and `.godot/imported/` cache with zero errors while `check` catches changed, missing, extra (including orphan `.import`), and symlinked files. Idempotent on repeat `take`, stages beside the target and rolls back atomically on failed downloads or interruptions, and refuses path escapes, symlinks, and overwriting unmanaged game directories.
+- Naming decision: the package manifest is named `place.package.json` rather than `place.json` so it never collides with `starter/place/game/data/place.json` (town geography/finish config read by `starter/`, `tools/streets/build.py` and `tools/finish/dress.py`) or Node's `package.json`.
+- `addons/anka_world/place.gd`: small zero-dependency loose helper (`root`, `path`, `manifest`, `merge`, `load_data`) for layering a game's own JSON overrides (locked doors, cast placement) over read-only `res://places/<id>/` data via RFC 7396 JSON Merge Patch without mutating base files.
+- Exports: `tools/play/package_mac.py` now targets named presets (`macOS`, `Web`), adds `--check PRESET [--notices FILE]` for Web export preflight and combined `NOTICES.txt` generation, and tracks custom `credits` paths declared in mounted `place.package.json` files; `starter/place/game/export_presets.cfg` adds `places/*.bin,places/*.txt`; `tools/play/web/{pack,serve}.mjs` handle `.txt` notices cleanly.
+- Docs: added format reference, measured Godot 4.7.2 import notes, "how to take a place" and "how to make a place package from an existing game" to [tools/play/README.md](tools/play/README.md), and a row in [PLAYBOOK.md](PLAYBOOK.md).
+
+Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py` and `starter.py`) across two unlike invented places (one with `store.py` packs + scene/texture/data, one text-only) in two unlike invented games at two different commits, plus real Godot 4.7.2 `--import`, `place.gd` overlays, real Mac `.app` export (`package_mac.py`), real Web export (`tools/play/web/{pack,publish}.mjs`), and four hand-injected faults (changed file, broken download, path with `..`, wrong engine) each confirmed failing.
+
+Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
+## Campaign, controls and web export review · 2 January 2027
+
+These fixes went into Atum World.
+
+- A repeatable reward gets a fresh token after a save, including saves from before the counter was stored. A newly current stop plays its start beat before a step that is already ready. Removing an interaction target wakes the waiting step, and a dead callback can no longer claim the nearest prompt.
+- Rebinding, resetting or loading controls keeps all four walking keys and D-pad directions usable. A guard reports a catch once per sustained hold.
+- The story walker checks the alternative that actually fired, the final blocking presentation and delayed results across saves. The checker intersects hour conditions and lets deadlines fire outside opening hours.
+- Web packs keep pieces in numerical order past 99. Repacking a lean export stops before deleting its only files. Downloads keep a complete chunk across a disconnect and stop retrying a repeated short response.
 
 ## The shader check reads `res://` · 2 January 2027
 
@@ -47,6 +226,43 @@ Checked in `tests/anka_regard.gd` (105 checks, wired into `tests/run.sh`) across
 Read through at the merge, and two faults mended, each seen failing first (now 107 checks): `next_open()` missed the end of a break in the middle of a shift and named the next morning, and a game that answered `meeting_ready` at once, as by `arrive()`, upset the loop that was telling it.
 
 Stays in *Veil* and *Novino*: their own relationship rule tables, localized dialogue/UI formatting of `next_step()` tokens, gift inventories and shops, actor spawning/navigation/seating, and game-specific romance/marriage/jealousy scenes.
+## Spatial acoustics in `audio/acoustics.gd` · 2 January 2027
+
+`addons/anka_world/audio/acoustics.gd` adds opt-in spatial acoustics through the existing `voices.gd`, `bed.gd`, `place_sound.gd` and `bank.gd`, completely off until a game creates an `Acoustics` instance and attaches it (existing callers and `tests/anka_audio.gd` remain unchanged, with no game names or scene nodes in shared code):
+
+- **Air-temperature arrival delay:** One-shot sounds farther than `delay_min_distance` (25 m) arrive after `distance / speed_of_sound(temperature_c, humidity)` using the same ideal-gas formula as `weapons/flight.gd`; close sounds play immediately; continuous `Bed`s and looping clips never delay-queue or alter pitch/seek when the listener moves (zero drift for long sounds).
+- **Walls, openings and ray budget:** Uses a game-supplied `ray(from, to)` callback (`bool` or Godot hit `Dictionary`, with optional `transmission`/`block`/`hardness`/`material`), probing bent diffracted paths around corners, through openings/arches and over low walls when the direct line is blocked. One per-frame `ray_budget` (default 16) is shared across all active voices, unprobed first then nearest and loudest first, with frame-rate-independent exponential smoothing (`occlusion_rate := 8.0`) and hysteresis across five graduated `AudioEffectLowPassFilter` buses (`20500` to `650 Hz`, because Godot's native `AudioStreamPlayer3D.attenuation_filter_cutoff_hz` is bypassed under `ATTENUATION_DISABLED`).
+- **Place echo:** Casts 9 round-robin listener rays (8 horizontal + 1 straight up) to estimate openness, ceiling height and surface hardness, blending smoothly across five presets (`field`, `yard`, `street`, `arcade`, `room`) on Godot's native `AudioEffectReverb` with slow smoothing (`reverb_rate := 1.2`) and a capped predelay slew (`reverb_predelay_slew := 12.0` ms/s) to prevent pumping, disabling the effect when dry. Also provides `configure_reverb_area()` to wire Godot's native `Area3D` reverb zones and leaves panning and Doppler to Godot's native `AudioStreamPlayer3D`.
+- **Close blast response with comfort toggle:** Arriving sounds above `blast_threshold_db` (96 dB(A)) — or explicit `blast()` — briefly duck (`blast_max_duck_db := 14.0` dB) and dull (`blast_min_cutoff_hz := 900.0` Hz) the air bus with exponential recovery and no tinnitus tone; setting `blast_effect = false` immediately clears and disables both.
+- **Guard and player agreement:** `stealth/senses.gd` now shares `Acoustics.WALL_ATTENUATION`, `is_clear()`, `wall_reach_factor()`, `probe_occlusion()` and `travel_time()` (one-way `stealth -> audio` within the `Basics` layer, zero cycles in `tests/circles.py`). Passing `acoustics.occlusion_cfg()` to `Senses.hear_ray()` and `Senses.sound_delay()` makes guards and the player agree on walls, openings and air temperature.
+- **Web export degradation:** Under Godot's default web `Sample` playback (where bus effects are bypassed), `Acoustics` degrades quietly — keeping propagation delay, smooth wall level attenuation, voice-level blast ducking and ray budgeting while skipping reverb ray probing and filter buses (`capabilities()` reports active features). Setting `web_use_stream = true` opts acoustic voices into `AudioServer.PLAYBACK_TYPE_STREAM` for full bus DSP.
+
+Checked in `tests/anka_acoustics.gd` (102 checks, wired into `tests/run.sh`) on invented data in two unlike settings (a tight stone lane with an arch, side rooms, open field and far thunderclap; an open dock with timber sheds, courtyard quay, continuous ship's horn and moving listener) at 20, 60 and 144 Hz, with real offline mixes captured through `AudioEffectCapture` verifying RMS/peak levels and Goertzel 5400/260 Hz spectra, all 18 hand-injected faults caught, and 32-voice tick cost measured at median 0.41–0.67 ms / mean 0.43–0.94 ms / p95 0.63–2.23 ms at 60 Hz on the shared host. **Nobody has listened to it yet** — subjective tuning by ear remains to be judged. Steam Audio Godot bindings (Apache-2.0 SDK + MIT wrappers) and `spatial-audio-extended` (MIT) were evaluated and left out in `addons/anka_world/audio/README.md`.
+
+Read through at the merge, and one fault mended, seen failing first (now 105 checks): a player taken over by a sound that asks for no walls kept the muffling of the sound before it. Nobody has listened to any of it yet.
+
+Stays in *Veil*: its `cues.json` cue table, speech/barks/subtitles, watch beats, `town.gd` schedules/crowd/lamps/music moods and `world.indoors()` / `world.surface_at()` callbacks. Once switched, *Veil* can delete its duplicate delay queue (`_later`, `SPEED`), `behind_wall()` + `Blocked`/`BlockedVoices` buses, `_listen_to_walls()` + `ROOMS` + `Air` reverb loop, `stunned` tracking and `_evict_unused_streams()` from `sound/sound.gd`.
+## Screens of a story in `interface/` · 2 January 2027
+
+What a story game stops the world for now comes from `addons/anka_world/interface/`, with one look and for every way of playing. All of it shows data and sends signals. Nothing changes the state of a game.
+
+- `interface/screen.gd`: what the five below have in common, and the base for a game's own. A pile on which only the top one hears keys; the tree, the focus and the mouse are given back as they were, in whatever order the screens close; built anew from data when the size, the language, the device or the type changes, with the focus and the place in a list kept; insets of a notch; the two buttons of a gamepad that Godot binds to nothing.
+- `interface/choice.gd`: two to four answers, by number, arrows, mouse, finger or gamepad, with a limit of time and what happens then, and a reason at an answer that is shut.
+- `interface/story_card.gd`: cards of a mission, an act and a result, held or as a strip that goes by itself, one after another.
+- `interface/paper.gd`: letters, photographs, tickets and documents with pages, zoom and the same words as plain large text.
+- `interface/menu.gd`: title and pause menu as a shell with pages as data: rows, save slots through `interface/keep.gd`, credits and own screens. It asks before something is lost.
+- `interface/settings.gd` and `settings_screen.gd`: settings as rows of data with a standard set for picture, sound, words, motion, the hand and keys. What is kept is plain data, holds only what differs from the default and survives rows that come and go. What could make a screen unusable goes back by itself unless it is confirmed.
+- `interface/presenting.gd`: shows the presentation queue of `journey/line.gd` with these screens and the game's own scenes, without either module loading the other.
+- `interface/words.gd`: the one table of default words. A game's `loc.gd` overrides each of them by its key.
+- `interface/look.gd`: one theme for all of it from the colours and faces that are there already, the builders from the `kit.gd` of *Novino*, a measure for contrast, the size of letters and less movement. What was there is unchanged for who used it.
+
+Checked in `tests/anka_screens.gd` (in `tests/run.sh`) on two invented games, a French ice cream round by day and a Vietnamese weather station at night with letters at 150 %, with nothing but events of keys, mouse, fingers and gamepad. Every screen is measured at 1280x720, 2560x1080 and 844x390 with a notch, with the smallest and the largest letters: all within the safe part, buttons of at least 44 points, a contrast of at least 4.5, no word broken, every button brought into view. 49 faults put in by hand are each caught. With a display it also checks that a held mouse is given back. With `-- --pictures FOLDER` and a display it draws all of them.
+
+Not tried: a real gamepad, a real phone, a screen reader, writing from right to left.
+
+*Maaack's Menus Template* (MIT) was read and not taken: it is scenes, autoloads and a config file of its own, which the addon does without, and its settings write where a game cannot put them into its own save.
+
+Stays in *Novino* and *Veil*: their pages (outfits, arenas, chapters), which answers and cards exist and what follows from them, colours and faces, phone chats and other papers with a layout of their own, and the change of old saved settings.
 
 ## Gamepad, mouse and rebinding in `interface/keys.gd` · 2 January 2027
 

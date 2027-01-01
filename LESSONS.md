@@ -144,6 +144,14 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
   count everybody who was let in before, from every side. Count those too whose front has gone on and whose tail has not: one car on a side branch of 3 m closed a ring
   round a whole block.
 - **Give a recovery a run-up.** A reset beside the goal counted as an arrival on the wrong side of the road.
+- **Godot gives a gamepad arrows and nothing to choose with.** `ui_accept` is Enter and Space and `ui_cancel` is Escape, until a project adds the two buttons, so a menu can be walked through and not used. A test that sends the
+  action instead of the button never sees it. Send the events of a real device. `interface/screen.gd` takes both buttons itself.
+- **The first press of another device changes the screen.** The caps turn from Enter to A, the screen was built anew with them, and the button that was being pressed was gone before it was let go: the first press did nothing. Build
+  nothing anew while something is held down.
+- **A full rectangle is not one before it has a parent.** `set_anchors_preset(PRESET_FULL_RECT)` keeps the size a control has, so screens built in code stuck in the corner at no size, and no test of words or focus noticed. Use
+  `set_anchors_and_offsets_preset` after `add_child`, and look at a picture first.
+- **No function in a static variable.** A lambda that a `static var` of a script still held when the game ended broke the memory of Godot 4.7.2: every picture was there, and the run ended with "double free or corruption". A bare
+  script of ten lines does it too. Keep a value there, or empty it before `quit()`.
 
 ## Sound
 
@@ -621,3 +629,4 @@ a depth error. Keep newer mapped buildings if an older photograph shows open sky
 - **On Metal, making is free and giving back waits.** A uniform set, a texture that was bound in one, or the last hold on a font: whatever frees a texture makes that picture wait until the card has finished, 30 to 45 ms on an M2 at 30 pictures a second, be it one or a hundred. A local variable that went out of scope did it here. Hang empty pictures early and change only numbers later, keep what was used, and give it back at a cut. To find it, print where the time of each slow picture went (own steps, the engine's frame, the drawing) and delay one suspect by some pictures: the peak moves with the guilty one.
 - **Every size of a font is a texture.** Ninety names, each in the size that fits it, took 430 MB in letters, of which nobody saw anything because they were given back after a second. Four sizes and a scale look the same.
 - **Count retained sound bytes at entry and in use.** A packed bank held 26.44 MiB before lazy loading, then zero at entry and 6.25 MiB in a busy street. Check the identity of a live loop while evicting an idle effect and compare bytes after reload. A stopped player can still own its stream. Let the mixer drain before inspecting leaks. Bank savings alone predict neither whole-scene startup nor peak memory.
+- **A covered window is not drawn, and says nothing.** On macOS, with the window behind another or the display asleep, the game runs on and a picture of a viewport is black or an older one. 126 pictures looked finished by their number and were not. Call `RenderingServer.force_draw(false)` before taking one, and let the tool compare it with the empty place.

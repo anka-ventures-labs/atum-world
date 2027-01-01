@@ -198,6 +198,8 @@ before. Novino's `shore_people.gd` passes with and without the library.
 
 **Goal.** N `feet.gd` and `wrists.gd` live in the engine. Novino runs on them and looks exactly the same.
 
+**State.** The engine half is built. Both files and `tests/anka_person_contacts.gd` are here, equal to Novino `6d14387a` in every bone over 600 steps. Left: compare again with Novino's `main` after its release seven, then step 3 there.
+
 **Files.** New: `people/feet.gd`, `people/wrists.gd`, `tests/anka_person_contacts.gd`, one entry in `tests/run.sh`.
 In Novino: `feet.gd`, `wrists.gd`.
 
@@ -242,6 +244,8 @@ fight, and compare every bone. They must be equal. Then N `tests/test_actor.gd` 
 
 **Goal.** What makes Novino's people talk lives in the engine. Novino looks the same.
 
+**State.** The engine half is built. `people/words.gd`, `people/face.gd` and `gestures/play.gd` are here, equal to Novino `6d14387a`. Left: compare again after release seven (tray, table height), then Novino's half.
+
 **Files.** New: `people/words.gd`, `people/face.gd`, `gestures/play.gd`, `tests/anka_person_talk.gd`.
 In Novino: `people/words.gd`, `people/life.gd`, `gestures.gd`.
 
@@ -284,6 +288,23 @@ before and after, and Novino keeps only its languages and its own gestures.
 ### Slice 4: The step
 
 **Goal.** One person walks, stands, talks and holds things. Novino's scenes, strangers, guards and player run on it.
+
+**State.** The engine half is built against Novino `6d14387a`. Steps 4–6 remain. After release seven compare again, including the `carries` exception in `_gesture`, and switch the game after the engine pin.
+
+**What the code showed.** The figure from the library exposes `rig`, while the wardrobe wraps it as
+`skeleton`. Setup finds the single skeleton under either figure. Supply already fitted clips and put
+the configured `Face` directly under the figure so the controller can drive it last. Godot enables
+`_process` on first entry, so disable that clock on `ready` if the figure is still outside the tree.
+Key playback lives beside wrists in `people/gestures.gd`. The old `gestures/play.gd` extends it,
+keeping one table and no dependency back from people to gestures.
+
+The source matched the phase on a crowd change, but applying contacts at once moved a joint up to
+100.19 mm from the unplanted clip. Blending whole leg poses instead dragged a bearing shoe up to
+82 mm. Only after `goes_on`, `feet.step` takes a `joining` share to ease the hip and planted ankle
+heights over 0.14 s while anchoring immediately in XZ. Both test bodies stayed within 11.43 mm
+of the distant clip in the first picture and slid at most 1.72 mm during the change. The 600-step
+comparison covers ordinary movement. The handoff is tested separately against the clip.
+A frozen gesture also needs its clock back to fade when released, or `rest()` leaves it sitting forever.
 
 **Files.** `people/controller.gd`, `people/people.gd`, new `tests/anka_person_walk.gd`.
 In Novino: new `place/person.gd`, then `actor.gd`, `wardrobe.gd`, and the callers one after the other.
@@ -331,6 +352,24 @@ on the MacBook.
 ### Slice 5: Seats
 
 **Goal.** Somebody rides what moves. Novino's scooters use it first. Row 15 can start.
+
+**State.** The engine half is built against Novino `6d14387a` and Veil `b904774b`. Row 15 can
+supply the contacts now. Step 5 and the two game views still wait for Novino's next pin.
+
+**What the code showed.** The vehicle knows the fork turn and the springs. Its sheet does not
+give a world pose. Pass the already sprung transform and the local fork transform to
+`Seat.pose(sheet, at, bars)`. A yaw alone loses the bank, so `slope` carries pitch and roll
+after yaw. The figure moves under the host to line up the hips, as in Novino. Only the host
+moves the root. The sheet seeds both leg bends from Idle. A direct seat can instead name the
+knee poles, in the +Z figure like the elbows in V `people/ride.gd`.
+
+V names wrist joints. N puts the hollow of the hand at the bar, or against the other rider.
+`wrists.reach` uses the existing arm solve for the first case. The sheet's `grips` and
+`palms` select the second. Keep the head before the hands as in the shared step, so a gaze
+that turns the chest cannot move the grips. While changing seats, solve the on-foot share
+with its own contacts, resample the clip at the same instant and blend the two poses.
+At full weight the feet never query the road. Returning from full weight clears the old
+anchors and travel. Row 15 owns the clock for `w`, getting on and off and its own targets.
 
 **Files.** `people/controller.gd`, new `people/seat.gd` and `tests/anka_person_seat.gd`. In Novino: `astride.gd`.
 

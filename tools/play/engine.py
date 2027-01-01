@@ -26,6 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LOCK = HERE / "atum.lock.json"
 REPOSITORY = "https://github.com/anka-ventures-labs/atum-world"
+SHA_RE = re.compile(r"[0-9a-f]{40}")
 TREES = {
     "addons/anka_world": "game/addons/anka_world",
     "tools": "atum/tools",
@@ -45,47 +46,133 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def held(trees):
-    # Everything that lies where the engine's copy belongs. Godot, Python and npm add files of their own.
+def normalize_repo(url):
+    return url.strip().removesuffix(".git").replace("git@github.com:", "https://github.com/")
+
+
+def scan_files(root, places, *, ignore_suffixes=(".uid", ".pyc", ".import"),
+               ignore_names=(".DS_Store",), ignore_parts=("node_modules", "__pycache__"),
+               sidecar_for=None):
+    """Hash plain files under `root` for each relative path in `places`. Refuses any symlink."""
     found = {}
-    for place in trees.values():
-        top = HERE / place
-        for path in ([top] if top.is_file() else top.rglob("*") if top.is_dir() else []):
+    root = Path(root)
+    for place in places:
+        parts = Path(place).parts if place and place != "." else ()
+        cur = root
+        for part in parts:
+            cur = cur / part
+            if cur.is_symlink():
+                raise Pin(f"{cur} is a link. The copy holds plain files only.")
+        top = root if not parts else cur
+        if not top.exists():
+            continue
+        items = [top] if top.is_file() else sorted(top.rglob("*")) if top.is_dir() else []
+        for path in items:
             if path.is_symlink():
                 raise Pin(f"{path} is a link. The copy holds plain files only.")
-            if path.is_file() and path.suffix not in (".uid", ".pyc", ".import") and path.name != ".DS_Store" and "node_modules" not in path.parts:
-                found[path.relative_to(HERE).as_posix()] = digest(path.read_bytes())
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root).as_posix()
+            if path.name in ignore_names or any(p in ignore_parts for p in path.relative_to(root).parts):
+                continue
+            if sidecar_for is not None:
+                if path.suffix in (".import", ".uid") and rel[:-len(path.suffix)] in sidecar_for:
+                    continue
+                if path.suffix == ".pyc":
+                    continue
+            elif path.suffix in ignore_suffixes:
+                continue
+            found[rel] = digest(path.read_bytes())
     return found
+
+
+def diff_files(expected, actual):
+    """Return (changed, missing, extra) relative paths between expected and actual sha256 maps."""
+    changed = sorted(k for k in expected.keys() & actual.keys() if expected[k] != actual[k])
+    missing = sorted(expected.keys() - actual.keys())
+    extra = sorted(actual.keys() - expected.keys())
+    return changed, missing, extra
+
+
+def held(trees):
+    # Everything that lies where the engine's copy belongs. Godot, Python and npm add files of their own.
+    return scan_files(HERE, trees.values())
 
 
 def verify():
     if not LOCK.is_file():
         raise Pin("No pin yet. Use update or candidate.")
     pin = json.loads(LOCK.read_text())
-    if pin.get("version") != 2 or not re.fullmatch("[0-9a-f]{40}", pin["commit"]):
+    if pin.get("version") != 2 or not SHA_RE.fullmatch(pin["commit"]):
         raise Pin("atum.lock.json is not a pin this tool can read.")
-    now = held(pin["trees"])
-    odd = sorted(k for k in now.keys() | pin["files"].keys() if now.get(k) != pin["files"].get(k))
+    changed, missing, extra = diff_files(pin["files"], held(pin["trees"]))
+    odd = sorted(changed + missing + extra)
     if odd:
         raise Pin("The engine's copy was changed: " + ", ".join(odd[:8]) + (" …" if len(odd) > 8 else "")
                   + "\nMake the change in Atum World and take a new pin.")
     return pin
 
 
-def reader(engine, commit, branch, repository):
-    def git(*args):
-        return subprocess.run(["git", "-C", str(engine), *args], check=True, capture_output=True).stdout
-    if not re.fullmatch("[0-9a-f]{40}", commit):
+def reader(engine, commit, branch=None, repository=None):
+    def git(*args, stdin=None):
+        return subprocess.run(["git", "-C", str(engine), *args], input=stdin, check=True, capture_output=True).stdout
+    if not SHA_RE.fullmatch(commit):
         raise Pin("Give the full commit.")
-    url = git("remote", "get-url", "origin").decode().strip().removesuffix(".git")
-    if url.replace("git@github.com:", "https://github.com/") != repository:
-        raise Pin(f"{engine} is a clone of {url}, not of {repository}")
+    if repository:
+        try:
+            url = normalize_repo(git("remote", "get-url", "origin").decode())
+        except subprocess.CalledProcessError:
+            raise Pin(f"{engine} has no origin remote matching {repository}")
+        if url != repository:
+            raise Pin(f"{engine} is a clone of {url}, not of {repository}")
+    if subprocess.run(["git", "-C", str(engine), "cat-file", "-e", commit + "^{commit}"],
+                      capture_output=True).returncode:
+        raise Pin(f"{engine} has not got {commit[:7]} yet: git -C {engine} fetch origin")
     if branch:
         git("check-ref-format", "refs/heads/" + branch)
     if branch and subprocess.run(["git", "-C", str(engine), "merge-base", "--is-ancestor", commit,
                        "refs/remotes/origin/" + branch], capture_output=True).returncode:
         raise Pin(f"{commit[:7]} is not on origin/{branch}. Push it, or fetch first.")
     return git
+
+
+def check_ancestor(repo, older, newer):
+    """True when `older` is an ancestor of (or equal to) `newer` in Git clone `repo`."""
+    if not SHA_RE.fullmatch(older) or not SHA_RE.fullmatch(newer):
+        raise Pin("Give the full commit.")
+    for sha in (older, newer):
+        if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", sha + "^{commit}"],
+                          capture_output=True).returncode:
+            raise Pin(f"{repo} has not got {sha[:7]} yet: git -C {repo} fetch origin")
+    return subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", older, newer],
+                          capture_output=True).returncode == 0
+
+
+def read_tree(git, commit, source):
+    """Read plain blobs from `source` in `commit`. Returns [(path, mode, bytes)]. Refuses links and unsafe paths."""
+    rows = [r for r in git("ls-tree", "-rz", commit, "--", source).decode().split("\0") if r]
+    if not rows:
+        raise Pin(f"{commit[:7]} has no {source}")
+    entries = []
+    for row in rows:
+        meta, name = row.split("\t", 1)
+        m = re.match(r"(100(?:644|755)) blob ([0-9a-f]{40})", meta)
+        parts = name.split("/")
+        if not m or not name or name.startswith("/") or "\\" in name or ".." in parts or ".git" in parts:
+            raise Pin(f"Refused {name}")
+        entries.append((name, m.group(1), m.group(2)))
+    raw = git("cat-file", "--batch", stdin=("".join(sha + "\n" for _, _, sha in entries)).encode())
+    pos, out = 0, []
+    for name, mode, sha in entries:
+        nl = raw.index(b"\n", pos)
+        header = raw[pos:nl].decode().split()
+        if len(header) != 3 or header[0] != sha or header[1] != "blob":
+            raise Pin(f"Unexpected git object for {name}")
+        size = int(header[2])
+        start = nl + 1
+        out.append((name, mode, raw[start:start + size]))
+        pos = start + size + 1
+    return out
 
 
 def beneath(source, sheet):
@@ -116,14 +203,8 @@ def take(engine, commit, branch, trees=None):
     while todo:
         source = todo.pop(0)
         place = trees[source]
-        rows = [r for r in git("ls-tree", "-rz", commit, "--", source).decode().split("\0") if r]
-        if not rows:
-            raise Pin(f"{commit[:7]} has no {source}")
-        for row in rows:
-            meta, name = row.split("\t")
-            if not re.match("100(644|755) blob ", meta) or ".." in name.split("/"):
-                raise Pin(f"Refused {name}")
-            files[place + name[len(source):]] = git("cat-file", "blob", meta.split()[2])
+        for name, _mode, data in read_tree(git, commit, source):
+            files[place + name[len(source):]] = data
         under = beneath(source, files.get(place + "/sheet.json"))
         if under:
             beside = beneath(place, files[place + "/sheet.json"])

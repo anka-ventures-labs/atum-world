@@ -71,6 +71,10 @@ for test in prints shutter story_shell keys; do
   grep -qi "^ANKA $test OK" "$log"
   if grep -q 'ERROR:' "$log"; then exit 1; fi
 done
+"${GODOT:-godot}" --headless --path . --script tests/anka_screens.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA SCREENS OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 if ! "${GODOT:-godot}" --headless --path . --quit-after 30 --script res://tests/smoke.gd -- "$work" >"$log" 2>&1; then
   cat "$log"; exit 1
 fi
@@ -174,6 +178,18 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --fixed-fps 60 --quit-after 1500 --script tests/anka_person.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PERSON OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_person_contacts.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PERSON CONTACTS OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_person_talk.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PERSON TALK OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_person_walk.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PERSON WALK OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_person_seat.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PERSON SEAT OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_gathering.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA GATHERING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
@@ -186,6 +202,7 @@ if grep -q "ERROR:" "$log"; then exit 1; fi
 if command -v node >/dev/null; then
   node tests/stream.mjs
   node tests/page.mjs
+  node tests/web_integrity.mjs
   node tests/web_speed.mjs
   node tests/web_phone.mjs
   node tests/web_phone_speed.mjs
@@ -305,7 +322,7 @@ for shot in window timber freight house stop convoy flight; do
 done
 fi
 if part things; then
-for case_id in spatial gameplay regard guards staging scenes steam; do
+for case_id in spatial gameplay regard guards staging scenes camera steam; do
   "${GODOT:-godot}" --headless --path . --quit-after 120 --script "tests/anka_$case_id.gd" >"$log" 2>&1 || { cat "$log"; exit 1; }
   cat "$log"
   grep -iq "^ANKA $case_id OK" "$log"
@@ -318,6 +335,10 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_audio.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA AUDIO OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 1500 --script tests/anka_acoustics.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA ACOUSTICS OK' "$log"
 if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 if python3 -c 'import numpy' 2>/dev/null; then
   python3 tests/sound_bank.py
@@ -586,6 +607,10 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d to
   "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_standing.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
   grep '^ANKA STANDING OK' "$log"
   if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  python3 tests/street_furniture.py "$work/street_furniture"
+  "${GODOT:-godot}" --headless --fixed-fps 60 --path . --quit-after 600 --script tests/anka_street_furniture.gd -- "$work/street_furniture" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA STREET FURNITURE OK' "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   python3 tests/bank.py "$work"
   "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_bank.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
   grep '^ANKA BANK OK' "$log"
@@ -741,6 +766,7 @@ fi
 fi
 if part light; then
 python3 tests/store.py
+python3 tests/place.py
 python3 tests/starter.py
 if [ -n "$light" ]; then
   wait "$light" || { light=; cat "$work/light.log"; exit 1; }

@@ -27,7 +27,7 @@ func near(at: Vector3, seated := false) -> Dictionary:
 	var least := INF
 	for id in rows.keys():
 		var row: Dictionary = rows[id]
-		if not row.at is Vector3 and not is_instance_valid(row.at):
+		if not row.does.is_valid() or (not row.at is Vector3 and not is_instance_valid(row.at)):
 			rows.erase(id)
 			continue
 		if row.car == "no" and seated or row.car == "only" and not seated: continue
