@@ -1,5 +1,15 @@
 # Change log
 
+## Bodies of towns and cars made beside the game · 1 January 2027
+
+**A block of a town that comes in no longer holds its picture.** `solid.gd` asked each new mesh for its triangles, which means to ask the graphics card, and that answers when it is through with the work it has. In a running game this took 20 to 40 ms a block, and sorting the triangles for Jolt 7 to 17 more. With an idle card it is a millisecond, so no test without a game around it ever showed it. `town.gd` now brings the triangles of joined blocks along from the thread that reads them, and the new `sorter.gd` has Jolt sort them on another thread. The town's share of a picture with a new block went from 29 to 36 ms to 1 to 2 ms, and `fill()` from 2.5 to 1.3 s.
+
+**The first car of a kind no longer does either.** It took 50 to 60 ms, 40 of them to ask the card for some fifty small parts. `hulls.prepare(folders)` reads all kinds from their files beside the game. Without it everything is as before.
+
+**What a game may have to know:** the body of a joined block comes into the world a few pictures after the block, one in each picture, the oldest first. `solid.whole()` says whether all are there, and `solid.finish()` waits for them. Kerbs of joined blocks had two bodies, one more from the copy that throws their shadow, and have one now. Towns that do not join their sections get their bodies at once, as before.
+
+New: `town.fill_near(at, metres)` and a second argument for `ahead()`, for a jump that has nothing to hide behind. Measured in a game with 27 kinds of cars and blocks of 256 m, on an M2. `tests/anka_bodies.gd` holds prepared bodies against those made at once, corner by corner, lets blocks and cars go while a thread is at work, and fails on the code before.
+
 ## Walking around fixed objects · 1 January 2027
 
 Atum World gained `Strollers.avoid_furniture` and `Footing.furniture_near()`. Walkers use the same circles and turned boxes as the town's feet and wheels. They choose a side before reaching a post, slow for a companion and walk back out of a blocked aisle. The option defaults to off. See the streets README and `tests/anka_pavement.gd`.
