@@ -31,7 +31,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | [regard](regard/README.md) | Standing, visits and gestures paced by shared history |
 | [roomlight](roomlight/README.md) | Light that was baked for a room |
 | [spatial](spatial/README.md) | Neighbours in the horizontal plane, safe arrivals and reach through open space |
-| [stealth](stealth/README.md) | How a search winds down and what an observer recognises |
+| [stealth](stealth/README.md) | Senses, guards, group hunts, disguise evaluation, zones, offences and pursuit cooling |
 | [walking](walking/README.md) | A body on foot, and its way round things |
 | [weather](weather/README.md) | Rain, and what it wets |
 
