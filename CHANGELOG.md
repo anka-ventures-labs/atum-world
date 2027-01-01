@@ -11,6 +11,7 @@ Added row 10 of the foundation backlog: `python3 starter/new.py my-game --story`
   - `addons/anka_world/interface/marks.gd`: optional `font` property matching `legend.gd` so marks draw Vietnamese and other scripts via `Look.PLAIN` (`tests/anka_story_shell.gd`).
 - **Proof:** `tests/starter.py` and `starter/story/tests/story.gd` verify clean headless boot with zero error or leak lines, `tools/story/check.py --strict` (0 errors, 0 warnings), `lab/walker.gd` across both choice branches, opening hours and mid-run save/restore, EN/VI parity, glyph coverage and live switching, synthetic keyboard and gamepad input plus key rebinding, and five hand-injected faults (missing word, impossible step, unreachable spot, forgotten choice on save, mission opening outside hours).
 - **Views:** 8 screenshots drawn on Mesa llvmpipe (`gl_compatibility` via `xvfb-run`) and inspected visually; caught and fixed back-to-back cinema speakers (switched `_cinema_actor` to `People.spawn()`), 1-character collapsed subtitle panel, lingering HUD hint under modal screens, and notice overlap under the short mission banner. Kept out of Git.
+
 ## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
 
 Read while merging rows 24 and 26. Each was seen failing first (`tests/anka_manoeuvre.gd`, now 90 checks):
