@@ -592,7 +592,7 @@ func _build_head(all: Control, inner: float) -> void:
 	top.add_child(out)
 	var there := SECTIONS.filter(_has)
 	var room := inner - (u(58) if low() else 0.0)
-	var row: Control
+	var row: Control = null
 	var named := ""
 	for names in ["all", "one", "none"]:
 		if row: row.free()

@@ -281,18 +281,17 @@ journal.closed.connect(func(): save.journal = journal.snapshot())
   On the map: drag, two fingers, wheel, + and −, W A S D, right stick and triggers.
 - **The game goes on behind it** with `holds = false`. Then call `refresh()` when something has changed.
 
-**Cost.** Only the rows near the window exist, never more than 40 of 300 in the test. Measured headless in Godot 4.7.2 on a computer with twelve threads that other builds were filling, nine times each, as least, middle and most:
+**Cost.** Only the rows near the window exist, never more than 40 of 300 in the test. Measured headless in Godot 4.7.2 on a computer with twelve threads, nine times each. First the least and the most in a quiet minute, then the most while other builds filled it:
 
 | | A handful of everything | 302 missions, 300 people, 300 papers, 300 lessons, 40 pins |
 | --- | --- | --- |
-| `open()` | 13, 24, 115 ms | 58, 64, 101 ms |
-| The first picture after it | 7, 14, 37 ms | 28, 40, 47 ms |
-| Another section | 16, 35, 147 ms | 26, 44, 67 ms |
-| One row on | 4, 6, 38 ms | up to 27, middle 10 ms |
-| A picture while nothing happens | 0.01 ms | 0.01 to 0.02 ms |
-| `news()` | 0.4 to 2.7 ms | 26 to 32 ms |
+| `open()` | 7 to 9, 115 ms | 30 to 31, 101 ms |
+| The first picture after it | 4 to 5, 37 ms | 11 to 21, 47 ms |
+| Another section | 7 to 8, 147 ms | 16 to 17, 67 ms |
+| One row on | 3 to 4, 38 ms | 5, 27 ms |
+| A picture while nothing happens | 0.01, 0.03 ms | 0.01, 0.02 ms |
+| `news()` | 0.2 to 0.5, 2.7 ms | 15 to 17, 33 ms |
 
-In a quieter hour the large book opened in 28 to 49 ms and turned a section in 10 to 19.
 On a phone nobody has measured it. `news()` looks at everything that was handed over, so call it when something happens and not in every picture.
 
 **Limits.**
