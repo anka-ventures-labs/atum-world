@@ -320,6 +320,13 @@ uniform sampler2DArray anka_front_stands : source_color, filter_linear_mipmap, r
 uniform float anka_front_goods_kinds = 0.0;
 // Trades where people sit and eat, a bit for each: tables in place of shelves in the middle, and plain walls at the sides.
 uniform int anka_front_eats = 0;
+// Whole rooms and guests are two more pictures, and the simple renderer, which is the browser's, has no place left for them. The word is in every program from the start, also in those that a place
+// makes of this text: whoever gave a wall another shader once the pictures are read would throw away what the place wrote, and make one more program while somebody plays.
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+#ifndef ANKA_PLAIN
+#include "../fronts/rooms.gdshaderinc"
+#endif
+#endif
 
 // Plain enough for tools/finish to work out as well, which sets tables before the shop that sells coffee.
 int anka_row(float seed) { return int(fract(seed * 3.0) * anka_front_word_rows * 0.9999); }

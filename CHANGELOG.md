@@ -1,5 +1,9 @@
 # Change log
 
+## Walls keep the program that a place gave them · 1 January 2027
+
+Went into Atum World. An earlier step of this batch gave panes and far strips another shader when the room pictures were read. A place that writes its own lines into the front shaders (by extending `fronts.gd` and setting them in `_tables()`) lost all of them on those walls without a warning, and the programs were compiled twice. The renderer now decides inside the shader, so no program changes after `setup()`. A test of such a place and pictures of its shops by day and night show it.
+
 ## Door fixture in the full vehicle suite · 1 January 2027
 
 Went into Atum World. The earlier panel fixture also calls its points `cloud`. Qualifying the sampling function as `wrap.cloud` keeps both cases independent. The complete vehicle tools script passed, including traced lighting and door reflections.
@@ -14,7 +18,7 @@ Went into Atum World. The asset audit reads both planting recipes and compares e
 
 ## Shop windows within the browser texture limit · 1 January 2027
 
-Went into Atum World. The base front shaders stay within eleven textures. Native fronts add the room and guest arrays only to the two programs that draw shop interiors when the room pack loads. Web builds use the existing simpler trades. The shader checks passed, and `anka_fronts.gd` verified the combined and split walls, their room uniforms, light and paint on 20 houses.
+Went into Atum World. The simple renderer, which is the browser's, has room for eleven textures in a front. Whole rooms and guests are two more, so its programs leave them out (`fronts/rooms.gdshaderinc`) and its shops show the simpler trades. The full renderer keeps both in the program from the start, and `goods()` and `guests()` only hand over pictures. `tests/shader_pictures.py` counts what the simple renderer reads, and checks that the full one still has rooms and guests. `anka_fronts.gd` checks the combined and split walls, their light and paint, and that opening the shops leaves every wall the program it had.
 
 ## Two distant cars and the door reflection trial · 1 January 2027
 
