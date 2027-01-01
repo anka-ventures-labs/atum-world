@@ -57,6 +57,9 @@ The general parts of *Veil*'s phone speed work (`b904774`, PR #14) are now in `t
 Checked in `tests/web_phone_speed.mjs` (state/draw equivalence on a recorded 554-call GL sequence with 381 calls saved, honest parallel broken-shader reporting, strict switch, lost/restored context, `ahead.js` coexistence, and horizon rebuild throttling) and `tests/anka_phone_display.gd` (37 checks across two unlike invented games), with 16 hand-injected faults all caught. Measured on an invented 400-mesh Godot 4.7.2 Web export in headless Chrome 159 (Metal/ANGLE, 4× CPU throttle, uncapped vsync, 3 alternating turns): 4,104–4,106 redundant GL calls skipped/frame, 228 boot shader stalls skipped, uncapped mean frame time 8.17–14.96 ms OFF vs 6.65–13.74 ms ON (wide Mac host noise; real iPhone measurements still needed), and verified live broken-shader detection in Chrome 159.
 
 Stays in *Veil*: its scene/set shader list and face/dress asset preloads in `game/web_warm.gd` (which can delegate its quad/light stage to `Rehearsal.materials`), its world/crowd/fight bindings for `display/ladder.gd`, and its gameplay/tree/rock occlusion wiring in `world/`.
+## One person · 2 January 2027
+
+Atum World gained a [migration plan](docs/plans/one-person.md) for a shared person controller, with the facing conversions, compatibility steps and tests for each switch.
 
 ## Missions as data and coded step host · 1 January 2027
 
