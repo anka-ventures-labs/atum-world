@@ -863,7 +863,8 @@ func settings_page(game) -> void:
 	lit(one, of)
 	# By keys: into the rows and along a slide.
 	await key(KEY_RIGHT)
-	await key(KEY_TAB) if not one.focused().begins_with("volume") else await frames(1)
+	if one.focused().begins_with("volume"): await frames(1)
+	else: await key(KEY_TAB)
 	one.part("volume.Sea").grab_focus()
 	await key(KEY_LEFT)
 	await key(KEY_LEFT)

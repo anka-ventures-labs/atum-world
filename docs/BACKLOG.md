@@ -80,7 +80,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 32 | Mirasa, 526 behind | open, after 1 |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
 | 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Touch controls are `interface/touch.gd`, from Veil's `ui/touch.gd`, without its reading of Veil's game. Left: buttons that a player moves, and a hand on a real phone | here. Veil switches |
-| 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | building |
+| 35 | Linting, drawing without a screen, a list of the modules that a game uses for its export, `engine.py` with a light check, offline `store.py`: `tools/play/`. Left: the two packages for drawing on the hosted machines (`xvfb`, `mesa-vulkan-drivers`) | here. Veil, Novino and Mirasa delete theirs |
 
 ## Last: does the foundation cover it?
 

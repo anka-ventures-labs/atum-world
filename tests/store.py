@@ -255,4 +255,132 @@ with tempfile.TemporaryDirectory() as t:
     (here / "data/one/a\\b").write_text("x")
     refused("no path", "put", book, "one", "data/one")
     assert book.read_text() == before and not list(shelf.glob(".coming*")) and not list(here.glob(".coming*")), "half a pack was listed"
-print("PASS a store: there and back, other states, damage, lies and links")
+
+    # --- Offline, local cache, and mirror (folder or https:// address) ---
+    import urllib.error
+    import urllib.request
+
+    offline_src, offline_dst = t / "off_src", t / "off_dst"
+    mirror_dir, empty_mirror, cache_dir, empty_store = t / "mirror_dir", t / "empty_mirror", t / "cache_dir", t / "empty_store"
+    for d in (offline_src / "data/pack", offline_dst, mirror_dir, empty_mirror, cache_dir, empty_store):
+        d.mkdir(parents=True)
+    payload = b"offline-mirror-bytes-" * 1000
+    (offline_src / "data/pack/a.bin").write_bytes(payload)
+    off_book = offline_src / "store.json"
+    os.environ.pop("ATUM_STORE", None)
+    os.environ.pop("ATUM_STORE_MIRROR", None)
+    os.environ.pop("ATUM_STORE_CACHE", None)
+    os.environ.pop("ATUM_OFFLINE", None)
+    assert say("put", off_book, "asset", "data/pack", "--store", mirror_dir)[0] == 0
+    off_pack = json.loads(off_book.read_text())["packs"]["asset"]
+    pack_bytes = (mirror_dir / off_pack["file"]).read_bytes()
+
+    dst_book = offline_dst / "store.json"
+    book_with_url = json.loads(off_book.read_text())
+    book_with_url["store"] = "https://store.example.invalid/packs"
+    dst_book.write_text(json.dumps(book_with_url, indent=1) + "\n")
+
+    # 1. Offline works from a local mirror folder with no network access.
+    real_urlopen = urllib.request.urlopen
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("network was called in offline mode")
+
+    urllib.request.urlopen = no_network
+    try:
+        assert say("get", dst_book, "--offline", "--mirror", mirror_dir, "--cache", cache_dir)[0] == 0
+        assert (offline_dst / "data/pack/a.bin").read_bytes() == payload
+        assert (cache_dir / off_pack["file"]).is_file(), "cache was not populated"
+        # Already unpacked on the machine: --offline succeeds even with no mirror and empty cache.
+        assert say("get", dst_book, "--offline", "--cache", t / "blank_cache") == (0, "asset: there\n")
+        # Delete unpacked file -> --offline brings it back from local cache alone.
+        (offline_dst / "data/pack/a.bin").unlink()
+        assert say("get", dst_book, "--offline", "--cache", cache_dir)[1] == "asset: 1 files brought\n"
+        assert (offline_dst / "data/pack/a.bin").read_bytes() == payload
+        # Offline with file missing from cache and local mirror -> clear error naming what was checked.
+        (offline_dst / "data/pack/a.bin").unlink()
+        refused("not on this machine", "get", dst_book, "--offline", "--mirror", empty_mirror, "--cache", t / "blank_cache")
+        refused("--offline forbids network", "get", dst_book, "--offline", "--mirror", empty_mirror, "--cache", t / "blank_cache")
+        # Fault: wrong hash in local mirror folder MUST fail even when a valid store exists!
+        bad_mirror = t / "bad_mirror"
+        bad_mirror.mkdir()
+        (bad_mirror / off_pack["file"]).write_bytes(pack_bytes[:-1] + bytes([pack_bytes[-1] ^ 0xFF]))
+        refused("not the file of the list", "get", dst_book, "--mirror", bad_mirror, "--store", mirror_dir, "--cache", t / "blank_cache")
+        assert not (offline_dst / "data/pack/a.bin").exists()
+        # Fault: wrong hash in local cache MUST fail!
+        bad_cache = t / "bad_cache"
+        bad_cache.mkdir()
+        (bad_cache / off_pack["file"]).write_bytes(pack_bytes[:-1] + bytes([pack_bytes[-1] ^ 0x55]))
+        refused("not the file of the list", "get", dst_book, "--offline", "--cache", bad_cache)
+    finally:
+        urllib.request.urlopen = real_urlopen
+
+    # 2. Mirror https:// address (and fallback + wrong hash + missing from both).
+    class FakeReply(io.BytesIO):
+        def __init__(self, url, data):
+            super().__init__(data)
+            self._url = url
+
+        def geturl(self):
+            return self._url
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.close()
+
+    remote_files = {}
+
+    def fake_urlopen(req, timeout=60):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        if url in remote_files:
+            return FakeReply(url, remote_files[url])
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    urllib.request.urlopen = fake_urlopen
+    try:
+        mirror_url = "https://mirror.example.invalid/packs"
+        store_url = "https://store.example.invalid/packs"
+        # Plain http:// mirror is refused.
+        refused("must use https://", "get", dst_book, "--mirror", "http://mirror.example.invalid/packs", "--cache", t / "blank_cache")
+        # Missing from both mirror and store -> clear message naming both.
+        try:
+            say("get", dst_book, "--mirror", mirror_url, "--cache", t / "blank_cache")
+        except store.Trouble as err:
+            msg = str(err)
+            assert "mirror.example.invalid" in msg and "store.example.invalid" in msg, msg
+        else:
+            raise AssertionError("missing from both mirror and store was not refused")
+        # Fault: wrong hash on https:// mirror MUST fail even if origin store has good bytes!
+        remote_files[f"{mirror_url}/{off_pack['file']}"] = pack_bytes[:-1] + bytes([pack_bytes[-1] ^ 0xAA])
+        remote_files[f"{store_url}/{off_pack['file']}"] = pack_bytes
+        refused("not the file of the list", "get", dst_book, "--mirror", mirror_url, "--cache", t / "blank_cache")
+        # Valid https:// mirror serves pack and populates cache for later offline use.
+        remote_files[f"{mirror_url}/{off_pack['file']}"] = pack_bytes
+        del remote_files[f"{store_url}/{off_pack['file']}"]
+        net_cache = t / "net_cache"
+        assert say("get", dst_book, "--mirror", mirror_url, "--cache", net_cache)[1] == "asset: 1 files brought\n"
+        assert (offline_dst / "data/pack/a.bin").read_bytes() == payload
+        assert (net_cache / off_pack["file"]).is_file()
+        # 404 on mirror falls back cleanly to store.
+        (offline_dst / "data/pack/a.bin").unlink()
+        del remote_files[f"{mirror_url}/{off_pack['file']}"]
+        remote_files[f"{store_url}/{off_pack['file']}"] = pack_bytes
+        assert say("get", dst_book, "--mirror", mirror_url, "--cache", t / "blank_cache2")[1] == "asset: 1 files brought\n"
+        assert (offline_dst / "data/pack/a.bin").read_bytes() == payload
+    finally:
+        urllib.request.urlopen = real_urlopen
+
+    # Now verify offline succeeds using net_cache populated by the https:// mirror run above.
+    (offline_dst / "data/pack/a.bin").unlink()
+    os.environ["ATUM_OFFLINE"] = "1"
+    os.environ["ATUM_STORE_CACHE"] = str(net_cache)
+    try:
+        assert say("get", dst_book)[1] == "asset: 1 files brought\n"
+        assert (offline_dst / "data/pack/a.bin").read_bytes() == payload
+    finally:
+        os.environ.pop("ATUM_OFFLINE", None)
+        os.environ.pop("ATUM_STORE_CACHE", None)
+
+print("PASS a store: there and back, other states, damage, lies, links, offline and mirrors")

@@ -65,7 +65,7 @@ func run() -> void:
 	stage.add_child(camera)
 	var moves := Moves.new(gun, {"lift": 50.0, "draw": 0.1, "drop": 0.2, "pull": 12.0} if args.size() < 3
 		else JSON.parse_string(FileAccess.get_file_as_string(args[2])).moves)
-	var previous: Image
+	var previous: Image = null
 	var eye := gun.find_child("Eye", true, false) as Node3D
 	for view in VIEWS.keys() + (["eye"] if eye else []):
 		if view == "eye":
