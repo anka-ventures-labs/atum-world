@@ -1,5 +1,19 @@
 # Change log
 
+## Story shell parts and Vietnamese/Latin-extended type · 1 January 2027
+
+Four small parts moved out of *Novino* and *Wanderlust* into `addons/anka_world/interface/`, generalised as data, together with matching Vietnamese and Latin-extended font cuts:
+
+- `interface/spots.gd` (from *Novino* `game/place/spots.gd`): one key, one label, one thing at a time where the player stands, with `Node3D` tracking, seated/walking filters and priority.
+- `interface/marks.gd` (folding in *Novino* `game/place/marks.gd`, including the two-degree behind-camera dead band from commit `691beb1`, backlog row 2a): opt-in `edges = true` arrows with vertical clamping when looking away from a goal ahead, order preservation, `taken` panel avoidance, `plate_of()` and static `beside()`. Callers that leave `edges` false and `taken` empty see unchanged behaviour.
+- `interface/loc.gd` (from *Novino* `game/place/loc.gd`): languages, table paths/folders, variable and money lists, per-language digit grouping, fixed key caps, player name pattern/default and `keep.gd` trouble keys all passed as config. Keeps the live `changed` signal and single-pass token rendering so inserted text and missing variables never become bindings.
+- `interface/lesson_card.gd` (from *Wanderlust* `places/bixby/game/story/lesson.gd`): the small optional key card, with `"Look"` and `"Hide tips"` as parameters with today's English words as default, refreshing when remapped keys or labels change.
+- `interface/look.gd`: Fontsource Vietnamese and Latin-extended cuts for Barlow, Barlow Condensed and Inter (193,984 bytes across ten `.res` resources made with `tools/fonts.gd`, credited with SHA-256 hashes in `interface/fonts/CREDITS.md`) attached as fallbacks, with `wght` variations applied to Inter fallbacks and `Look.add_fallback(font)` for games that bring another script. Latin text renders unchanged.
+
+Checked in `tests/anka_story_shell.gd` on invented data across two unlike settings (a bilingual Vietnamese/English town errand and an English/French coast walk), including all 134 composed and 132 decomposed Vietnamese letters in every `Look` font, real damaged `Keep` saves, the two-degree behind-camera dead band, and 19 hand-injected faults (each caught).
+
+Stays in *Novino* and *Wanderlust*: their own language tables, currency/grouping rules, name patterns, `Keep` message keys and lesson schedules, because those belong to each game's language and story.
+
 ## One foundation again · 1 January 2027
 
 - `integrate/ocean-park`, the engine that *Novino* plays on, comes into `main`: `fighting`, `staging`, `stealth`, `regard`, `spatial`, `finish`, `paving`, `lagoon`, scooters and their riders, people in crowds, shop goods, the VinFast fleet. The branch lives on, and what it gains later comes the same way in small merges. Nobody has to stop for it.
