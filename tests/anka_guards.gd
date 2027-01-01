@@ -771,6 +771,11 @@ func test_save_restore() -> void:
 
 	check(p1.level() == p2.level() and is_equal_approx(p1.state().left, p2.state().left), "restored pursuit matches countdown")
 	check(is_equal_approx(h1.clock, h2.clock) and h1.last_seen.distance_to(h2.last_seen) < 1e-4, "restored hunt matches clock and last_seen")
+	check(not h2.shot_line.is_empty() and h1.shot_line.sectors.size() == h2.shot_line.sectors.size(), "restored hunt preserves shot_line sectors")
+	var claim1 := h1.next_search_point("check_sync", Vector3.ZERO, cbs.floor)
+	var claim2 := h2.next_search_point("check_sync", Vector3.ZERO, cbs2.floor)
+	check(claim1.kind == claim2.kind and claim1.sector_index == claim2.sector_index and Vector3(claim1.at).distance_to(claim2.at) < 1e-3,
+		"restored hunt assigns identical next search sector")
 	for pair in [[g_chase, g2_chase, "chase"], [g_search, g2_search, "search"], [g_lure, g2_lure, "lure"]]:
 		var a: Guard = pair[0]
 		var b: Guard = pair[1]

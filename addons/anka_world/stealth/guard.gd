@@ -617,18 +617,10 @@ func _tick_return(dt: float) -> void:
 func _move_toward(dt: float, goal: Vector3, speed: float) -> void:
 	_goal = goal
 	if is_mounted():
-		var allow_key := str(vehicle.get("allow_zone_key", "allow_vehicle"))
 		var dismount_d := float(vehicle.get("dismount_distance", 10.0))
-		var g_zone := _query_zone(goal, -1.0)
 		var active_state := mode == State.CHASE or mode == State.SEARCH or mode == State.INVESTIGATE
 		if active_state and _flat_dist(pos, goal) <= dismount_d:
 			dismount("close_to_target")
-		elif not g_zone.is_empty() and not bool(g_zone.get(allow_key, true)):
-			# Drive up to the boundary, then dismount before entering the forbidden zone.
-			var probe := pos.move_toward(goal, maxf(1.5, speed * dt * 2.0))
-			var p_zone := _query_zone(probe, -1.0)
-			if not p_zone.is_empty() and not bool(p_zone.get(allow_key, true)):
-				dismount("zone_forbids_vehicle")
 	var move_speed := float(vehicle.get("speed", _speed("vehicle"))) if is_mounted() else speed
 	_active_speed = move_speed
 	_ensure_path(goal)
@@ -652,11 +644,9 @@ func _move_toward(dt: float, goal: Vector3, speed: float) -> void:
 		var dir := delta / dist
 		var step := minf(remaining, dist)
 		var desired := pos + dir * step
-		if is_mounted():
-			var nz := _query_zone(desired, -1.0)
-			if not nz.is_empty() and not bool(nz.get(allow_key_v, true)):
-				dismount("zone_forbids_vehicle")
-				break
+		if is_mounted() and _vehicle_zone_forbids(desired, dir, allow_key_v):
+			dismount("zone_forbids_vehicle")
+			break
 		var before := pos
 		var stepped := _apply_step(desired, dir, move_speed, step / maxf(0.001, move_speed), floor_cb, move_cb)
 		pos = stepped.pos
@@ -872,6 +862,15 @@ func _turn_toward_point(dt: float, at: Vector3) -> void:
 func _turn_toward_yaw(dt: float, want: float) -> void:
 	var rate := float(config.get("turn_rate", 6.0))
 	yaw = lerp_angle(yaw, want, 1.0 - exp(-rate * dt))
+
+
+func _vehicle_zone_forbids(at: Vector3, dir: Vector3, allow_key: String) -> bool:
+	var bumper := float(vehicle.get("bumper", 1.5))
+	for pt in [at, at + dir * bumper]:
+		var z := _query_zone(pt, -1.0)
+		if not z.is_empty() and not bool(z.get(allow_key, true)):
+			return true
+	return false
 
 
 func _query_zone(at: Vector3, hour: float) -> Dictionary:
