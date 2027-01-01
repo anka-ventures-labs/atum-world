@@ -426,3 +426,10 @@ func look_vietnamese_and_fallback() -> void:
 	check(Look.TITLE.fallbacks.has(extra) and Look.PLAIN.fallbacks.has(extra), "fonts: add_fallback reaches base faces")
 	check(Look.inter(540).fallbacks.has(extra), "fonts: add_fallback reaches cached inter face")
 	check(Look.inter(610).fallbacks.has(extra), "fonts: add_fallback reaches future inter face")
+
+	# Marks accepts a custom font (such as Look.PLAIN) so Vietnamese/Latin-extended marks measure and draw with it.
+	var vn_marks := Marks.new()
+	vn_marks.font = Look.PLAIN
+	var plate := vn_marks.plate_of({"p": Vector2(120, 80), "key": "E", "label": "Nói chuyện với Linh", "near": 1.0})
+	check(plate.size.x > 100.0 and vn_marks._face() == Look.PLAIN, "marks: custom font is used for measurement and drawing")
+	vn_marks.free()
