@@ -299,9 +299,11 @@ Key playback lives beside wrists in `people/gestures.gd`. The old `gestures/play
 keeping one table and no dependency back from people to gestures.
 
 The source matched the phase on a crowd change, but applying contacts at once moved a joint up to
-100.19 mm from the unplanted clip. Only after `goes_on`, track anchors immediately and blend the leg
-corrections in over 0.14 s. This trades exact contact during the transition for a first picture within
-11.43 mm on both test bodies. The 600-step comparison below covers ordinary movement, not this change.
+100.19 mm from the unplanted clip. Blending whole leg poses instead dragged a bearing shoe up to
+82 mm. Only after `goes_on`, `feet.step` takes a `joining` share to ease the hip and planted ankle
+heights over 0.14 s while anchoring immediately in XZ. Both test bodies stayed within 11.43 mm
+of the distant clip in the first picture and slid at most 1.72 mm during the change. The 600-step
+comparison covers ordinary movement. The handoff is tested separately against the clip.
 A frozen gesture also needs its clock back to fade when released, or `rest()` leaves it sitting forever.
 
 **Files.** `people/controller.gd`, `people/people.gd`, new `tests/anka_person_walk.gd`.

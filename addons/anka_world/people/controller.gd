@@ -244,25 +244,14 @@ func step(dt: float) -> void:
 		var ahead := place.basis.z.signed_angle_to(_velocity, Vector3.UP) if _velocity.length() > 0.05 else 0.0
 		how.merge({"gait": _gaits[player.current_animation], "phase": _shown(), "stretch": _stretch(), "way": wrapf(ahead * 2.0, -PI, PI) * 0.5})
 	if air: how.air = true
-	if _joining > 0.0: _join(dt, place, how)
-	else: feet.step(dt, place, floor_at, _velocity, how)
+	if _joining > 0.0:
+		how.joining = smoothstep(0.0, JOIN, _joining)
+		_joining -= dt
+	feet.step(dt, place, floor_at, _velocity, how)
 	_head(dt, keys)
 	_arms(dt, keys)
 	wrists.limit()
 	_face(dt)
-
-
-# The distant crowd shows the clip alone. Keep that first picture, then ease
-# in the leg corrections. Start tracking world anchors on the very first step.
-func _join(dt: float, place: Transform3D, how: Dictionary) -> void:
-	var before := {feet.hips: skeleton.get_bone_pose(feet.hips)}
-	for leg in feet.legs:
-		for bone in [leg.hip, leg.shin, leg.foot, leg.toe]: before[bone] = skeleton.get_bone_pose(bone)
-	feet.step(dt, place, floor_at, _velocity, how)
-	var share := smoothstep(0.0, JOIN, _joining)
-	for bone in before:
-		skeleton.set_bone_pose(bone, skeleton.get_bone_pose(bone).interpolate_with(before[bone], share))
-	_joining -= dt
 
 
 # --- going

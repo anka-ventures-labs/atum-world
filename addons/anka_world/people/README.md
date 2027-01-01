@@ -128,8 +128,8 @@ func move_person(at: Transform3D, dt: float) -> void:
   blinks and contacts. The controller advances a manual player. Leave visitors on `book.spawn`.
 - `floor_at(world_point)` gives world Y or `NAN`. Set `air` while jumping. Call `reset()` after a
   cut, including short ones. For a crowd change, call `goes_on(world_velocity, clip_fraction)`
-  at the last distant transform. The first picture follows the clip. Foot corrections ease in
-  over 0.14 s, so contacts can slip during the change. Use upright, unscaled roots on fixed ground.
+  at the last distant transform. The first picture follows the clip. The shoes anchor at once
+  and the hip and planted ankle heights settle over 0.14 s. Use upright, unscaled roots on fixed ground.
 - `look(world_point)` turns the head, `look(null)` releases it. `act("wave")` starts a gesture,
   `doing()` names it and `rest()` lets it go. Use `sits("sit_kerb", fraction)` for a held pose,
   `sits_at` for the height above the soles and `sits("")` to clear it. This is a gesture on fixed ground.
@@ -264,6 +264,7 @@ In the simple renderer (Compatibility, WebGL 2) each surface of a figure costs o
 shapes and cuts one garment to two bodies in different frames and units.
 `tests/anka_person_contacts.gd` checks `feet.gd` and `wrists.gd` from bone poses and skinned shoe vertices on both made-up body sizes across flat ground, a 0.15 m kerb, standing, turning, jumping, arm reach and wrist limits.
 `tests/anka_person_talk.gd` checks `words.gd`, `face.gd` (bone lids, shape lids, partial shapes, distances and timed moods) and `gestures/play.gd` with two invented languages.
+`tests/anka_person_walk.gd` checks travel, foot contact, crowd handoff, gestures and the final pose at draw time.
 `tests/person_maps.py` checks the maps on a drawn atlas. `tests/stand_person.py` and `tests/anka_visitors.gd` check who stands about, and `tests/anka_visitors_views.gd`, which needs a GPU, that nobody leaves their way
 between two recorded frames.
 `tests/anka_passes.gd` holds baked and merged meshes against their sources. Run it once more with a window and `--rendering-method gl_compatibility` for the pose at rest, which needs a graphics card.

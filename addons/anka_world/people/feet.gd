@@ -407,6 +407,7 @@ static func carries(row: Dictionary, phase: float) -> float:
 ##   stand                  two ankles in the space of the figure, level, in place of those of the clip
 ##   raised                 metres by which the hips were moved up from where the clip has them, which is no lifting of a foot
 ##   air                    true for somebody who jumps, hangs or flies: the feet are the clip's
+##   joining                remaining share of the distant clip, 1 on the first picture after changing over
 func step(dt: float, at: Transform3D, floor_at := Callable(), velocity := Vector3.ZERO, how := {}) -> void:
 	if dt <= 0.0 or legs.is_empty() or legs[0].toe < 0: return
 	var to_world := rig.global_transform
@@ -484,6 +485,14 @@ func step(dt: float, at: Transform3D, floor_at := Callable(), velocity := Vector
 		need = maxf(need, share * (d.y - sqrt(maxf(0.0, reach * reach - d.x * d.x - d.z * d.z))))
 	drop = clampf(need, maxf(0.0, drop - dt * 0.9), drop_most) if not fresh else clampf(need, 0.0, drop_most)
 	var moved := to_rig.basis * Vector3.UP * (_lag + sunk - drop)
+	# Ease only heights. Keep the planted shoe fixed in XZ, and clear the
+	# ground normally as soon as a foot starts to swing.
+	if how.has("joining"):
+		moved *= 1.0 - how.joining
+		for i in 2:
+			if not legs[i].down and how.joining < 1.0: continue
+			var clip := to_world * legs[i].ankle
+			shows[i][0].y = lerpf(shows[i][0].y, clip.y, how.joining)
 	var parent := rig.get_bone_parent(hips)
 	var up := rig.get_bone_global_pose(parent).basis.inverse() * moved if parent >= 0 else moved
 	rig.set_bone_pose_position(hips, rig.get_bone_pose_position(hips) + up)
