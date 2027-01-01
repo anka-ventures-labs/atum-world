@@ -124,7 +124,7 @@ Copy the pinned addon as described in the [README](README.md). The stable Godot 
 | System | Reuse | Supply per project |
 | --- | --- | --- |
 | Proximity and sight | XZ point and box queries, spawn visibility and interaction reach in `spatial` | IDs, physical rays, closed volumes and platform membership |
-| Pursuit, rest and relationships | `stealth/pursuit.gd`, `journey/rest.gd` and `regard/regard.gd` | Sighting facts, recovery prices, protected items, personal milestones and dialogue |
+| Stealth, guards, rest and relationships | `stealth/senses.gd`, `stealth/pursuit.gd`, `stealth/hunt.gd`, `stealth/guard.gd`, `journey/rest.gd` and `regard/regard.gd` | Zones, offences, outfits/passes, callbacks (`ray`, `floor`, `path`, `move`, `say`, `zones`, `noises`), barks, recovery prices, protected items, personal milestones and dialogue |
 | Lighting | Solar geometry, atmospheric scattering, sky tables, exposure and ambient response | Regional air, cloud registration, time and weather inputs |
 | Materials and environment | Surface response, canopy occlusion, foliage and ground shading | Local scans, palettes, material assignments, wear and placement |
 | Rooms and canopies | Bounced light, lamps by day and night, and an eye that adapts at the door | One record per building type: boxes of air, lamp positions and levels, surface colours |
