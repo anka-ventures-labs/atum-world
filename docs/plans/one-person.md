@@ -198,7 +198,7 @@ before. Novino's `shore_people.gd` passes with and without the library.
 
 **Goal.** N `feet.gd` and `wrists.gd` live in the engine. Novino runs on them and looks exactly the same.
 
-**State.** The engine half is built. Both files and `tests/anka_person_contacts.gd` are here, equal to Novino `6d14387a` in every bone over 600 steps. Left: compare again with Novino's `main` after its release seven, then step 3 there.
+**State.** The engine half is built. Both files and `tests/anka_person_contacts.gd` are here, equal to Novino `6d14387a` in every bone over 600 steps. Compared again with Novino's `main` after release seven (`8d5a8945`): `wrists.gd` had not changed, `feet.gd` had gained the rim of a thin heel, which is here now. Left: step 3 there.
 
 **Files.** New: `people/feet.gd`, `people/wrists.gd`, `tests/anka_person_contacts.gd`, one entry in `tests/run.sh`.
 In Novino: `feet.gd`, `wrists.gd`.
@@ -244,7 +244,7 @@ fight, and compare every bone. They must be equal. Then N `tests/test_actor.gd` 
 
 **Goal.** What makes Novino's people talk lives in the engine. Novino looks the same.
 
-**State.** The engine half is built. `people/words.gd`, `people/face.gd` and `gestures/play.gd` are here, equal to Novino `6d14387a`. Left: compare again after release seven (tray, table height), then Novino's half.
+**State.** The engine half is built. `people/words.gd`, `people/face.gd` and `gestures/play.gd` are here, equal to Novino `6d14387a`. Compared again after release seven (`8d5a8945`): the words had not changed, the height of the table is `table_at`, the tray is `serve()`. Left: Novino's half.
 
 **Files.** New: `people/words.gd`, `people/face.gd`, `gestures/play.gd`, `tests/anka_person_talk.gd`.
 In Novino: `people/words.gd`, `people/life.gd`, `gestures.gd`.
@@ -289,7 +289,7 @@ before and after, and Novino keeps only its languages and its own gestures.
 
 **Goal.** One person walks, stands, talks and holds things. Novino's scenes, strangers, guards and player run on it.
 
-**State.** The engine half is built against Novino `6d14387a`. Steps 4–6 remain. After release seven compare again, including the `carries` exception in `_gesture`, and switch the game after the engine pin.
+**State.** The engine half is built against Novino `6d14387a`. Steps 4–6 remain. Compared again after release seven (`8d5a8945`), with the `carries` exception. Novino is pinning the engine now and can switch after that.
 
 **What the code showed.** The figure from the library exposes `rig`, while the wardrobe wraps it as
 `skeleton`. Setup finds the single skeleton under either figure. Supply already fitted clips and put

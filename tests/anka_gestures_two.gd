@@ -145,7 +145,7 @@ func _test_one_person_rows() -> void:
 		var idle_hips := _bone_world(p.skeleton, "Hips").y
 
 		# Every required row exists, moves the body, and keeps wrists inside limits
-		for id in ["arms_crossed", "laugh", "hold_phone", "phone_call", "stool", "chair", "lean", "clap", "handshake", "fist_bump", "give", "take", "toss", "catch"]:
+		for id in ["arms_crossed", "laugh", "hold_phone", "phone_call", "stool", "chair", "lean", "clap", "tray", "handshake", "fist_bump", "give", "take", "toss", "catch"]:
 			p.reset()
 			p.sits_at = NAN
 			p.table_at = NAN
@@ -233,6 +233,33 @@ func _test_one_person_rows() -> void:
 			p.position.z -= 1.2 * DT
 			p.step(DT)
 		check(p.doing() == "test_carry_left", "carries:true gesture ended while walking")
+
+		# A tray lies level on both palms, standing and walking, and comes back into the hand without a jump
+		p.reset()
+		p.rest()
+		for _k in 40: p.step(DT)
+		var tray := Node3D.new()
+		p.serve(tray)
+		for tick in 120:
+			if tick >= 60: p.position.z -= 1.2 * DT
+			p.step(DT)
+			_check_wrists(m, "tray/%.1f" % size)
+			if tick < 20: continue
+			var middle := (p.skeleton.global_transform * m.palm_at("left") + p.skeleton.global_transform * m.palm_at("right")) * 0.5
+			var off := tray.global_position - middle
+			check(absf(off.y) < 0.004 and Vector2(off.x, off.z).length() < 0.035, "Tray lies %.1f mm off the palms" % (off.length() * 1000.0))
+			check(tray.global_basis.y.angle_to(Vector3.UP) < 0.001, "Tray tilts by %.3f rad" % tray.global_basis.y.angle_to(Vector3.UP))
+			for side in ["left", "right"]:
+				var flat_on: float = (p.skeleton.global_transform * m.palm_at(side)).y - tray.global_position.y
+				check(absf(flat_on) < 0.02, "The %s palm is %.1f mm from the tray" % [side, flat_on * 1000.0])
+		check(p.doing() == "tray", "The tray went down by itself while walking")
+		p.rest()
+		for _k in 60:
+			var before_tray := tray.global_position
+			p.step(DT)
+			check(tray.global_position.distance_to(before_tray) < 0.06, "The tray jumps by %.3f m when it is let go" % tray.global_position.distance_to(before_tray))
+		check(not tray.top_level and p.release() == tray, "The tray is not in the hand after it was let go")
+		tray.free()
 		p.free()
 
 	room.free()

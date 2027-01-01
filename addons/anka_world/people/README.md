@@ -139,7 +139,8 @@ func move_person(at: Transform3D, dt: float) -> void:
   `sits_at` for seat height above the soles and `sits("")` to clear it. Optional `table_at`,
   `wall_at` and `wall_gap` (all `NAN` by default) pass caller-supplied table height and wall
   height/distance to `"table"` and `"wall"` gestures (`lean`, `stool`, `chair`). Gesture rows
-  marked `"carries": true` keep running while walking even when held indefinitely.
+  marked `"carries": true` keep running while walking even when held indefinitely. `serve(tray)` carries a
+  tray level on both palms, standing and walking, until `rest()`. It stays in the right hand afterwards.
 - For moods and speech, attach a configured [Face](face.gd) directly to the figure before setup.
   The controller takes over its clock. Set `talking` or supply `says` and advance the line yourself.
   Without a fitted face only simple blink and jaw shapes move. Set `poses = false` to run gesture

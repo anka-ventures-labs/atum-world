@@ -47,6 +47,7 @@ var seat := Callable()
 var perform := Callable()
 var speed := 0.0
 
+var _serves := false
 var _seated_share := 0.0
 var _standing := Transform3D.IDENTITY
 
@@ -153,6 +154,13 @@ func mood(id: String, seconds := 0.0, much := 1.0) -> void:
 ## Current facial mood id, or "neutral" when no fitted face is present.
 func feels() -> String:
 	return _life.feels() if _life else "neutral"
+
+
+## Carries a tray in front with both hands, level, standing and walking, until rest() or another gesture. Its origin is the middle of its underside.
+## It stays in the right hand afterwards: hold(null) or release() takes it away.
+func serve(tray: Node3D) -> void:
+	hold(tray)
+	act("tray", INF)
 
 
 ## Lets go of a gesture that is held.
@@ -312,7 +320,18 @@ func step(dt: float) -> void:
 	_held(dt)
 	if perform.is_valid(): perform.call(dt)
 	wrists.limit()
+	_level_tray()
 	_face(dt)
+
+
+# What is served lies level on both palms, however the arms had to reach.
+func _level_tray() -> void:
+	var share := 0.0
+	for one in _plays: if one.id == "tray": share = one.share()
+	if share <= 0.0 and not _serves: return
+	_serves = share > 0.0
+	var middle := figure.global_transform.orthonormalized().affine_inverse() * ((palm("left") + palm("right")) * 0.5)
+	lays(Transform3D(Basis.IDENTITY, middle + Vector3(0.0, 0.0, Gestures.TRAY_AHEAD)), share)
 
 
 func _on_foot(dt: float) -> void:

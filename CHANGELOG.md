@@ -1,5 +1,15 @@
 # Change log
 
+## Thin heels, and a tray on both hands · 2 January 2027
+
+Compared the shared person again with *Novino* after its release seven (`8d5a8945`, `game/place/feet.gd`, `gestures.gd`, `actor.gd`). Three things had changed. The height of a table was here already as `table_at`.
+
+- `people/feet.gd`: the rim of a heel thinner than two centimetres counts as sole, so that it does not stand inside the edge of a stair. Flat shoes and broad heels stay as they were.
+- `people/controller.gd`: `serve(tray)` carries a tray with both hands, standing and walking. Novino lays it at a fixed height. Here it lies on the palms, so that it also fits a short body, and it goes back into the right hand without a jump.
+- `tests/anka_person_contacts.gd` and `tests/anka_gestures_two.gd`, both body sizes. Five faults put in by hand are caught. Nobody has looked at it in a game yet.
+
+Everything went into Atum World. Novino drops its copies when it switches.
+
 ## Shared story game host (`addons/anka_world/story/`) · 2 January 2027
 
 Moved the story-game wiring out of `starter/story/game/main.gd` (788 lines -> 89 lines keeping only `--capture`) into a new top-layer module [addons/anka_world/story/](addons/anka_world/story/README.md) (`story_game.gd`, `screens.gd`, `cast.gd`, `saves.gd`), so a story game keeps only its data, place, custom player/steps or extra UI.

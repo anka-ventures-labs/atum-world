@@ -34,7 +34,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 8 | A journal with map, missions, people, papers, lessons | nobody has a clean one. Veil `ui/book.gd` shows what belongs in it | | Novino | here: `interface/journal.gd` |
 | 9 | The game plays itself in a test, and a checker reads the story | Veil `game_ways.gd`, `game_hours.gd`. Novino `play_missions.gd`, `check_story.py` | Spoilers and people in two places at once, which nobody checks yet | Novino, Veil | here |
 | 10 | `starter/new.py --story` with two sample missions | nobody | 2 to 9 | the next game | here: a playable story with title, talk, choice, papers, opening hours, saves and two languages. The story is data, 690 lines of wiring are still in the game: next row |
-| 10a | The wiring of a story game in the foundation: `starter/story/game/main.gd` becomes a module that a game extends, with the journal, touch buttons, moods and gestures beside each line, and nothing in it that names a task or a person of the sample | `starter/story/game/main.gd`, and what Veil's `game/` and Novino's `game/place/` do by hand | 8, 10 | the next game | building |
+| 10a | The wiring of a story game in the foundation: `starter/story/game/main.gd` becomes a module that a game extends, with the journal, touch buttons, moods and gestures beside each line, and nothing in it that names a task or a person of the sample | `starter/story/game/main.gd`, and what Veil's `game/` and Novino's `game/place/` do by hand | 8, 10 | the next game | here: `story/`, 89 lines are left in the sample. Building: how it looks on a phone and on a sharp screen |
 | 11 | `GAME_PLAYBOOK.md`, [pull request 133](https://github.com/anka-ventures-labs/atum-world/pull/133) | | Corrected to what 10 really does | | open |
 
 ## People
@@ -54,9 +54,9 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
-| 19 | Lakes and wet streets that mirror | Novino `water`, `shore`, `mirror`, `skyline` | Goes into `lagoon/` and `paving/`, as settings. Novino now changes our shaders by replacing text at run time (`mirror`, `shade`, `turf`, `shops`). When a line moves it warns and falls back to the plain look. Until then leave as they are: `void vertex() {`, the tests on `HAS_ROOMS && back != 3` and on `!glass && !inside`, and the line of `rule` in `fronts/shell.gdshader`, the lamp pools in `roadside/pool.gdshader`, and dull glass in the cell and shell shaders | Novino | open, after its lane on walls and night |
+| 19 | Lakes and wet streets that mirror | Novino `water`, `shore`, `mirror`, `skyline` | Goes into `lagoon/` and `paving/`, as settings. Novino now changes our shaders by replacing text at run time (`mirror`, `shade`, `turf`, `shops`). When a line moves it warns and falls back to the plain look. Until then leave as they are: `void vertex() {`, the tests on `HAS_ROOMS && back != 3` and on `!glass && !inside`, and the line of `rule` in `fronts/shell.gdshader`, the lamp pools in `roadside/pool.gdshader`, and dull glass in the cell and shell shaders | Novino | building |
 | 20 | Evening light of a city, shade in narrow streets, lamp halos, beams, spray, lawns | Novino `rig`, `air`, `shade`, `halo`, `beams`, `spray`, `turf` | Same | Novino | open, same |
-| 20a | Shop windows and walls seen from afar | Novino `shops.gd`, `walls.gd`, which extends `fronts.gd` | Settings of `fronts/` instead of changed shader text | Novino | open, same |
+| 20a | Shop windows and walls seen from afar | Novino `shops.gd`, `walls.gd`, which extends `fronts.gd` | Settings of `fronts/` instead of changed shader text | Novino | building, with 19 |
 | 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | here: `weather/sea_mist.gd`, `landscape/far_country.gd` |
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | here, off until a game asks. Nobody has listened to it |
 | 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | here: `tools/houses/far_blocks.py`, `architecture/blocks.gd` |
@@ -80,7 +80,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open. Nothing in the engine holds it up, `main` at 5766681f is the one to take. Veil finishes its films first |
 | 32 | Mirasa, 526 behind | building since 2 January 2027, on a branch, compared with what is live. Nothing is published |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
-| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Touch controls are `interface/touch.gd`, from Veil's `ui/touch.gd`, without its reading of Veil's game. Left: buttons that a player moves, and a hand on a real phone | here. Veil switches |
+| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Touch controls are `interface/touch.gd`, from Veil's `ui/touch.gd`, without its reading of Veil's game. Building: buttons that a player moves. Left: a hand on a real phone | here. Veil switches |
 | 35 | Linting, drawing without a screen, a list of the modules that a game uses for its export, `engine.py` with a light check, offline `store.py`: `tools/play/`. | here. Veil, Novino and Mirasa delete theirs |
 
 ## Last: does the foundation cover it?
