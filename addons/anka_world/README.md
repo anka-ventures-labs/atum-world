@@ -47,6 +47,7 @@ What stands, grows, moves or is met, each for itself.
 | [fronts](fronts/README.md) | Fronts and roofs for every building of a town |
 | [gestures](gestures/README.md) | What hands do beside driving, walking and sitting: a window, an arm on the sill |
 | [handling](handling/README.md) | Doors, curtains, taps, seats and small things to pick up |
+| [horses](horses/README.md) | Procedural horses, mules and oxen, riding, rider seat contacts, reins, carts and road companions |
 | [lagoon](lagoon/README.md) | Lakes, canals and pools with sloping shores |
 | [kerbside](kerbside/README.md) | Poles, wires, lamps, signs, bins and bridges beside the streets of a town, and its pavement |
 | [landscape](landscape/README.md) | Ground from a grid of heights, as far as one sees |
