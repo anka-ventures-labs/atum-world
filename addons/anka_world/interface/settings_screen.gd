@@ -86,12 +86,7 @@ func _build() -> void:
 	for one in settings.pages():
 		var button := entry("page." + one, say("ui.set." + one), "", false, show_page.bind(one), "Row")
 		if one == page:
-			# The page one is on is told by a line and by its weight, so not by a colour alone.
-			var here := Look.padded(Look.lift(), u(Look.corner * 0.6), u(16), u(10), Look.legible(Look.quiet, Look.lift(), 3.0))
-			here.border_width_left = roundi(u(2))
-			here.corner_radius_top_left = 0
-			here.corner_radius_bottom_left = 0
-			for state in ["normal", "hover"]: button.add_theme_stylebox_override(state, here)
+			here(button)
 			for label in button.find_children("*", "Label", true, false): label.add_theme_font_override("font", Look.inter(750))
 		for word in say("ui.set." + one).split(" "): widest = maxf(widest, Look.inter(750).get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, Look.points(18.5, unit())).x)
 		names.add_child(button)

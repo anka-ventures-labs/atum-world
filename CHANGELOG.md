@@ -1,5 +1,30 @@
 # Change log
 
+## A journal for stories · 2 January 2027
+
+Atum World gained [a journal](addons/anka_world/interface/README.md#the-journal), `interface/journal.gd`: a book that the player opens during a story, with missions, people, papers, a map and lessons. Row 8. Off until a game adds it.
+
+- Read: Veil `b904774bf96641cd735c638a4bce5ddfb75e11d7`, `ui/book.gd`, `ui/lesson_page.gd` and `ui/portrait.gd`, and Novino `6d14387a3fd987d353d53ddd926ccd06e0af8bed`, `game/ui` and `game/place/story.gd`. Taken over as ideas from Veil: a list beside one thing, one of the two
+  on a narrow screen, missions in the order now, open, done, the initials of somebody without a picture, papers that open as papers, a pin that leads to its mission. Novino has no book, but its story notes which papers were looked at and which moves were learnt: `found()` and `learnt()` read the same out of a line. Written anew, no names, words, colours or sizes of either.
+- New against Veil: marks for what is new and a plain table that remembers what was seen; a list of any length, of which only the rows near the window exist (`long_list.gd`); ways that nobody went are never told; letters at 150 %; upright phones; gamepad, keys and two fingers on the map.
+- `line.gd` is used as it is. It counts each step of an ended stop as done, also a way nobody took, so the journal listens and keeps its own record of what began.
+- `screen.gd` got `lay_over()`, one screen over another, and `here()`, the tab that is open, out of the menu and the settings, which now use them. `chart.gd` can be the large map of a book: `bare`, `north`, `aside`, `larger`, `extent()`, `pin_at()`. Without them it is the small
+  chart that it was. Quiet letters are now made readable on a row that has the light too: they had 4.48 to 1. `words.gd` has the English words and the tests French and Vietnamese ones.
+- `tests/anka_journal.gd`, in a harbour with a handful of everything and a desert race with three hundred of each: 169,352 checks. 300 pages on five screens, with letters at 100 and 150 %: nothing lies over anything, is cut off or leaves the safe area, no target is under 48 points, no words under 4.5 to 1.
+  Keys, gamepad, mouse, wheel, two fingers and a held stick in lists of three and three hundred.
+- 36 faults put in by hand, each seen failing. Spoilers: a stop or a step told before its turn, every step of an ended stop told, the record not saved, no record and every way counted, `when` not asked or held without a line, papers that only wait, a tab without anything in it.
+  Marks: gone at once, never gone, a change that is no news, a standing that is, unknown sections dropped, junk taken out of a save. Hands: a passing mouse that chooses, its own key that does not close it, a held key that does, back that leaves the book, a wheel that leaves the light behind or is pulled back,
+  the end of a list missed, a row freed under a finger, a stick with nothing to move. Map: made with every page, looked at beyond its ground, not centred on its pin. Lists: all rows at once, measured too late, heights forgotten. Looks: tabs measured too early, all names without room, the notch not asked, buttons of 40
+  points, "New" in a narrow row, quiet letters for a resting button only. Five went unseen at first, and the test was made better for each: it pointed at the row that was already chosen, asked only where a wheel ended, held a row that had the light as well, and moved the stick only on a narrow screen. The fifth found a
+  check in the journal that `keys.gd` already makes, which is gone.
+- Found by the test or the pictures in the first versions: tabs over each other, since words have no width before they are in the tree; End that stopped a few rows short; a list pulled back by the light after the wheel; rows that jumped when built anew; a fourth button of the map cut off on a phone; "New" that squeezed long names;
+  `see_all()` that left all marks; everything read twice on opening, which took half of the time.
+- 94 pictures of both games, drawn with OpenGL in software on Linux, each compared with the bare place. They are not in Git. Contact sheets were looked at: a calm sheet with the list at the left and one thing at the right, one of the two at a time on an upright phone and on a flat one at 150 %, names on the tabs as
+  far as there is room, Vietnamese marks whole, pins with their letters over a dark and a light map.
+- Cost, headless on a busy Linux computer: a book with 302 missions and 300 each of people, papers and lessons opens in 30 to 31 ms in a quiet minute and in up to 101 in a busy one, turns a section in 16 to 67 and costs 0.01 ms in a picture where nothing happens. No more than 40 rows exist.
+- Not proven: no real phone, thumb, gamepad, browser or screen reader, nothing from right to left, no game plays with it yet, and nobody else has reviewed it.
+- `lesson_card.gd` could not be used for the lessons: one width, one size of letters, and "Hide tips" on it. Veil can delete from `ui/book.gd` the lists, the leaves of missions, people and papers and their scrolling, and `ui/portrait.gd` once its faces are pictures. It keeps
+  tracking, options, the search on the map, opening hours and how far somebody trusts the player, until a second game asks for them. Novino deletes nothing and gains a book.
 ## Far country, sea mist and far blocks: what the merge changed · 2 January 2027
 
 Read again, tested with doubts first and looked at in both renderers before the three parts below came in:
