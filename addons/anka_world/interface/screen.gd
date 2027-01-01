@@ -52,6 +52,8 @@ var _only_reader := false
 var _again := 0.0
 var _tilt := 0.0
 var _way := ""
+# A screen that this one opened lies over it, and this is not drawn meanwhile.
+var _away := false
 
 
 func _init() -> void:
@@ -250,6 +252,17 @@ func entry(id: String, says: String, under: String, barred: bool, does: Callable
 	return out
 
 
+## Where one is among several, such as the page that is open: told by a line and by the weight of its letters, so not by a colour alone.
+func here(button: Button, on := true) -> void:
+	var box := Look.padded(Look.lift(), u(Look.corner * 0.6), u(16), u(10), Look.legible(Look.quiet, Look.lift(), 3.0))
+	box.border_width_left = roundi(u(2))
+	box.corner_radius_top_left = 0
+	box.corner_radius_bottom_left = 0
+	for state in ["normal", "hover"]:
+		if on: button.add_theme_stylebox_override(state, box)
+		else: button.remove_theme_stylebox_override(state)
+
+
 ## Lets a button be as high as what lies in it. `inner` is the part whose width changes.
 func grow(button: Button, inside: Control, inner: Control) -> void:
 	var again := func() -> void: if is_instance_valid(inside): button.custom_minimum_size.y = maxf(u(48), inside.get_combined_minimum_size().y)
@@ -284,8 +297,8 @@ func hints(rows: Array) -> Control:
 
 ## What a key of the screens themselves is called on the device in hand.
 func name_of(action: String) -> String:
-	if keys.using_pad(): return keys.label_of({"ui_accept": "pad:%d" % JOY_BUTTON_A, "ui_cancel": "pad:%d" % JOY_BUTTON_B}[action])
-	return {"ui_accept": "Enter", "ui_cancel": "Esc"}[action]
+	if keys.using_pad(): return keys.label_of({"ui_accept": "pad:%d" % JOY_BUTTON_A, "ui_cancel": "pad:%d" % JOY_BUTTON_B, "ui_page_down": "pad:%d" % JOY_BUTTON_RIGHT_SHOULDER}[action])
+	return {"ui_accept": "Enter", "ui_cancel": "Esc", "ui_page_down": "Page Down"}[action]
 
 
 func cap(words: String) -> PanelContainer:
@@ -340,6 +353,22 @@ func raise() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_weigh(get_tree())
 	_renew()
+
+
+## Opens another screen over this one, which is not drawn until that closes: `_away` is true meanwhile, and `_build` asks for it.
+func lay_over(other: Node, opens: Callable) -> void:
+	_away = true
+	_at = focused()
+	if not other.is_inside_tree(): get_parent().add_child(other)
+	if other.get_parent() == get_parent(): get_parent().move_child(other, get_index() + 1)
+	other.loc = loc
+	other.keys = keys
+	other.holds = holds
+	other.closed.connect(func() -> void:
+		_away = false
+		if is_open(): _renew(), CONNECT_ONE_SHOT)
+	_renew()
+	opens.call()
 
 
 func shut() -> void:

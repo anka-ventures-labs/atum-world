@@ -33,8 +33,6 @@ var _path: Array = []
 var _from := {}
 ## The question that lies over it now, or null.
 var asking: Choice
-# A screen that this opened lies over it, and this is not drawn meanwhile.
-var _away := false
 
 
 func open(page := "pause") -> void:
@@ -56,7 +54,9 @@ func showing() -> String: return _path.back() if is_open() else ""
 func go(page: String) -> void:
 	var to: Dictionary = pages[page]
 	if to.has("screen"):
-		_show_other(to.screen)
+		lay_over(to.screen, func() -> void:
+			if to.screen.has_method("open"): to.screen.open()
+			else: to.screen.raise())
 		return
 	_from[showing()] = focused()
 	_path.append(page)
@@ -77,22 +77,6 @@ func sure(does: Callable, words := {}) -> void:
 	asking = Choice.over(self, {"ask": words.get("ask", "ui.menu.lose"), "note": words.get("note", ""), "leave": "no", "first": "no", "vars": words.get("vars", {}), "options": [
 		{"id": "no", "text": words.get("no", "ui.menu.lose_no")}, {"id": "yes", "text": words.get("yes", "ui.menu.lose_yes")}]},
 		func(id: String) -> void: if id == "yes": does.call())
-
-
-func _show_other(other: Node) -> void:
-	_away = true
-	_at = focused()
-	if not other.is_inside_tree(): get_parent().add_child(other)
-	if other.get_parent() == get_parent(): get_parent().move_child(other, get_index() + 1)
-	other.loc = loc
-	other.keys = keys
-	other.holds = holds
-	other.closed.connect(func() -> void:
-		_away = false
-		if is_open(): _renew(), CONNECT_ONE_SHOT)
-	_renew()
-	if other.has_method("open"): other.open()
-	else: other.raise()
 
 
 func _back() -> void: back()
