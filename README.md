@@ -130,7 +130,8 @@ lower-resolution 3D pass.
 [Skin, hair, eyes and garments](addons/anka_world/people/README.md) for
 skinned characters with painted atlases. `tools/person_maps.py` prepares
 their textures and needs numpy and Pillow. The suite skips its test, and
-says so, where they are missing.
+says so, where they are missing. [Somebody at arm's length](addons/anka_world/people/PERFORMER.md),
+who blinks, looks and speaks, for both renderers. Bring your own head.
 
 ## Handling
 
