@@ -145,6 +145,10 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Reading a picture back is a wait, not a copy.** `get_image()` on a 1280 by 720 view cost 26 ms a frame on an M2, nearly all of it waiting for the card and turning formats. Asking for
   the bytes and taking them two frames later costs nothing that shows.
 - **Compare like with like before blaming the new part.** The streamed game ran at half the speed of the window beside it, because it was driving and the window stood still.
+- **Leave it out and see.** Nobody guessed that shapes which never change cost a quarter of a fight's frame in the browser, or that the shadows of lamps cost nothing. Leaving one kind of drawing out while the game runs told both. See `tools/play/web/probe.js`.
+- **The fastest build lacked people.** A speed batch left bystanders out of a practice yard that the player can look into, and every number was better for it. Only the pictures side by side showed it.
+- **A removed file is not freed memory.** Taking a pack out of the browser's file system left its 363 MB standing until the browser tidied up. Giving the buffer itself away ends it at once.
+- **Nothing on the screen for ten minutes was no hang.** On a Mac with a disk 97 % full the system's folder of shaders compiled for Godot was gone, probably cleared for space, and a large game spent 33 minutes of processor time making them again before its first picture. The next start took seconds. Look for `MTLCompilerService` before ending such a run, and start once to warm up before measuring.
 - **What is loaded only while somebody holds it is loaded again and again.** Parked cars came near one by one, and each first of its kind was read anew because the last one had just gone. Keep one of each.
 
 ## Tests and builds
