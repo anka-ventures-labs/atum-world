@@ -193,6 +193,9 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_player.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PLAYER OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_looks.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA LOOKS OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_gestures.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA GESTURES OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
