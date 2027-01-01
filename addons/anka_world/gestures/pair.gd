@@ -816,15 +816,13 @@ func _torso_box(who: Controller) -> Dictionary:
 	return {"xform": Transform3D(basis, (hips_p + neck_p) * 0.5), "half": half}
 
 
-func _in_torso(point: Vector3, who: Controller, margin := 0.0) -> bool:
-	var box := _torso_box(who)
+func _in_torso_box(point: Vector3, box: Dictionary, margin := 0.0) -> bool:
 	var local: Vector3 = (box.xform as Transform3D).affine_inverse() * point
 	var half: Vector3 = (box.half as Vector3) - Vector3.ONE * margin
 	return absf(local.x) < half.x and absf(local.y) < half.y and absf(local.z) < half.z
 
 
-func _clear_torso(point: Vector3, who: Controller, prefer_world: Vector3) -> Vector3:
-	var box := _torso_box(who)
+func _clear_torso_box(point: Vector3, box: Dictionary, prefer_world: Vector3) -> Vector3:
 	var xf: Transform3D = box.xform
 	var half: Vector3 = box.half
 	var local := xf.affine_inverse() * point
@@ -843,6 +841,10 @@ func _clear_torso(point: Vector3, who: Controller, prefer_world: Vector3) -> Vec
 		else:
 			local.z = (half.z + 0.015) * (1.0 if local.z >= 0.0 else -1.0)
 	return xf * local
+
+
+func _clear_torso(point: Vector3, who: Controller, prefer_world: Vector3) -> Vector3:
+	return _clear_torso_box(point, _torso_box(who), prefer_world)
 
 
 func _clear_point_for_pair(point: Vector3, p1: Controller, p2: Controller, fwd: Vector3) -> Vector3:
@@ -894,9 +896,9 @@ func _solve_meeting_pair(pa: Controller, ha: String, pb: Controller, hb: String,
 	var u := ra / (ra + rb)
 	var diff := (pb.global_position - pa.global_position) * FLAT
 	var fwd := diff.normalized() if diff.length() > 1e-4 else -pa.global_basis.z
-	var ca := pa.skeleton.global_transform * pa.skeleton.get_bone_global_pose(pa.skeleton.find_bone("UpperChest")).origin
-	var cb := pb.skeleton.global_transform * pb.skeleton.get_bone_global_pose(pb.skeleton.find_bone("UpperChest")).origin
-	var mid_chest := ca.lerp(cb, u)
+	var box_a := _torso_box(pa)
+	var box_b := _torso_box(pb)
+	var mid_chest: Vector3 = (box_a.xform as Transform3D).origin.lerp((box_b.xform as Transform3D).origin, u)
 	var mid_sh := sa.lerp(sb, u)
 	var y_pref := lerpf(sa.y - drop * _body_scale(pa), sb.y - drop * _body_scale(pb), u) + shake_y
 	var m := Vector3(lerpf(mid_chest.x, mid_sh.x, 0.45), y_pref, lerpf(mid_chest.z, mid_sh.z, 0.45))
@@ -905,12 +907,12 @@ func _solve_meeting_pair(pa: Controller, ha: String, pb: Controller, hb: String,
 		m = _project_sphere_pair(m, sa, ra, sb, rb, Vector3.DOWN)
 		if not m.is_finite():
 			return Vector3.INF
-		m = _clear_torso(m, pa, fwd)
-		m = _clear_torso(m, pb, -fwd)
+		m = _clear_torso_box(m, box_a, fwd)
+		m = _clear_torso_box(m, box_b, -fwd)
 	m = _project_sphere_pair(m, sa, ra, sb, rb, Vector3.DOWN)
 	if not m.is_finite():
 		return Vector3.INF
-	if _in_torso(m, pa, 0.015) or _in_torso(m, pb, 0.015):
+	if _in_torso_box(m, box_a, 0.015) or _in_torso_box(m, box_b, 0.015):
 		return Vector3.INF
 	return m
 

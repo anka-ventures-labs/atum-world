@@ -587,10 +587,10 @@ func _arms(keys: Array) -> void:
 			if share <= 0.001: continue
 			if low_wall:
 				var sign_ := 1.0 if side == "left" else -1.0
-				var ledge_y: float = clampf(wall_at, _rest("Hips").origin.y - 0.10 * hips_scale, chest_y - 0.12)
+				var ledge_y: float = clampf(wall_at + 0.035, _rest("Hips").origin.y - 0.06 * hips_scale, chest_y - 0.08)
 				var ledge_z: float = -clampf(wall_gap if is_finite(wall_gap) else 0.22 * hips_scale, 0.16 * hips_scale, 0.32 * hips_scale)
 				var ledge := Vector3(sign_ * 0.25 * hips_scale, ledge_y, ledge_z)
-				wrists.place(side, ledge, Vector3(sign_ * 0.7, -0.7, -0.6), Vector3(0, -1, 0), Vector3(sign_ * 0.2, 0.0, -1.0).normalized(), 0.0, share)
+				wrists.place(side, ledge, Vector3(sign_ * 0.65, -0.5, -0.75), Vector3(0, -1, 0), Vector3(sign_ * 0.35, 0.0, 0.92).normalized(), 0.0, share)
 				wrists.shape(side, Wrists.SHAPES.flat, share)
 				continue
 			var there := _frame(one.one.get("to", "chest"), pose[s], side, one.one)
