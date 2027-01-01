@@ -1,5 +1,9 @@
 # Change log
 
+## One upload helper for groves and thickets · 1 January 2027
+
+Went into Atum World. `Thicket` now inherits `Simple` from `Grove`. Declaring it again stopped roads that preload thickets from loading, even where the underfoot trial printed its success marker.
+
 ## Stock car panels after repacking · 1 January 2027
 
 Went into Atum World. The three stock bodies had new triangle counts, so the old guards refused to separate the bonnet, bumper and exhausts or fit the compartment. Rejoined corners to 0.1 mm on each shipped body and matched the connected parts to the bounds of the previous ones. The Model Y bumper paint now occupies six runs. `anka_severe_damage`, `anka_parts10` and `anka_bay11` exercise the splits, repairs and independent wear.
