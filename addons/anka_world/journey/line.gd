@@ -931,7 +931,8 @@ func look() -> void:
 		_entered_key = next_key
 		apply(cur_step.get("on", []))
 		step_entered.emit(cur_stop, cur_step)
-	elif next_key == "":
+	elif next_key == "" and current_step().is_empty():
+		# A stop that is only waiting keeps its step begun, so `on` is never applied twice.
 		_entered_key = ""
 
 

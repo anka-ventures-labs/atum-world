@@ -29,10 +29,23 @@ func check(good: bool, what: String) -> void:
 	push_error("CAMPAIGN TEST FAIL: " + what)
 
 
+func begins_once() -> void:
+	var line := Line.new({"stops": [{"id": "lamp", "when": ["fact dusk"], "steps": [{"id": "light", "on": ["lit"], "done": ["fact burning"]}]}]})
+	var lit := [0]
+	line.perform = func(_words): lit[0] += 1
+	line.tick(0.1)
+	check(lit[0] == 0, "A step does not begin before its stop may")
+	for dusk in [true, false, true]:
+		line.set_fact("dusk", dusk)
+		line.tick(0.1)
+	check(lit[0] == 1, "A step begins once, also when its stop's condition comes and goes")
+
+
 func _initialize() -> void:
 	test_night_watchman()
 	test_baker_week()
 	test_step_host_cancellation()
+	begins_once()
 	if ok and checks > 0:
 		print("ANKA CAMPAIGN OK, %d checks" % checks)
 	quit(0 if (ok and checks > 0) else 1)
