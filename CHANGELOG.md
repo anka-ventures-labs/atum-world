@@ -1,5 +1,14 @@
 # Change log
 
+## The cart harness and the mirrors drawn on a Mac · 2 January 2027
+
+Merged the harness of driven animals, and Novino's walls, shops and mirrors as settings. Both were drawn again on an Apple M2 with Forward+.
+
+- The rings sit on the pad and the yoke, the shafts hang in their loops and the reins sag without a corner.
+- Shops, wet streets and lakes at 1280x720 in two invented towns, by day, dusk and night. The frame rate was held at 120 pictures a second, so most views only show that they stay under 8.3 ms with everything on. The lake with its mirror took 10.1 to 10.5 ms. Drawing calls went from 117 to 149 in the street and from 106 to 156 at the lake. No town of full size was measured.
+- `tests/anka_walls_and_water.gd` said OK without its data. It refuses now, and `tests/run.sh` runs it.
+- Nobody has seen either of them in a game or a browser.
+
 ## Driving harness, mounted terrets and smooth long reins · 2 January 2027
 
 Fixed the three visual faults seen on the Mac review of driven animals (`pony` cart, `ox` carriage and pair team): floating terret rings, mid-air rein corners behind the ring, and a riding saddle with stirrups remaining on a horse in shafts.
@@ -21,6 +30,7 @@ Fixed the three visual faults seen on the Mac review of driven animals (`pony` c
 - **Unproven**: live interactive motion on Mac/GPU hardware, Compatibility/WebGL rendering of the new `tack.gdshader` `leather`/`metal` uniforms, and independent review.
 
 All of it went into Atum World.
+
 ## Opt-in walls, shop windows, planar mirrors, wet streets and reflective lakes · 2 January 2027
 
 Moved everything *Novino* (`8d5a894`) obtained by runtime shader text patching (`shops.gd`, `walls.gd`, `mirror.gd`, `skyline.gd`, `water.gdshader`, `shore.gdshader`, `spill.gdshader`, wet-street lines of `turf.gd`) into opt-in settings of `fronts/`, `paving/`, `lagoon/` and `environment/`, all off by default so existing shaders compile unchanged.
