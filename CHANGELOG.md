@@ -1,5 +1,15 @@
 # Change log
 
+## A speed of one's own, a way on foot, and panels put away · 1 January 2027
+
+Wanderlust's players asked to set a cruising speed, to be shown the way on foot, and to put parts of the screen away. What any place can use is here now. All of it is off until a game asks for it:
+
+- `driver.cruise` [holds a speed of one's own](addons/anka_world/streets/README.md) whatever the signs say, and still slows for bends and stops for lights and others. Cars ahead go along. `network.bends()` is the pace of a bend without the sign. On an invented country road of 6 km a trip took 348 s by the signs of 20 m/s, 556 s at 12 and 171 s at 60, with at most 18.5 m/s in a bend of 90 m and 3.3 m/s² of braking. In `tests/anka_cruise.gd`.
+- `walking/footpath.gd` [finds a way on foot](addons/anka_world/walking/README.md#without-a-grid) over any ground, without a grid made beforehand, and `walking/arrows.gd` lays arrowheads along it. Checked up a stair to a second storey and round a slanted wall in a yard 700 m from the origin, in `tests/anka_footpath.gd`.
+- `interface/tuck.gd` puts any panel away to a tab on the edge of the screen. `chart.show_route()` changes the way on the small map and leaves its ground, and `pace.gd` marks the speed that the car holds. In `tests/anka_tuck.gd`.
+
+Veil has arrows of its own, over a grid that is baked for its city. They stay there. Stays in Wanderlust: the keys, what is the next thing to do, and who walks by themselves.
+
 ## A long coast road, drawn for less and worn by use · 1 January 2027
 
 Wanderlust's California drive was slow in Big Sur, its asphalt looked flat, and its towns repeated five buildings. What any place can use is here now. All of it is off until a look asks for it:
