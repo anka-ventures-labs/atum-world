@@ -26,6 +26,8 @@ var checks := 0
 var worst_rider := Vector3.ZERO
 var worst_hoof_slide := 0.0
 var worst_rein_err := 0.0
+var worst_terret_gap := 0.0
+var worst_rein_bend := 0.0
 
 
 func _initialize() -> void:
@@ -105,6 +107,7 @@ func run() -> void:
 	test_boxed_dismount_and_free(true)
 	test_audio_hoof_callback()
 	test_cart()
+	test_driving_harness()
 	for hz: int in [20, 60, 144]:
 		test_long_reins("pony", "cart", hz)
 		test_long_reins("ox", "carriage", hz)
@@ -113,9 +116,9 @@ func run() -> void:
 	test_road_troop()
 	check(worst_rein_err < 0.002, "reins endpoint missed bit or palm by %.3f mm" % (worst_rein_err * 1000.0))
 	if not failed:
-		print("ANKA HORSES OK: %d checks, 20/60/144 Hz, worst rider hip/hand/foot %.2f/%.2f/%.2f mm, worst hoof slide %.2f mm, worst rein %.3f mm" % [
+		print("ANKA HORSES OK: %d checks, 20/60/144 Hz, worst rider hip/hand/foot %.2f/%.2f/%.2f mm, worst hoof slide %.2f mm, worst rein %.3f mm, terret foot %.2f mm, rein bend %.2f deg" % [
 			checks, worst_rider.x * 1000.0, worst_rider.y * 1000.0, worst_rider.z * 1000.0,
-			worst_hoof_slide * 1000.0, worst_rein_err * 1000.0])
+			worst_hoof_slide * 1000.0, worst_rein_err * 1000.0, worst_terret_gap * 1000.0, worst_rein_bend])
 	quit(int(failed))
 
 
@@ -947,6 +950,199 @@ func skinned(of: MeshInstance3D, rig: Skeleton3D) -> TriangleMesh:
 	return out
 
 
+## Skinned world-space vertices + vertex colours of a MeshInstance3D on `rig`.
+func skinned_verts(of: MeshInstance3D, rig: Skeleton3D) -> Dictionary:
+	var poses: Array[Transform3D] = []
+	for i in of.skin.get_bind_count():
+		var bone := of.skin.get_bind_bone(i)
+		if bone < 0: bone = rig.find_bone(of.skin.get_bind_name(i))
+		poses.append(rig.get_bone_global_pose(bone) * of.skin.get_bind_pose(i))
+	var rows := of.mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = rows[Mesh.ARRAY_VERTEX]
+	var cols: PackedColorArray = rows[Mesh.ARRAY_COLOR]
+	var bones: PackedInt32Array = rows[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = rows[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / maxi(1, at.size())
+	var xf := rig.global_transform
+	var world := PackedVector3Array()
+	world.resize(at.size())
+	var local := PackedVector3Array()
+	local.resize(at.size())
+	for i in at.size():
+		var p := Vector3.ZERO
+		for k in per:
+			var w := weights[i * per + k]
+			if w > 0.0: p += poses[bones[i * per + k]] * at[i] * w
+		local[i] = p
+		world[i] = xf * p
+	return {"world": world, "local": local, "cols": cols, "bones": bones, "weights": weights, "per": per}
+
+
+## Nearest distance from `foot_w` to any drawn non-metal pad/yoke surface vertex in `tack`.
+func terret_foot_gap(h: Node3D, side: float) -> float:
+	var sv := skinned_verts(h._meshes.tack, h.skeleton())
+	var verts: PackedVector3Array = sv.world
+	var cols: PackedColorArray = sv.cols
+	var foot_w: Vector3 = h.terret_foot(side)
+	var best := INF
+	for i in verts.size():
+		# Exclude metal ring/pedestal vertices (COLOR.a ~ 1.0) so we measure strictly against pad/yoke surface.
+		if cols[i].a > 0.85: continue
+		if h.kind == "ox" and absf(cols[i].a - 0.66) > 0.14: continue
+		var d := verts[i].distance_to(foot_w)
+		if d < best: best = d
+	return best
+
+
+## Measures maximum depth and fraction of non-head tack vertices buried inside the skinned hide mesh.
+func hide_penetration(h: Node3D) -> Dictionary:
+	var rig: Skeleton3D = h.skeleton()
+	var hide_tri := skinned(h._meshes.hide, rig)
+	var sv := skinned_verts(h._meshes.tack, rig)
+	var local: PackedVector3Array = sv.local
+	var cols: PackedColorArray = sv.cols
+	var bones: PackedInt32Array = sv.bones
+	var weights: PackedFloat32Array = sv.weights
+	var per: int = sv.per
+	var skin: Skin = h._meshes.tack.skin
+	var head_bind := -1
+	var head_id := rig.find_bone("Head")
+	for bi in skin.get_bind_count():
+		if skin.get_bind_bone(bi) == head_id or skin.get_bind_name(bi) == "Head":
+			head_bind = bi
+	var body_y: float = rig.get_bone_global_pose(rig.find_bone("Body")).origin.y - 0.04 * float(h._tall)
+	var max_depth := 0.0
+	var inside := 0
+	var total := 0
+	for i in local.size():
+		# Skip bridle/head components and metal hardware.
+		if cols[i].a > 0.85: continue
+		var hw := 0.0
+		for k in per:
+			if bones[i * per + k] == head_bind: hw += weights[i * per + k]
+		if hw > 0.5: continue
+		var p := local[i]
+		var center := Vector3(0.0, body_y, clampf(p.z, float(h._me.nose) * 0.45, float(h._me.rump) * 0.78))
+		var v := p - center
+		var dist := v.length()
+		if dist < 0.08: continue
+		total += 1
+		var dir := v / dist
+		var hit := hide_tri.intersect_segment(center + dir * (dist + 0.35), center)
+		if hit.is_empty(): continue
+		var hide_r := ((hit.position as Vector3) - center).dot(dir)
+		var depth := hide_r - dist
+		if depth > 0.008:
+			inside += 1
+			max_depth = maxf(max_depth, depth)
+	return {"max_depth": max_depth, "frac": float(inside) / float(maxi(1, total)), "inside": inside, "total": total}
+
+
+func _max_back_bend_deg(pts: PackedVector3Array, ring: Vector3) -> float:
+	var ring_i := 0
+	var best_d := INF
+	for i in pts.size():
+		var d := pts[i].distance_to(ring)
+		if d < best_d:
+			best_d = d
+			ring_i = i
+	var worst := 0.0
+	for k in range(ring_i + 1, pts.size() - 1):
+		var a := (pts[k] - pts[k - 1]).normalized()
+		var b := (pts[k + 1] - pts[k]).normalized()
+		worst = maxf(worst, rad_to_deg(a.angle_to(b)))
+	return worst
+
+
+func _count_near_stirrup_and_wood(h: Node3D) -> Vector2i:
+	var sv := skinned_verts(h._meshes.tack, h.skeleton())
+	var world: PackedVector3Array = sv.world
+	var cols: PackedColorArray = sv.cols
+	var st_r: Vector3 = h.stirrup(1)
+	var st_l: Vector3 = h.stirrup(-1)
+	var near_st := 0
+	var wood := 0
+	for i in world.size():
+		if absf(cols[i].a - 0.66) < 0.12: wood += 1
+		if world[i].distance_to(st_r) < 0.12 or world[i].distance_to(st_l) < 0.12:
+			near_st += 1
+	return Vector2i(near_st, wood)
+
+
+# Driving harness worn when hitched (riding saddle/stirrups away, ox keeps yoke), removed when unhitched;
+# terret ring foot within 5 mm of drawn pad/yoke across every gait for pony, mule, courier, war and ox;
+# and no harness through the hide beyond what the present tack does.
+func test_driving_harness() -> void:
+	var dt := 1.0 / 60.0
+	var flat_floor := func(_at: Vector3) -> float: return 0.0
+	for kind: String in ["pony", "mule", "courier", "war", "ox"]:
+		var m := Mount.new()
+		m.use_physics = false
+		m.floor_at = flat_floor
+		root.add_child(m)
+		m.setup(kind, 5)
+		m.put(Vector3.ZERO, 0.0)
+		m.step(dt)
+		var cart := Cart.new()
+		root.add_child(cart)
+		cart.setup("carriage" if kind == "ox" else "cart")
+
+		# Before hitching: riding tack on, harness off.
+		check(not m.body.harnessed(), "harness %s: harnessed before hitching" % kind)
+		var before_sw := _count_near_stirrup_and_wood(m.body)
+		var riding_pen := hide_penetration(m.body)
+		if kind != "ox":
+			check(before_sw.x > 20 and before_sw.y > 50, "harness %s: riding saddle/stirrups missing before hitch (%s)" % [kind, before_sw])
+		else:
+			check(before_sw.y > 50, "harness ox: wooden yoke missing before hitch (%s)" % [before_sw])
+
+		# Hitch -> driving harness on, riding saddle/stirrups off (ox keeps wooden yoke).
+		cart.hitch(m)
+		m.step(dt)
+		check(m.body.harnessed(), "harness %s: not harnessed after cart.hitch" % kind)
+		var hitched_sw := _count_near_stirrup_and_wood(m.body)
+		if kind != "ox":
+			check(hitched_sw.x == 0 and hitched_sw.y == 0, "harness %s: riding saddle/stirrups still present when hitched (%s)" % [kind, hitched_sw])
+		else:
+			check(hitched_sw.y > 50, "harness ox: wooden yoke disappeared when hitched (%s)" % [hitched_sw])
+		# Colour settings work cleanly on the driving harness.
+		m.body.set_harness_colors({"leather": Color("3a2214"), "cloth": Color("5a2e22"), "metal": Color("b8963c")})
+		m.body.set_harness_colors({"leather": null, "cloth": null, "metal": null})
+
+		# Hide penetration of driving harness must not exceed the present riding tack
+		# (and for the hide-fitted horse/pony/mule harness, at most 5% of vertices).
+		var driving_pen := hide_penetration(m.body)
+		check(driving_pen.max_depth <= maxf(0.015, float(riding_pen.max_depth) + 0.005),
+			"harness %s: buried %.1f mm inside hide (riding tack %.1f mm)" % [kind, float(driving_pen.max_depth) * 1000.0, float(riding_pen.max_depth) * 1000.0])
+		var max_frac := float(riding_pen.frac) + 0.04 if kind == "ox" else minf(0.05, float(riding_pen.frac))
+		check(float(driving_pen.frac) <= max_frac,
+			"harness %s: %.1f%% inside hide (limit %.1f%%, riding tack %.1f%%)" % [kind, float(driving_pen.frac) * 100.0, max_frac * 100.0, float(riding_pen.frac) * 100.0])
+
+		# Terret ring foot must touch the drawn pad (or yoke) within 5 mm across every gait.
+		var speeds: Array = [0.0, 1.5] if kind == "ox" else [0.0, 1.5, 3.8, 6.8, 11.5]
+		for spd: float in speeds:
+			var way := -m.body.global_basis.z * spd
+			for _step in 25:
+				m.body.move(way, 0.35 if spd > 0.5 else 0.0)
+				m.body.step(dt)
+			for sd: float in [-1.0, 1.0]:
+				var gap := terret_foot_gap(m.body, sd)
+				worst_terret_gap = maxf(worst_terret_gap, gap)
+				check(gap <= 0.005, "harness %s v=%.1f side=%.0f: terret foot %.2f mm from pad/yoke surface" % [kind, spd, sd, gap * 1000.0])
+				var span := (m.body.terret(sd) as Vector3).distance_to(m.body.terret_foot(sd))
+				check(span > 0.025 and span < 0.065, "harness %s: ring centre %.1f mm above foot" % [kind, span * 1000.0])
+
+		# Unhitch -> driving harness off, riding saddle & stirrups restored.
+		cart.unhitch(m)
+		m.step(dt)
+		check(not m.body.harnessed(), "harness %s: still harnessed after unhitch" % kind)
+		var after_sw := _count_near_stirrup_and_wood(m.body)
+		check(after_sw == before_sw, "harness %s: riding tack not restored after unhitch (%s vs %s)" % [kind, after_sw, before_sw])
+
+		cart.free()
+		m.free()
+
+
 ## Checks whether segment [a, b] intersects a cart's front board box in cart local space.
 func hits_front_board(a: Vector3, b: Vector3, cart: Cart) -> bool:
 	var fb: Dictionary = cart.front_board()
@@ -1001,6 +1197,7 @@ func test_long_reins(kind: String, cart_kind: String, hz: int) -> void:
 	var board_cuts := 0
 	var looked := 0
 	var max_terret_err := 0.0
+	var max_seg_bend := 0.0
 	var max_sag := 0.0
 	var min_y := INF
 	var max_y := -INF
@@ -1043,6 +1240,9 @@ func test_long_reins(kind: String, cart_kind: String, hz: int) -> void:
 					best_ring = d
 					ring_i = k
 			max_terret_err = maxf(max_terret_err, best_ring)
+			var seg_bend := _max_back_bend_deg(pts, ring)
+			max_seg_bend = maxf(max_seg_bend, seg_bend)
+			worst_rein_bend = maxf(worst_rein_bend, seg_bend)
 			# Measure sag in the back span (between terret and palm).
 			if ring_i > 0 and ring_i < pts.size() - 2:
 				var mid_i := (ring_i + pts.size() - 1) >> 1
@@ -1074,6 +1274,7 @@ func test_long_reins(kind: String, cart_kind: String, hz: int) -> void:
 	check(hide_cuts == 0, "long reins %s %dHz: cut through animal hide in %d/%d segments" % [kind, hz, hide_cuts, looked])
 	check(board_cuts == 0, "long reins %s %dHz: cut through cart front board in %d/%d segments" % [kind, hz, board_cuts, looked])
 	check(max_terret_err < 0.002, "long reins %s %dHz: missed terret ring by %.2f mm" % [kind, hz, max_terret_err * 1000.0])
+	check(max_seg_bend < 12.0, "long reins %s %dHz: hard corner %.2f deg in ring-to-hand span" % [kind, hz, max_seg_bend])
 	check(max_sag > 0.025, "long reins %s %dHz: back span did not sag (%.3f m)" % [kind, hz, max_sag])
 	check(max_y - min_y > 0.004, "long reins %s %dHz: did not move with gait (dy=%.4f)" % [kind, hz, max_y - min_y])
 	check(steer_lat_max - steer_lat_min > 0.08 and max_bend - min_bend > 0.15, "long reins %s %dHz: did not move with shaft steering (dx=%.3f bend=%.2f..%.2f)" % [kind, hz, steer_lat_max - steer_lat_min, min_bend, max_bend])
@@ -1137,6 +1338,12 @@ func test_long_reins_team() -> void:
 	cart.setup("cart")
 	cart.hitch(left_m, right_m)
 	check(cart.mounts.size() == 2, "team: cart did not hitch two mounts")
+	check(left_m.body.harnessed() and right_m.body.harnessed(), "team: both animals must wear driving harness when hitched")
+	for mm in [left_m, right_m]:
+		for sd: float in [-1.0, 1.0]:
+			var gap := terret_foot_gap(mm.body, sd)
+			worst_terret_gap = maxf(worst_terret_gap, gap)
+			check(gap <= 0.005, "team: terret foot %.2f mm from pad" % (gap * 1000.0))
 
 	var p := make_person(root, 1.0, flat_floor)
 	var rider := Rider.new(left_m, p)
@@ -1181,6 +1388,7 @@ func test_long_reins_team() -> void:
 	check(not reins.active(), "team: not put away when nobody drives")
 	cart.unhitch(left_m)
 	check(cart.mounts.is_empty() and left_m.cart == null and right_m.cart == null, "team: unhitch left mounts attached")
+	check(not left_m.body.harnessed() and not right_m.body.harnessed(), "team: unhitch left driving harness on")
 
 	reins.free()
 	p.free()

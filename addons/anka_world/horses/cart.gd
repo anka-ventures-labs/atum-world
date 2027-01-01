@@ -6,7 +6,7 @@ extends Node3D
 
 const KINDS := {
 	"cart": {"top": 5.0, "far": 2.55, "wide": 0.92, "bench": Vector3(0, 1.14, -0.66), "wheel_r": 0.62,
-		"board": {"z": -1.24, "top": 1.10, "half_x": 0.62}},
+		"board": {"z": -1.36, "top": 1.10, "half_x": 0.62}},
 	"carriage": {"top": 7.0, "far": 2.35, "wide": 0.86, "bench": Vector3(0, 1.36, -0.93), "wheel_r": 0.62,
 		"board": {"z": -1.52, "top": 1.28, "half_x": 0.60}},
 }
@@ -23,6 +23,8 @@ var mounts: Array[Node3D] = []
 var pair_span := 0.96
 ## Optional override for front board geometry {"z", "top", "half_x"} in cart local space.
 var board := {}
+## Leather colour for live traces connecting horse(s) to cart.
+var trace_colour := Color(0.10, 0.055, 0.03)
 ## Optional func(at: Vector3, speed: float) for audio/bank.gd wheel creaks.
 var on_creak := Callable()
 
@@ -30,6 +32,8 @@ var _probe := PhysicsShapeQueryParameters3D.new()
 var _wheels: Array[Node3D] = []
 var _shafts: Array[Node3D] = []
 var _pole: Node3D
+var _traces_mesh := ImmediateMesh.new()
+var _traces_view: MeshInstance3D
 var _rolled := 0.0
 var _creak_dist := 0.0
 var _stood_pos := Vector3.INF
@@ -81,21 +85,33 @@ func hitch(mount: Node3D, mate: Node3D = null) -> void:
 		var w1: float = float(mate.body.size.get("width", 0.56)) if is_instance_valid(mate.get("body")) else 0.56
 		pair_span = maxf(0.86, maxf(w0, w1) + 0.36)
 		_place_mate(mount, mate, 0.0)
+	var is_pair := mounts.size() >= 2
+	for m in mounts:
+		if is_instance_valid(m) and is_instance_valid(m.get("body")) and m.body.has_method("set_harness"):
+			m.body.set_harness(true, {}, is_pair)
 	_sync_rigging()
 	yaw = float(mount.yaw)
 	_stand(mount, _hip(mount) - mount.forward() * float(KINDS[kind].far))
 	_stood_pos = mount.global_position
 	_stood_yaw = float(mount.yaw)
+	_update_harness_links()
 
 
 func unhitch(mount: Node3D = null) -> void:
 	for m in mounts:
-		if is_instance_valid(m) and m.cart == self:
-			m.cart = null
-	if is_instance_valid(mount) and mount.cart == self:
-		mount.cart = null
+		if is_instance_valid(m):
+			if is_instance_valid(m.get("body")) and m.body.has_method("set_harness"):
+				m.body.set_harness(false)
+			if m.cart == self:
+				m.cart = null
+	if is_instance_valid(mount):
+		if is_instance_valid(mount.get("body")) and mount.body.has_method("set_harness"):
+			mount.body.set_harness(false)
+		if mount.cart == self:
+			mount.cart = null
 	mounts.clear()
 	_sync_rigging()
+	_update_harness_links()
 
 
 func _sync_rigging() -> void:
@@ -132,11 +148,13 @@ func follow(mount: Node3D, dt: float) -> void:
 		_place_mate(mount, mounts[1], dt)
 	var h_pos: Vector3 = mount.global_position
 	if float(mount.speed) == 0.0 and float(mount.spin) == 0.0 and not bool(mount.flying) and _stood_pos == h_pos and _stood_yaw == float(mount.yaw):
+		_update_harness_links()
 		return
 	var was := global_position
 	_stand(mount, _axle(global_position, float(mount.yaw), _hip(mount)))
 	_stood_pos = h_pos
 	_stood_yaw = float(mount.yaw)
+	_update_harness_links()
 	var travel := (global_position - was).dot(-global_basis.z)
 	_rolled += travel / float(KINDS[kind].wheel_r)
 	for w in _wheels: w.rotation.x = -_rolled
@@ -224,6 +242,16 @@ func _build() -> void:
 	add_child(_pole)
 	_box(Vector3(0.08, 0.08, 3.2), Vector3(0, 0.84, -2.05), wood, _pole)
 	_box(Vector3(1.5, 0.07, 0.08), Vector3(0, 0.84, -1.10), wood, _pole)
+	# Singletree / trace bar at the front of the cart for single hitch.
+	_box(Vector3(1.06, 0.06, 0.07), Vector3(0, 0.82, -1.12), wood)
+	_traces_view = MeshInstance3D.new()
+	_traces_view.top_level = true
+	_traces_view.mesh = _traces_mesh
+	var trace_mat := _stain(trace_colour, 0.65)
+	trace_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_traces_view.material_override = trace_mat
+	_traces_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_traces_view)
 	_sync_rigging()
 	if kind == "carriage":
 		_box(Vector3(1.2, 1.12, 0.03), Vector3(0, 1.48, 1.17), cloth)
@@ -239,8 +267,8 @@ func _build() -> void:
 	else:
 		_box(Vector3(1.2, 0.42, 0.05), Vector3(0, 1.11, 1.17), wood)
 		_box(Vector3(1.1, 0.06, 0.36), Vector3(0, 1.02, -0.68), wood)
-		_box(Vector3(1.22, 0.06, 0.42), Vector3(0, 0.74, -1.04), wood)
-		_box(Vector3(1.22, 0.34, 0.05), Vector3(0, 0.93, -1.24), wood)
+		_box(Vector3(1.22, 0.06, 0.56), Vector3(0, 0.74, -1.10), wood)
+		_box(Vector3(1.22, 0.34, 0.05), Vector3(0, 0.93, -1.36), wood)
 	for x: float in [-0.76, 0.76]:
 		var wheel := Node3D.new()
 		wheel.position = Vector3(x, 0.62, 0.2)
@@ -279,3 +307,86 @@ func _box(size: Vector3, at: Vector3, of: Material, to: Node3D = null) -> MeshIn
 	m.material_override = of
 	(to if to else self).add_child(m)
 	return m
+
+
+## Aligns the single-hitch shafts through the animal's shaft tugs and draws live leather traces
+## from each hitched animal's trace anchors (breast collar or yoke ends) to the cart crossbar.
+func _update_harness_links() -> void:
+	if _shafts.is_empty() and not is_instance_valid(_traces_view): return
+	_traces_mesh.clear_surfaces()
+	if mounts.is_empty():
+		for i in _shafts.size():
+			var x := -0.59 if i == 0 else 0.59
+			_shafts[i].transform = Transform3D(Basis.IDENTITY, Vector3(x * 0.86, 0.82, -1.9))
+		if is_instance_valid(_traces_view): _traces_view.visible = false
+		return
+	var inv := global_transform.orthonormalized().affine_inverse()
+	var hook_z := -1.12
+	var hook_y := 0.82
+	if mounts.size() == 1 and _shafts.size() == 2:
+		var m := mounts[0]
+		if is_instance_valid(m) and is_instance_valid(m.get("body")) and m.body.has_method("tug"):
+			var h: Node3D = m.body
+			for i in 2:
+				var sd := -1.0 if i == 0 else 1.0
+				var base := Vector3(sd * 0.55, 0.84, -0.78)
+				var through := inv * (h.tug(sd) as Vector3)
+				var dir := through - base
+				if dir.length() > 0.2:
+					var tip := through + dir.normalized() * 0.34
+					var span := tip - base
+					var length := span.length()
+					var mid := (base + tip) * 0.5
+					var b := Basis.looking_at(span.normalized(), Vector3.UP)
+					_shafts[i].transform = Transform3D(b.scaled_local(Vector3(1.0, 1.0, length / 2.9)), mid)
+	if not is_instance_valid(_traces_view): return
+	_traces_view.visible = true
+	_traces_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	if mounts.size() == 1:
+		var m := mounts[0]
+		if is_instance_valid(m) and is_instance_valid(m.get("body")) and m.body.has_method("trace_anchor"):
+			var h: Node3D = m.body
+			for sd: float in [-1.0, 1.0]:
+				var a: Vector3 = h.trace_anchor(sd)
+				var c := global_transform * Vector3(sd * 0.44, hook_y, hook_z)
+				_emit_trace_strap(a, c, 0.032)
+	else:
+		var pole_tip := global_transform * Vector3(0.0, 0.86, -3.55)
+		for mi in mini(2, mounts.size()):
+			var m := mounts[mi]
+			if not is_instance_valid(m) or not is_instance_valid(m.get("body")) or not m.body.has_method("trace_anchor"):
+				continue
+			var h: Node3D = m.body
+			var center_x := (-0.5 if mi == 0 else 0.5) * pair_span
+			for sd: float in [-1.0, 1.0]:
+				var a: Vector3 = h.trace_anchor(sd)
+				var c := global_transform * Vector3(clampf(center_x + sd * 0.26, -0.74, 0.74), 0.84, -1.10)
+				_emit_trace_strap(a, c, 0.030)
+			# Pole strap from central pole tip to inner collar/yoke anchor.
+			var inner_s := 1.0 if mi == 0 else -1.0
+			_emit_trace_strap(h.trace_anchor(inner_s), pole_tip, 0.022)
+	_traces_mesh.surface_end()
+
+
+func _emit_trace_strap(a: Vector3, b: Vector3, width: float) -> void:
+	var d := b - a
+	if d.length_squared() < 1e-4: return
+	var t := d.normalized()
+	var up := Vector3.UP.slide(t)
+	if up.length_squared() < 1e-6: up = Vector3.RIGHT
+	up = up.normalized()
+	var side := t.cross(up).normalized()
+	var across := (up * 0.80 + side * 0.60).normalized()
+	var n := t.cross(across).normalized()
+	var half := across * (width * 0.5)
+	var a0 := a - half
+	var a1 := a + half
+	var b0 := b - half
+	var b1 := b + half
+	_traces_mesh.surface_set_normal(n)
+	_traces_mesh.surface_add_vertex(a0)
+	_traces_mesh.surface_add_vertex(a1)
+	_traces_mesh.surface_add_vertex(b0)
+	_traces_mesh.surface_add_vertex(a1)
+	_traces_mesh.surface_add_vertex(b1)
+	_traces_mesh.surface_add_vertex(b0)
