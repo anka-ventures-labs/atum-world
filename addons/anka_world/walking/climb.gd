@@ -929,16 +929,16 @@ func _step_sub(h: float, climb_in: float, strafe_in: float, fast: float) -> void
 		PULL_UP:
 			var dir_sign := -1.0 if _reversing else 1.0
 			_phase = clampf(_phase + dir_sign * h / maxf(_duration, 0.08), 0.0, 1.0)
-			# Up first (clears wall edge), then forward over the edge onto landing.
-			var up_u := smoothstep(0.0, 0.68, _phase)
-			var over_u := smoothstep(0.42, 1.0, _phase)
+			# Rise clear of the edge while hands press down, then shift forward onto the landing.
+			var up_u := smoothstep(0.0, 0.80, _phase)
+			var over_u := smoothstep(0.32, 1.0, _phase)
 			position = Vector3(
 				lerpf(_from_pos.x, _to_pos.x, over_u),
 				lerpf(_from_pos.y, _to_pos.y, up_u),
 				lerpf(_from_pos.z, _to_pos.z, over_u)
 			)
 			yaw = _target_yaw
-			_blend = 1.0 - smoothstep(0.72, 1.0, _phase)
+			_blend = 1.0 - smoothstep(0.76, 1.0, _phase)
 			if _reversing and _phase <= 0.0:
 				_reversing = false
 				_blend = 1.0
@@ -1131,20 +1131,30 @@ func _pose_ledge(out: Vector3, right: Vector3) -> void:
 
 	if state == PULL_UP:
 		var u := _phase
-		# During pull-up, hands press down on the top edge until the hips clear it.
+		# Keep hips crouched over the edge while hands press down on the top surface (u 0..0.65),
+		# then stand upright onto the landing as knees/feet tuck up and clear the wall face.
 		var press_u := smoothstep(0.0, 0.55, u)
-		_pose_lh = lh - out * (0.08 * press_u) + Vector3(0, 0.015, 0)
-		_pose_rh = rh - out * (0.08 * press_u) + Vector3(0, 0.015, 0)
-		_pose_hip = position + Vector3(0, _hip_h * lerpf(0.85, 0.96, u), 0)
-		var foot_up := smoothstep(0.32, 0.92, u)
-		var wall_lf := edge_center - right * (hw * 0.72) + out * 0.14 - Vector3(0, _leg_reach * 0.82 + _shoulder_above_hip * 0.7, 0)
-		var wall_rf := edge_center + right * (hw * 0.72) + out * 0.14 - Vector3(0, _leg_reach * 0.76 + _shoulder_above_hip * 0.7, 0)
+		var stand_u := smoothstep(0.55, 1.0, u)
 		var land_pt: Vector3 = hold.land
+		var hang_hip_y := edge_center.y - _shoulder_drop_for_reach(_standoff()) - _shoulder_above_hip
+		var crouch_hip_y := edge_center.y + _hip_h * 0.42
+		var end_hip_y := land_pt.y + _hip_h
+		var hip_y := lerpf(hang_hip_y, crouch_hip_y, smoothstep(0.0, 0.58, u))
+		hip_y = lerpf(hip_y, end_hip_y, stand_u)
+		_pose_hip = Vector3(position.x, hip_y, position.z)
+		_pose_lh = lh - out * (0.09 * press_u) + Vector3(0, 0.02 + 0.35 * stand_u, 0)
+		_pose_rh = rh - out * (0.09 * press_u) + Vector3(0, 0.02 + 0.35 * stand_u, 0)
+		var foot_up := smoothstep(0.18, 0.85, u)
+		var wall_face_xz := Vector3(edge_center.x, 0.0, edge_center.z) + out * 0.14
+		var wall_lf := Vector3(wall_face_xz.x, hang_hip_y - _leg_reach * 0.78, wall_face_xz.z) - right * (hw * 0.65)
+		var wall_rf := Vector3(wall_face_xz.x, hang_hip_y - _leg_reach * 0.72, wall_face_xz.z) + right * (hw * 0.65)
 		var end_lf := land_pt - right * (hw * 0.55) + Vector3(0, _ankle_h, 0)
 		var end_rf := land_pt + right * (hw * 0.55) + Vector3(0, _ankle_h, 0)
-		_pose_lf = wall_lf.lerp(end_lf, foot_up) + Vector3(0, 0.12 * sin(PI * foot_up), 0)
-		_pose_rf = wall_rf.lerp(end_rf, foot_up) + Vector3(0, 0.18 * sin(PI * foot_up), 0)
-		_pose_lean = 0.12 + 0.42 * sin(PI * u)
+		# Tuck knees/feet outward and upward so shins clear the wall edge without penetrating it.
+		var clear_arc := out * (0.20 * sin(PI * foot_up)) + Vector3(0, 0.24 * sin(PI * foot_up), 0)
+		_pose_lf = wall_lf.lerp(end_lf, foot_up) + clear_arc
+		_pose_rf = wall_rf.lerp(end_rf, foot_up) + clear_arc * 1.15
+		_pose_lean = 0.10 + 0.45 * sin(PI * u)
 		return
 
 	# Hanging (or approaching/climbing down to hang): place hip strictly within comfortable arm reach of edge.

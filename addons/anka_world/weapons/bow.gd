@@ -694,6 +694,9 @@ func archer_pose(person: Node3D, feet_pos: Vector3, aim_dir: Vector3, weight := 
 	var rf := feet_pos - flat_dir * stance_w + right_aim * (0.06 * _body_scale) + Vector3(0, _ankle_h, 0)
 	var pitch := asin(clampf(dir.y, -0.75, 0.75))
 
+	# Draw elbow hangs relaxed at brace and lifts smoothly to arrow height at full draw.
+	var re_pole := Vector3(-0.65, -0.78, -0.22).lerp(Vector3(-0.96, -0.12, -0.32), d).normalized()
+
 	return {
 		"hip": hip,
 		"ahead": aim_yaw,
@@ -710,7 +713,7 @@ func archer_pose(person: Node3D, feet_pos: Vector3, aim_dir: Vector3, weight := 
 		"lf": lf,
 		"rf": rf,
 		"le": Vector3(0.45, -0.85, -0.25),
-		"re": Vector3(-0.92, 0.25, -0.25),
+		"re": re_pole,
 		"lk": Vector3(0.18, 0.1, 1.0),
 		"rk": Vector3(-0.18, 0.1, 1.0),
 		"fist": 0.85,
