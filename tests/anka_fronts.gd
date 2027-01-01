@@ -174,6 +174,48 @@ func names() -> void:
 				board.free()
 
 
+# What tools/fronts/beside.py says of a strip reaches its cells, and what it says of other records is refused.
+func neighbours(styles: Dictionary, folder: String) -> void:
+	var many := FileAccess.get_file_as_bytes(folder.path_join("records.bin")).size() / 4 / Fronts.FIELDS
+	for lies in [false, true]:
+		var fronts := Fronts.new()
+		root.add_child(fronts)
+		var row: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("index.json"))).sections[0]
+		var strip := int(row.strips[0])
+		var told := "ATBS".to_ascii_buffer()
+		told.resize(18)
+		told.encode_u32(4, many + int(lies))
+		told.encode_u32(8, 1)
+		told.encode_u32(12, strip)
+		told.encode_u16(16, 3 | 10 << 4 | 5 << 8)
+		fronts.beside = told
+		check(fronts.setup(styles, folder), "no records")
+		# All of its cells have left and right, and the last storey alone what hangs over.
+		var words := {}
+		for buffer: PackedFloat32Array in fronts.cells(row).values():
+			for i in range(15, buffer.size(), Fronts.FIELDS): if buffer[i] != 0.0: words[int(buffer[i])] = words.get(int(buffer[i]), 0) + 1
+		var storeys := int(fronts._records[strip * Fronts.FIELDS + 14])
+		check(words == ({} if lies else {3 | 10 << 4: storeys - 1, 3 | 10 << 4 | 5 << 8: 1}) or not lies and storeys == 1 and words == {3 | 10 << 4 | 5 << 8: 1}, "%d storeys say %s of their neighbours" % [storeys, words])
+		# The invented town has no scans. This one skin is given the third layer of them.
+		fronts.carved(1.0, "brick")
+		check(fronts._solid.get_shader_parameter("anka_front_uneven").x == -1.0, "a skin without a scan lends its waves")
+		fronts.tell("anka_front_means", [Vector4(0.2, 0.3, 0.4, 2.0)])
+		fronts.carved(1.0, "brick")
+		fronts.homely(1.0, 1.0)
+		check(fronts._solid.get_shader_parameter("anka_front_carved") == 1.0 and fronts._shell.get_shader_parameter("anka_front_uneven").is_equal_approx(Vector2(2.0, 0.3)), "walls stay flat")
+		fronts.carved(1.0, "a skin that is not there")
+		check(fronts._solid.get_shader_parameter("anka_front_uneven").x == -1.0, "a skin that is not there lends its waves")
+		fronts.free()
+	# A plain front has no relief in its programs at all, and every shader that tests for it knows the word.
+	var bare := Fronts.new()
+	root.add_child(bare)
+	bare.plain = true
+	check(bare.setup(styles, folder), "no records for a plain front")
+	for mat in [bare._solid, bare._clear, bare._shell]: check(mat.shader.code.contains("#define ANKA_PLAIN\n") and not mat.shader.code.contains("ANKA_HOLES\n#define"), "a plain front carries relief")
+	check(not bare._solid.shader.get_shader_uniform_list().any(func(one): return one.name == "anka_front_carved"), "relief is asked for at run time")
+	bare.free()
+
+
 func _initialize():
 	climbs()
 	var work: String = OS.get_cmdline_user_args()[0]
@@ -242,6 +284,7 @@ func _initialize():
 			check(int(street._solid.get_shader_parameter("anka_front_goods_kinds")) == street._trades.find("restaurant"), "Rooms among the shelves")
 		street.free()
 	names()
+	neighbours(styles, work.path_join("fronts-a"))
 	for part in ["a", "b"]:
 		var fronts := Fronts.new()
 		root.add_child(fronts)
