@@ -197,7 +197,7 @@ def main():
         salt_repo = work / "place-salt-bay"
         run("git", "init", "-q", salt_repo)
         git(salt_repo, "remote", "add", "origin", "https://github.com/example/place-salt-bay.git")
-        for sub in ("data", "assets", "scenes", "built", "sources", "tests"):
+        for sub in ("data", "assets", "scenes", "built", "built_props", "sources", "tests"):
             (salt_repo / sub).mkdir(parents=True)
         (salt_repo / "CREDITS.md").write_text("# Salt Bay Credits\n\nInvented harbour fixture (CC0).\n")
         (salt_repo / "data/info.json").write_text(json.dumps({"name": "Salt Bay", "tide_m": 1.4, "rev": 1}) + "\n")
@@ -207,6 +207,8 @@ def main():
             "old_shed": {"open": True},
         }) + "\n")
         (salt_repo / "assets/swatch.png").write_bytes(tiny_png(8, 8, (40, 150, 210)))
+        (salt_repo / "assets/banner.png").write_bytes(tiny_png(8, 8, (200, 60, 40)))
+        (salt_repo / "assets/old.png").write_bytes(tiny_png(8, 8, (90, 90, 90)))
         (salt_repo / "scenes/beacon.tscn").write_text(
             '[gd_scene format=3]\n\n'
             '[ext_resource type="Texture2D" path="res://places/salt_bay/assets/swatch.png" id="1"]\n\n'
@@ -220,12 +222,14 @@ def main():
         # Dev-only files NOT listed in holds (must stay out of games).
         (salt_repo / "sources/survey.raw").write_bytes(b"RAW-SURVEY-NOT-IN-GAME")
         (salt_repo / "tests/check_salt.txt").write_text("place-only test\n")
-        # Heavy built files packed through store.py and kept out of Git.
-        (salt_repo / ".gitignore").write_text("built/\n")
+        # Heavy built files packed through store.py in two separate packs and kept out of Git.
+        (salt_repo / ".gitignore").write_text("built/\nbuilt_props/\n")
         (salt_repo / "built/height.bin").write_bytes(b"SALT-HEIGHT-V1" * 64)
         (salt_repo / "built/tiles.txt").write_text("tile_0_0\ntile_0_1\n")
+        (salt_repo / "built_props/lamp.bin").write_bytes(b"SALT-LAMP-STABLE" * 64)
         with redirect_stdout(io.StringIO()):
             assert store.main(["put", str(salt_repo / "store.json"), "terrain", "built", "--store", str(shelf)]) == 0
+            assert store.main(["put", str(salt_repo / "store.json"), "props", "built_props", "--store", str(shelf)]) == 0
         (salt_repo / "place.package.json").write_text(json.dumps({
             "format": 1,
             "id": "salt_bay",
@@ -236,9 +240,17 @@ def main():
         }, indent=1) + "\n")
         salt_c1 = commit_all(salt_repo, "salt bay v1", branch="main")
 
-        # Salt Bay commit 2: updated JSON, updated store pack, new file, needs eng_v2.
+        # Salt Bay commit 2: updated JSON/asset/terrain pack, removed old.png, UNCHANGED props pack, needs eng_v2.
         (salt_repo / "data/info.json").write_text(json.dumps({"name": "Salt Bay", "tide_m": 1.8, "rev": 2}) + "\n")
+        (salt_repo / "data/doors.json").write_text(json.dumps({
+            "north_gate": {"open": True, "width_m": 2.4},
+            "boathouse": {"open": True, "note": "repaired slipway"},
+            "old_shed": {"open": True},
+            "south_gate": {"open": True, "width_m": 3.0},
+        }) + "\n")
         (salt_repo / "data/extra_v2.json").write_text('{"buoys": 3}\n')
+        (salt_repo / "assets/banner.png").write_bytes(tiny_png(8, 8, (20, 180, 70)))
+        (salt_repo / "assets/old.png").unlink()
         (salt_repo / "built/height.bin").write_bytes(b"SALT-HEIGHT-V2" * 64)
         with redirect_stdout(io.StringIO()):
             assert store.main(["put", str(salt_repo / "store.json"), "terrain", "built", "--store", str(shelf)]) == 0
@@ -458,14 +470,52 @@ def main():
         assert not list((game1 / "game/places").glob(".*")), "leftover staging/backup dirs after rollback"
         assert say_place("check", "--root", game1)[0] == 0
 
-        # Real update salt_c1 -> salt_c2 now succeeds cleanly.
+        # Import v1 assets in Godot BEFORE updating v1 -> v2 so we verify .import sidecar preservation!
+        imp_v1 = run(GODOT, "--headless", "--path", game1 / "game", "--import")
+        assert "ERROR:" not in imp_v1, imp_v1
+        assert (mount1 / "assets/swatch.png.import").is_file()
+        assert (mount1 / "assets/banner.png.import").is_file()
+        assert (mount1 / "assets/old.png.import").is_file()
+        swatch_import_before = (mount1 / "assets/swatch.png.import").read_bytes()
+        lamp_stat_before = (mount1 / "built_props/lamp.bin").stat()
+        # Temporarily remove unchanged `props` archive from shelf: update v1 -> v2 MUST reuse it from existing mount!
+        props_pack_name = json.loads(git(salt_repo, "show", f"{salt_c1}:store.json"))["packs"]["props"]["file"]
+        props_pack_bytes = (shelf / props_pack_name).read_bytes()
+        (shelf / props_pack_name).unlink()
+
+        # Real update salt_c1 -> salt_c2 now succeeds cleanly without re-fetching unchanged `props` pack!
         code, out = say_place("take", salt_repo, salt_c2, "--store", shelf, "--root", game1)
+        (shelf / props_pack_name).write_bytes(props_pack_bytes)
         assert code == 0 and "mounted" in out
         assert json.loads((mount1 / "data/info.json").read_text())["rev"] == 2
         assert (mount1 / "data/extra_v2.json").is_file()
         assert (mount1 / "built/height.bin").read_bytes() == b"SALT-HEIGHT-V2" * 64
+        # Unchanged pack file was reused cleanly (same inode, still 0444, nlink == 1 after backup cleanup).
+        lamp_stat_after = (mount1 / "built_props/lamp.bin").stat()
+        assert lamp_stat_after.st_ino == lamp_stat_before.st_ino, "unchanged pack was not reused"
+        assert lamp_stat_after.st_mode & 0o777 == 0o444, "reused file lost read-only permissions"
+        assert lamp_stat_after.st_nlink == 1, "reused file retained extra hard link after swap"
+        # Sidecar preservation: unchanged swatch.png keeps .import; changed banner.png & removed old.png drop stale .import!
+        assert (mount1 / "assets/swatch.png.import").is_file(), "unchanged asset lost its .import sidecar on update"
+        assert (mount1 / "assets/swatch.png.import").read_bytes() == swatch_import_before
+        assert not (mount1 / "assets/banner.png.import").exists(), "changed asset kept stale .import sidecar"
+        assert not (mount1 / "assets/old.png.import").exists(), "removed asset left orphan .import sidecar"
         assert say_place("check", "--root", game1)[0] == 0
-        print("PASS broken download and interrupted take roll back leaving old place whole, then clean update")
+        print("PASS broken download rollback, unchanged pack reuse, and .import sidecar preservation on update")
+
+        # --- Mirror, cache, and offline mount without --store ---
+        pack_cache = work / "place-pack-cache"
+        game3 = work / "mirror-watch"
+        make_godot_project(game3 / "game", "Mirror Watch")
+        write_atum_lock(game3, eng_v2)
+        assert say_place("take", salt_repo, salt_c2, "--mirror", shelf, "--cache", pack_cache, "--root", game3)[0] == 0
+        assert (pack_cache / pack_v2_name).is_file() and (pack_cache / props_pack_name).is_file()
+        game4 = work / "offline-watch"
+        make_godot_project(game4 / "game", "Offline Watch")
+        write_atum_lock(game4, eng_v2)
+        assert say_place("take", salt_repo, salt_c2, "--offline", "--cache", pack_cache, "--root", game4)[0] == 0
+        assert say_place("check", "--root", game4)[0] == 0
+        print("PASS place.py take with --mirror, --cache, and --offline without --store")
 
         # --- Godot 4.7.2: import, read-only loading, and game overlay layer (addons/anka_world/place.gd) ---
         overlay_dir = game1 / "game/data/overlays/salt_bay"
@@ -475,19 +525,32 @@ def main():
             "old_shed": None,
             "guard_post": {"who": "watchman", "hour": 21},
         }) + "\n")
+        (overlay_dir / "doors_night.json").write_text(json.dumps({
+            "south_gate": {"open": False},
+        }) + "\n")
+        (overlay_dir / "broken.json").write_text("{not valid json")
+        (overlay_dir / "alt.txt").write_text("overlay file\n")
         (game1 / "game/verify_place.gd").write_text(
             'extends SceneTree\n'
             'const Place := preload("res://addons/anka_world/place.gd")\n'
             'func _initialize() -> void:\n'
+            '\tassert(Place.has("salt_bay") and not Place.has("no_such_place"))\n'
+            '\tassert(Place.exists("salt_bay", "built_props/lamp.bin") and not Place.exists("salt_bay", "missing.bin"))\n'
+            '\tassert(Place.resolve("salt_bay", "assets/swatch.png", "res://data/overlays/salt_bay/alt.txt") == "res://data/overlays/salt_bay/alt.txt")\n'
+            '\tassert(Place.resolve("salt_bay", "assets/swatch.png", "res://data/overlays/salt_bay/absent.txt") == "res://places/salt_bay/assets/swatch.png")\n'
             '\tvar mf := Place.manifest("salt_bay")\n'
             '\tassert(mf.get("id") == "salt_bay" and int(mf.get("format", 0)) == 1)\n'
             '\tvar info = Place.load_data("salt_bay", "data/info.json")\n'
             '\tassert(info is Dictionary and int(info.rev) == 2)\n'
+            '\t# Overlay survives v1 -> v2 place update: v2 south_gate & boathouse.note appear alongside game overrides.\n'
             '\tvar doors = Place.load_data("salt_bay", "data/doors.json", "res://data/overlays/salt_bay/doors.json")\n'
             '\tassert(doors.north_gate.open == true and doors.north_gate.locked == true and doors.north_gate.key == "harbour_key")\n'
-            '\tassert(doors.boathouse.note == "public slipway")\n'
+            '\tassert(doors.boathouse.note == "repaired slipway")\n'
+            '\tassert(doors.south_gate.open == true and float(doors.south_gate.width_m) == 3.0)\n'
             '\tassert(not doors.has("old_shed"))\n'
             '\tassert(doors.guard_post.who == "watchman")\n'
+            '\tvar layered = Place.load_layers("salt_bay", "data/doors.json", ["res://data/overlays/salt_bay/doors.json", "res://data/overlays/salt_bay/doors_night.json"])\n'
+            '\tassert(layered.south_gate.open == false and layered.north_gate.locked == true)\n'
             '\t# Base file in place package was not mutated.\n'
             '\tvar raw = Place.read_json("res://places/salt_bay/data/doors.json")\n'
             '\tassert(raw.has("old_shed") and not raw.north_gate.has("locked"))\n'
@@ -524,11 +587,12 @@ def main():
             '\tassert(Place.root("../bad") == "")\n'
             '\tassert(Place.path("salt_bay", "../secret.json") == "")\n'
             '\tassert(Place.path("salt_bay", "/abs.json") == "")\n'
+            '\tassert(Place.read_json("res://data/overlays/salt_bay/broken.json") == null)\n'
             '\tprint("PLACE BAD PATHS REFUSED OK")\n'
             '\tquit(0)\n'
         )
         bad_gd = run(GODOT, "--headless", "--path", game1 / "game", "--script", "verify_place_bad.gd")
-        assert "PLACE BAD PATHS REFUSED OK" in bad_gd and "invalid place id" in bad_gd and "unsafe place path" in bad_gd, bad_gd
+        assert "PLACE BAD PATHS REFUSED OK" in bad_gd and "invalid place id" in bad_gd and "unsafe place path" in bad_gd and "invalid JSON" in bad_gd, bad_gd
         (game1 / "game/verify_place_bad.gd").unlink()
         assert say_place("check", "--root", game1)[0] == 0
         print("PASS Godot 4.7.2 import, read-only scene/texture/data/bin load, and Place overlay")

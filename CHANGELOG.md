@@ -1,5 +1,27 @@
 # Change log
 
+## Harder place-package mounts, updates, mirrors and Godot helpers · 2 January 2027
+
+Hardened `tools/play/place.py`, `tools/play/store.py`, `tools/play/engine.py` and `addons/anka_world/place.gd` for large multi-pack place packages (80–190 MB across thousands of files).
+
+- **`tools/play/place.py`:**
+  - Reuses verified unchanged packs on update via hard links (`os.link`) instead of re-fetching, decompressing and copying every pack, and fixes `_rmtree_ro()` so removing the backup tree on POSIX does not strip `0444` read-only permissions from reused files.
+  - Deletes each downloaded `archive.tar.xz` immediately after `store.unpack()` and moves unpacked files into staging with `os.replace` instead of `shutil.copyfile`, cutting peak temporary disk usage during a first mount from ~2.5× to ~1.15× final size and during a single-pack update from ~3.5× to ~1.15× final size.
+  - Preserves Godot `.import` and `.uid` sidecars across place updates for files whose path and SHA-256 did not change, while dropping stale sidecars for changed or removed files.
+  - Adds `--mirror`, `--cache` and `--offline` options to `place.py take`, forwarding them to `store.bring()` and allowing mirror/cache/offline mounts without `--store`.
+- **`tools/play/store.py` & `tools/play/engine.py`:**
+  - `store.unpack()` hashes extracted files on the fly in 1 MiB chunks instead of re-reading every extracted file from disk.
+  - `engine.scan_files()` streams SHA-256 via `digest_file()` instead of reading entire files into RAM with `read_bytes()`.
+- **`addons/anka_world/place.gd`:**
+  - `read_json()` now reports malformed JSON via `push_error()` with path, line and parser error instead of silently returning `null`.
+  - Added `has(id)`, `exists(id, rel)`, `resolve(id, rel, overlay_path = "")` and `load_layers(id, rel, overlays = [])` for multi-layer game overrides over read-only place packages.
+- **Measured cost (3 alternating/repeated turns on shared Linux SSD):**
+  - 190 MB invented 4-pack fixture (95 MB packed): first mount peak disk `446.99–470.91 MB` -> `217.80–219.89 MB` (`1.16–3.27 s` -> `1.74–2.97 s`, shared-host noise); check peak RSS `53.9–54.4 MiB` -> `28.1–28.2 MiB`; 1-of-4 pack update (20/190 MB) peak disk `645.58–660.98 MB` -> `217.11–220.01 MB`, peak RSS `54.2–54.5 MiB` -> `39.3–39.5 MiB`.
+  - Real 79.45 MB / 2,155-file 4-pack place (41.55 MB packed): first mount peak disk `196.86–199.66 MB` -> `91.94–93.99 MB` (`3.20–4.86 s` -> `2.81–3.52 s`); check peak RSS `48.8–49.2 MiB` -> `31.3–31.8 MiB`; 1-of-4 pack update `4.91–5.44 s` -> `1.53–1.62 s` and peak disk `274.14–277.44 MB` -> `85.88–87.71 MB`.
+- **Tests (`tests/place.py`, `tests/store.py`, `tests/circles.py`):** added invented-data tests seen failing before the changes for unchanged-pack reuse (with unchanged archive removed from shelf), `.import` sidecar preservation/invalidation, `--mirror`/`--cache`/`--offline` without `--store`, `place.gd` helpers, v1->v2 overlay survival and malformed-JSON error reporting. All pass; Web/Mac Godot binary exports remain `SKIP` on Linux without export templates.
+
+Everything went into Atum World (`tools/play/{place,store,engine}.py`, `addons/anka_world/place.gd`, `tools/play/README.md`, `tests/place.py`).
+
 ## The cart harness and the mirrors drawn on a Mac · 2 January 2027
 
 Merged the harness of driven animals, and Novino's walls, shops and mirrors as settings. Both were drawn again on an Apple M2 with Forward+.
