@@ -1,5 +1,9 @@
 # Change log
 
+## Ordered shader fades and grove uploads · 1 January 2027
+
+Went into Atum World. Nineteen fades on water, paving, people, leaves and roadside objects now subtract an ascending smoothstep from one. The widths and endpoints are unchanged. Grove uploads use `Simple.pour`, which passes ordinary transforms through and supplies white for custom rows on the simple renderer. The shader name and position checks passed.
+
 ## Collision bodies in the street trials · 1 January 2027
 
 Went into Atum World. `tests/run.sh streets` checks that one update clears completed jobs for departed blocks and uses the generated town to compare collision bodies with their meshes. Both passed headless. The second car preparation gets its own deadline and must finish.
