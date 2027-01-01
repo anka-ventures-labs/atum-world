@@ -1,5 +1,22 @@
 # Change log
 
+## A long coast road, drawn for less and worn by use · 1 January 2027
+
+Wanderlust's California drive was slow in Big Sur, its asphalt looked flat, and its towns repeated five buildings. What any place can use is here now. All of it is off until a look asks for it:
+
+- `land.farther` draws [land coarser in the distance](addons/anka_world/landscape/README.md), within a stated number of metres, twice that where large cells meet fine ones, without gaps between pieces or beside a road. An invented cliffed shore goes from 177,744 triangles to 57,909 at half a metre and 16,071 at two. `tests/anka_far_land.gd` fails when corners, rims or the height limit are left out.
+- `road_age` lays [wheel tracks, oil, repairs, cracks and worn paint](addons/anka_world/landscape/README.md#a-road-that-has-been-driven-on) on scanned asphalt, by rule. It works on a profile road and, through `streets/middle.gd`, on a road out of a network's meshes. A network without a main road uses its streets. `tests/anka_middle.gd` checks the second on a winding road, on the left and on the right.
+- Styles of `fronts` hold [several tones, tenants, hipped and tiled roofs, arches, boards and heights](addons/anka_world/landscape/README.md#a-town-from-a-few-styles), and `growth.yards` plants beside houses. Broken copies of the code fail `tests/anka_profile_land.gd` in nine ways.
+- `weather/wettable.gdshaderinc` is the wettable surface for shaders of one's own.
+
+In Chrome on an M2 Air with other work on it, whole builds in turns, median page work a frame before and after the coarser land and without the browser's extra pass for depth: Esalen 30.9 and 19.9 ms, Nepenthe 25.3 and 21.1, Big Sur village 30.1 and 23.7, Point Sur 19.6 and 17.6, Kirk Creek 19.3 and 16.3. Triangles fell to between a quarter and two fifths. Three turns each, so the smaller differences are near the noise. Whole frames, waiting for the graphics chip, six turns: the worn road took 0.4 ms more at Malibu and nothing that could be told from the noise at Kirk Creek. Santa Barbara with the new houses, gardens, road and coarser land took 10.9 ms against 14.6 before. On screen the five views were the same but for the road.
+
+An independent review then found a piece of land that could go missing when somebody was set down elsewhere while it was being made, three middles for a road of four lanes, wear that began anew in each section, and a roof pitch that changed for everyone. Each is mended and has a check that fails on the earlier code.
+
+The first test pages had these shaders in them as they are written, not turned for the browser. Done properly, walls and roofs took the colours of their styles, and the mean of the asphalt on network roads turned out to be read where nothing turns it. That is mended too. `tests/anka_middle.gd` looks for it, and the [lessons](LESSONS.md) say how to patch a page.
+
+Stays in Wanderlust: which styles stand in which town, the tones of its houses and how old its road is.
+
 ## What a faster browser game taught · 1 January 2027
 
 Veil of the Mandate went from 45 to 63 pictures a second in a fight and from 723 to 282 MiB held by the page, with the same picture. What any place can use is here now:
