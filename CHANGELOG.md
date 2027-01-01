@@ -25,6 +25,7 @@ Atum World gained [controls for the fingers](addons/anka_world/interface/README.
 - Veil can switch once its actions are rows of `keys.gd` (row 7). Then it deletes from `ui/touch.gd` (857 lines) the fingers, the stick, `SPOTS` and the five tables of states, the notch and the size, `_layout`, `_hit`, `_send`, `_release` and all drawing, and
   `ui/touch_icons.gd` once its pictures are paths in `Look.icons`, with the touch words and `side` of `game/controls.gd`. It keeps, until somebody else wants them: help with aiming, the quick swipe that dodges, running on without a thumb, the
   second stick, vibration, moving the buttons about, the sheet with more tools and the gestures on its book. Buttons that can be moved are the next thing to bring here, since a second game will ask for them.
+
 ## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
 
 Read while merging rows 24 and 26. Each was seen failing first (`tests/anka_manoeuvre.gd`, now 90 checks):
@@ -295,6 +296,20 @@ Places can now live in their own lightweight Git repositories (text data in Git,
 Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py` and `starter.py`) across two unlike invented places (one with `store.py` packs + scene/texture/data, one text-only) in two unlike invented games at two different commits, plus real Godot 4.7.2 `--import`, `place.gd` overlays, real Mac `.app` export (`package_mac.py`), real Web export (`tools/play/web/{pack,publish}.mjs`), and four hand-injected faults (changed file, broken download, path with `..`, wrong engine) each confirmed failing.
 
 Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
+## A speed of one's own, a way on foot, and panels put away · 1 January 2027
+
+Wanderlust's players asked to set a cruising speed, to be shown the way on foot, and to put parts of the screen away. What any place can use is here now. All of it is off until a game asks for it:
+
+- `driver.cruise` [holds a speed of one's own](addons/anka_world/streets/README.md) whatever the signs say, and still slows for bends and stops for lights and others. Cars ahead go along. `network.bends()` is the pace of a bend without the sign. On an invented country road of 6 km a trip took 348 s by the signs of 20 m/s, 556 s at 12 and 171 s at 60, with at most 18.5 m/s in a bend of 90 m and 3.3 m/s² of braking. In `tests/anka_cruise.gd`.
+- `walking/footpath.gd` [finds a way on foot](addons/anka_world/walking/README.md#without-a-grid) over any ground, without a grid made beforehand, and `walking/arrows.gd` lays arrowheads along it. Checked up a stair to a second storey and round a slanted wall in a yard 700 m from the origin, in `tests/anka_footpath.gd`.
+- `interface/tuck.gd` puts any panel away to a tab on the edge of the screen. Its button lies across the panel's corner: inside, it covered words in Wanderlust. `card.gd` without a count keeps some room below its last line. `chart.show_route()` changes the way on the small map and leaves its ground, and `pace.gd` marks the speed that the car holds. In `tests/anka_tuck.gd`.
+
+- `player.gd` can [dress a figure in other colours](addons/anka_world/people/PLAYER.md#other-colours): skin, hair and clothes, with the folds and the shading of the scan, for no more shaders or draws. `spin` turns it on the spot, and `glow()` lights it from one side without a lamp. In `tests/anka_looks.gd`.
+- An independent review found eight faults in these before any game had them. A car at 60 m/s ran over somebody who stood in the road, since it looked only 3.5 s ahead. Cars that went along hurried the next ones for ever, all round a ring. A goal just behind the beginning of a lane was passed by up to 283 m, a bay taken with a drop from 45 to 16 m/s in one picture, and both were older faults that speed made worse: without a speed of its own a car passed such a goal by 13 m. A lower speed made everybody brake at the limit on short lanes. A panel that was away lost its tab. Cars in a ring stayed in memory after their town, in every game. The last call of a long way on foot asked the ground 820 questions. Each has a check now in `anka_cruise`, `anka_tuck` or `anka_footpath`: the car stops 3.7 m short of somebody at 69 m/s, brakes at no more than 3.5 m/s² for a lower speed or a bay, and no step of a way asks more than 17 questions.
+- `tools/play/web/serve.mjs` names films, styles and fonts as what they are, and hands out [a part of a file](tools/play/README.md) when a browser asks for one. Without that Safari plays no film at all, and others cannot jump in one. In `tests/page.mjs`.
+
+Veil has arrows of its own, over a grid that is baked for its city. They stay there. Stays in Wanderlust: the keys, what is the next thing to do, and who walks by themselves.
+
 ## Campaign, controls and web export review · 2 January 2027
 
 These fixes went into Atum World.

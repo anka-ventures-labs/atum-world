@@ -183,7 +183,7 @@ func steady() -> void:
 		chart.show_place(at, i * 0.01, 50.0 + i * 0.1, "Town")
 		await process_frame
 	check(drawn.ground == 1 and drawn.over == 1 and drawn.pin == 1 and drawn.way >= 3 and drawn.way < 9, "along a hundred metres the map was drawn anew: %s" % drawn)
-	check(chart._strokes.size() == 4 and chart._strokes[1][1].get_surface_count() == 1, "three hundred streets are not one mesh")
+	check(chart._strokes.size() + chart._route_strokes.size() == 4 and chart._strokes[1][1].get_surface_count() == 1, "three hundred streets are not one mesh")
 	check(chart._marks.size() == 2 and chart._marks[1].position.is_equal_approx(chart._middle()), "a pin does not go with the traveller")
 	# A line keeps its width on the way and round a corner.
 	var line: PackedVector2Array = Chart._stroked([[10.0, [Vector2(0, 0), Vector2(100, 0), Vector2(100, 100)]]], 1.0).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

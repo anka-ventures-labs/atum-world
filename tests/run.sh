@@ -252,6 +252,9 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_player.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PLAYER OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_looks.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA LOOKS OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_gestures.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA GESTURES OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
@@ -290,6 +293,15 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_everyday.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA EVERYDAY OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 6000 --script tests/anka_tuck.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA TUCK OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 6000 --script tests/anka_footpath.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA FOOTPATH OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 6000 --script tests/anka_cruise.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA CRUISE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_panels.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PANELS OK' "$log"
