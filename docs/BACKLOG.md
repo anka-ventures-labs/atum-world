@@ -19,7 +19,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | --- | --- | --- | --- | --- | --- |
 | 1 | One engine again: `integrate/ocean-park` into `main` | both | Its later commits in small merges | all | building, waits for Novino's test fixes |
 | 2 | Story shell, small parts: what can be done here, marks at the edge of the screen, languages, lesson card | Novino `game/place/spots.gd`, `marks.gd`, `loc.gd`. Wanderlust `story/lesson.gd` | A font with Vietnamese and other letters in `look.gd` | Novino | building |
-| 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | building |
+| 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | here |
 
 ## A story game from a command
 

@@ -791,4 +791,124 @@ func _init() -> void:
   }
 }
 
-console.log('PASS web phone pipeline (lighten, regions, shelf, thin.gd, shell)')
+// --- 6. pack-select.js: real WebGL2 4x4 compressed block decode probe, handheld ordering, hash override, portable fallback ---
+{
+  const src = readFileSync(join(web, 'pack-select.js'), 'utf8')
+  assert.ok(!/tourPack|veil/i.test(src), 'pack-select.js must use atumPack, never tourPack or veil')
+
+  const EXPECTED_PIXELS = {
+    0x83f0: [255, 0, 0, 255],
+    0x83f3: [255, 0, 0, 128],
+    0x8dbd: [255, 128, 0, 255],
+    0x9274: [255, 2, 2, 255],
+    0x9278: [255, 2, 2, 128],
+    0x9272: [255, 128, 0, 255],
+  }
+  function makeEnv({ exts = [], formats = [], badFormat = null, glError = 0, maxTex = 8192, maxUnits = 16, coarse = false, hash = '', packs = undefined } = {}) {
+    let lost = false, reloaded = 0, replacedHash = hash
+    const uploaded = []
+    class FakeGL {
+      VERTEX_SHADER = 35633; FRAGMENT_SHADER = 35632; LINK_STATUS = 35714
+      TEXTURE_2D = 3553; TEXTURE_MIN_FILTER = 10241; NEAREST = 9728; TRIANGLES = 4
+      RGBA = 6408; UNSIGNED_BYTE = 5121; NO_ERROR = 0
+      MAX_TEXTURE_SIZE = 3379; MAX_TEXTURE_IMAGE_UNITS = 34930; COMPRESSED_TEXTURE_FORMATS = 34467
+      isContextLost() { return false }
+      getParameter(p) {
+        if (p === this.MAX_TEXTURE_SIZE) return maxTex
+        if (p === this.MAX_TEXTURE_IMAGE_UNITS) return maxUnits
+        if (p === this.COMPRESSED_TEXTURE_FORMATS) return formats
+        return null
+      }
+      getSupportedExtensions() { return exts }
+      getExtension(name) {
+        if (name === 'WEBGL_lose_context') return { loseContext() { lost = true } }
+        return exts.includes(name) ? {} : null
+      }
+      createProgram() { return {} }
+      createShader() { return {} }
+      shaderSource() {}
+      compileShader() {}
+      attachShader() {}
+      deleteShader() {}
+      linkProgram() {}
+      getProgramParameter(_p, what) { return what === this.LINK_STATUS }
+      useProgram() {}
+      createTexture() { return {} }
+      bindTexture() {}
+      texParameteri() {}
+      compressedTexImage2D(_t, _l, fmt, w, h, _b, data) {
+        assert.equal(w, 4); assert.equal(h, 4)
+        this.lastFmt = fmt
+        uploaded.push([fmt, data.byteLength])
+      }
+      drawArrays() {}
+      readPixels(_x, _y, _w, _h, _f, _t, out) {
+        const px = this.lastFmt === badFormat ? [0, 0, 0, 0] : EXPECTED_PIXELS[this.lastFmt] || [0, 0, 0, 0]
+        out.set(px)
+      }
+      getError() { return glError }
+    }
+    const canvas = { width: 0, height: 0, getContext: () => new FakeGL() }
+    const ctx = {
+      atumWeb: packs ? { packs } : undefined,
+      document: { createElement: () => canvas },
+      navigator: { userAgentData: { mobile: false } },
+      matchMedia: (q) => ({ matches: coarse && q === '(pointer: coarse)' }),
+      location: { get hash() { return replacedHash }, reload() { reloaded++ } },
+      history: { state: null, replaceState(_s, _t, url) { replacedHash = url } },
+      Uint8Array, Array, Object, Math, Boolean,
+    }
+    ctx.window = ctx
+    runInNewContext(src, ctx)
+    return { ctx, getLost: () => lost, getReloaded: () => reloaded, getHash: () => replacedHash, uploaded, canvas }
+  }
+
+  // Desktop GPU with S3TC + RGTC picks desktop pack and releases disposable context.
+  const desk = makeEnv({
+    exts: ['WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_rgtc'],
+    formats: [0x83f0, 0x83f3, 0x8dbd],
+  })
+  assert.equal(desk.ctx.atumPack.pick(), 'desktop.pck')
+  assert.equal(desk.ctx.atumPack.family, 'desktop')
+  assert.equal(desk.getLost(), true, 'probe must release disposable WebGL2 context')
+  assert.equal(desk.canvas.width, 0, 'probe must shrink disposable canvas')
+  assert.equal(desk.uploaded.length, 3, 'probe must actually upload and test all 3 desktop formats')
+
+  // Broken driver that advertises RGTC but decodes black pixels is rejected -> falls back to portable!
+  const broken = makeEnv({
+    exts: ['WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_rgtc'],
+    formats: [0x83f0, 0x83f3, 0x8dbd],
+    badFormat: 0x8dbd,
+  })
+  assert.equal(broken.ctx.atumPack.pick(), 'index.pck')
+  assert.equal(broken.ctx.atumPack.family, 'portable')
+
+  // Phone with ETC2 picks mobile pack (and respects custom filenames via window.atumWeb.packs).
+  const mob = makeEnv({
+    exts: ['WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_rgtc'],
+    formats: [0x9274, 0x9278, 0x9272, 0x83f0, 0x83f3, 0x8dbd],
+    coarse: true,
+    packs: { desktop: 'harbor.desktop.pck', mobile: 'harbor.mobile.pck', portable: 'harbor.pck' },
+  })
+  assert.equal(mob.ctx.atumPack.pick(), 'harbor.mobile.pck')
+  assert.equal(mob.ctx.atumPack.family, 'mobile')
+
+  // Low MAX_TEXTURE_SIZE or GL error falls back to portable.
+  assert.equal(makeEnv({ exts: ['WEBGL_compressed_texture_etc'], formats: [0x9274, 0x9278, 0x9272], maxTex: 2048 }).ctx.atumPack.pick(), 'index.pck')
+  assert.equal(makeEnv({ exts: ['WEBGL_compressed_texture_etc'], formats: [0x9274, 0x9278, 0x9272], glError: 0x0500 }).ctx.atumPack.pick(), 'index.pck')
+
+  // Hash override #pack=portable skips probe; failed() rewrites hash preserving other params and reloads once.
+  const forced = makeEnv({ exts: ['WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_rgtc'], formats: [0x83f0, 0x83f3, 0x8dbd], hash: '#chapter=2&pack=portable' })
+  assert.equal(forced.ctx.atumPack.pick(), 'index.pck')
+  assert.equal(forced.uploaded.length, 0)
+  assert.equal(forced.ctx.atumPack.failed(), false, 'failed() returns false when already on portable')
+  const retry = makeEnv({ exts: ['WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_rgtc'], formats: [0x83f0, 0x83f3, 0x8dbd], hash: '#chapter=2&pack=desktop' })
+  assert.equal(retry.ctx.atumPack.pick(), 'desktop.pck')
+  assert.equal(retry.ctx.atumPack.failed(), true)
+  assert.equal(retry.getHash(), '#chapter=2&pack=portable')
+  assert.equal(retry.getReloaded(), 1)
+  assert.equal(retry.ctx.atumPack.failed(), true)
+  assert.equal(retry.getReloaded(), 1, 'second failed() call does not trigger double reload')
+}
+
+console.log('PASS web phone pipeline (lighten, regions, shelf, thin.gd, shell, pack-select)')

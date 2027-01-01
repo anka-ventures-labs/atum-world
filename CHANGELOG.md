@@ -1,5 +1,21 @@
 # Change log
 
+## One browser and phone pipeline · 1 January 2027
+
+`tools/play/web/` now carries one browser and phone pipeline combining the engine's shader warm-up and versioned publishing with *Veil*'s proven iPhone delivery and *Mirasa*'s texture-family probe. Everything phone-specific stays off until a game turns it on, and no game names, pack names, folders or texture patterns appear in the shared code:
+
+- `tools/play/web/pack.mjs`: adds *Veil*'s Godot 4.7.2 `trackFailures` (broken streams no longer hang `startGame`) and `connectAudio` (`window.atumAudio?.(ctx)` unlocks iOS sound in a user gesture), wires `heap.mjs`, and cuts BOM-safe pieces so synchronous `x-user-defined` reads never corrupt on a leading UTF-16/UTF-8 BOM. Keeps `own.mjs` and incremental Brotli rebuilds.
+- `tools/play/web/renderer.js` and `horizon.js`: adds *Veil*'s non-WebGL2, unique `void main() {` and 75%-width buffer guards to `renderer.js`, and a phone setting (256 bins + `Float32Array` via `window.atumMobile` or `{ mobile: true }`) to `horizon.js`.
+- `tools/play/web/steady.js`: combines *Veil*'s bounded sliding window (6 desktop / 2 phone), single pre-sized `readPack()` buffer, and versioned Cache Storage (`atumSteady.piece`) with the engine's `once()` short-deadline fetch and mid-piece resume on dropped streams (discarding clean short EOFs so truncated responses never pollute retries). Keeps `tools/play/web/courier.js` untouched as the worker for `onward/later.gd`.
+- `tools/play/web/shelf.js`, `lighten.mjs`, `regions.mjs` and `tools/play/thin.gd`: brings *Veil*'s phone memory tools over behind opt-in flags and JSON configuration (`--mobile`, `--volumes FILE`, `--lighten`, `window.atumWeb = { phone: true }`), with `own.mjs` dispatching `atumMount` for disk-backed IndexedDB packs.
+- `tools/play/web/shell.html`: unifies *Veil*'s phone behaviour (DPR cap ≤ 2, safe areas, landscape lock, `audioSession='playback'`, Android fullscreen, audio unlock banner, pointer-lock refusal guard, CSS progress bar + rolling percent wheels, watchdog, and chapter volume fetch/evict) with the engine's `ahead.js` / `programs.json` / `boot.pck` warm-up, taking title and plain-English text overrides from `$GODOT_PROJECT_NAME` and `window.atumWeb`.
+- `tools/play/web/publish.mjs` and `serve.mjs`: adds *Veil*'s `--shared` `p/<20-hex>` piece pool with `versions.json` reference-counted clean-up (never removing a piece still used by any kept version) and immutable serving rules.
+- `tools/play/web/pack-select.js`: brings *Mirasa*'s real WebGL 2 4×4 compressed block decode probe (`window.atumPack`) with `#pack=portable` fallback on failure.
+
+Checked in `tests/page.mjs`, `tests/web_speed.mjs` and `tests/web_phone.mjs` (wired into `tests/run.sh`) on invented data in two unlike settings: an open world that streams (`boot.pck`, `parts/`, `programs.json` warm-up) and a chapter game on a phone (`shelf.js`, `lighten.mjs`, `regions.mjs`, `thin.gd` run in Godot 4.7.2, `shell.html`, `pack-select.js`), with every new check seen failing on the old code or an injected fault. See [tools/play/README.md](tools/play/README.md#desktop-and-phone-pages). Real iPhone memory ceilings, mute-switch audio, background IndexedDB survival and real GPU drivers still need a real phone.
+
+Stays in each game: its volume split JSON, texture cap rules, title/copy overrides, and any game-specific dual-route server or telemetry.
+
 ## One foundation again · 1 January 2027
 
 - `integrate/ocean-park`, the engine that *Novino* plays on, comes into `main`: `fighting`, `staging`, `stealth`, `regard`, `spatial`, `finish`, `paving`, `lagoon`, scooters and their riders, people in crowds, shop goods, the VinFast fleet. The branch lives on, and what it gains later comes the same way in small merges. Nobody has to stop for it.
