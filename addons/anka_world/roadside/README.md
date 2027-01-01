@@ -13,7 +13,8 @@ whole town's lamps are a handful of draws with a MultiMesh and `ware.gdshader`. 
 | `gather.gd` | Many small things of many kinds near the eye, melted by squares into two draws. For what is seen from 75 m. Use `spread.gd` for what is seen from afar |
 | `spread.gd` | One thing in many places, in squares of the town: a MultiMesh each, gone beyond the distance that it is seen from |
 | `courts.gd` | Tennis, badminton, pickleball, volleyball, basketball (half of it where only half fits), football, table tennis and playgrounds, with lines to the games' rules |
-| `lamps.gd`, `pool.gdshader` | Night light of any number of lamps: real lights without shadows for the nearest, a pool on the ground for the rest |
+| `lamps.gd`, `pool.gdshader`, `halo.gdshader` | Night light of any number of lamps: real lights without shadows for the nearest, a pool on the ground for the rest (opt-in `cull_pools` drops zero-share near pool quads; `wet_pool`/`wet_specular` dim pools and glare on wet streets), opt-in atmospheric halos (`halo > 0`, 1 MultiMesh draw per `block`, hidden by day) from the exact same lamp list (`heads()`, `nearby_light()`, `unlit_share()`, `exposure_open()`) |
+| `beams.gd`, `beams.gdshader` | Night headlight low beams, tail-lamp road glow, vehicle lamp halos and wet-road car lamp streaks (`paving.car_lamps()` / `weather/spray.gd` `set_car_lamps()`) for up to `most` (40) passing vehicles in **1 MultiMesh draw call** (0 by day) |
 | `../lamplight.gdshaderinc`, `star.gdshader` | The same lamps on walls, trees and furniture from a map of the town (`lamps.reach(materials)`), and their heads as points that stay a pixel wide from kilometres away |
 | `plate.gdshader` | Signs and names out of one picture, one draw for a block of the town. The back is bare metal |
 | `mesh_fence.gdshader` | Wire mesh and nets that turn into a veil with distance |
