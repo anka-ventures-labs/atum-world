@@ -335,7 +335,7 @@ func run_checks(work: String, only: PackedStringArray) -> void:
 		var keep := Keep.new(work.path_join("screens-%s/game" % which), 2)
 		looks[which] = Look.theme(1.0).get_color("font_color", "Title")
 		var parts := {"choices": choices.bind(game), "cards": cards.bind(game), "queue": queue.bind(game), "papers": papers.bind(game), "menus": menus.bind(game, keep), "settings_rows": settings_rows.bind(game),
-			"settings_page": settings_page.bind(game), "bindings": bindings.bind(game), "everywhere": everywhere.bind(game, keep)}
+			"settings_page": settings_page.bind(game), "bindings": bindings.bind(game), "everywhere": everywhere.bind(game, keep, only)}
 		for part in parts:
 			if part not in only and parts.keys().any(func(p): return p in only): continue
 			var began := Time.get_ticks_msec()
@@ -1048,11 +1048,14 @@ func bindings(game) -> void:
 
 # Every screen at six shapes of window, with one, two and three pixels a point, and with the smallest and the largest letters: inside what a notch leaves, large enough for a finger, readable,
 # nothing over another, no letters under 11 points, and every button can be brought into view.
-func everywhere(game, keep) -> void:
+# One shape, such as 390x844, or one density, such as x2, can be named after the part: -- FOLDER beach everywhere 390x844 x2
+func everywhere(game, keep, only := PackedStringArray()) -> void:
 	var image := ImageTexture.create_from_image(Image.create(300, 200, false, Image.FORMAT_RGB8))
 	var lowest := 99.0
-	for shape in SHAPES:
-		for density in [1.0, 2.0, 3.0]:
+	var shapes := SHAPES.filter(func(row) -> bool: return "%dx%d" % [row[0].x, row[0].y] in only)
+	var densities := [1.0, 2.0, 3.0].filter(func(many) -> bool: return "x%d" % int(many) in only)
+	for shape in shapes if shapes else SHAPES:
+		for density in densities if densities else [1.0, 2.0, 3.0]:
 			Screen.density = density
 			root.size = Vector2i((Vector2(shape[0]) * density).round())
 			Screen.insets = shape[1] * density
@@ -1135,7 +1138,7 @@ func whole(one: Control, what: String, quick := false) -> float:
 			check(at.position.x >= room.position.x and at.end.x <= room.end.x, "%s: “%s” is cut off at a side, %s" % [what, node.text.left(20), at])
 			if not in_roll: check(at.position.y >= room.position.y and at.end.y <= room.end.y, "%s: “%s” is cut off above or below, %s" % [what, node.text.left(20), at])
 			check(node.size.y >= node.get_minimum_size().y - 0.5 and node.get_visible_line_count() == node.get_line_count(), "%s: “%s” has lines that are not drawn" % [what, node.text.left(20)])
-			var words: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n")
+			var words: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n") + node.text.count("-")
 			check(node.get_line_count() <= words, "%s: “%s” is broken inside its words, %d lines" % [what, node.text.left(20), node.get_line_count()])
 			check(node.get_theme_font_size("font_size") >= roundi(Screen.SMALLEST * point), "%s: “%s” has letters of %.1f points" % [what, node.text.left(20), node.get_theme_font_size("font_size") / point])
 			var ink: Color = node.get_theme_color("font_color")

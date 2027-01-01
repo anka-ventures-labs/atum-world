@@ -27,6 +27,8 @@ var _fingers := {}
 var _pulled := {}
 # What the tools take from the width where they stand at the side.
 var _beside := 0.0
+# Height of the title and the tools.
+var _above := 0.0
 
 
 func _init() -> void:
@@ -153,6 +155,11 @@ func _build() -> void:
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		count.add_theme_color_override("font_color", light)
 		desk.add_child(count)
+	# What the title and the tools leave of the height, which words that are read as text may fill.
+	_above = 0.0 if low() else tools.get_combined_minimum_size().y + u(14)
+	for told in desk.get_children():
+		told.size.x = room.x - _beside
+		_above += told.get_minimum_size().y + u(10)
 	var halves := Look.stack(u(20), true)
 	halves.size_flags_vertical = SIZE_EXPAND_FILL
 	desk.add_child(halves)
@@ -185,7 +192,7 @@ func _typed(of: Dictionary) -> Control:
 	if _plain:
 		plate.size_flags_horizontal = SIZE_EXPAND | SIZE_SHRINK_CENTER
 		plate.custom_minimum_size.x = minf(u(760) * Look.text_scale, safe(16.0).size.x - _beside)
-	fit(plate, [long], safe(28.0).size.y - u(0 if low() else 130))
+	fit(plate, [long], safe(16.0 if low() or narrow() else 28.0).size.y - _above)
 	return plate
 
 

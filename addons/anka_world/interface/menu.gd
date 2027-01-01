@@ -214,7 +214,7 @@ func _page_sheet(page: String) -> void:
 	if what.has("parts"): _parts(inside, what.parts)
 	# A bar beside them needs its own room.
 	var clear := MarginContainer.new()
-	clear.add_theme_constant_override("margin_right", roundi(u(12)))
+	clear.add_theme_constant_override("margin_right", roundi(u(8 if tight() else 12)))
 	clear.add_child(inside)
 	var long := roll(clear)
 	inside.size_flags_horizontal = SIZE_EXPAND_FILL

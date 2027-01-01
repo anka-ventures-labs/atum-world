@@ -623,7 +623,7 @@ func all_sizes(which: String) -> void:
 
 
 # As in anka_screens.gd, for rows that come and go.
-func whole(one: Control, what: String) -> float:
+func whole(one: Control, what: String, _quick := false) -> float:
 	var room := Rect2(cut.x, cut.y, root.size.x - cut.x - cut.z, root.size.y - cut.y - cut.w).grow(1.0)
 	var lowest := 99.0
 	lit(one, what)

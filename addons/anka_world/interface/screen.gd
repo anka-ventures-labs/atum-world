@@ -122,7 +122,7 @@ func narrow() -> bool: return _room().x / unit() < 600.0
 
 
 ## Very little width, as in a small window on a desktop: plates and buttons keep half of the room around their words, so that the words keep theirs.
-func tight() -> bool: return _room().x / unit() < 360.0
+func tight() -> bool: return _room().x / point(self, _room()) < 360.0
 
 
 func _room() -> Vector2: return size if size.x > 1.0 and size.y > 1.0 else Vector2(get_viewport_rect().size) if is_inside_tree() else Vector2(1280, 720)
@@ -252,9 +252,10 @@ func entry(id: String, says: String, under: String, barred: bool, does: Callable
 	for side in [["left", 8 if tight() else 16], ["right", 8 if tight() else 16], ["top", 9], ["bottom", 9]]: inside.add_theme_constant_override("margin_" + side[0], roundi(u(side[1])))
 	out.add_child(inside)
 	inside.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var across := Look.stack(u(14), true)
+	var across := Look.stack(u(6 if tight() else 14), true)
 	inside.add_child(across)
-	if picture:
+	# In a very narrow window, or a narrow one with large letters, the words need all of the width.
+	if picture and _room().x / (unit() * Look.text_scale) >= 360.0:
 		var image := TextureRect.new()
 		image.texture = picture
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -283,7 +284,7 @@ func entry(id: String, says: String, under: String, barred: bool, does: Callable
 
 ## Where one is among several, such as the page that is open: told by a line and by the weight of its letters, so not by a colour alone.
 func here(button: Button, on := true) -> void:
-	var box := Look.padded(Look.lift(), u(Look.corner * 0.6), u(16), u(10), Look.legible(Look.quiet, Look.lift(), 3.0))
+	var box := Look.padded(Look.lift(), u(Look.corner * 0.6), u(8 if tight() else 16), u(10), Look.legible(Look.quiet, Look.lift(), 3.0))
 	box.border_width_left = roundi(u(2))
 	box.corner_radius_top_left = 0
 	box.corner_radius_bottom_left = 0
@@ -302,12 +303,18 @@ func grow(button: Button, inside: Control, inner: Control) -> void:
 
 ## The name of a page with the way back before it.
 func head(says: String, does: Callable) -> Control:
-	var out := Look.stack(u(14), true)
+	var out := Look.stack(u(6 if tight() else 14), true)
 	var back := press_icon("back", "back", "ui.back", does)
 	back.size_flags_vertical = SIZE_SHRINK_CENTER
 	out.add_child(back)
 	var name_ := Look.label(says, "Heading")
 	name_.size_flags_vertical = SIZE_SHRINK_CENTER
+	# Small enough for its longest word, which would otherwise be broken in a narrow window.
+	var left := safe(edge()).size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x - back.custom_minimum_size.x - u(20)
+	var size_ := theme.get_font_size("font_size", "Heading")
+	for word in says.split(" "):
+		while size_ > ceili(SMALLEST * point(self, _room())) and theme.get_font("font", "Heading").get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > left: size_ -= 1
+	name_.add_theme_font_size_override("font_size", size_)
 	out.add_child(name_)
 	return out
 
@@ -493,9 +500,13 @@ func _renew() -> void:
 		var on := get_viewport().gui_get_focus_owner()
 		for roll_ in find_children("*", "ScrollContainer", true, false):
 			var to: Vector2i = down.get(str(roll_.get_meta("id", "")), Vector2i.ZERO)
+			# Reckoned within what is scrolled: Godot's ensure_control_visible still sees it where it was before the two lines below.
+			if on and roll_.follow_focus and roll_.is_ancestor_of(on):
+				var where: Vector2 = on.global_position - roll_.get_child(0).global_position
+				to.x = clampi(to.x, ceili(where.x + on.size.x - roll_.size.x), maxi(ceili(where.x + on.size.x - roll_.size.x), floori(where.x)))
+				to.y = clampi(to.y, ceili(where.y + on.size.y - roll_.size.y), maxi(ceili(where.y + on.size.y - roll_.size.y), floori(where.y)))
 			roll_.scroll_horizontal = to.x
 			roll_.scroll_vertical = to.y
-			if on and roll_.follow_focus and roll_.is_ancestor_of(on): roll_.ensure_control_visible(on)
 
 
 func _said() -> String:

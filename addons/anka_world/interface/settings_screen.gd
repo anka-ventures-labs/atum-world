@@ -83,8 +83,7 @@ func _build() -> void:
 	var halves := Look.stack(u(8 if stacked else 16 if low() else 28), not stacked)
 	halves.size_flags_vertical = SIZE_EXPAND_FILL
 	all.add_child(halves)
-	var names: Container = Look.stack(u(2))
-	if stacked: names = Look.stack(u(4), true)
+	var names := Look.stack(u(4 if stacked else 2), stacked)
 	var widest := 0.0
 	for one in settings.pages():
 		var button: Button = press("page." + one, say("ui.set." + one), show_page.bind(one), "Row") if stacked else entry("page." + one, say("ui.set." + one), "", false, show_page.bind(one), "Row")
@@ -94,6 +93,12 @@ func _build() -> void:
 			for label in button.find_children("*", "Label", true, false): label.add_theme_font_override("font", Look.inter(750))
 		for word in say("ui.set." + one).split(" "): widest = maxf(widest, Look.inter(750).get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, Look.points(18.5, unit())).x)
 		names.add_child(button)
+		# A name that is longer than the row itself, with large letters in a small window, goes on in a second line.
+		if stacked:
+			var most := plate.custom_minimum_size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x
+			if button.get_combined_minimum_size().x > most:
+				button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				button.custom_minimum_size.x = floorf(most)
 	if stacked:
 		# One row that a finger pulls sideways, and that follows the focus of keys and gamepads.
 		var across := ScrollContainer.new()
@@ -129,7 +134,7 @@ func _build() -> void:
 	all_back.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	inside.add_child(all_back)
 	var clear := MarginContainer.new()
-	clear.add_theme_constant_override("margin_right", roundi(u(14)))
+	clear.add_theme_constant_override("margin_right", roundi(u(8 if tight() else 14)))
 	clear.add_theme_constant_override("margin_left", roundi(u(2)))
 	clear.add_theme_constant_override("margin_bottom", roundi(u(4)))
 	clear.add_child(inside)
@@ -174,14 +179,14 @@ func _row(one: Dictionary, narrow: bool) -> Control:
 	var on: Control
 	match one.kind:
 		"slide":
-			control = Look.stack(u(12), true)
+			control = Look.stack(u(6 if tight() else 12), true)
 			var slider := HSlider.new()
 			slider.min_value = one.from
 			slider.max_value = one.to
 			slider.step = one.get("step", 0.05)
 			slider.value = settings.of(one.id)
 			slider.scrollable = false
-			slider.custom_minimum_size = Vector2(u(96 if tight() else 150), maxf(u(48), least()))
+			slider.custom_minimum_size = Vector2(u(64 if tight() else 150), maxf(u(48), least()))
 			slider.size_flags_horizontal = SIZE_EXPAND_FILL
 			slider.mouse_filter = MOUSE_FILTER_PASS
 			slider.set_meta("id", one.id)
@@ -189,7 +194,7 @@ func _row(one: Dictionary, narrow: bool) -> Control:
 			attend(slider)
 			var number := Look.label(_shown(one), "Strong", false)
 			number.name = "Number"
-			number.custom_minimum_size.x = u(62) * Look.text_scale
+			number.custom_minimum_size.x = u(46 if tight() else 62) * Look.text_scale
 			number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			number.size_flags_vertical = SIZE_SHRINK_CENTER
 			control.add_child(slider)
@@ -244,17 +249,18 @@ func _pick(one: Dictionary) -> Button:
 		way[0] = 1, "Cap")
 	var inside := MarginContainer.new()
 	inside.mouse_filter = MOUSE_FILTER_IGNORE
-	for side in ["left", "right"]: inside.add_theme_constant_override("margin_" + side, roundi(u(10)))
+	for side in ["left", "right"]: inside.add_theme_constant_override("margin_" + side, roundi(u(4 if tight() else 10)))
 	out.add_child(inside)
 	inside.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var across := Look.stack(u(8), true)
+	var across := Look.stack(u(2 if tight() else 8), true)
 	inside.add_child(across)
+	var arrow := u(14 if tight() else 18)
 	var value := Look.label(_shown(one), "Strong")
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	value.size_flags_vertical = SIZE_SHRINK_CENTER
-	across.add_child(Look.sign_of("back", u(18), Look.ink))
+	across.add_child(Look.sign_of("back", arrow, Look.ink))
 	across.add_child(value)
-	across.add_child(Look.sign_of("next", u(18), Look.ink))
+	across.add_child(Look.sign_of("next", arrow, Look.ink))
 	out.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT: way[0] = -1 if event.position.x < out.size.x * 0.4 else 1
 		for to in [["ui_left", -1], ["ui_right", 1]]:
