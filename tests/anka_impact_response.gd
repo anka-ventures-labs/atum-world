@@ -131,7 +131,7 @@ func rear_ended() -> void:
 	chasing.loose.velocity = Vector3.FORWARD*19.
 	var wrecks := Wrecks.new()
 	var car := Car.new()
-	driver.crashed.connect(wrecks._crashed.bind({"driver":driver, "car":car, "folder":"res://assets/cars/model_y"}))
+	driver.crashed.connect(wrecks._crashed.bind({"driver":driver, "car":car, "bike":false, "folder":"res://assets/cars/model_y"}))
 	driver.step(1./60.)
 	check(wrecks.all.has("own") and wrecks.all.own.depth[1]>.03 and wrecks.all.own.depth[0]==0., "A rear impact failed to crush the rear")
 	car.free()

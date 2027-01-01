@@ -94,6 +94,8 @@ func run() -> void:
 		scene.show_view({"id": "foot", "at": [c.x, 1.6, c.z], "look": [c.x, 1.6, c.z - 5.0], "hour": 10.0})
 		check(scene.state() == "foot", "And on foot again")
 	scene.restore(before)
+	if scene.ride and scene.ride.car.screen:
+		check(scene.dash.get_parent() == scene.ride.car.screen, "The dashboard stayed with the old screen after restore")
 	press(scene, "guide")
 	press(scene, "dial")
 	press(scene, "radio")

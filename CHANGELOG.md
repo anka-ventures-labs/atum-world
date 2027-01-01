@@ -1,5 +1,11 @@
 # Change log
 
+## The shader check reads `res://` · 2 January 2027
+
+- `tests/shader_names.py` and `tests/shader_pictures.py` took the `//` of `res://` for a remark. They never followed the 47 includes written that way, and with Python 3.13 they stopped with an error. Now they follow them. Eleven pictures is still the most.
+- What it then found was harmless, and the rule was too wide. Measured in both renderers: only a *local* loses against a uniform that comes after it, and only in Forward+. A parameter keeps its value. The check says exactly that now.
+
+
 ## Gamepad, mouse and rebinding in `interface/keys.gd` · 2 January 2027
 
 `addons/anka_world/interface/keys.gd` now handles mouse buttons, gamepad buttons, triggers and analogue sticks alongside keyboard keys, tracks the last-used device for UI caps, and provides the rebinding/persistence/listen calls that a settings screen needs — keeping every existing row and caller unchanged:
@@ -204,6 +210,62 @@ An automatic service break could choose the tight loop closest to a restroom, re
 A streamed road can take the existing Worn surface survey in its look. Each section now keeps the same longitudinal alignment even when the local origin and dash coordinates change. The old and new shaders share the marks and finish. The optional sampler affects only the asphalt.
 
 Two section origins near kilometre 713 failed the new checks before the patch. Both pass now, as do the default and explicit asphalt cases. The M2 Air screen test compared both sides of the lane in Forward+ against the existing street material, including the test trench and centre stripe. See the profile notes in addons/anka_world/landscape/README.md. The texture size is the consumer's choice.
+## Walls keep the program that a place gave them · 1 January 2027
+
+Went into Atum World. An earlier step of this batch gave panes and far strips another shader when the room pictures were read. A place that writes its own lines into the front shaders (by extending `fronts.gd` and setting them in `_tables()`) lost all of them on those walls without a warning, and the programs were compiled twice. The renderer now decides inside the shader, so no program changes after `setup()`. A test of such a place and pictures of its shops by day and night show it.
+
+## Door fixture in the full vehicle suite · 1 January 2027
+
+Went into Atum World. The earlier panel fixture also calls its points `cloud`. Qualifying the sampling function as `wrap.cloud` keeps both cases independent. The complete vehicle tools script passed, including traced lighting and door reflections.
+
+## Walking over a busy stream · 1 January 2027
+
+Went into Atum World. The starter stream test now holds the key for 60 delivered pictures at the host's 30 fps, with the existing bounded wait. A busy host had advanced the walker just 5 cm during a two-second wall-clock delay. The stream trial passed with its original distance and clock checks.
+
+## Shipped bike and palm costs · 1 January 2027
+
+Went into Atum World. The asset audit reads both planting recipes and compares each near and middle mesh with the counts in its book. Six existing bike bodies and three palm files have individual ceilings at their current counts, listed in [the asset guide](assets/README.md). All other files keep the general limits. Negative checks reject growth in a listed file and an over-budget new file. The headless audit passed. Lighter bike bodies remain to be made and checked against the fitted originals. No bike or palm meshes changed.
+
+## Shop windows within the browser texture limit · 1 January 2027
+
+Went into Atum World. The simple renderer, which is the browser's, has room for eleven textures in a front. Whole rooms and guests are two more, so its programs leave them out (`fronts/rooms.gdshaderinc`) and its shops show the simpler trades. The full renderer keeps both in the program from the start, and `goods()` and `guests()` only hand over pictures. `tests/shader_pictures.py` counts what the simple renderer reads, and checks that the full one still has rooms and guests. `anka_fronts.gd` checks the combined and split walls, their light and paint, and that opening the shops leaves every wall the program it had.
+
+## Two distant cars and the door reflection trial · 1 January 2027
+
+Went into Atum World. Repacked the two affected `plain` files with `far.rows(packed=True)` and `pack.glb`. The writer removed 29 collapsed or sub-threshold triangles on the Defender and one on the Wrangler. Every remaining triangle kept its corner positions, normals and colours. The audit passed on 110 meshes and 118 tyres. The door trial now compares nearest and fitted normals on the same reduced mesh with the original reflection, shade and face limits.
+
+## Dashboard after loading a trip · 1 January 2027
+
+Went into Atum World. Restoring a ride can reopen its car, which frees the old screen and its children at the end of the frame. The starter now gives a replacement screen its own dashboard. The starter trial checks the parent immediately after restore. It passed on foot and at the wheel, followed by both measured views without script errors.
+
+## Repeatable border planting · 1 January 2027
+
+Went into Atum World. `borders.make` retains the full precision and 32-bit indices of the shipped street grove. Other meshes keep their compact encoding. `tests/planted_borders.py` reproduced all six meshes byte for byte, including the original palm crowns. No assets changed.
+
+## Repeatable motorway comparisons · 1 January 2027
+
+Went into Atum World. The crash lab reads the display helper directly. The motorway trials use the wheel settings from the same 12.0 sheets as their crush grids, applied to the trial car and a private copy of its wheel table. The stock sheets stay as they are. The five-car trial broke two panes again, the column strike released the left exhaust and the weight and frame comparisons passed at 60 Hz.
+
+## One upload helper for groves and thickets · 1 January 2027
+
+Went into Atum World. `Thicket` now inherits `Simple` from `Grove`. Declaring it again stopped roads that preload thickets from loading, even where the underfoot trial printed its success marker.
+
+## Stock car panels after repacking · 1 January 2027
+
+Went into Atum World. The three stock bodies had new triangle counts, so the old guards refused to separate the bonnet, bumper and exhausts or fit the compartment. Rejoined corners to 0.1 mm on each shipped body and matched the connected parts to the bounds of the previous ones. The Model Y bumper paint now occupies six runs. `anka_severe_damage`, `anka_parts10` and `anka_bay11` exercise the splits, repairs and independent wear.
+
+## Ordered shader fades and grove uploads · 1 January 2027
+
+Went into Atum World. Nineteen fades on water, paving, people, leaves and roadside objects now subtract an ascending smoothstep from one. The widths and endpoints are unchanged. Grove uploads use `Simple.pour`, which passes ordinary transforms through and supplies white for custom rows on the simple renderer. The shader name and position checks passed.
+
+## Collision bodies in the street trials · 1 January 2027
+
+Went into Atum World. `tests/run.sh streets` checks that one update clears completed jobs for departed blocks and uses the generated town to compare collision bodies with their meshes. Both passed headless. The second car preparation gets its own deadline and must finish.
+
+## Suspension after a hit · 1 January 2027
+
+Went into Atum World. The springs still compressed after a hit but the body ignored that motion. It now rises and falls within the same axle travel as pitch and roll. `anka_repair.gd` checks the travel at each wheel as well as the rebound. The rear impact trial now identifies its car as a four-wheeler, as a real ride does.
+
 ## Collision bodies after rapid jumps · 1 January 2027
 
 Went into Atum World. `streets/solid.gd` now retires completed jobs for departed blocks before attaching one live body per frame. Each job still waits for its worker before releasing the body. Replacing eight blocks per frame for 32 frames left 224 jobs queued before the fix and seven after it on the MacBook. Twelve scene changes left no orphan nodes. `tests/anka_solid_jumps.gd` failed before the fix and passed after it.

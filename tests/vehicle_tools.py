@@ -16,6 +16,7 @@ from scipy import interpolate, ndimage
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 from vehicles import blend, carve, crease, pack, panels, photos, shapes, skim, tuck, upholstery, wheels
 from vehicles import far as light_copy
+from vehicles import wrap
 from vehicles.sheet import Sheet
 
 from made import ball as ball_of
@@ -694,10 +695,17 @@ for corner in f_.T: np.add.at(n_, corner, wide)
 n_ /= np.linalg.norm(n_, axis=1, keepdims=True)
 v_, n_ = v_.astype(np.float32), n_.astype(np.float32)
 door = [("body", "paint", v_, n_, f_.astype(np.uint32), (1 - 0.9 * deep).astype(np.float32))]
-ways = light_copy.directions(door)
+cell = 0.004
+seen = np.ones(len(f_))
+points = wrap.cloud(door, [seen], 0, cell * 0.5)
+# One visible paint surface. Compare the nearest normal and the fitted one on the very same reduced faces.
+v2, n2, f2, kind, _ = light_copy.reduce(v_, n_, f_, np.zeros(len(f_), int), seen, np.ones(1), np.array([light_copy.MIRROR["car"]["far"]]), 300)
+v2, n2, f2, kind = light_copy.corners(v2, n2, f2, kind, points, cell)
+reach = light_copy.REACH["car"]
+nearest = light_copy.nearest(v2, n2, kind, points, 0)
+fitted, _ = light_copy.fitted(v2, n2, f2, kind, points, cell, reach, count=80000)
 turned = []
-for one in (None, ways):
-    ((_, _, v2, n2, f2, _, _, _),) = light_copy.slim(door, 0.004, {"paint"}, ways=one)
+for n2 in (nearest, fitted):
     face = np.cross(v2[f2[:, 1]] - v2[f2[:, 0]], v2[f2[:, 2]] - v2[f2[:, 0]])
     size = np.linalg.norm(face, axis=1)
     flat = (size > 0.002) & (face[:, 2] / size > 0.9)
@@ -705,7 +713,8 @@ for one in (None, ways):
 assert len(f2) < len(f_) / 10 and turned[0] < 0.93 and turned[1] > 0.97, f"a door is dented: {turned}"
 # A large triangle with one corner at the bottom of the gap, where the car is nearly black.
 some = np.array([[[1.0, 0.5, 0.08], [0.5, 0.2, 0.075], [0.5, 0.8, 0.075]]])
-way, light = light_copy.facing(some, np.array([[0.0, 0.0, 1.0]]), *ways["body", "paint"])
+way, light = light_copy.fitted(some[0], np.tile([0., 0., 1.], (3, 1)), np.array([[0, 2, 1]]),
+                               np.zeros(3, int), points, cell, reach, count=80000)
 assert light.min() > 0.9 and way[..., 2].min() > 0.98, f"the gap's shade spreads over the door: {light} {way}"
 print("PASS a door without dents")
 

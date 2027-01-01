@@ -515,6 +515,9 @@ else
 fi
 fi
 if part streets; then
+"${GODOT:-godot}" --headless --path . --script tests/anka_solid_jumps.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA SOLID JUMPS OK' "$log" || { cat "$log"; exit 1; }
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_pavement.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PAVEMENT OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
@@ -523,6 +526,9 @@ grep '^ANKA DIRECTIONS OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d tools/streets/node_modules ]; then
   python3 tests/streets.py "$work"
+  "${GODOT:-godot}" --headless --path . --script tests/anka_bodies.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA BODIES OK' "$log" || { cat "$log"; exit 1; }
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   python3 tests/streets_sources.py build
   python3 tests/grounds.py
   python3 tests/view_poses.py
