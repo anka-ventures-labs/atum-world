@@ -115,14 +115,13 @@ static func line(text: String, reader: Callable, seconds: float, pace := PACE) -
 	# As long as each syllable and silence would like to be.
 	var speaks := 0.0
 	var waits := 0.0
-	var pauses := PackedFloat32Array()
+	var pauses := []
 	var longs := []
-	pauses.resize(said.size())
 	for i in said.size():
 		var one: Dictionary = said[i]
 		var pause: float = 0.0 if i == said.size() - 1 else float(one.get("pause", 0.0))
-		pauses[i] = pause
-		var row_longs := PackedFloat32Array()
+		pauses.append(pause)
+		var row_longs := []
 		for part in one.sounds: row_longs.append(float(part.get("long", 1.0)))
 		if pause > 0.0 and not row_longs.is_empty(): row_longs[-1] *= 1.35	# the last syllable before a breath is drawn out
 		longs.append(row_longs)
@@ -141,7 +140,7 @@ static func line(text: String, reader: Callable, seconds: float, pace := PACE) -
 	for i in said.size():
 		var one: Dictionary = said[i]
 		var begins := now
-		var row_longs: PackedFloat32Array = longs[i]
+		var row_longs: Array = longs[i]
 		var one_loud: float = float(one.get("loud", 1.0))
 		for p in one.sounds.size():
 			var part: Dictionary = one.sounds[p]
