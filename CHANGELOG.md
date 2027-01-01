@@ -13,6 +13,8 @@ In Chrome on an M2 Air with other work on it, whole builds in turns, median page
 
 An independent review then found a piece of land that could go missing when somebody was set down elsewhere while it was being made, three middles for a road of four lanes, wear that began anew in each section, and a roof pitch that changed for everyone. Each is mended and has a check that fails on the earlier code.
 
+The first test pages had these shaders in them as they are written, not turned for the browser. Done properly, walls and roofs took the colours of their styles, and the mean of the asphalt on network roads turned out to be read where nothing turns it. That is mended too. `tests/anka_middle.gd` looks for it, and the [lessons](LESSONS.md) say how to patch a page.
+
 Stays in Wanderlust: which styles stand in which town, the tones of its houses and how old its road is.
 
 ## What a faster browser game taught · 1 January 2027

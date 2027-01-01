@@ -1,5 +1,5 @@
 // A scanned or plain surface that gets wet, for the shader files that include it: wettable.gdshader as it is, and others that know more of their surface.
-// Those define WETTABLE_MORE(scan, arm, up, colour, rough, shine) for the fragment and WETTABLE_PLACE(vertex) for the vertex stage before they include this, and WETTABLE_HAS_WET if they have included wet.gdshaderinc themselves.
+// Those define WETTABLE_MORE(scan, mean, arm, up, colour, rough, shine) for the fragment and WETTABLE_PLACE(vertex) for the vertex stage before they include this, and WETTABLE_HAS_WET if they have included wet.gdshaderinc themselves.
 #include "res://addons/anka_world/environment/field.gdshaderinc"
 #ifndef WETTABLE_HAS_WET
 #include "res://addons/anka_world/weather/wet.gdshaderinc"
@@ -51,7 +51,9 @@ void fragment() {
 	float shine = specular;
 	vec3 up = normalize(facing);
 #ifdef WETTABLE_MORE
-	WETTABLE_MORE(base.rgb, arm, up, colour, rough, shine);
+	// The scan at its smallest. Read here, where the picture is declared, so that display/simple.gd turns it with the rest.
+	vec3 mean = textureLod(texture_albedo, vec2(0.5), 20.0).rgb;
+	WETTABLE_MORE(base.rgb, mean, arm, up, colour, rough, shine);
 #endif
 	// Light stones stand out of the water before dark gaps.
 	vec2 water = anka_wet_water(place, up, clamp(dot(base.rgb, vec3(0.35)) * 2.0, 0.0, 1.0));

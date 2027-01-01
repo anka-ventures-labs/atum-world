@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_back;
 // The asphalt of a town's through road, wet or dry, with the years on it. middle.gd says where the middle of the road runs.
 #define WETTABLE_PLACE(at) anka_road = anka_middle(at)
-#define WETTABLE_MORE(scan, arm, up, colour, rough, shine) years(anka_road, scan, textureLod(texture_albedo, vec2(0.5), 20.0).rgb, colour, rough, shine)
+#define WETTABLE_MORE(scan, mean, arm, up, colour, rough, shine) years(anka_road, scan, mean, colour, rough, shine)
 varying vec3 anka_road;
 #define WETTABLE_HAS_WET
 #include "res://addons/anka_world/streets/middle.gdshaderinc"

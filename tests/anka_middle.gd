@@ -6,6 +6,7 @@ extends SceneTree
 
 const Middle := preload("res://addons/anka_world/streets/middle.gd")
 const Network := preload("res://addons/anka_world/streets/network.gd")
+const Simple := preload("res://addons/anka_world/display/simple.gd")
 const Wet := preload("res://addons/anka_world/weather/wet.gd")
 
 var failed := 0
@@ -94,6 +95,10 @@ func run() -> void:
 	var both := Network.new()
 	both.setup({"side": "right", "lanes": [lane(0, 0, 300, 1.8, {}), lane(1, 300, 0, -1.8, {}), lane(2, 0, 300, 41.8, {"kind": "residential"})]})
 	expect(Middle.of(both)._roads.size() == 1, "A side street is taken for a through road")
+	# The browser's shaders are turned file by file: a picture of colours is read where it is declared, or its light is mistaken.
+	var turned := Simple.turned(FileAccess.get_file_as_string("res://addons/anka_world/weather/wettable.gdshaderinc"), {"lay": [true, false]})
+	expect("anka_to_light(textureLod(texture_albedo" in turned, "The mean of the asphalt is not turned for the browser")
+	expect(not "texture(" in Middle.AgedLook.code and not "textureLod(" in Middle.AgedLook.code, "A picture is read where nothing turns it")
 	# A yard of service lanes is no through road.
 	var yard := Network.new()
 	yard.setup({"side": "right", "lanes": [lane(0, 0, 100, 1.3, {"kind": "service"})]})
