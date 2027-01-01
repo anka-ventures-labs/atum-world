@@ -524,6 +524,14 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
 else
   echo 'SKIP fronts: numpy, shapely, mapbox_earcut or Pillow is not installed'
 fi
+if python3 -c 'import numpy' 2>/dev/null; then
+  python3 tests/far_blocks.py "$work/far_blocks" | grep '^PASS'
+  "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_far_blocks.gd -- "$work/far_blocks" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA FAR BLOCKS OK' "$log"
+  if grep -q 'ERROR:' "$log"; then exit 1; fi
+else
+  echo 'SKIP far blocks: numpy is not installed'
+fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
   python3 tests/suspension.py
   python3 tests/houses.py "$work" | grep '^PASS'

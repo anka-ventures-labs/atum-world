@@ -1,5 +1,47 @@
 # Change log
 
+## Far merged blocks of authored kit houses · 2 January 2027
+
+What went into Atum World (backlog row 23, built from `anka-ventures-labs/veil` `main` commit
+`b904774bf96641cd735c638a4bce5ddfb75e11d7`, `city/kit/plain.py` and `world/city.gd`, generalised with
+zero game, place or story names):
+
+- `tools/houses/far_blocks.py`: offline baker turning authored kit buildings (`.glb` with `mesh`/`solid`
+  nodes, `RealMesh` geometry or declarative recipes) into a compact gzip-packed `plain.bin` (14 float32
+  per vertex: position, normal, UV, UV2 surface/window channel, linear RGB + baked sky occlusion) and
+  `plain.json` index. Drops thin solids (`min_solid_dim`), culls interior faces and computes baked sky
+  occlusion via 40 Fibonacci hemisphere rays, probes the near mesh inward (9 samples per face, skipping
+  glass) for wall/roof linear colours, and cuts axis-aligned window openings directly out of each facade
+  polygon (exact 2D Sutherland-Hodgman polygon clipping, zero coplanar overlap / zero z-fighting).
+  Uses `embreex` when available and falls back automatically to pure NumPy raycasting. Generalises
+  `ground_y` (default `None` instead of Veil's hardcoded `-0.1`).
+- `addons/anka_world/architecture/blocks.gd` and `addons/anka_world/architecture/blocks.gdshader`:
+  runtime block merger and single-surface shader (3 samplers total with `environment/field.gd` and
+  `lighting/light_rig.gd`, cut-in windows with deterministic warm night emission). Merges buildings into
+  one `ArrayMesh` / draw call per `block_size` cell (or 1 draw call total when `block_size <= 0`),
+  transforms normals by the inverse-transpose for non-uniform `stretch`/`scale`, flips winding
+  automatically on negative scale, keeps tall landmarks near via `tall_limit`, wires pop-free
+  `visibility_parent` + `VISIBILITY_RANGE_FADE_DEPENDENCIES` cross-fades via `attach_near()`, and
+  scales switch distance via `zoom()`.
+- Verified in `tests/far_blocks.py` (53 checks: dense low town at `base_y=-18.5`, tall towers at
+  `base_y=+42.0`, L-shaped courtyard occlusion, GLB round-trip, `embreex`/NumPy parity, determinism,
+  5/5 hand-injected faults caught before revert) and `tests/anka_far_blocks.gd` (91 checks: both
+  contexts, landmark exclusion, stretched normals, mirrored winding, `attach_near`/`zoom`, 2,400-building
+  stress test, 4/4 hand-injected GDScript faults caught before revert), wired into `tests/run.sh`
+  (`things`), plus `tests/anka_architecture.gd`, `tests/circles.py`, `tests/shader_names.py` and
+  `tests/shader_pictures.py`.
+- Rendered and inspected 6 fixed views in both Forward+ (GTX 1650) and Compatibility (Mesa llvmpipe):
+  near left vs far right in low town (day & night) and towers (day), and live `visibility_parent`
+  switch at 45 m / 60 m / 75 m. Outlines, roofs, facade colours and cut-in windows matched cleanly with
+  no z-fighting or popping; ground shadows end when far blocks (`cast_shadow=OFF`) take over inside
+  the shadow range (documented in `addons/anka_world/architecture/README.md`).
+- Measured cost on shared Linux (Godot 4.7.2): offline bake ~91 ms/form (`embreex`) or ~133 ms/form
+  (NumPy), 5 forms = 16.2 KB gzipped; 2,400 buildings across 64 blocks = 64 draw calls, 259,200 tris,
+  728.8 ms one-time build.
+- What *Veil* can delete once switched: `city/kit/plain.py` and the `_plainly` / `_form` / `_plain`
+  block-merging loader in `world/city.gd` (keeping Veil's own building catalogue, `looks.py` material
+  table and city layout data).
+
 ## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
 
 Read while merging rows 24 and 26. Each was seen failing first (`tests/anka_manoeuvre.gd`, now 90 checks):

@@ -41,7 +41,7 @@ What stands, grows, moves or is met, each for itself.
 
 | Module | Is |
 | --- | --- |
-| [architecture](architecture/README.md) | Frames, panes, walls and lit windows for buildings whose shape is known |
+| [architecture](architecture/README.md) | Frames, panes, walls, lit windows and far merged kit blocks for buildings whose shape is known |
 | [breaking](breaking/README.md) | Panes, crates and walls that come apart where they are hit |
 | [fighting](fighting/README.md) | Unarmed forms, freeflow strikes and counters, crowd turns and aimed throws |
 | [fronts](fronts/README.md) | Fronts and roofs for every building of a town |
