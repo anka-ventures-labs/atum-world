@@ -233,6 +233,9 @@ python3 tests/story_check.py
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_parking.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PARKING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script res://tests/anka_manoeuvre.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA MANOEUVRE OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 100 --script tests/anka_display.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA DISPLAY OK' "$log"
@@ -504,6 +507,9 @@ if python3 -c 'import numpy' 2>/dev/null; then
 else
   echo 'SKIP walking: numpy is not installed'
 fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_footing.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA FOOTING OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 if python3 -c 'import numpy' 2>/dev/null; then
   python3 tests/measuring.py "$work"
   "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_measuring.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }

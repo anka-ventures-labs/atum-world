@@ -19,6 +19,15 @@ Atum World gained the shared everyday/prop gesture rows and synchronized two-per
   - **Pictures inspected (Compatibility/llvmpipe via `RenderingServer.force_draw(false)`, kept out of Git):** side and front walking-distance views of short-vs-tall handshake across a 0.16 m step, tall standing giving a red box to short seated on a 0.34 m stool, toss mid-flight with catcher tracking the arc, clap from the front, and low-wall lean from the side (first render caught low-wall hands dipping into the wall front edge; raised onto the top surface with outward-forward fingers and re-verified visually).
 - **What Novino can delete after switching:** the 13 copied rows (`arms_crossed`, `laugh`, `hold_phone`, `phone_call`, `stool`, `chair`, `lean`, `handshake`, `fist_bump`, `give`, `take`, `toss`, `catch`) and table playback boilerplate from `game/place/gestures.gd` (keeping only Novino's story/meal/prop rows registered through `Gestures.add(rows)`), plus manual pair timing/drop-and-hold beats in `game/place/scenes.gd` once cutscenes drive `gestures/pair.gd`.
 - **Unproven:** real game cast rigs and cloth/garment clearance, Forward+ renders on real GPU hardware, M2/phone timing, live motion inspection at 60 fps, obstacle avoidance during approach, and independent review.
+## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
+
+Read while merging rows 24 and 26. Each was seen failing first (`tests/anka_manoeuvre.gd`, now 90 checks):
+
+- A car asked at 54 km/h to turn round or to park stood still in one picture. Now it brakes as by hand and begins when it stands.
+  A key pressed meanwhile ends it, and `manoeuvre_finished` is said once.
+- A car that had broken down went on with its manoeuvre.
+- At the end of each move the car came in at 2 to 4 km/h and stood at once, the harder the fewer pictures a second. It now
+  brakes for where the step ends, and the turn takes 9.5 to 9.7 s at 20, 60 and 144 Hz (8.9 to 9.3 before).
 
 ## Horses: getting off at a gallop, low country, big places, reins round the neck · 2 January 2027
 
@@ -33,6 +42,16 @@ Read and looked at while merging row 15. Each was seen failing first (`tests/ank
   horse, against 0.2 to 1.4 ms in an empty field on the same busy M2.
 - Live reins ran straight through the neck, beside the reins of the model. The test measured their two ends. Now there is one
   pair, it follows the line of the model, and the test cuts it against the skinned hide in all gaits of four kinds.
+## Narrow-road turnarounds, bay parking and ground under shoes from any mesh · 2 January 2027
+
+What went into Atum World (built from `minhnkn22/wanderlust` commit `84ced6236f32e9b784f48015bc184134d1222f51`, generalised with no game, place or car names, and old callers unchanged):
+
+- `addons/anka_world/vehicles/manoeuvre.gd` (with an opt-in seam in `streets/driver.gd`: `turn_round()`, `park_in_bay()`, `leave_bay()`, `manoeuvring()` and `corridor()` reporting in `driver.seen()`): low-speed turnarounds in as many moves as road width, wheelbase, axle places, overhangs and steering angle require, plus perpendicular, angled and parallel bay entry/exit. Integrates circular chords about the caller's `rear_axle` with zero rear-wheel lateral scrub (`< 0.5 mm`/step) and Ackermann front wheel angles, combines fast analytic connectors with time-budgeted binary-heap Hybrid A* (adaptive bisected arc steps up to walls), works on both driving sides and on slopes (4-wheel surface projection plus downhill speed/braking adjustment), yields to dynamic blockers with replanning, exposes swept corridor poses so approaching traffic yields, cancels immediately on manual player input, and gives up cleanly (`no_room` / `blocked` / `timeout`) when there is no room.
+- `addons/anka_world/walking/surface.gd`, joined into `walking/ground.gd` (`add_mesh()`, `add_faces()`, `add_node()`, `move_mesh()`, `remove_mesh()`, `clear_meshes()`, `surface_at()`, `sole_at()`, `normal_at()`, `kind_at()`) and inherited by `streets/footing.gd`: returns height, outward normal and surface kind from one or many meshes alongside legacy rectangle `floors` as one unified ground definition. Uses Godot's C++ BVH `TriangleMesh` (benchmarked against chunked `TriangleMesh`, XZ-bucketed `Geometry3D.ray_intersects_triangle` and GDScript 2D barycentric on 20,000 triangles) with a 16 m XZ coarse AABB grid for > 4 meshes, slope filtering (`min_up`), transparent-surface skipping, multi-storey vertical windowing, shoe-length joint bridging (`sole_at`), and O(1) `move_mesh()`. Documents when physics rays are the better choice in `walking/README.md`.
+
+Verified post-merge in `tests/anka_manoeuvre.gd` (61 checks, `skipped=0`, 8/8 hand-injected faults caught), `tests/anka_parking.gd` (83 checks), `tests/anka_footing.gd` (273 checks, `skipped=0`, 8/8 hand-injected faults caught), `tests/walking.py` + `tests/anka_walking.gd` and `tests/circles.py`. Measured on this shared Linux host (Godot 4.7.2 headless): narrow 5 m turnaround planning 1.95–11.96 ms (median 2.55–5.16 ms), execution 10.7–58.3 µs/step (median 12.9–22.2 µs); 200 foot queries/frame (100 people × 2 feet) on 20,000 triangles + 20 slab meshes 1.13–6.64 ms (median 1.60–1.82 ms, 8.0–9.1 µs/foot under shared load; raw `TriangleMesh` 0.42–0.45 ms quiet), with zero allocation/regression for rectangle-only `Ground`.
+
+Stays in *Wanderlust* (and any game): vehicle spec sheets, parking-lot stall layouts and scene wiring, material-to-kind tables, and route-specific build-time baked footing if still desired for web startup before meshes load; *Wanderlust* can delete its bespoke turnaround/bay logic in `godot/malibu/motor.gd` / `recovery.gd` and its custom mesh-ray footing builders in `godot/footing.gd` and `godot/malibu/soil.gd` once switched.
 
 ## Signs on the line of a road · 2 January 2027
 
