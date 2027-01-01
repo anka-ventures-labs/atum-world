@@ -7,21 +7,25 @@
 //   atumProbe.without = 'sun'                                  -> leave a kind out until it is set to ''
 //
 // Kinds: shape (blend shapes), skin (bones, and shapes too when left out), sun (depth only, 1024 or larger), lamp (depth only, smaller), main (the 3D picture), glow (smaller pictures), post (whole screen), ui.
+// It goes by size and by the depth test, since WebGL has no names. A lamp whose part of the shadow atlas is 1024 or larger counts as sun: set the atlas smaller to tell them apart. At a 3D scale of 1 a material
+// without a depth test counts as post or ui.
 // WHILE A KIND IS LEFT OUT THE PICTURE IS WRONG: people stand still with hair and hats beside their heads, or the screen is white. Tell whoever is watching.
 // What it says is the most that removing a kind could save, the browser's own work for each draw included. Only the slowest stage of a frame shows. Without any draws at all Chrome idles at a timer, so that is no measurement.
 (() => {
   const proto = WebGL2RenderingContext.prototype, own = {}
   const P = window.atumProbe = { without: '', last: {} }
   const ofProgram = new WeakMap(), depthOnly = new WeakMap(), numbers = new WeakMap()
-  let gl = null, target = null, size = [0, 0], program = null, turning = false, counts = {}, sizes = {}, main = '', frames = 0, list = null, want = null, times = null, before = 0, numbered = 0
-  for (const name of ['viewport', 'bindFramebuffer', 'useProgram', 'attachShader', 'beginTransformFeedback', 'endTransformFeedback', 'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) own[name] = proto[name]
+  let gl = null, target = null, size = [0, 0], program = null, turning = false, deep = false, counts = {}, sizes = {}, main = '', frames = 0, list = null, want = null, times = null, before = 0, numbered = 0
+  for (const name of ['viewport', 'bindFramebuffer', 'enable', 'disable', 'useProgram', 'attachShader', 'beginTransformFeedback', 'endTransformFeedback', 'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) own[name] = proto[name]
   const number = (thing) => { if (!thing) return 0; if (!numbers.has(thing)) numbers.set(thing, ++numbered); return numbers.get(thing) }
-  const wrap = (name, first) => { proto[name] = function (...all) { first.call(this, ...all); return own[name].apply(this, all) } }
+  const wrap = (name, first) => { proto[name] = function (...all) { if ((gl ??= this) === this) first.call(this, ...all); return own[name].apply(this, all) } }
   wrap('beginTransformFeedback', () => { turning = true })
   wrap('endTransformFeedback', () => { turning = false })
+  wrap('enable', function (what) { if (what === this.DEPTH_TEST) deep = true })
+  wrap('disable', function (what) { if (what === this.DEPTH_TEST) deep = false })
   wrap('useProgram', (p) => { program = p })
   wrap('bindFramebuffer', function (to, buffer) { if (to !== this.READ_FRAMEBUFFER) target = buffer })
-  wrap('viewport', function (x, y, w, h) { gl ??= this; size = [w, h] })
+  wrap('viewport', function (x, y, w, h) { size = [w, h] })
   wrap('attachShader', function (p, shader) { if (this.getShaderSource(shader)?.includes('#define USE_BLEND_SHAPES')) ofProgram.set(p, 'shape') })
 
   const kind = (copies) => {
@@ -31,19 +35,18 @@
       if (!depthOnly.has(target)) depthOnly.set(target, gl.getFramebufferAttachmentParameter(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) === gl.NONE)
       if (depthOnly.get(target)) return Math.max(w, h) >= 1024 ? 'sun' : 'lamp'
       const at = `${w}x${h}`
-      sizes[at] = (sizes[at] ?? 0) + 1
-      if (at === main && !(w === gl.canvas.width && h === gl.canvas.height && !copies)) return 'main'
-      if (w !== gl.canvas.width || h !== gl.canvas.height) return 'glow'
+      if (deep) sizes[at] = (sizes[at] ?? 0) + 1
+      if (w !== gl.canvas.width || h !== gl.canvas.height) return at === main ? 'main' : 'glow'
     }
-    // Copies of the whole screen are plain triangles. The interface is drawn by the instance.
-    return copies ? 'ui' : 'post'
+    // At full size the 3D picture, copies of the screen and the interface go into the same buffer. Only the first asks what stands in front. A copy is a plain triangle, and the interface is drawn by the instance.
+    return deep ? 'main' : copies ? 'ui' : 'post'
   }
   const left = (k) => P.without && (k === P.without || (P.without === 'skin' && k === 'shape'))
   const draw = (name, count, copies) => {
     proto[name] = function (...all) {
       if (gl && this !== gl) return own[name].apply(this, all)
       const mode = all[0], n = all[count], many = copies ? all[copies] : 0, k = kind(many)
-      const triangles = (mode === this.TRIANGLES ? Math.floor(n / 3) : Math.max(0, n - 2)) * Math.max(1, many)
+      const triangles = (mode === this.TRIANGLES ? Math.floor(n / 3) : mode === this.TRIANGLE_STRIP || mode === this.TRIANGLE_FAN ? Math.max(0, n - 2) : 0) * Math.max(1, many)
       const c = counts[k] ??= { draws: 0, triangles: 0 }
       c.draws++
       c.triangles += triangles
@@ -67,7 +70,7 @@
         if (times && before) times.push(now - before)
         before = now
         // The 3D picture is the size that most is drawn into.
-        if (++frames % 30 === 0) { main = Object.entries(sizes).sort((a, b) => b[1] - a[1])[0]?.[0] ?? main; sizes = {} }
+        if (++frames % 30 === 0 || !main) { main = Object.entries(sizes).sort((a, b) => b[1] - a[1])[0]?.[0] ?? main; sizes = {} }
         if (list?.length) { const give = want; want = null; give(list); list = null }
       }
     }
@@ -78,6 +81,7 @@
     P.without = without
     await new Promise((then) => setTimeout(then, 400))
     times = []
+    before = 0
     await new Promise((then) => setTimeout(then, seconds * 1000))
     const all = times
     times = null

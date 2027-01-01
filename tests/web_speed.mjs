@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { own } from '../tools/play/web/own.mjs'
+import { own, owned } from '../tools/play/web/own.mjs'
 
 const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.meta.url), 'utf8')
 {
@@ -10,7 +10,7 @@ const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.
   const files = {}, kept = []
   const FS = {
     // As Emscripten does it: a copy, unless the bytes may be taken.
-    writeFile(path, bytes, how) { files[path] = { contents: how?.canOwn ? bytes : bytes.slice() }; kept.push(how?.canOwn ?? false) },
+    writeFile(path, bytes, how) { files[path] = { contents: how?.canOwn ? bytes : bytes.slice(), usedBytes: bytes.length }; kept.push(how?.canOwn ?? false) },
     analyzePath: (path) => ({ object: files[path] ?? null }), unlink(path) { delete files[path] },
   }
   const heap = new Uint8Array(32)
@@ -35,9 +35,17 @@ const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.
   write('/tmp/town-north.pck', null)
   assert.ok(!files['/tmp/town-north.pck'] && town.byteLength === 0, 'the memory of a pack that is done stays')
   write('/tmp/town-north.pck', null)
+  // Somebody who still has the file open reads nothing, and not memory that is gone.
+  write('/tmp/town-south.pck', new ArrayBuffer(16))
+  const open = files['/tmp/town-south.pck']
+  write('/tmp/town-south.pck', null)
+  assert.deepEqual([open.contents, open.usedBytes], [null, 0])
+  // Any other path does with null what Godot does: the file is emptied, and stays.
   write('user/save', null)
-  assert.ok(files['user/save'], 'a save was thrown away')
+  assert.equal(files['user/save'].contents.length, 0)
   assert.equal(own(own(godot, ['a']), ['a']), own(godot, ['a']), 'turned twice')
+  assert.equal(own(own(`before;${godot};after`, ['a']), ['b'], /x/), own(`before;${godot};after`, ['b'], /x/), 'other files did not count')
+  assert.ok(owned(own(godot, ['a'])) && !owned(godot))
   assert.throws(() => own('another engine', ['a']), /exactly once/)
   assert.throws(() => own(godot + godot, ['a']), /exactly once/)
 }
@@ -88,11 +96,11 @@ const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.
   let busy = 0, asked = []
   class Card {
     canvas = { width: 1280, height: 720 }
-    FRAGMENT_SHADER = 1; DRAW_FRAMEBUFFER = 2; READ_FRAMEBUFFER = 3; COLOR_ATTACHMENT0 = 4; FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE = 5; NONE = 0; TRIANGLES = 4
+    FRAGMENT_SHADER = 1; DRAW_FRAMEBUFFER = 2; READ_FRAMEBUFFER = 3; COLOR_ATTACHMENT0 = 4; FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE = 5; NONE = 0; TRIANGLES = 4; TRIANGLE_STRIP = 5; TRIANGLE_FAN = 6; DEPTH_TEST = 7
     getShaderSource(s) { return s }
     getFramebufferAttachmentParameter() { return this.now.flat ? 0 : 1 }
     bindFramebuffer(to, f) { if (to !== 3) this.now = f }
-    viewport() {} useProgram() {} attachShader() {} beginTransformFeedback() {} endTransformFeedback() {}
+    viewport() {} enable() {} disable() {} useProgram() {} attachShader() {} beginTransformFeedback() {} endTransformFeedback() {}
     drawElements() { busy += cost[asked] ?? 0 } drawArrays() { busy += cost[asked] ?? 0 } drawElementsInstanced() { busy += cost[asked] ?? 0 } drawArraysInstanced() { busy += cost[asked] ?? 0 }
   }
   const timers = []
@@ -102,15 +110,17 @@ const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.
   const gl = new Card(), shaped = { id: 1 }, boned = { id: 2 }, sun = { flat: true }, view = {}
   gl.attachShader(shaped, '#define USE_BLEND_SHAPES\n')
   gl.attachShader(boned, '#define USE_SKELETON\n')
+  // With the 3D picture smaller than the page, and then as large, where only the depth test tells it from the interface in the same buffer.
+  let scale = [1088, 612]
   const game = () => {
     window.requestAnimationFrame(game)
     gl.beginTransformFeedback(4)
     asked = 'shape'; gl.useProgram(shaped); gl.drawArrays(0, 0, 30)
     asked = 'skin'; gl.useProgram(boned); gl.drawArrays(0, 0, 30)
     gl.endTransformFeedback()
-    asked = 'sun'; gl.bindFramebuffer(2, sun); gl.viewport(0, 0, 2048, 2048); gl.drawElements(4, 300, 0, 0)
-    asked = 'main'; gl.bindFramebuffer(2, view); gl.viewport(0, 0, 1088, 612); gl.drawElementsInstanced(4, 30, 0, 0, 5)
-    asked = ''; gl.bindFramebuffer(2, null); gl.viewport(0, 0, 1280, 720); gl.drawArrays(4, 0, 3); gl.drawElementsInstanced(4, 6, 0, 0, 9)
+    asked = 'sun'; gl.enable(7); gl.bindFramebuffer(2, sun); gl.viewport(0, 0, 2048, 2048); gl.drawElements(4, 300, 0, 0)
+    asked = 'main'; gl.bindFramebuffer(2, view); gl.viewport(0, 0, ...scale); gl.drawElementsInstanced(4, 30, 0, 0, 5); asked = ''; gl.drawElements(5, 12, 0, 0)
+    gl.disable(7); if (scale[0] === 1280) gl.drawElementsInstanced(4, 6, 0, 0, 2); gl.bindFramebuffer(2, null); gl.viewport(0, 0, 1280, 720); gl.drawArrays(4, 0, 3); gl.drawElementsInstanced(4, 6, 0, 0, 9)
   }
   window.requestAnimationFrame(game)
   let done = null
@@ -128,13 +138,25 @@ const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.
     }
     return done?.[0]
   }
+  const list = async () => Array.from(await run(window.atumProbe.frame()), ([k, size, , triangles]) => `${k} ${size} ${triangles}`).slice(2)
+  const bones = ['shape', 'skin']
+  const small = ['sun 2048x2048 100', 'main 1088x612 50', 'main 1088x612 10', 'post 1280x720 1', 'ui 1280x720 18']
+  await run(window.atumProbe.frame())
+  assert.deepEqual(await list(), small, 'the second frame is sorted already')
   await run(new Promise((then) => box.setTimeout(then, 1000)))
+  assert.deepEqual(await list(), small)
   const frame = await run(window.atumProbe.frame())
-  assert.deepEqual(Array.from(frame, ([k, size, , triangles]) => `${k} ${size} ${triangles}`).slice(2), ['sun 2048x2048 100', 'main 1088x612 50', 'post 1280x720 1', 'ui 1280x720 18'])
-  assert.deepEqual(Array.from(frame.slice(0, 2), ([k]) => k), ['shape', 'skin'])
+  assert.deepEqual(Array.from(frame.slice(0, 2), ([k, , , triangles]) => [k, triangles]), bones.map((k) => [k, 0]), 'points are no triangles')
+  // Another picture in the page does not disturb.
+  const other = new Card()
+  other.viewport(0, 0, 9, 9); other.disable(7); other.drawArrays(4, 0, 3)
   const said = await run(window.atumProbe.compare(['shape', 'skin', 'sun', 'main'], { seconds: 0.5, rounds: 3 }))
   assert.equal(said.frame.median, 15)
   assert.deepEqual(['shape', 'skin', 'sun', 'main'].map((k) => said.saves[k].median), [4, 5, 2, 7])
-  assert.deepEqual([said.saves.main.n, said.saves.main.draws, said.saves.sun.triangles, window.atumProbe.without], [3, 1, 100, ''])
+  assert.deepEqual([said.saves.main.n, said.saves.main.draws, said.saves.sun.triangles, window.atumProbe.without], [3, 2, 100, ''])
+  scale = [1280, 720]
+  await run(new Promise((then) => box.setTimeout(then, 1000)))
+  assert.deepEqual(await list(), ['sun 2048x2048 100', 'main 1280x720 50', 'main 1280x720 10', 'ui 1280x720 4', 'post 1280x720 1', 'ui 1280x720 18'])
+  assert.equal((await run(window.atumProbe.compare(['main'], { seconds: 0.5, rounds: 3 }))).saves.main.median, 7)
 }
 console.log('PASS packs held once, what stands behind a wall, and the cost of each kind of drawing')

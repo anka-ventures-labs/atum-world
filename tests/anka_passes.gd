@@ -17,7 +17,9 @@ func check(ok: bool, what: String) -> void:
 func _init() -> void:
 	for mode in [Mesh.BLEND_SHAPE_MODE_NORMALIZED, Mesh.BLEND_SHAPE_MODE_RELATIVE]: baking(mode)
 	merging()
+	telling_apart()
 	keeping()
+	compressed()
 	letters()
 	await resting()
 	if failed == 0: print("ANKA PASSES OK, %d checks" % held)
@@ -40,6 +42,7 @@ static func figure(mode: int, tones: Array, bones := 4, rows := 9) -> ArrayMesh:
 		a.resize(Mesh.ARRAY_MAX)
 		var points := PackedVector3Array()
 		var normals := PackedVector3Array()
+		var along := PackedFloat32Array()
 		var joint := PackedInt32Array()
 		var share := PackedFloat32Array()
 		var own := PackedFloat32Array()
@@ -49,6 +52,7 @@ static func figure(mode: int, tones: Array, bones := 4, rows := 9) -> ArrayMesh:
 			for side in 2:
 				points.append(Vector3(0.3 * (side - 0.5) + s, up, 0))
 				normals.append(Vector3.BACK)
+				along.append_array([1.0, 0.0, 0.0, -1.0])
 				for b in bones:
 					joint.append(b % 2)
 					share.append([1.0 - up, up][b] if b < 2 else 0.0)
@@ -56,6 +60,7 @@ static func figure(mode: int, tones: Array, bones := 4, rows := 9) -> ArrayMesh:
 			if r: index.append_array([2 * r - 2, 2 * r - 1, 2 * r, 2 * r, 2 * r - 1, 2 * r + 1])
 		a[Mesh.ARRAY_VERTEX] = points
 		a[Mesh.ARRAY_NORMAL] = normals
+		a[Mesh.ARRAY_TANGENT] = along
 		a[Mesh.ARRAY_BONES] = joint
 		a[Mesh.ARRAY_WEIGHTS] = share
 		a[Mesh.ARRAY_INDEX] = index
@@ -66,13 +71,16 @@ static func figure(mode: int, tones: Array, bones := 4, rows := 9) -> ArrayMesh:
 			b.resize(Mesh.ARRAY_MAX)
 			var p := PackedVector3Array()
 			var n := PackedVector3Array()
+			var t := PackedFloat32Array()
 			for i in points.size():
 				var by := [Vector3(signf(points[i].x - s) * 0.1, 0, 0), Vector3(0, 0, 0.2 * points[i].y), Vector3(0, 5, 0)][k] as Vector3
 				var lean := [Vector3.ZERO, Vector3(0, 0.4, -0.1), Vector3.ZERO][k] as Vector3
 				p.append(by if mode == Mesh.BLEND_SHAPE_MODE_RELATIVE else points[i] + by)
 				n.append(lean if mode == Mesh.BLEND_SHAPE_MODE_RELATIVE else normals[i] + lean)
+				t.append_array([1.0, 0.0, 0.0, -1.0] if k != 1 else [0.8, 0.0, -0.6, -1.0])
 			b[Mesh.ARRAY_VERTEX] = p
 			b[Mesh.ARRAY_NORMAL] = n
+			b[Mesh.ARRAY_TANGENT] = t
 			shapes.append(b)
 		var flags := Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 		if bones == 8: flags |= Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
@@ -95,6 +103,7 @@ func baking(mode: int) -> void:
 		var kept := mesh.surface_get_blend_shape_arrays(s)
 		var far := 0.0
 		var turned := 0.0
+		var askew := 0.0
 		for i in was[Mesh.ARRAY_VERTEX].size():
 			var p: Vector3 = was[Mesh.ARRAY_VERTEX][i]
 			var n: Vector3 = was[Mesh.ARRAY_NORMAL][i]
@@ -102,8 +111,13 @@ func baking(mode: int) -> void:
 			n = (n + 0.5 * (kept[0][Mesh.ARRAY_NORMAL][i] - own) - 0.25 * (kept[1][Mesh.ARRAY_NORMAL][i] - own)).normalized()
 			far = maxf(far, now[Mesh.ARRAY_VERTEX][i].distance_to(p + Vector3(signf(p.x - s) * 0.05, 0, -0.05 * p.y)))
 			turned = maxf(turned, now[Mesh.ARRAY_NORMAL][i].distance_to(n))
+			var t := direction(was[Mesh.ARRAY_TANGENT], i)
+			own = t if mode == Mesh.BLEND_SHAPE_MODE_NORMALIZED else Vector3.ZERO
+			t = (t + 0.5 * (direction(kept[0][Mesh.ARRAY_TANGENT], i) - own) - 0.25 * (direction(kept[1][Mesh.ARRAY_TANGENT], i) - own)).normalized()
+			askew = maxf(askew, direction(now[Mesh.ARRAY_TANGENT], i).distance_to(t) + absf(now[Mesh.ARRAY_TANGENT][i * 4 + 3] + 1.0))
 		check(far < 1e-4, "A corner stands %.5f m away from where its shapes put it" % far)
 		check(turned < 2e-3, "A normal is turned by %.4f" % turned)
+		check(askew < 2e-3, "A tangent is turned by %.4f" % askew)
 		check(now[Mesh.ARRAY_BONES] == was[Mesh.ARRAY_BONES] and now[Mesh.ARRAY_WEIGHTS] == was[Mesh.ARRAY_WEIGHTS], "Eight bones a corner did not survive")
 		check(now[Mesh.ARRAY_CUSTOM0] == was[Mesh.ARRAY_CUSTOM0], "A channel of its own did not survive")
 	check(Passes.bake(mesh, {"bent": -0.25, "broad": 0.5}) == out, "The same figure is made twice")
@@ -111,6 +125,10 @@ func baking(mode: int) -> void:
 	var bare := Passes.bake(mesh, {})
 	check(bare.get_blend_shape_count() == 0 and bare.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX], "Without weights the mesh changed")
 	check(Passes.bake(bare, {"broad": 1.0}) == bare, "A mesh without shapes was copied")
+
+
+static func direction(tangents: PackedFloat32Array, i: int) -> Vector3:
+	return Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2])
 
 
 func merging() -> void:
@@ -142,10 +160,61 @@ static func corners(mesh: ArrayMesh) -> Array:
 
 # Nothing is kept for a figure that is gone.
 func keeping() -> void:
-	check(Passes.stats().live == 0, "%d meshes outlived their figures" % Passes.stats().live)
+	check(Passes.live() == 0, "%d meshes outlived their figures" % Passes.live())
 	var mesh := figure(Mesh.BLEND_SHAPE_MODE_NORMALIZED, [material(Color.RED)])
 	var out := Passes.bake(mesh, {"broad": 1.0})
-	check(Passes.stats().live == 1 and out != null, "A mesh in use is not counted")
+	check(Passes.live() == 1 and out != null, "A mesh in use is not counted")
+	# Merging alone tidies up too.
+	for i in 5: Passes.merge(figure(Mesh.BLEND_SHAPE_MODE_NORMALIZED, [material(Color.RED), material(Color.RED)]))
+	check(Passes._merged.size() <= 1 and Passes._prepared.size() <= 1, "%d merged meshes and the corners of %d are kept for nobody" % [Passes._merged.size(), Passes._prepared.size()])
+	mesh.surface_set_material(0, material(Color.BLUE))
+	Passes.clear()
+	check(Passes.bake(mesh, {"broad": 1.0}).surface_get_material(0).albedo_color == Color.BLUE, "A mesh that was changed comes back as it was")
+
+
+# Two surfaces whose materials differ in one thing stay two, whatever that thing is.
+func telling_apart() -> void:
+	var shader := Shader.new()
+	shader.code = "shader_type spatial; uniform float worn = 0.0; uniform sampler2D cloth;"
+	var painted := func(worn: float) -> ShaderMaterial:
+		var out := ShaderMaterial.new()
+		out.shader = shader
+		out.set_shader_parameter("worn", worn)
+		return out
+	var pairs := [[painted.call(0.1), painted.call(0.100001)]]
+	for what in {"next_pass": material(Color.BLUE), "render_priority": 1}.keys() + ["blend_mode", "no_depth_test", "texture_filter", "disable_receive_shadows", "emission_energy_multiplier", "roughness"]:
+		for make: Callable in [material.bind(Color.RED), painted.bind(0.1)]:
+			var one: Material = make.call()
+			var two: Material = make.call()
+			if not what in two: continue
+			two.set(what, material(Color.BLUE) if what == "next_pass" else true if two.get(what) is bool else 1 if two.get(what) is int else 0.5)
+			pairs.append([one, two])
+	check(pairs.size() == 11, "%d pairs" % pairs.size())
+	for pair in pairs: check(Passes.merge(figure(Mesh.BLEND_SHAPE_MODE_NORMALIZED, pair)).get_surface_count() == 2, "Two looks became one: %s" % [pair])
+	var fringed := func() -> Material:
+		var out: Material = painted.call(0.3)
+		out.next_pass = material(Color.BLUE)
+		out.resource_name = str(randi())
+		return out
+	check(Passes.merge(figure(Mesh.BLEND_SHAPE_MODE_NORMALIZED, [fringed.call(), fringed.call()])).get_surface_count() == 1, "One look stayed two")
+
+
+# Corners that Godot packed tighter. Without shapes they merge, with shapes the mesh comes back as it was.
+func compressed() -> void:
+	var out := ArrayMesh.new()
+	for s in 2:
+		var box := BoxMesh.new().get_mesh_arrays()
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	check(Passes.merge(out).get_surface_count() == 1, "Two packed boxes were to become one")
+	var shaped := ArrayMesh.new()
+	shaped.add_blend_shape("broad")
+	for s in 2:
+		var box := BoxMesh.new().get_mesh_arrays()
+		var broad := []
+		broad.resize(Mesh.ARRAY_MAX)
+		for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT]: broad[slot] = box[slot]
+		shaped.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box, [broad], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	check(Passes.merge(shaped) == shaped and Passes.bake(shaped, {"broad": 0.5}) == shaped, "A mesh that cannot be read was made anew")
 
 
 func letters() -> void:
@@ -158,7 +227,6 @@ func letters() -> void:
 	write.call("d.txt", "\"\u4e03\"")
 	var font := FontFile.new()
 	font.data = ThemeDB.fallback_font.data if ThemeDB.fallback_font is FontFile else PackedByteArray()
-	font.allow_system_fallback = false
 	check(font.has_char(0x41), "No font to ask")
 	var out := Glyphs.lacking([font], folder, [folder.path_join("left")], "\u4e94")
 	check(out.keys() == ["\u4e8c", "\u56db"], "Lacking, it says: %s" % out)
@@ -225,11 +293,19 @@ func resting() -> void:
 			check(far < 1e-3, "It lies %.4f m from where it fell" % far)
 		check(parts[1].get_surface_override_material(1) == over, "An override was lost in coming to rest")
 	else:
-		for i in 6: rest.step()
+		for i in 7: check(not rest.step(), "The second part was not tried")
 		check(rest.step() and rest.resting.is_empty(), "Without a graphics card it has to give up")
 	rest.wake()
 	as_before(parts, skin, over)
 	check(parts[2].skin == skin, "A part that nobody sees was touched")
+	# One part is gone while the others lie still. They wake all the same.
+	var lying := Passes.new(bones, [])
+	var gone := MeshInstance3D.new()
+	for part: MeshInstance3D in [gone, parts[0]]: lying.resting[part] = {"mesh": figure(Mesh.BLEND_SHAPE_MODE_NORMALIZED, tones), "skin": skin, "skeleton": NodePath(".."), "weights": {}}
+	gone.free()
+	parts[0].skin = null
+	lying.wake()
+	check(parts[0].skin == skin and lying.resting.is_empty(), "It lies for ever beside a part that is gone")
 	if drawn: print("ANKA PASSES DRAWN")
 	bones.free()
 

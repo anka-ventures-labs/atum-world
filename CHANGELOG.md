@@ -2,10 +2,10 @@
 
 ## What a faster browser game taught · 1 January 2027
 
-Veil of the Mandate went from 45 to 63 pictures a second in a fight and from 723 to 282 MiB of packs in the browser, with the same picture. What any place can use is here now:
+Veil of the Mandate went from 45 to 63 pictures a second in a fight and from 723 to 282 MiB held by the page, with the same picture. What any place can use is here now:
 
-- `people/passes.gd` makes figures cheaper in the simple renderer: shapes that never change go into the mesh, surfaces that look the same become one, and somebody who lies still keeps the pose without bones. Off until a game calls it. Checked on two invented figures, with eight bones a corner and a channel of their own, and by faults put in by hand, each of which it found.
-- `tools/play/web/own.mjs`, used by `pack.mjs`: packs are no longer held twice. An invented game with a file of 150 MB held 301 MiB before and 151 after, three runs each. Every page that is packed from now on has it.
+- `people/passes.gd` makes figures cheaper in the simple renderer: shapes that never change go into the mesh, surfaces that look the same become one, and somebody who lies still keeps the pose without bones. Off until a game calls it. Checked on invented figures, with eight bones a corner and a channel of their own, and by faults put in by hand, each of which it found. An independent review then found more that the checks did not see: looks that differ only in a second coat or in how they blend became one, and a part freed while others lay still kept those from waking. Both are mended and checked.
+- `tools/play/web/own.mjs`, used by `pack.mjs`: packs are no longer held twice. An invented game with a file of 150 MiB held 301 MiB before and 151 after, three runs each. Every page that is packed from now on has it.
 - `tools/play/web/horizon.js` hides what stands behind houses, and `tools/play/web/probe.js` says what each kind of drawing costs. Both are checked in `tests/web_speed.mjs`. No place here calls the horizon yet. Veil does, and its streets are where the numbers come from.
 - `lab/glyphs.gd` finds characters that a game shows and its fonts lack.
 - [Making the browser build faster](PLAYBOOK.md#making-the-browser-build-faster) gives the order of work, what was not worth doing, and how two cuts changed the picture unnoticed.

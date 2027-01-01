@@ -378,7 +378,7 @@ One Godot project gives both an app with the full picture and a page that runs o
 
 ### Making the browser build faster
 
-What one game in a town learned in January 2027, in the order that paid. On an M2 mini with 8 GB in Chrome 159 at 1280 by 720, medians of three runs in turns: a fight went from 45 to 63 pictures a second, a film scene from 50 to 71, a farmhouse from 78 to 90, a night market from 33 to 39, the map from 105 to 351, and the packs in memory from 723 to 282 MiB, with the same picture.
+What one game in a town learned in January 2027, in the order that paid. On an M2 mini with 8 GB in Chrome 159 at 1280 by 720, medians of three runs in turns: a fight went from 45 to 63 pictures a second, a film scene from 50 to 71, a farmhouse from 78 to 90, a night market from 33 to 39, and the map from 105 to 351, with the same picture. What the page held in memory after a fight fell from 723 to 282 MiB (one run each).
 
 1. **Turn pacing off and measure in turns.** With the browser's pacing a frame is a whole number of screen refreshes: 9 ms show as 10 or as 20. Start Chrome with `--disable-gpu-vsync --disable-frame-rate-limit`, and run old, new, new, old, with a fresh profile and nothing else heavy. For the slowest twentieth of the frames a single pair once said 30 % worse where four pairs said 21 % better.
 2. **Hold the scene still.** A saved hour and place where nobody arrests, attacks or leaves. In a fight the frame grows while one measures.
@@ -387,7 +387,7 @@ What one game in a town learned in January 2027, in the order that paid. On an M
 5. **Then what is held.** `web/own.mjs`, packs that hold only what is needed from the first moment, one collision hull for all stones of a kind, set in size by `shape_owner_set_transform` (1,044 ms became 53), and nothing set up for a title screen that nobody sees there.
 6. **Look at the pictures again**, as below. Two of our cuts changed them, and no number said so.
 
-**Not worth doing there** (ms saved by leaving it out altogether): shadows of lamps 0.15, twofold smoothing 0.0, glow 0.0 to 0.5, the interface of a fight 0.45, sun shadows 0.9 to 1.7. Cutting the town into smaller pieces for its shadows costs more draws than it saves. Fewer dots of the picture save 3 ms and show. A weak phone may rank these in another order, and nobody has measured one yet.
+**Not worth doing there** (ms saved by leaving it out altogether): shadows of lamps 0.15, twofold smoothing 0.0, glow 0.0 to 0.5, the interface of a fight 0.45, sun shadows 0.9 to 1.7. Cutting the town into smaller pieces for its shadows was left undone for that reason: at most 1.7 ms to win, and more draws to pay for it. Fewer dots of the picture save 3 ms and show. A weak phone may rank these in another order, and nobody has measured one yet.
 
 **So that a cut cannot change the picture unnoticed.** Same camera, hour and seed in both, and each pair looked at, not only counted: the faster build may simply lack somebody.
 

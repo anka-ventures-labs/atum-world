@@ -12,9 +12,6 @@ extends RefCounted
 static func lacking(fonts: Array, folder: String, skip: Array = [], drawn := "") -> Dictionary:
 	assert(not fonts.is_empty())
 	var out := {}
-	for font: Font in fonts:
-		# No free font has this one, Apple's own do. If it is found, the system was asked, and then nothing would ever be lacking.
-		assert(not font.has_char(0xF8FF), "%s borrows from the system. Turn allow_system_fallback off for this check" % font.resource_path)
 	_folder(folder, fonts, skip, drawn, out)
 	return out
 

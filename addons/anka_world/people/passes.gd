@@ -9,12 +9,14 @@ extends RefCounted
 ##   rest.step()                                         each frame until it returns true, one part a frame,
 ##   rest.wake()                                         and back, with skin, materials and face as they were, before anything moves, carries, strikes or redresses it.
 ##
+## A mesh that was given to bake or merge counts as finished: what is made from it is kept and handed out again. Call `Passes.clear()` after changing such a mesh, and when a place is left.
+## A mesh with shapes that was imported with compressed corners comes back as it was, since Godot does not hand its shapes out.
+##
 ## Nothing here looks at which renderer runs. Ask `Simple.needed()` first: in the full renderer reading a posed mesh back stops the game for about 60 ms, and bones cost little there.
 ## See README.md, "Fewer passes", for cost and limits.
 
 class _Prepared:
 	var source: WeakRef
-	var mode: Mesh.BlendShapeMode
 	var names: PackedStringArray
 	# Per surface: {base: Array, prim: Mesh.PrimitiveType, mat: Material, sname: String, sparse: Array[Dictionary]}
 	var surfaces: Array[Dictionary] = []
@@ -22,18 +24,13 @@ class _Prepared:
 static var _prepared: Dictionary = {} # int(instance_id) -> _Prepared
 static var _cache: Dictionary = {}    # String -> WeakRef(ArrayMesh)
 static var _merged: Dictionary = {}   # String -> WeakRef(ArrayMesh)
-static var _bytes: Dictionary = {}    # String -> int
-static var _builds := 0
-static var _hits := 0
-static var _evicted := 0
-static var _ops := 0
 
 
 ## Returns a 0-blend-shape ArrayMesh with the given weights baked into its base
-## vertices and normals. Shares results via WeakRef; returns `source` unchanged
-## if `source` has no blend shapes.
+## vertices, normals and tangents. Shares results via WeakRef; returns `source`
+## unchanged if it has no blend shapes, or none that Godot hands out.
 static func bake(source: ArrayMesh, weights: Dictionary) -> ArrayMesh:
-	if source == null or source.get_blend_shape_count() == 0:
+	if source == null or source.get_blend_shape_count() == 0 or _closed(source):
 		return source
 	var sid := source.get_instance_id()
 	var prep: _Prepared = _prepared.get(sid)
@@ -58,16 +55,11 @@ static func bake(source: ArrayMesh, weights: Dictionary) -> ArrayMesh:
 	if wr != null:
 		var existing: ArrayMesh = wr.get_ref()
 		if existing != null:
-			_hits += 1
 			return existing
-		_cache.erase(key)
-		_bytes.erase(key)
-		_evicted += 1
 
 	var out := ArrayMesh.new()
 	for mk: StringName in source.get_meta_list():
 		out.set_meta(mk, source.get_meta(mk))
-	var total_bytes := 0
 	for surf: Dictionary in prep.surfaces:
 		var base_arr: Array = surf.base
 		var arr: Array = base_arr.duplicate()
@@ -76,76 +68,78 @@ static func bake(source: ArrayMesh, weights: Dictionary) -> ArrayMesh:
 			var v := v_base.duplicate()
 			var has_n: bool = base_arr[Mesh.ARRAY_NORMAL] != null
 			var n: PackedVector3Array = (base_arr[Mesh.ARRAY_NORMAL] as PackedVector3Array).duplicate() if has_n else PackedVector3Array()
+			var has_t: bool = base_arr[Mesh.ARRAY_TANGENT] != null
+			var t: PackedFloat32Array = (base_arr[Mesh.ARRAY_TANGENT] as PackedFloat32Array).duplicate() if has_t else PackedFloat32Array()
 			var touched := PackedByteArray()
-			if has_n: touched.resize(v.size())
+			touched.resize(v.size())
 			var sparse_list: Array = surf.sparse
 			for a in active_idx.size():
 				var sp: Dictionary = sparse_list[active_idx[a]]
 				var idx: PackedInt32Array = sp.idx
 				var dv: PackedVector3Array = sp.dv
 				var dn: PackedVector3Array = sp.dn
+				var dt: PackedVector3Array = sp.dt
 				var w: float = active_w[a]
-				var use_n: bool = has_n and not dn.is_empty()
+				var use_n: bool = not dn.is_empty()
+				var use_t: bool = not dt.is_empty()
 				for j in idx.size():
 					var vi := idx[j]
 					v[vi] += dv[j] * w
-					if use_n:
-						n[vi] += dn[j] * w
-						touched[vi] = 1
-			if has_n:
-				for vi in v.size():
-					if touched[vi] != 0:
-						n[vi] = n[vi].normalized()
-				arr[Mesh.ARRAY_NORMAL] = n
+					touched[vi] = 1
+					if use_n: n[vi] += dn[j] * w
+					if use_t:
+						t[vi * 4] += dt[j].x * w
+						t[vi * 4 + 1] += dt[j].y * w
+						t[vi * 4 + 2] += dt[j].z * w
+			for vi in v.size():
+				if touched[vi] == 0: continue
+				if has_n: n[vi] = n[vi].normalized()
+				if has_t:
+					# The fourth number says which way round the picture lies, and stays.
+					var along := Vector3(t[vi * 4], t[vi * 4 + 1], t[vi * 4 + 2]).normalized()
+					t[vi * 4] = along.x
+					t[vi * 4 + 1] = along.y
+					t[vi * 4 + 2] = along.z
+			if has_n: arr[Mesh.ARRAY_NORMAL] = n
+			if has_t: arr[Mesh.ARRAY_TANGENT] = t
 			arr[Mesh.ARRAY_VERTEX] = v
 		out.add_surface_from_arrays(surf.prim, arr, [], {}, surf.flags)
 		var si := out.get_surface_count() - 1
 		if surf.mat != null: out.surface_set_material(si, surf.mat)
 		if surf.sname != "": out.surface_set_name(si, surf.sname)
-		var idx_arr: Variant = arr[Mesh.ARRAY_INDEX]
-		var idx_n: int = (idx_arr as PackedInt32Array).size() if idx_arr != null else 0
-		# Approximate GPU vertex+index footprint (pos+norm+tan+uv+uv2+bones+weights ~ 64 B/vert).
-		total_bytes += v_base.size() * 64 + idx_n * 4
 
+	_prune()
 	_cache[key] = weakref(out)
-	_bytes[key] = total_bytes
-	_builds += 1
-	_ops += 1
-	if _ops >= 32:
-		_ops = 0
-		_prune()
 	return out
 
 
-## Live cache metrics for profiling memory cost and reuse ratio.
-static func stats() -> Dictionary:
-	_prune()
-	var bytes := 0
-	for b: int in _bytes.values(): bytes += b
-	return {
-		"live": _cache.size(),
-		"bytes": bytes,
-		"builds": _builds,
-		"hits": _hits,
-		"evicted": _evicted,
-	}
-
-
-static func clear_prepared() -> void:
+## Forgets every mesh it knows. Figures keep what they wear.
+static func clear() -> void:
 	_prepared.clear()
+	_cache.clear()
+	_merged.clear()
+
+
+## How many baked meshes somebody still wears.
+static func live() -> int:
+	_prune()
+	return _cache.size()
 
 
 ## The pose a part has now, as a mesh without bones or blend shapes. Returns what `thaw` needs, or {} if it could not be done yet.
-static func freeze(part: MeshInstance3D) -> Dictionary:
+# Without a type: a part that was freed in the meantime would stop the call before the first line.
+static func freeze(part: Variant) -> Dictionary:
 	if not is_instance_valid(part) or not part.mesh is ArrayMesh or part.skin == null: return {}
-	var held := part.get_skin_reference()
+	var held: SkinReference = part.get_skin_reference()
 	if held == null or not held.get_skeleton().is_valid(): return {}
 	var own: ArrayMesh = part.mesh
 	var was := {"mesh": own, "skin": part.skin, "skeleton": part.skeleton, "weights": _weights(part)}
 	var over := _overrides(part)
 	# Godot bakes the bones and leaves the shapes out, so they go into the mesh before that.
-	if own.get_blend_shape_count() > 0: part.mesh = bake(own, was.weights)
-	var still := part.bake_mesh_from_current_skeleton_pose()
+	if not was.weights.is_empty():
+		if _closed(own): return {}
+		part.mesh = bake(own, was.weights)
+	var still: ArrayMesh = part.bake_mesh_from_current_skeleton_pose()
 	if still == null or still.get_surface_count() != own.get_surface_count():
 		part.mesh = own
 		_restore(part, was.weights, over)
@@ -162,7 +156,7 @@ static func freeze(part: MeshInstance3D) -> Dictionary:
 
 
 ## Back to what `freeze` found. A material laid over a surface in between stays.
-static func thaw(part: MeshInstance3D, was: Dictionary) -> void:
+static func thaw(part: Variant, was: Dictionary) -> void:
 	if not is_instance_valid(part) or was.is_empty(): return
 	var over := _overrides(part)
 	part.mesh = was.mesh
@@ -200,7 +194,7 @@ var _tries := 0
 func _init(skeleton: Skeleton3D, parts: Array) -> void:
 	_skeleton = skeleton
 	for part: MeshInstance3D in parts:
-		if part.visible and part.skin != null and part.mesh is ArrayMesh: _todo.append(part)
+		if is_instance_valid(part) and part.visible and part.skin != null and part.mesh is ArrayMesh: _todo.append(part)
 
 
 ## One part comes to rest. True when there is nothing left to do.
@@ -212,14 +206,14 @@ func step() -> bool:
 		_posed = true
 		return false
 	var part := _todo[0]
-	if is_instance_valid(part) and part.skin != null:
+	if is_instance_valid(part) and part.visible and part.skin != null:
 		var was := freeze(part)
 		if was.is_empty():
-			# No bones on the graphics card yet, or never any: a headless run has none.
+			# No bones on the graphics card yet, or never any: a headless run has none. After four frames this part stays as it is.
 			_tries += 1
-			if _tries >= 4: _todo.clear()
-			return _todo.is_empty()
-		resting[part] = was
+			if _tries < 4: return false
+		else: resting[part] = was
+	_tries = 0
 	_todo.pop_front()
 	return _todo.is_empty()
 
@@ -237,6 +231,7 @@ func wake() -> void:
 ## that override or read surface 0 directly. Shares results via WeakRef.
 static func merge(source: ArrayMesh, keep_first: bool = false) -> ArrayMesh:
 	if source == null: return null
+	if source.get_blend_shape_count() > 0 and _closed(source): return source
 	var scount := source.get_surface_count()
 	if scount <= (2 if keep_first else 1): return source
 	var key := "%d:%d" % [source.get_instance_id(), 1 if keep_first else 0]
@@ -244,10 +239,11 @@ static func merge(source: ArrayMesh, keep_first: bool = false) -> ArrayMesh:
 	if wr != null:
 		var existing: ArrayMesh = wr.get_ref()
 		if existing != null: return existing
-		_merged.erase(key)
+	_prune()
 
 	var order: Array[String] = []
 	var groups: Dictionary = {} # sig -> Array[int]
+	var looks: Array[Material] = []
 	var any_merged := false
 	for s in scount:
 		var prim := source.surface_get_primitive_type(s)
@@ -259,7 +255,11 @@ static func merge(source: ArrayMesh, keep_first: bool = false) -> ArrayMesh:
 			var mask := 0
 			for slot in Mesh.ARRAY_MAX:
 				if arr[slot] != null: mask |= (1 << slot)
-			sig = "%d|%d|%s" % [mask, _flags(source, s), _mat_sig(source.surface_get_material(s))]
+			var mat := source.surface_get_material(s)
+			var like := 0
+			while like < looks.size() and not _same(looks[like], mat): like += 1
+			if like == looks.size(): looks.append(mat)
+			sig = "%d|%d|%d" % [mask, _flags(source, s), like]
 		if not groups.has(sig):
 			groups[sig] = []
 			order.append(sig)
@@ -347,36 +347,29 @@ static func _flags(source: ArrayMesh, surface: int) -> int:
 	return source.surface_get_format(surface) & keep
 
 
-static func _mat_sig(mat: Material) -> String:
-	if mat == null: return "null"
-	if mat is StandardMaterial3D:
-		var m := mat as StandardMaterial3D
-		return "STD|%s|%.4f|%.4f|%.4f|%d|%.4f|%d|%d|%d|%d|%d|%d|%d|%d|%.4f|%d|%d|%d|%d|%d|%d|%s|%d|%s|%d|%.4f|%s|%s|%d|%d" % [
-			m.albedo_color, m.roughness, m.metallic, m.metallic_specular,
-			m.transparency, m.alpha_scissor_threshold, m.cull_mode, m.shading_mode,
-			m.diffuse_mode, m.specular_mode, 1 if m.vertex_color_use_as_albedo else 0,
-			m.albedo_texture.get_instance_id() if m.albedo_texture else 0,
-			1 if m.normal_enabled else 0,
-			m.normal_texture.get_instance_id() if m.normal_texture else 0, m.normal_scale,
-			m.roughness_texture.get_instance_id() if m.roughness_texture else 0, m.roughness_texture_channel,
-			m.metallic_texture.get_instance_id() if m.metallic_texture else 0,
-			1 if m.ao_enabled else 0, m.ao_texture.get_instance_id() if m.ao_texture else 0,
-			1 if m.emission_enabled else 0, m.emission,
-			1 if m.backlight_enabled else 0, m.backlight,
-			1 if m.subsurf_scatter_enabled else 0, m.subsurf_scatter_strength,
-			m.uv1_scale, m.uv1_offset, 1 if m.rim_enabled else 0, 1 if m.clearcoat_enabled else 0
-		]
-	if mat is ShaderMaterial:
-		var sm := mat as ShaderMaterial
-		if sm.shader == null: return "SHD|null"
-		var sid := "code:%d" % hash(sm.shader.code) if sm.shader.is_built_in() else str(sm.shader.get_instance_id())
-		var parts := PackedStringArray(["SHD", sid])
-		for u: Dictionary in sm.shader.get_shader_uniform_list():
-			var uname: String = u.name
-			var val: Variant = sm.get_shader_parameter(uname)
-			parts.append("%s=%s" % [uname, str(val.get_instance_id()) if val is Object else str(val)])
-		return "|".join(parts)
-	return "MAT|%d" % mat.get_instance_id()
+# Whether two materials draw the same. Everything a material stores counts, so that nothing new in Godot is overlooked; only its name and where it lies do not.
+static func _same(a: Variant, b: Variant) -> bool:
+	if a == b: return true
+	if a == null or b == null or a.get_class() != b.get_class(): return false
+	for property: Dictionary in a.get_property_list():
+		var name: String = property.name
+		if not property.usage & PROPERTY_USAGE_STORAGE or name.begins_with("resource_") or name.begins_with("metadata/"): continue
+		var x: Variant = a.get(name)
+		var y: Variant = b.get(name)
+		if name == "next_pass":
+			if not _same(x, y): return false
+		elif x is Shader and y is Shader:
+			# A shader inside a scene is another object for every scene that holds it.
+			if x != y and not (x.is_built_in() and y.is_built_in() and x.code == y.code): return false
+		elif typeof(x) != typeof(y) or x != y: return false
+	return true
+
+
+# Shapes of a mesh with compressed corners cannot be read back: Godot 4.7 answers with an error and an empty list.
+static func _closed(source: ArrayMesh) -> bool:
+	for s in source.get_surface_count():
+		if source.surface_get_format(s) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES: return true
+	return false
 
 
 static func _prune() -> void:
@@ -388,24 +381,23 @@ static func _prune() -> void:
 	for k: String in _cache.keys():
 		if (_cache[k] as WeakRef).get_ref() == null:
 			_cache.erase(k)
-			_bytes.erase(k)
-			_evicted += 1
 
 
 static func _prepare(source: ArrayMesh) -> _Prepared:
 	var prep := _Prepared.new()
-	prep.mode = source.blend_shape_mode
 	var count := source.get_blend_shape_count()
 	prep.names = PackedStringArray()
 	prep.names.resize(count)
 	for i in count:
 		prep.names[i] = String(source.get_blend_shape_name(i))
-	var rel := prep.mode == Mesh.BLEND_SHAPE_MODE_RELATIVE
+	var rel := source.blend_shape_mode == Mesh.BLEND_SHAPE_MODE_RELATIVE
 	for s in source.get_surface_count():
 		var base := source.surface_get_arrays(s)
 		var base_v: PackedVector3Array = base[Mesh.ARRAY_VERTEX]
 		var has_n: bool = base[Mesh.ARRAY_NORMAL] != null
 		var base_n: PackedVector3Array = base[Mesh.ARRAY_NORMAL] if has_n else PackedVector3Array()
+		var has_t: bool = base[Mesh.ARRAY_TANGENT] != null
+		var base_t: PackedVector3Array = _along(base[Mesh.ARRAY_TANGENT]) if has_t else PackedVector3Array()
 		var blends := source.surface_get_blend_shape_arrays(s)
 		var sparse_list: Array = []
 		for k in blends.size():
@@ -413,17 +405,22 @@ static func _prepare(source: ArrayMesh) -> _Prepared:
 			var bv: PackedVector3Array = b[Mesh.ARRAY_VERTEX]
 			var has_bn: bool = has_n and b[Mesh.ARRAY_NORMAL] != null
 			var bn: PackedVector3Array = b[Mesh.ARRAY_NORMAL] if has_bn else PackedVector3Array()
+			var has_bt: bool = has_t and b[Mesh.ARRAY_TANGENT] != null
+			var bt: PackedVector3Array = _along(b[Mesh.ARRAY_TANGENT]) if has_bt else PackedVector3Array()
 			var idx := PackedInt32Array()
 			var dv := PackedVector3Array()
 			var dn := PackedVector3Array()
+			var dt := PackedVector3Array()
 			for i in base_v.size():
 				var delta_v: Vector3 = bv[i] if rel else (bv[i] - base_v[i])
 				var delta_n: Vector3 = (bn[i] if rel else (bn[i] - base_n[i])) if has_bn else Vector3.ZERO
-				if delta_v.length_squared() > 1e-10 or delta_n.length_squared() > 1e-8:
+				var delta_t: Vector3 = (bt[i] if rel else (bt[i] - base_t[i])) if has_bt else Vector3.ZERO
+				if delta_v.length_squared() > 1e-10 or delta_n.length_squared() > 1e-8 or delta_t.length_squared() > 1e-8:
 					idx.append(i)
 					dv.append(delta_v)
 					if has_bn: dn.append(delta_n)
-			sparse_list.append({"idx": idx, "dv": dv, "dn": dn})
+					if has_bt: dt.append(delta_t)
+			sparse_list.append({"idx": idx, "dv": dv, "dn": dn, "dt": dt})
 		prep.surfaces.append({
 			"base": base,
 			"prim": source.surface_get_primitive_type(s),
@@ -433,3 +430,11 @@ static func _prepare(source: ArrayMesh) -> _Prepared:
 			"sparse": sparse_list,
 		})
 	return prep
+
+
+# The direction of each tangent, without the number behind it.
+static func _along(tangents: PackedFloat32Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(tangents.size() / 4)
+	for i in out.size(): out[i] = Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2])
+	return out

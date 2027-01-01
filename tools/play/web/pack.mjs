@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync, rmSync,
 import { join } from 'node:path'
 import { brotliCompress, constants as z } from 'node:zlib'
 import { promisify } from 'node:util'
-import { own } from './own.mjs'
+import { own, owned } from './own.mjs'
 
 const folder = process.argv[2]
 const squeeze = promisify(brotliCompress)
@@ -23,9 +23,9 @@ for (const pack of ['index.pck', 'boot.pck']) {
 }
 // The packs are not held twice while the game starts.
 const engine = join(folder, 'index.js')
-if (existsSync(engine) && readFileSync(engine, 'utf8').includes('GodotFS')) {
-  const before = readFileSync(engine, 'utf8'), after = own(before, ['index.pck', 'boot.pck'])
-  if (after !== before) writeFileSync(engine, after)
+if (existsSync(engine)) {
+  const before = readFileSync(engine, 'utf8')
+  if (before.includes('GodotFS') && !owned(before)) writeFileSync(engine, own(before, ['index.pck', 'boot.pck']))
 }
 // The sound that goes on when a picture comes late.
 const player = join(folder, 'index.audio.worklet.js')
