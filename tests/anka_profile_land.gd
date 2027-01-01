@@ -149,6 +149,20 @@ func variety(profile: Profile, bytes: PackedByteArray, host: Node3D, box: Dictio
 	var other := PackedFloat32Array()
 	again.growth._append(again.growth._bounds,Vector2.ZERO,{},other)
 	expect(other == rows,"plants moved between two visits")
+	# A tree that was surveyed there keeps its crown to itself.
+	var known := growth.duplicate()
+	known.fixed = {profile.id:[["spire",rows[1]+1.,rows[3],0.,9.,10.]]}
+	var third := Land.new()
+	expect(third.build(profile,{"land":bytes,"fronts":fronts,"growth":known}),"a surveyed tree beside a house")
+	var beside := PackedFloat32Array()
+	third.growth._append(third.growth._bounds,Vector2.ZERO,{},beside)
+	var crowded := 0
+	for k in range(0,beside.size(),8): crowded += int(Vector2(beside[k+1]-rows[1],beside[k+3]-rows[3]).length() < 4.)
+	expect(crowded == 1,"%d trees in the crown of a surveyed one" % crowded)
+	# A plain gable keeps the pitch that it always had.
+	var low := Land.new()
+	expect(low.build(profile,{"land":bytes,"fronts":{"styles":[{"wall":"#332233","rise":9.}]}}),"a plain style")
+	expect(absf(low._detail._rise({"rise":9.},0,4.)-minf(1.12,.38*profile.buildings[3])) < .001,"another pitch for a style that asks for nothing new")
 
 
 func apron(profile: Profile, bytes: PackedByteArray, host: Node3D) -> void:
@@ -246,6 +260,12 @@ func check(folder: String, wet: bool) -> void:
 		var shown := land.draw(host)
 		expect(shown != null and shown.get_parent() == host and shown.get_child_count() >= 2, "missing scenery")
 		expect(land.has_sea() == wet, "wrong water")
+		# The years on a road go on from section to section: metres in the picture and what is added make the metres of the whole road.
+		var aged = land._road_finish({"road_age": {}}).get_shader_parameter("anka_age_shift")
+		expect(aged == null, "years on a road without any")
+		aged = land._road_finish({"road_age": {"age": 1.0}}).get_shader_parameter("anka_age_shift")
+		var run: PackedVector2Array = (shown.get_node("Road") as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+		expect(aged != null and absf(run[0].x+aged-fposmod(profile.s[0],30272.)) < .05, "the years on the road begin anew in section %d" % count)
 		if not count:
 			expect(not land.walls.is_empty(), "missing bridge or tunnel walls")
 			for wall: Array in land.walls:

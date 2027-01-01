@@ -6,6 +6,8 @@
 // `grain` is how light the scan is here against its mean. A line thinner than a pixel counts by its share of the pixel, so nothing crawls in the distance.
 // Needs anka_wet_noise and anka_wet_dice of ../weather/wet.gdshaderinc. anka_age at 0 leaves the asphalt as it was.
 uniform float anka_age : hint_range(0.0, 1.0) = 0.0;
+// Metres along at which the coordinates of a part of the road begin, so that its years go on where the part before ends.
+uniform float anka_age_shift = 0.0;
 // Share of: lengths of 11 m with a crack across, cracks that are sealed, lengths of 43 m with a repair, and how strongly dust lies along the edge.
 uniform vec4 anka_age_marks = vec4(0.75, 0.7, 0.3, 0.6);
 // What the sun has made of the colour, and the dust of the shoulder.

@@ -154,6 +154,27 @@ func walk() -> void:
 			if d > 570.0: expect(level == 2, "At %d m the piece %s, %.0f m away, is drawn in full" % [metres, first, d])
 			expect(land.pieces[first].mesh == land._meshes[first][level], "The mesh shown is another")
 	expect(seen.size() == 3, "Only %s were drawn" % [seen.keys()])
+	# Somebody is set down elsewhere while a far piece is in the making: that one is still made.
+	for coarse: Array in [[], [[150.0, 0.5], [500.0, 2.0]]]:
+		var other := Land.new()
+		root.add_child(other)
+		other.piece_size = 32
+		other.incremental = true
+		other.step_budget_ms = 0.001
+		other.farther = coarse if coarse else [[1e9, 1.0]]
+		other.take(shore())
+		for k in 200:
+			other.follow(Vector3(0, 0, 0))
+			if other._builder != null: break
+		expect(other._builder != null, "Nothing is in the making")
+		other.fill_near(Vector3(700, 0, 500), 64.0)
+		other.step_budget_ms = 0.0
+		for k in 400: other.follow(Vector3(700, 0, 500))
+		expect(other.complete() and other.pieces.size() == whole, "%d of %d pieces after somebody was set down elsewhere" % [other.pieces.size(), whole])
+		if coarse:
+			for first: Vector2i in other.pieces:
+				expect(other._level_at(first, Vector2(700, 500)) == other._levels[first], "Who stands still keeps the far land in full")
+		other.free()
 	land.fill_near(Vector3(0, 0, 0), 64.0)
 	expect(land._levels.get(Vector2i(0, 0), 0) == 0, "Who is set down somewhere stands on coarse ground")
 	land.free()

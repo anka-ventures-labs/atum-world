@@ -5,7 +5,8 @@ extends RefCounted
 ##   while not far.step(2000): pass          # microseconds to spend at a time
 ##   # far.at, far.up and far.index are triangles in the piece's own metres, without an index if there is nothing to draw
 ##
-## A cell of 32, 16, 8 or 4 grid steps stands for the ground below it if no point of the grid lies farther than `off` metres from it. Cells that are somebody else's
+## A cell of 32, 16, 8 or 4 grid steps stands for the ground below it if no point of the grid lies farther than `off` metres from it. Where a large cell takes up
+## the points of finer neighbours that can add up to twice as much. Cells that are somebody else's
 ## to draw keep all their corners, and their neighbours in the same small cell keep the grid. Every large cell is a fan about its middle that takes up each point its neighbours use, and
 ## the rim of a piece keeps all its points, so neighbours of any two kinds meet without a gap.
 

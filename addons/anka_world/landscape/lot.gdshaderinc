@@ -76,8 +76,9 @@ void fragment() {
 	float kept = 1.0;
 	if (anka_age > 0.0) {
 		float band = max(0.001, UV2.x);
-		anka_aged(UV, band / max(1.0, round(UV2.y)), band, light, base, roughness, specular);
-		kept = anka_aged_paint(UV, light);
+		vec2 run = UV + vec2(anka_age_shift, 0.0);
+		anka_aged(run, band / max(1.0, round(UV2.y)), band, light, base, roughness, specular);
+		kept = anka_aged_paint(run, light);
 	}
 	base = lane_surface(base, UV, UV2, light, kept);
 #endif

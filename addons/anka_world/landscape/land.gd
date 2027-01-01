@@ -399,7 +399,7 @@ func fill_near(at: Vector3, radius: float) -> void:
 		var b := Rect2(x + _builder.first.x * cell, z + _builder.first.y * cell, span, span)
 		if p.distance_to(p.clamp(b.position, b.end)) <= radius:
 			_builder.step(0)
-			_built()
+			_finish()
 	var near_batch: Array[Vector2i] = []
 	var keep_left: Array[Vector2i] = []
 	for first in _left:
@@ -441,7 +441,7 @@ func _follow_budgeted(at: Vector3) -> void:
 		if _builder == null and not _next(p): return
 		var left_usec := maxi(200, budget - (Time.get_ticks_usec() - began)) if budget > 0 else 0
 		if not _builder.step(left_usec): return
-		_built()
+		_finish()
 		if budget <= 0 or Time.get_ticks_usec() - began >= budget: return
 
 
@@ -476,13 +476,16 @@ func _next(p: Vector2) -> bool:
 			first = coarser
 			level = coarser_level
 		if level >= 0:
-			_begin(first, level)
+			_builder = _begin(first, level)
+			_builder_level = level
 			return true
-		_looked = p
+		# Coarser ones wait for what is missing, so they are asked for again after that.
+		if coarser_level < 0: _looked = p
 	if best_i < 0: return false
 	var missing := _left[best_i]
 	_left.remove_at(best_i)
-	_begin(missing, _level_at(missing, p))
+	_builder_level = _level_at(missing, p)
+	_builder = _begin(missing, _builder_level)
 	return true
 
 
@@ -498,22 +501,34 @@ func _level_at(first: Vector2i, p: Vector2) -> int:
 	return level
 
 
-func _begin(first: Vector2i, level: int) -> void:
-	_builder_level = level
-	if level == 0: _builder = _PieceBuilder.begin(first, heights, _taken, _only_rect(), water - 3.0, piece_size, compress_vertices)
-	else: _builder = _FarBuilder.begin(first, heights, _taken, _only_rect(), water - 3.0, piece_size, compress_vertices, farther[level - 1][1])
+func _begin(first: Vector2i, level: int) -> RefCounted:
+	if level == 0: return _PieceBuilder.begin(first, heights, _taken, _only_rect(), water - 3.0, piece_size, compress_vertices)
+	return _FarBuilder.begin(first, heights, _taken, _only_rect(), water - 3.0, piece_size, compress_vertices, farther[level - 1][1])
 
 
-func _built() -> void:
-	var first: Vector2i = _builder.first
-	var mesh: Resource = _builder.mesh
+# The piece in the making is done.
+func _finish() -> void:
+	var done := _builder
 	_builder = null
+	_built(done, _builder_level)
+
+
+# One piece at once. The one in the making stays as it is: nobody else would build it.
+func _build_now(first: Vector2i, level: int) -> void:
+	var one := _begin(first, level)
+	one.step(0)
+	_built(one, level)
+
+
+func _built(done: RefCounted, level: int) -> void:
+	var first: Vector2i = done.first
+	var mesh: Resource = done.mesh
 	if mesh == null: return
 	if not pieces.has(first): _put(first, mesh)
 	if farther.is_empty(): return
 	if not _meshes.has(first): _meshes[first] = {}
-	_meshes[first][_builder_level] = mesh
-	_show_level(first, _builder_level)
+	_meshes[first][level] = mesh
+	_show_level(first, level)
 
 
 func _show_level(first: Vector2i, level: int) -> bool:
@@ -530,9 +545,7 @@ func _refine(p: Vector2, radius := INF) -> void:
 		if p.distance_to(p.clamp(near, near + Vector2.ONE * piece_size * cell)) > radius: continue
 		var want := _level_at(first, p)
 		if want == _levels[first] or _show_level(first, want): continue
-		_begin(first, want)
-		_builder.step(0)
-		_built()
+		_build_now(first, want)
 
 
 func _put(first: Vector2i, mesh: Resource) -> void:
@@ -553,9 +566,7 @@ func _only_rect() -> Rect2i:
 func _make_inline(batch: Array, p: Vector2) -> void:
 	for first: Vector2i in batch:
 		if _compat and not _blind or farther:
-			_begin(first, _level_at(first, p))
-			_builder.step(0)
-			_built()
+			_build_now(first, _level_at(first, p))
 			continue
 		var res := _piece(first, heights, _taken, _blind, _only_rect(), water - 3.0, piece_size, _compat, compress_vertices)
 		if res != null: _put(first, res.get_mesh() if _blind else res)
@@ -584,7 +595,7 @@ func fill(at: Vector3) -> void:
 	_wait()
 	if _builder != null:
 		_builder.step(0)
-		_built()
+		_finish()
 	if incremental:
 		var local_at := at - global_position if is_inside_tree() else at
 		var p := Vector2(local_at.x, local_at.z)

@@ -4,7 +4,7 @@ extends RefCounted
 ##   var middle := Middle.of(net)                # or null if no such road is there
 ##   middle.bind(material)                       # a shader that includes middle.gdshaderinc, such as Middle.aged(asphalt)
 ##
-## Two lanes that pass each other share one middle, half a lane to the side of both. One of them is taken and followed from lane to lane through every junction.
+## Two lanes that pass each other share one middle, half a lane to the side of both, and lanes that go the same way side by side have it in common. One of them is taken and followed from lane to lane through every junction.
 
 const AgedLook := preload("aged_road.gdshader")
 const CELL := 24.0
@@ -65,38 +65,74 @@ func _read(net: RefCounted, kinds: Array) -> void:
 	order.sort_custom(func(a, b): return net.length(a) > net.length(b) if net.length(a) != net.length(b) else a < b)
 	var used := {}
 	var near := {}
+	var lie := _lie(net, mine)
 	for id: int in order:
 		if used.has(id) or net.is_turn(id) or net.length(id) < 12.0: continue
-		if _there(near, net, id): continue
+		if _there(near, net, id, lie): continue
 		var chain := [id]
 		used[id] = true
 		while true:
-			var on := _straightest(net, chain.back(), net.lanes[chain.back()].get("next", []), mine, used, near, true)
+			var on := _straightest(net, chain.back(), net.lanes[chain.back()].get("next", []), mine, used, near, true, lie)
 			if on < 0: break
 			chain.append(on)
 			used[on] = true
 		while true:
-			var on := _straightest(net, chain.front(), before.get(chain.front(), []), mine, used, near, false)
+			var on := _straightest(net, chain.front(), before.get(chain.front(), []), mine, used, near, false, lie)
 			if on < 0: break
 			chain.push_front(on)
 			used[on] = true
-		_add(net, chain, near)
+		_add(net, chain, near, lie)
 
 
 static func _left(way: Vector3) -> Vector3: return Vector3(way.z, 0, -way.x).normalized()
 
 
+# Where the lanes lie, every 2 m: cell of 4 m -> [x, z, way x, way z].
+static func _lie(net: RefCounted, mine: Dictionary) -> Dictionary:
+	var lie := {}
+	for id: int in mine:
+		var at: PackedVector3Array = net.at[id]
+		for k in at.size() - 1:
+			var a := Vector2(at[k].x, at[k].z)
+			var b := Vector2(at[k + 1].x, at[k + 1].z)
+			var way := (b - a).normalized()
+			var many := maxi(1, ceili(a.distance_to(b) / 2.0))
+			for n in many:
+				var q := a.lerp(b, float(n) / many)
+				lie.get_or_add(Vector2i((q / 4.0).floor()), []).append(Vector4(q.x, q.y, way.x, way.y))
+	return lie
+
+
+# Metres from a lane to the middle on its left, negative to the right where they drive on the left: half a lane, and one more for each that goes the same way in between.
+static func _half(net: RefCounted, id: int, p: Vector3, way: Vector3, lie: Dictionary) -> float:
+	var wide: float = net.lanes[id].width
+	var side := 1.0 if net.side == "right" else -1.0
+	var left := _left(way)
+	var on := Vector2(way.x, way.z).normalized()
+	var between := 0
+	while between < 6:
+		var q := Vector2(p.x, p.z) + Vector2(left.x, left.z) * side * wide * (between + 1)
+		var found := false
+		for x in range(-1, 2): for z in range(-1, 2):
+			for one: Vector4 in lie.get(Vector2i((q / 4.0).floor()) + Vector2i(x, z), []):
+				if not found and absf((Vector2(one.x, one.y) - q).cross(on)) < wide * 0.45 and absf((Vector2(one.x, one.y) - q).dot(on)) < 2.0 and on.dot(Vector2(one.z, one.w)) > 0.8: found = true
+		if not found: break
+		between += 1
+	return side * wide * (between + 0.5)
+
+
 # Whether the middle beside that lane is known already, from the lane that comes the other way.
-static func _there(near: Dictionary, net: RefCounted, id: int) -> bool:
-	var half: float = net.lanes[id].width * (0.5 if net.side == "right" else -0.5)
-	var p: Vector3 = net.point(id, net.length(id) * 0.5) + _left(net.way(id, net.length(id) * 0.5)) * half
+static func _there(near: Dictionary, net: RefCounted, id: int, lie: Dictionary) -> bool:
+	var p: Vector3 = net.point(id, net.length(id) * 0.5)
+	var way: Vector3 = net.way(id, net.length(id) * 0.5)
+	p += _left(way) * _half(net, id, p, way, lie)
 	for x in range(-1, 2): for z in range(-1, 2):
 		for q: Vector2 in near.get(Vector2i(floori(p.x / 4.0) + x, floori(p.z / 4.0) + z), []):
 			if q.distance_to(Vector2(p.x, p.z)) < 2.4: return true
 	return false
 
 
-static func _straightest(net: RefCounted, from: int, ids: Array, mine: Dictionary, used: Dictionary, near: Dictionary, ahead: bool) -> int:
+static func _straightest(net: RefCounted, from: int, ids: Array, mine: Dictionary, used: Dictionary, near: Dictionary, ahead: bool, lie: Dictionary) -> int:
 	var best := -1
 	var straight := 0.7
 	var way: Vector3 = net.way(from, net.length(from) if ahead else 0.0)
@@ -104,20 +140,27 @@ static func _straightest(net: RefCounted, from: int, ids: Array, mine: Dictionar
 		if not mine.has(int(id)) or used.has(int(id)): continue
 		var turn: float = way.dot(net.way(int(id), 0.0 if ahead else net.length(int(id))))
 		# Where the way back joins a middle that another road has already, it ends.
-		if turn > straight and not _there(near, net, int(id)):
+		if turn > straight and not _there(near, net, int(id), lie):
 			straight = turn
 			best = int(id)
 	return best
 
 
-func _add(net: RefCounted, chain: Array, near: Dictionary) -> void:
+func _add(net: RefCounted, chain: Array, near: Dictionary, lie: Dictionary) -> void:
 	var raw: Array[Vector2] = []
 	var wide: Array[float] = []
 	for id: int in chain:
 		var at: PackedVector3Array = net.at[id]
-		var half: float = net.lanes[id].width * (0.5 if net.side == "right" else -0.5)
+		var half := 0.0
+		var asked := -INF
+		var gone := 0.0
 		for i in at.size():
 			var way := at[mini(i + 1, at.size() - 1)] - at[maxi(i - 1, 0)]
+			if i > 0: gone += at[i].distance_to(at[i - 1])
+			# Lanes begin and end rarely.
+			if gone - asked >= 8.0:
+				half = _half(net, id, at[i], way, lie)
+				asked = gone
 			var p := at[i] + _left(way) * half
 			var q := Vector2(p.x, p.z)
 			if raw and raw.back().distance_to(q) < 0.25: continue

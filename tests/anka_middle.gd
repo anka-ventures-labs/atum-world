@@ -75,6 +75,18 @@ func run() -> void:
 	var two: Middle = Middle.of(island)
 	var long := two._roads.map(func(r: Vector2i) -> float: return two.points[r.y].b)
 	expect(long.size() == 2 and long[0] > 590.0 and long[1] < 300.0, "An island gives roads of %s m" % [long])
+	# Two lanes each way, and a third for a while on one side: one middle for all of them, where the paint is.
+	for side: String in ["right", "left"]:
+		var s := 1.0 if side == "right" else -1.0
+		var broad := Network.new()
+		broad.setup({"side": side, "lanes": [lane(0, 0, 400, 1.8 * s, {}), lane(1, 0, 400, 5.4 * s, {}), lane(2, 400, 0, -1.8 * s, {}), lane(3, 400, 0, -5.4 * s, {}), lane(4, 120, 260, 9.0 * s, {})]})
+		var one: Middle = Middle.of(broad)
+		expect(one._roads.size() == 1, "%s: a road of four lanes has %d middles" % [side, one._roads.size()])
+		for k in range(10, 390, 6):
+			var way := (bend(k + 0.05) - bend(k - 0.05)).normalized()
+			for off: float in [-7.2, -3.6, 0.0, 3.6, 7.2]:
+				var p := bend(k) + Vector2(-way.y, way.x) * off
+				expect(absf(absf(one.at(p.x, p.y).y) - absf(off)) < 0.15, "%s: %.1f m from the middle of four lanes at %d m is taken for %.2f" % [side, off, k, one.at(p.x, p.y).y])
 	# A yard of service lanes is no through road.
 	var yard := Network.new()
 	yard.setup({"side": "right", "lanes": [lane(0, 0, 100, 1.3, {"kind": "service"})]})

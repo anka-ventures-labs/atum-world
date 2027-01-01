@@ -103,7 +103,7 @@ func tall(name: String, i: int) -> float:
 
 
 func _rise(recipe: Dictionary, i: int, height: float) -> float:
-	return clampf(recipe.get("rise",0.),0.,minf(.34*height,.38*_source.buildings[i+3]))
+	return clampf(recipe.get("rise",0.),0.,minf((.34 if recipe.has("form") else .28)*height,.38*_source.buildings[i+3]))
 
 
 # A number of its own from 0 to 1 for each building and question. It goes by the place, so a lot that moves in the list keeps its look.

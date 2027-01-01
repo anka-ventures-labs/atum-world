@@ -526,6 +526,8 @@ func _road_finish(look: Dictionary) -> Material:
 	var aged: Dictionary = look.get("road_age", {})
 	if aged:
 		mat.set_shader_parameter("anka_age", aged.get("age", 1.0))
+		# Every 30 km it starts again, a whole number of the lengths in aged.gdshaderinc: larger numbers would leave a crack no precision.
+		mat.set_shader_parameter("anka_age_shift", fposmod(_station, 30272.0))
 		mat.set_shader_parameter("rough", aged.get("rough", 0.72))
 		for word: String in ["marks", "bleach", "dust"]:
 			if aged.has(word): mat.set_shader_parameter("anka_age_" + word, aged[word])

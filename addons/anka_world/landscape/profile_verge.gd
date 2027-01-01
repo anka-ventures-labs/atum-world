@@ -51,12 +51,17 @@ func scatter(code: int, p: Vector3, cell: Vector3i, spacing: float, terrain: Ter
 	return Vector3(xz.x,sample.x,xz.y)
 
 
+# Whether the crown of a surveyed tree is there.
+func _measured(p: Vector3) -> bool:
+	var at := Vector2(p.x,p.z)
+	for root: Vector3 in _pinned.get(Vector2i((at/CELL).floor()),[]):
+		if at.distance_squared_to(Vector2(root.x,root.z)) < root.y: return true
+	return false
+
+
 func accepts(code: int, colour: Color, p: Vector3, cell: Vector3i, road: Object) -> bool:
 	if not _kinds.has(code): return false
-	if not _pinned.is_empty():
-		var at := Vector2(p.x,p.z)
-		for root: Vector3 in _pinned.get(Vector2i((at/CELL).floor()),[]):
-			if at.distance_squared_to(Vector2(root.x,root.z)) < root.y: return false
+	if _measured(p): return false
 	var spec: Dictionary = _kinds[code]
 	# Developed ground can still contain planted strips. Use this optional
 	# gate only where colour was sampled, and keep grey surfaces bare.
@@ -82,7 +87,7 @@ func add(code: int, p: Vector3, cell: Vector3i) -> void:
 ## One that somebody has planted beside a house. Neighbours of another survey leave it its place.
 func garden(rule: Dictionary, shrub: bool, p: Vector3, seed: int) -> void:
 	var use: Array = rule.get("shrubs" if shrub else "trees",[])
-	if use.is_empty(): return
+	if use.is_empty() or _measured(p): return
 	var twist := hash(Vector2i(seed,31))
 	var kind := _names.find(use[posmod(twist,use.size())])
 	if kind < 0: return
