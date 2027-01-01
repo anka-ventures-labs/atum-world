@@ -25,6 +25,21 @@ Atum World gained [a journal](addons/anka_world/interface/README.md#the-journal)
 - Not proven: no real phone, thumb, gamepad, browser or screen reader, nothing from right to left, no game plays with it yet, and nobody else has reviewed it.
 - `lesson_card.gd` could not be used for the lessons: one width, one size of letters, and "Hide tips" on it. Veil can delete from `ui/book.gd` the lists, the leaves of missions, people and papers and their scrolling, and `ui/portrait.gd` once its faces are pictures. It keeps
   tracking, options, the search on the map, opening hours and how far somebody trusts the player, until a second game asks for them. Novino deletes nothing and gains a book.
+## Far country, sea mist and far blocks: what the merge changed · 2 January 2027
+
+Read again, tested with doubts first and looked at in both renderers before the three parts below came in:
+
+- **The mist moved the clock of the clouds.** `sea_mist.follow()` advanced `rig.time`, which the game already does, so clouds flew at twice their speed. It is the game's clock alone now.
+- **Houses stood on hills that are not drawn.** The far plane has cells of hundreds of metres, and a house stood by the height function between its corners: metres in the air or in the ground on hills of 60 m.
+  `far_country.surface_height()` is the ground that is drawn, houses and trees stand on that, and a house on a slope goes down to its lowest corner.
+- **A hole for the place's own ground** (`hole`), or the coarse hills come through it.
+- **Far trees were floating diamonds** at 400 m. A crown is round now, comes down to the ground and has a shape of its own for each tree: 30 triangles for 12.
+- **A block turned far too early.** Godot counts a visibility range from the middle of the box (measured in both renderers), so a house at the edge of a 64 m block turned at 65 m when 110 was asked for. Half the
+  diagonal is added. Near houses are drawn that much longer.
+- **Every copy of a house lit the same windows.** Each has its own now, and no window is half lit.
+
+Found on the way: Godot's Compatibility renderer shows any sky without the last curve on a Mac ([lessons](LESSONS.md)). Nobody has looked at these parts in a browser, in motion or in a game.
+Back into Atum World: all of it.
 
 ## Play tools: GDScript lint, screenless Vulkan pictures, fast engine checks, used-module export lists and offline mirrored stores · 2 January 2027
 
@@ -137,6 +152,130 @@ Verified in `tests/anka_climbing.gd` (417 checks) and `tests/anka_bow.gd` (130 c
 - Rendered and inspected 8 Forward+ stills on Apple M2 with `tests/person_fixture.gd` figures (ladder side/back, ledge hang, mid pull-up, rope climb, bow brace, bow full draw side/back + stuck arrow). Visual inspection caught and fixed two issues before final capture: pull-up shins clipping the wall edge (now hands press the top edge while legs stay clear outside the wall) and a high chicken-wing draw elbow (now level behind the arrow shaft, with draw-hand error dropping from `4.22` to `1.08 mm`).
 - Measured headless M2 CPU cost (Godot 4.7.2, 6 alternating turns): `Climb` shimmy `9.7–11.0 us/step` (1 wall) and `92.6–112.6 us/step` (4,001 walls); ladder + `people/controller.gd` pose `81.3–127.9 us/step`; swinging `Rope` `45.7–48.0 us/step`; `Bow` + `Flight` arrow `52.9–57.8 us/step` (1 wall) and `66.6–70.4 us/step` (4,001 walls).
 - **What Veil can delete once switched:** `game/player/rope.gd`, the mantle/ladder/rope discovery, climbing state and occupancy/cooldown boilerplate in `game/player/player.gd` and `game/watch/climbs.gd`, and the bolt flight/wind/drop/pickup state machine in `game/player/bow.gd` and `game/watch/bolts.gd` (replacing Veil's custom bolt integrator with `weapons/bow.gd` over `weapons/flight.gd`). **What stays in Veil:** watchtower/story rules (`only_by_ladder`, mission/lesson gates, `city_lesson.return_line`), thrown-knife combat/takedowns (`reach.gd`), guard AI climbing decisions (`guard.gd`), inventory/shop/noise/damage hooks, and key bindings.
+## Far fields, tree lines and villages to the horizon · 2 January 2027
+
+What went into Atum World (backlog row 21, second half; built from `anka-ventures-labs/novino` commit
+`6d14387a3fd987d353d53ddd926ccd06e0af8bed`, `game/place/delta.gdshader`, `village.gdshader`,
+`rim.gdshader` and `around()`/`villages()` in `ground.gd`, generalised with zero game, place or
+story names):
+
+- `addons/anka_world/landscape/far_country.gd`, `fields.gdshader`, `villages.gdshader`,
+  `far_trees.gdshader` and `horizon_rim.gdshader`: draws the far countryside beyond a mapped town
+  or road out to the horizon in **at most 4 draw calls** — warped crop parcels with configurable
+  palettes/shares, farm tracks and reflective water ditches (plus optional unloaded town-plan
+  pass-through via `paving/lies.gdshaderinc`, guarded by `anka_finite`/`anka_bounded`), far villages
+  from rules and/or open-data `centres`/`records` with configurable roof/wall palettes, facade
+  window grids and warm night glow (`set_night()`), far tree lines and village shelterbelts from
+  rules and/or open-data `lines`/`points` (`far_trees.gdshader`), and an eye-following horizon haze
+  band (`horizon_rim.gdshader`, `follow(eye)`).
+- Generalisations and fixes over the source:
+  - Replaces hardcoded `y = 0` ground/village/rim elevation with configurable `ground_y` and
+    optional `height_fn(x, z)` terrain displacement with analytic slope normals; fixes horizon rim
+    placement to span `ground_y .. eye.y` (instead of `0 .. eye.y`).
+  - Replaces hardcoded `1660 × 1300` exclusion box with arbitrary `exclude: Array[Rect2]`.
+  - Adds the missing 1-draw-call tree-line/shelterbelt layer and night window glow, and fixes
+    backwards `smoothstep` calls in `delta.gdshader` to pass `tests/shader_names.py`.
+- Verified in `tests/anka_far_country.gd` (105 checks, wired into `tests/run.sh` `country`): flat
+  low wet river plain (`ground_y = -6.5`, two exclusion rects, open-data + rule clusters/lines) vs
+  rolling elevated dry-grain upland (`ground_y = +50`, `height_fn` hills, zero water ditches),
+  outward crown mesh winding, `Simple.turned()` compatibility, 72-village stress test (18,361 houses
+  + 3,436 trees in 4 draw calls, 55.7–105.3 ms one-time build), and 4/4 hand-injected faults caught
+  before revert (`hardcoded_rim_y_zero`, `ignore_exclude_rects`, `hardcoded_house_y_zero`,
+  `flat_upland_normals`), plus `tests/circles.py`, `tests/shader_names.py`, `tests/shader_places.py`
+  and `tests/shader_pictures.py`.
+- Rendered and inspected 4 fixed countryside views (`tests/anka_far_country_views.gd`) in both
+  Forward+ (GTX 1650) and Compatibility (Mesa llvmpipe): river plain day & night (8,249 houses +
+  1,660 trees, 4 draws, 122,462 tris) and rolling upland day high & low (2,910 houses + 951 trees,
+  4 draws, 53,724 tris). Parcels, ditches, villages, night windows, tree lines and horizon haze
+  matched cleanly; at ~400 m in low view the 12-triangle tree domes read as visibly faceted low-poly
+  diamonds (documented limit for views closer than ~300 m).
+- What *Novino* can delete once switched: `game/place/delta.gdshader`, `game/place/village.gdshader`,
+  `game/place/rim.gdshader`, and `around()` / `villages()` in `game/place/ground.gd` (keeping its
+  parcel/village palette numbers in `data/surfaces.json` and town land/drift textures).
+
+## Coastal sea mist / marine layer · 2 January 2027
+
+What went into Atum World (backlog row 21, first half; built from `minhnkn22/wanderlust` commit
+`84ced6236f32e9b784f48015bc184134d1222f51`, `places/bixby/game/story/pacific_light.gd` and
+`pacific_veil.gdshader`, generalised with zero game, place or story names):
+
+- `addons/anka_world/weather/sea_mist.gd` and `addons/anka_world/weather/sea_mist.gdshader`:
+  full-screen 4-step depth-aware marine layer lying over the sea and reaching ashore with height
+  (`base`, `top`), thickness (or WMO/Koschmieder `visibility`), `wind`, `reach` and solar `hour`
+  as direct settings (`tell_local()`), plus optional geographic coastline + climate stations mode
+  (`read_coast()`, `shore_at()`, `reading()`, `tell()`, `follow()`, `settle()`, supporting both
+  `sea_side: "right"` and `"left"`). Documented with published sources (Koschmieder 1924 / WMO
+  Meteorological Optical Range, USGS Torregrosa et al. 2016, Clemesha et al. 2016) in
+  `addons/anka_world/weather/README.md`.
+- Fixes and integration over the source:
+  - Composes **with** `lighting/light_rig.gd` and `weather/` instead of beside them: never
+    overwrites `rig.cover` (rain/overcast stays intact), combines `base_haze` by union and
+    `terrain_sun_access` multiplicatively, and shades the bank with `anka_overcast`,
+    `anka_overcast_light` and `anka_distance()` so sea mist turns overcast grey in rain and
+    blends into scene fog.
+  - Fixes Compatibility (WebGL 2) sky depth detection (`raw_depth >= 0.99999` vs Forward+
+    `<= 0.00001`), removes hardcoded latitude `36°` (uses the coastline's mean latitude) and
+    hardcoded `sea = 0.9` (defaults to `sea_level = 0.0`), and clamps downward sea rays only when
+    the eye is above `sea_level`.
+- Verified in `tests/anka_sea_mist.gd` (89 checks, wired into `tests/run.sh` `picture`): cold
+  high-latitude west coast at dawn vs warm southern-hemisphere east coast at noon, direct settings
+  mode, 1,200-step diurnal middle continuity, overcast/rain composition, `Simple.turned()`
+  Compatibility adaptation, `veiled = false` cheap fallback, 1,000-point coastline cost
+  (0.59–0.82 ms/reading, 12 h drive sky LUT updates 573 vs 572 clear), and 4/4 hand-injected faults
+  caught before revert (`clobber_rig_cover`, `hardcoded_ref_lat_36`, `hardcoded_sea_09`,
+  `compat_sky_depth_bug`), plus `tests/circles.py`, `tests/shader_names.py` and
+  `tests/shader_pictures.py`.
+- Rendered and inspected 4 fixed coastal views (`tests/anka_sea_mist_views.gd`) in both Forward+
+  (GTX 1650) and Compatibility (Mesa llvmpipe): clear dawn reference, dense dawn sea mist rolling
+  ashore past three headlands/lighthouses, warm noon lifted offshore stratus bank, and overcast
+  rain composed with sea mist. Mist shapes, depth occlusion and overcast tint matched across both
+  renderers (raw Compatibility without `display/simple_files.gd` is darker and higher-contrast, as
+  expected for linear shaders before browser sRGB conversion).
+- What *Wanderlust* can delete once switched: `places/bixby/game/story/pacific_light.gd` and
+  `places/bixby/game/story/pacific_veil.gdshader` (keeping its California coastline/stations data
+  in `places/bixby/game/data/story/pacific_light.json`, cloud deck assets and story wiring).
+
+## Far merged blocks of authored kit houses · 2 January 2027
+
+What went into Atum World (backlog row 23, built from `anka-ventures-labs/veil` `main` commit
+`b904774bf96641cd735c638a4bce5ddfb75e11d7`, `city/kit/plain.py` and `world/city.gd`, generalised with
+zero game, place or story names):
+
+- `tools/houses/far_blocks.py`: offline baker turning authored kit buildings (`.glb` with `mesh`/`solid`
+  nodes, `RealMesh` geometry or declarative recipes) into a compact gzip-packed `plain.bin` (14 float32
+  per vertex: position, normal, UV, UV2 surface/window channel, linear RGB + baked sky occlusion) and
+  `plain.json` index. Drops thin solids (`min_solid_dim`), culls interior faces and computes baked sky
+  occlusion via 40 Fibonacci hemisphere rays, probes the near mesh inward (9 samples per face, skipping
+  glass) for wall/roof linear colours, and cuts axis-aligned window openings directly out of each facade
+  polygon (exact 2D Sutherland-Hodgman polygon clipping, zero coplanar overlap / zero z-fighting).
+  Uses `embreex` when available and falls back automatically to pure NumPy raycasting. Generalises
+  `ground_y` (default `None` instead of Veil's hardcoded `-0.1`).
+- `addons/anka_world/architecture/blocks.gd` and `addons/anka_world/architecture/blocks.gdshader`:
+  runtime block merger and single-surface shader (3 samplers total with `environment/field.gd` and
+  `lighting/light_rig.gd`, cut-in windows with deterministic warm night emission). Merges buildings into
+  one `ArrayMesh` / draw call per `block_size` cell (or 1 draw call total when `block_size <= 0`),
+  transforms normals by the inverse-transpose for non-uniform `stretch`/`scale`, flips winding
+  automatically on negative scale, keeps tall landmarks near via `tall_limit`, wires pop-free
+  `visibility_parent` + `VISIBILITY_RANGE_FADE_DEPENDENCIES` cross-fades via `attach_near()`, and
+  scales switch distance via `zoom()`.
+- Verified in `tests/far_blocks.py` (53 checks: dense low town at `base_y=-18.5`, tall towers at
+  `base_y=+42.0`, L-shaped courtyard occlusion, GLB round-trip, `embreex`/NumPy parity, determinism,
+  5/5 hand-injected faults caught before revert) and `tests/anka_far_blocks.gd` (91 checks: both
+  contexts, landmark exclusion, stretched normals, mirrored winding, `attach_near`/`zoom`, 2,400-building
+  stress test, 4/4 hand-injected GDScript faults caught before revert), wired into `tests/run.sh`
+  (`things`), plus `tests/anka_architecture.gd`, `tests/circles.py`, `tests/shader_names.py` and
+  `tests/shader_pictures.py`.
+- Rendered and inspected 6 fixed views in both Forward+ (GTX 1650) and Compatibility (Mesa llvmpipe):
+  near left vs far right in low town (day & night) and towers (day), and live `visibility_parent`
+  switch at 45 m / 60 m / 75 m. Outlines, roofs, facade colours and cut-in windows matched cleanly with
+  no z-fighting or popping; ground shadows end when far blocks (`cast_shadow=OFF`) take over inside
+  the shadow range (documented in `addons/anka_world/architecture/README.md`).
+- Measured cost on shared Linux (Godot 4.7.2): offline bake ~91 ms/form (`embreex`) or ~133 ms/form
+  (NumPy), 5 forms = 16.2 KB gzipped; 2,400 buildings across 64 blocks = 64 draw calls, 259,200 tris,
+  728.8 ms one-time build.
+- What *Veil* can delete once switched: `city/kit/plain.py` and the `_plainly` / `_form` / `_plain`
+  block-merging loader in `world/city.gd` (keeping Veil's own building catalogue, `looks.py` material
+  table and city layout data).
 
 ## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
 
