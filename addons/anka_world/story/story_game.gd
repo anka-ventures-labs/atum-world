@@ -101,7 +101,7 @@ var hint: Legend
 var lesson_card: LessonCard
 var clock_label: Label
 var notice_label: Label
-var subtitle_box: CenterContainer
+var subtitle_box: Control
 var menu: Menu
 var choice: Choice
 var card: StoryCard

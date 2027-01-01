@@ -133,14 +133,16 @@ func _test_reachability_and_languages(saves: String) -> void:
 					missing_glyphs.append(ch)
 	check(missing_glyphs.is_empty(), "Look.PLAIN covers every glyph in en/vi tables (missing: %s)" % [missing_glyphs])
 
-	# Live language switching while playing + touch button label fit in both languages.
+	# Live language switching while playing + touch button label fit on an upright phone in both languages.
 	check(Touch.faults_in(scene.keys.rows).is_empty(), "Touch.faults_in clean")
 	scene.start_new()
 	await process_frame
+	root.size = Vector2i(390, 844)
+	scene.touch.refresh()
 	scene.loc.set_language("en")
 	scene.step_world(0.05)
 	check(scene.touch.faults(true).is_empty(), "Touch labels fit in en: %s" % [scene.touch.faults(true)])
-	var lesson_en := scene.loc.t("lesson.move", {}, scene.keys.cap)
+	var lesson_en: String = scene.loc.t("lesson.move", {}, scene.keys.cap)
 	check(not lesson_en.contains("{move}") and lesson_en.contains("WASD"),
 		"Action cap placeholder resolved in lesson text ('%s')" % lesson_en)
 	var en_mark: String = scene.marks.marks[0].label if scene.marks.marks.size() > 0 else ""
@@ -151,6 +153,7 @@ func _test_reachability_and_languages(saves: String) -> void:
 	check(en_mark != "" and vi_mark != "" and en_mark != vi_mark and vi_mark.contains("Linh"),
 		"Live language switch updates marks immediately ('%s' -> '%s')" % [en_mark, vi_mark])
 	scene.loc.set_language("en")
+	root.size = Vector2i(1280, 720)
 	await _close_scene(scene)
 
 
@@ -354,10 +357,13 @@ func _test_live_keyboard_and_save_reload(saves: String, branch: String) -> void:
 	await process_frame
 	check(scene.journal.is_open(), "J key opens Journal")
 	scene.journal.open("people", "linh")
+	await process_frame
 	check(scene.journal.text.contains("Linh") and scene.journal.text.contains("Trusted"), "Journal people shows Linh and standing")
 	scene.journal.open("papers", "harbour_notice")
+	await process_frame
 	check(scene.journal.text.contains("Yard Notice"), "Journal papers shows found Yard Notice")
 	scene.journal.open("map")
+	await process_frame
 	check(scene.journal.text.contains("Yard sketch"), "Journal map shows courtyard map")
 	scene.journal.shut()
 	await process_frame

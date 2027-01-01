@@ -61,7 +61,7 @@ var hint := Legend.new()
 var lesson_card := LessonCard.new()
 var clock_label := Label.new()
 var notice_label := Label.new()
-var subtitle_box := CenterContainer.new()
+var subtitle_box := VBoxContainer.new()
 var touch := Touch.new()
 var menu := Menu.new()
 var choice := Choice.new()
@@ -131,8 +131,9 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 	touch_layer.add_child(touch)
 
 	subtitle_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_box.alignment = BoxContainer.ALIGNMENT_END
 	subtitle_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	subtitle_box.offset_top = -172
+	subtitle_box.offset_top = -360
 	subtitle_box.offset_bottom = -84
 	sub_layer.add_child(subtitle_box)
 
@@ -335,12 +336,16 @@ func _sync_subtitle(speaker: String, words: String, room: Vector2) -> void:
 		return
 	var who_name := say(speaker) if speaker != "" else ""
 	var text := "%s: %s" % [who_name, words] if who_name != "" else words
-	var key := "%s|%s|%s|%d" % [text, settings.of("subtitle_size"), settings.of("subtitle_ground"), int(room.x)]
+	var bottom_pad := -118.0 if keys.device == "touch" else -76.0
+	var key := "%s|%s|%s|%d|%d" % [text, settings.of("subtitle_size"), settings.of("subtitle_ground"), int(room.x), int(bottom_pad)]
 	if key == _sub_key: return
 	_sub_key = key
 	clear_subtitle(false)
+	subtitle_box.offset_bottom = bottom_pad
+	subtitle_box.offset_top = bottom_pad - 320.0
 	var unit := maxf(1.0, minf(room.x / 1280.0, room.y / 720.0))
 	var panel := Look.subtitle(text, unit, float(settings.of("subtitle_size")), float(settings.of("subtitle_ground")))
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var pad := 36.0 if room.x < 600.0 else 160.0
 	panel.custom_minimum_size.x = minf(840.0 * unit, maxf(200.0, room.x - pad))
 	subtitle_box.add_child(panel)
