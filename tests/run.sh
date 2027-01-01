@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-# Five parts that share nothing run beside each other, each in a folder of its own. `tests/run.sh streets` runs one.
-parts='picture things streets country light'
+# Six parts that share nothing run beside each other, each in a folder of its own. `tests/run.sh streets` runs one.
+parts='picture things streets country light copies'
 if [ -z "${ANKA_PART:-}" ]; then
   for p in "$@"; do
     case " $parts " in *" $p "*) ;; *) echo "No part called $p. There are: $parts"; exit 1;; esac
@@ -41,7 +41,7 @@ began=$(date +%s)
 work=$(mktemp -d)
 log="$work/smoke.log"
 # A Godot that hangs is ended after four minutes, and says where it was.
-printf '#!/bin/sh\nexec python3 tests/limited.py 240 "%s" "$@"\n' "${GODOT:-godot}" >"$work/godot"
+printf '#!/bin/sh\nexec python3 "%s/tests/limited.py" 240 "%s" "$@"\n' "$PWD" "${GODOT:-godot}" >"$work/godot"
 chmod +x "$work/godot"
 export GODOT="$work/godot"
 light=
@@ -55,6 +55,13 @@ trap 'exit 143' INT TERM HUP
 if part light && python3 -c 'import numpy, PIL, embreex' 2>/dev/null; then
   mkdir "$work/light"
   python3 tests/roomlight.py "$work/light" >"$work/light.log" 2>&1 & light=$!
+fi
+if part copies; then
+if python3 -c 'import numpy, scipy, shapely, meshoptimizer' 2>/dev/null; then
+  python3 tests/light_copies.py
+else
+  echo 'SKIP light copies: numpy, scipy, shapely or meshoptimizer is not installed'
+fi
 fi
 if part picture; then
 for test in prints shutter; do
@@ -160,16 +167,27 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_visitors.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA VISITORS OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 200 --script tests/anka_cast.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA CAST OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_gathering.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA GATHERING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
 fi
 if part things; then
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script res://tests/anka_fighting.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q "^ANKA FIGHTING OK" "$log"
+if grep -q "ERROR:" "$log"; then exit 1; fi
 if command -v node >/dev/null; then
   node tests/stream.mjs
   node tests/page.mjs
   node tests/web_speed.mjs
 fi
+"${GODOT:-godot}" --headless --path . --script tests/anka_scripts.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA SCRIPTS OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_browser.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA BROWSER OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
@@ -200,6 +218,10 @@ if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 cat "$log"
 grep -q '^anka vehicle passed' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/ground_shade.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^GROUND SHADE OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_car.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA CAR OK' "$log"
@@ -208,6 +230,18 @@ mkdir "$work/compat-car"
 "${GODOT:-godot}" --headless --rendering-method gl_compatibility --path . --quit-after 600 --script tests/anka_car.gd -- "$work/compat-car" >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA CAR OK gl_compatibility$' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/vf_series.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^VF SERIES OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/special_contact.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^SCOOTER CONTACT OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_bike.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA BIKE OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_everyday.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA EVERYDAY OK' "$log"
@@ -251,6 +285,12 @@ for shot in window timber freight house stop convoy flight; do
 done
 fi
 if part things; then
+for case_id in spatial gameplay staging steam; do
+  "${GODOT:-godot}" --headless --path . --quit-after 120 --script "tests/anka_$case_id.gd" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  cat "$log"
+  grep -iq "^ANKA $case_id OK" "$log"
+  if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
+done
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_contact.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^anka contact passed' "$log"
@@ -258,7 +298,7 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_audio.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA AUDIO OK' "$log"
-if grep -q 'ERROR:' "$log"; then exit 1; fi
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 if python3 -c 'import numpy' 2>/dev/null; then
   python3 tests/sound_bank.py
 else
@@ -266,6 +306,22 @@ else
 fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, meshoptimizer' 2>/dev/null; then
   python3 tests/vehicle_tools.py
+  python3 tests/vehicle_meshes.py
+  python3 tests/arch_clearance.py
+  python3 -m tools.vehicles.arches assets/cars/*/ --report "$work/arches.json"
+  python3 tests/fleet_release.py
+  python3 tests/traffic_contact.py
+  python3 -m tools.vehicles.fleet --report "$work/fleet.json"
+  python3 tests/vf_series.py
+  python3 tests/common_cars_tools.py
+  python3 tests/common_cars.py
+  python3 tests/special_surfaces.py
+  python3 tests/special_rolling.py
+  python3 tests/special_fairings.py
+  python3 tests/body_panels.py
+  python3 tests/vehicle_build.py
+  python3 tests/vf7.py
+  python3 tests/two_wheels.py "$work"
   python3 tests/adopt_car.py
   python3 tests/plates.py
   python3 tests/seat_person.py
@@ -277,8 +333,23 @@ fi
 if python3 -c 'import numpy, PIL' 2>/dev/null; then
   python3 tests/person_maps.py "$work"
   python3 tests/look.py "$work"
+  python3 tests/light_parts.py "$work"
 else
   echo 'SKIP character maps and the look of photographs: numpy and Pillow are not installed'
+fi
+if python3 -c 'import numpy, PIL, meshoptimizer' 2>/dev/null; then
+  python3 tests/crowd.py "$work" | grep '^PASS crowd'
+else
+  echo 'SKIP crowd: numpy, Pillow or meshoptimizer is not installed'
+fi
+if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
+  python3 tests/fronts.py "$work" | grep '^PASS'
+  "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_fronts.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA FRONTS OK' "$log"
+  if grep -q 'ERROR:' "$log"; then exit 1; fi
+  if python3 -c 'import cv2, scipy' 2>/dev/null; then python3 tests/fronts_read.py "$work" | grep '^PASS'; else echo 'SKIP fronts from a photograph: cv2 or scipy is not installed'; fi
+else
+  echo 'SKIP fronts: numpy, shapely, mapbox_earcut or Pillow is not installed'
 fi
 python3 tests/polyhaven.py
 python3 tests/shadow.py
@@ -299,6 +370,9 @@ if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL' 2>/dev/null; th
 else
   echo 'SKIP car parks: numpy, scipy, shapely, mapbox_earcut or Pillow is not installed'
 fi
+"${GODOT:-godot}" --headless --path . --quit-after 100 --script tests/vf7.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^VF 7 RIG OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_rookery.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA ROOKERY OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
@@ -316,6 +390,11 @@ grep '^ANKA CROSSERS OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_worn.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA WORN OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_pictures.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PICTURES OK' "$log"
+python3 tests/packed.py
+python3 tests/try_place.py
 if grep -q 'ERROR:' "$log"; then exit 1; fi
 if python3 -c 'import numpy, scipy' 2>/dev/null; then
   python3 tests/stones.py
@@ -422,11 +501,30 @@ else
 fi
 fi
 if part streets; then
+"${GODOT:-godot}" --headless --path . --script tests/anka_pavement.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PAVEMENT OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 60 --script tests/anka_directions.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA DIRECTIONS OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d tools/streets/node_modules ]; then
   python3 tests/streets.py "$work"
+  python3 tests/streets_sources.py build
+  python3 tests/grounds.py
+  python3 tests/view_poses.py
+  python3 tests/frontages.py
+  "${GODOT:-godot}" --headless --path . --quit-after 120 --script tests/anka_gardens.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep "^GARDEN FURNITURE OK" "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  python3 tests/shores.py
+  "${GODOT:-godot}" --headless --path . --quit-after 120 --script tests/anka_rail.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep "^ANKA RAIL OK" "$log"
+  if grep -q "ERROR:" "$log"; then exit 1; fi
+  python3 tests/finish.py "$work"
+  python3 tests/town_checks.py "$work"
+  "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_finish.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA FINISH OK' "$log"
+  if grep -q 'ERROR:' "$log"; then exit 1; fi
   "${GODOT:-godot}" --headless --path . --script tests/anka_driver.gd -- "$work" 2 town_right >"$work/right.log" 2>&1 & drive=$!
   "${GODOT:-godot}" --headless --path . --script tests/anka_ride.gd -- "$work" >"$work/ride.log" 2>&1 & ride=$!
   "${GODOT:-godot}" --headless --fixed-fps 60 --path . --script tests/anka_blows.gd -- "$work/town_right" "$work/town_left" "$work/town_high" >"$log" 2>&1 || { cat "$log"; exit 1; }
@@ -473,6 +571,9 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d to
   ride=
   grep '^ANKA RIDE OK' "$work/ride.log"
   if grep 'ERROR:' "$work/ride.log"; then exit 1; fi
+  "${GODOT:-godot}" --headless --path . --script tests/anka_take_ride.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA TAKE RIDE OK' "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   # The starter in a town, with the shared car and sounds.
   play="$work/play"
   mkdir -p "$play/addons" "$play/assets/cars" "$play/assets/sounds"
@@ -485,11 +586,27 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d to
   ln -s "$PWD/assets/cars/model_y" "$play/assets/cars/model_y"
   ln -s "$PWD/assets/cars/vw_t1" "$play/assets/cars/vw_t1"
   ln -s "$PWD/assets/sounds/everyday" "$play/assets/sounds/everyday"
-  mkdir "$play/assets/people"
+  # Dressed, with people and scooters in its streets.
+  mkdir -p "$play/assets/people" "$play/assets/bikes"
+  python3 -m tools.finish.dress "$play/data/town" "$play/data/finish" tropical_city >"$log"
+  ln -s "$PWD/assets/finish" "$play/assets/finish"
+  ln -s "$PWD/assets/people/walkers" "$play/assets/people/walkers"
+  ln -s "$PWD/assets/bikes/vinfast_evo200" "$play/assets/bikes/vinfast_evo200"
   ln -s "$PWD/assets/people/lookout" "$play/assets/people/lookout"
   "${GODOT:-godot}" --headless --path "$play" --quit-after 3000 --script start.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
   grep '^START OK, on foot and at the wheel' "$log"
   if grep -A3 'ERROR:' "$log"; then exit 1; fi
+  # The same town measured at the wheel and on foot.
+  echo '[{"id": "a", "car": [40, 12], "way": [0, -1], "hour": 10}, {"id": "b", "at": [42, 1.6, 16], "look": [42, 1.6, 0], "hour": 20}]' >"$play/data/drive.json"
+  for t in numbers cpu; do
+    [ -e /proc/self/stat ] || [ "$t" = numbers ] || continue
+    "${GODOT:-godot}" --headless --path "$play" --script "$PWD/tools/play/$t.gd" -- --settle 2 --seconds 0.1 --frames 5 >"$log" 2>&1 || { cat "$log"; exit 1; }
+    grep -E '^(NUMBERS|CPU) DONE' "$log"
+    if grep -A3 -E 'ERROR:|left out' "$log"; then exit 1; fi
+  done
+  "${GODOT:-godot}" --headless --path . --script tests/anka_street_life.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA STREET LIFE OK' "$log"
+  if grep -q 'ERROR:' "$log"; then exit 1; fi
   wait "$drive" || { drive=; cat "$work/right.log"; exit 1; }
   drive=
   "${GODOT:-godot}" --headless --path . --script tests/anka_driver.gd -- "$work" 2 town_left,town_high >"$log" 2>&1 || { cat "$log"; exit 1; }
@@ -503,6 +620,7 @@ fi
 fi
 if part country; then
 python3 tests/shader_names.py
+python3 tests/shader_places.py
 python3 tests/shader_pictures.py
 "${GODOT:-godot}" --headless --path . --quit-after 2400 --script tests/anka_far_land.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA FAR LAND OK' "$log"
@@ -532,7 +650,10 @@ else
   echo 'SKIP profile: numpy or shapely is not installed'
 fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL, cv2' 2>/dev/null && [ -d tools/streets/node_modules ]; then
+  python3 tests/planted_borders.py
   python3 tests/planting.py "$work" >"$work/plants.log" 2>&1 & light=$!
+  python3 tests/scanned_plants.py "$work" >"$work/scanned.log" 2>&1 || { cat "$work/scanned.log"; exit 1; }
+  grep '^PASS' "$work/scanned.log"
   python3 tests/along.py "$work/along"
   python3 tests/scattered.py
   python3 tests/traced.py "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }

@@ -11,6 +11,13 @@
  },
  "forward": "+z",
  "wheelbase": 2.272,
+ "rolling": {
+  "radius": 0.3145,
+  "far_limit": 0.00075,
+  "wells": {
+   "front": {"finish": "black", "wall": 0.45, "edge": 0.575}
+  }
+ },
  "size": [
   4.291,
   1.775,
@@ -71,6 +78,10 @@
   ]
  ],
  "tyres": "\\|930_tire",
+ "plates": [
+  {"center": [0, 0.24, -1.984], "size": [0.305, 0.152], "tilt": 0.0, "front": true},
+  {"center": [0, 0.414, 2.155], "size": [0.305, 0.152], "tilt": 0.0, "front": false}
+ ],
  "turns": "\\|930_(tire|rim)",
  "lights": {
   "own_turns": [

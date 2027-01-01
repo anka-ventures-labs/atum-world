@@ -7,6 +7,12 @@ Pure data-driven travel simulation and stop progression: biological needs, a spe
 - `trip.gd`: `RefCounted` simulation state (`step`, `route_clock`, `consume`, `apply_order`, `sleep`, `start_charge`, `service_restroom`, `rescue_power`, `simulate_leg`, `snapshot`, `restore`).
 - `line.gd`: `RefCounted` line of stops, steps, and contextual lessons (`configure`, `tick`, `look`, `holds`, `apply`, `did`, `current_stop`, `current_step`, `current_lesson`, `complete_stop`, `complete_step`, `set_lessons_enabled`, `format_actions`, `snapshot`, `restore`).
 
+`trip.format_money(amount)` accepts integer minor units. Optional
+`currency.group` separates groups of three whole digits and puts a space
+before a nonempty suffix. The sign remains first and the decimal point and
+fraction are unchanged. Omit the separator or use an empty string to keep
+the original spacing and ungrouped digits.
+
 ## Usage
 
 ```gdscript
@@ -49,3 +55,41 @@ Give each eligible item in the rules an `action`, for example `"sip"`, `"eat"` o
 `serving(action)` returns a detached copy of the first matching provision with its kind, source, name and remaining count. Fresh orders come first. Call `take_portion(action)` at the gesture's point of contact. It applies one set of effects, returning the new count including zero on the last taste. Both lookups return an empty dictionary for an empty bag. `apply_order` still consumes an entire meal on the spot.
 
 The bag takes one small record per serving and a lookup walks it in order. Save the trip as usual. Old receipts never turn into free second meals. A restore skips an unknown item and clamps its count to the current recipe. The `anka_trip` checks also try a second rule set with a different action.
+
+## Rest against an inventory
+
+`rest.gd` is for a host with its own health, clock and inventory. Keep
+`Trip.sleep` for ordinary travel. Apply each rest once through the chosen API.
+
+```gdscript
+const Rest := preload("res://addons/anka_world/journey/rest.gd")
+var rate := Rest.stamina_rate(energy, [[10, 0.35], [25, 0.55]])
+var offer := {"requires": "quiet", "hours": 3, "energy": 50, "cap": 80, "health": 10}
+var outcome := Rest.apply(offer, energy, inventory, rest_rng, facts, protected_ids)
+```
+
+The curve is an ascending list of exclusive upper bounds and stamina
+multipliers. Above the last band the rate is 1. The host drains energy and
+decides when to force sleep. Give the rest system a separate seeded RNG.
+An unmet fact or unaffordable `cost` returns {} with the inventory intact.
+On success `apply` deducts the cost and losses from integer item counts.
+Set energy to the result's `energy`, add its `health`, advance its `hours`
+and report its `lost` dictionary. A cap (default 100) never reduces energy.
+The game owns health limits, time events, saving and ending a search.
+
+Example rule rows, with stand-in prices and amounts.
+
+| Offer | Fields |
+| --- | --- |
+| Tea or meal | `{"cost":{"token":1},"energy":20,"health":5}` |
+| Inn | `{"cost":{"token":4},"hours":8,"energy":100}` |
+| Safe room | `{"requires":"access","hours":4,"energy":100}` |
+| Hiding | Use the quiet offer above after checking pursuit |
+| Street | `{"hours":4,"energy":50,"cap":75,"levy":{"item":"token","fraction":0.25,"limit":10},"loot":["bread","fruit"],"draws":1,"quantity":2}` |
+
+The levy rounds up. Draws choose distinct stocked kinds without replacement
+and take up to `quantity` per kind (default one). Protected IDs override
+both loss lists. Voluntary prices still apply. Use small trusted tables of
+nonnegative counts. The curve and payment are linear scans and building a
+unique loot list takes at worst quadratic time in its length.
+`tests/anka_gameplay.gd` also uses this API for battery exchange on another scale.

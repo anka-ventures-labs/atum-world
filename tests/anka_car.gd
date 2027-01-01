@@ -52,6 +52,7 @@ func run(work: String) -> void:
 	await less(folder)
 	await fleet(folder)
 	await own_rules(folder)
+	thirds(folder)
 	people()
 	older()
 	wipers()
@@ -156,6 +157,13 @@ func stays_down(car: Car, name: String) -> void:
 				check(false, name + key + " has left the road")
 				return
 	check(low > 0.005, name + "it dives when it brakes, %.4f" % low)
+	# The dark under it stays on the road, though the body dives, and reaches under every tyre but not far beyond the car.
+	var dark := car.under.custom_aabb
+	check(car.under.transform.is_equal_approx(Transform3D()) and dark.has_point(Vector3(0, 0.15, 0)) and dark.has_point(Vector3(0, -0.15, 0)), name + "its shade falls on road and kerb")
+	for part in car.sheet.parts.values():
+		if part.role == "wheel": check(absf(part.pivot[0]) < dark.end.x and part.pivot[2] > dark.position.z and part.pivot[2] < dark.end.z, name + "a tyre stands outside the shade")
+	# A bus takes sky from three metres of road beside it.
+	check(maxf(dark.size.x - car.sheet.size[1], dark.size.z - car.sheet.size[0]) < minf(car.sheet.size[2] * 2.2, 6.4) + 0.1, name + "its shade reaches further than it should")
 
 
 func lamps(car: Car, name: String) -> void:
@@ -333,7 +341,7 @@ func less(folder: String) -> void:
 			check(inside or one._model.find_children("plate*", "", true, false).is_empty(), "no plates if none are wanted")
 			if inside and one.glass and one.glass._side: check(one.glass._side[0].mat.get_shader_parameter("open") == 0.75, "the water sinks with the window")
 	await process_frame
-	check(one.find_children("body", "", true, false).size() == 1 and one.find_children("cabin", "", true, false).is_empty() and one.get_child_count() == 2, "opened again, nothing of the last one is left, %s" % [one.get_children()])
+	check(one.find_children("body", "", true, false).size() == 1 and one.find_children("cabin", "", true, false).is_empty() and one.get_child_count() == 3 and one.find_children("under", "", true, false).size() == 1, "opened again, nothing of the last one is left, %s" % [one.get_children()])
 	one.free()
 	var out := FileAccess.open(folder.path_join("sheet.json"), FileAccess.WRITE)
 	out.store_string(kept)
@@ -546,8 +554,42 @@ func people() -> void:
 	chosen.drivers = cast
 	chosen.dress([{"folder": "res://assets/cars/volvo_s90", "driver": cast[1]}, {"folder": "res://assets/cars/volvo_s90", "driver": ""}], [rows[0], {"id": 1, "model": 1}])
 	check(chosen.cars[0].driver.who == cast[1] and not chosen.cars[1].driver, "a place chooses who drives which car, or nobody")
+	chosen.show_rows([rows[0].merged({"awake": false})], .04, .04, eye)
+	check(not chosen.cars[0].driver.visible, "a parked car has nobody at the wheel")
+	chosen.show_rows([rows[0]], .04, .04, eye)
+	check(chosen.cars[0].driver.visible, "the driver returns with the car")
 	chosen.free()
 	check(different.size() > 3, "%d different ones in twelve cars" % different.size())
+
+
+	# A detailed cabin already has seats and its own moving steering wheel.
+	var grip := Vector3(0, -.31, -.46) # recipes/people/rocketbox, wheel.at relative to the eyes
+	for id in ["model_y", "vinfast_vf7"]:
+		var car := Car.new()
+		root.add_child(car)
+		car.open("res://assets/cars/" + id, {"inside": true, "probe": false, "driver": cast[0], "driver_wheel": grip})
+		var rim := Car.Cabin.vector(car.sheet.parts.steer.pivot)
+		check((car.driver.position + grip).is_equal_approx(rim), id + " fits the hands to the actual rim")
+		var simple: Mesh = Car.Seated.know(cast[0])[0]
+		var faces: int = car.driver.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()
+		check(faces > 0 and faces < simple.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size(), id + " removes the duplicate steering wheel")
+		check(car._model.get_children().filter(func(n): return n is MeshInstance3D and n.mesh == Car.Seated.know(cast[0])[2]).is_empty(), id + " keeps only the cabin seats")
+		for view in [{"inside": true}, {"awake": false}, {"awake": true, "occupied": false}]:
+			car.show_at(.04, eye, view)
+			check(not car.driver.visible, id + " hides the driver at the eye or when empty")
+		car.show_at(.04, eye, {"occupied": true})
+		check(car.driver.visible, id + " has a driver from the street")
+		car.free()
+
+
+	# An open bus already includes its seats and steering wheel in the body.
+	var bus := Car.new()
+	root.add_child(bus)
+	bus.open("res://assets/cars/vinfast_vinbus", {"probe": false, "driver": cast[0]})
+	check(bus.driver.position.is_equal_approx(Car.Cabin.vector(bus.sheet.driver)), "the bus keeps the surveyed eye")
+	check(bus.driver.furnished and bus.driver.mesh == Car.Seated._seen[cast[0]][3].get_ref() and bus.driver.mesh != Car.Seated.know(cast[0])[0], "only one steering wheel in the bus")
+	check(bus._model.get_children().filter(func(n): return n is MeshInstance3D and n.mesh == Car.Seated.know(cast[0])[2]).is_empty(), "no extra seat in the bus")
+	bus.free()
 
 
 # A game that moves its cars by rules of its own.
@@ -576,7 +618,7 @@ func own_rules(folder: String) -> void:
 	drawn.dress(shelf)
 	check(drawn.credits().count("\n") == shelf.size() - 2 and drawn.credits().contains("CC BY"), "and says whom to thank")
 	check(drawn.credits(false).contains("\"VW Van\" by jesseroberts, CC BY 4.0, changed") and not drawn.credits(false).contains("/"), "briefly as well")
-	check(shelf.size() == DirAccess.get_directories_at("res://assets/cars").size() and shelf.all(func(r): return r.paints.size() > 1 and r.share > 0.0), "every shared car joins, %d" % shelf.size())
+	check(shelf.size() == Array(DirAccess.get_directories_at("res://assets/cars")).filter(func(n): return Fleet.Car.sheet_of("res://assets/cars/" + n).get("share", 1.0) > 0.0).size() and shelf.all(func(r): return r.paints.size() > 1 and r.share > 0.0), "every shared car joins, %d" % shelf.size())
 	# Number plates by tools/vehicles/plates.py: as large as that country has them, and another on each car.
 	var two := Image.create(20, 20, false, Image.FORMAT_RGB8)
 	two.fill_rect(Rect2i(0, 10, 20, 10), Color.WHITE)
@@ -608,6 +650,36 @@ func own_rules(folder: String) -> void:
 	drawn.queue_free()
 	await process_frame
 	await motion(folder)
+
+
+# A third brake lamp, lamps for a whole side and for driving back, a paint with metal in it, and a longer plate in front.
+func thirds(folder: String) -> void:
+	var sheet: Dictionary = Car.sheet_of(folder)
+	sheet.finishes.brake = sheet.finishes.tail
+	var lights := Car.Lights.new()
+	var book := FakeBody.new()
+	book.finishes = sheet.finishes
+	lights.setup({}, 1, false)
+	lights.back = true
+	lights.sync(book, 0.1, true, true, -1, 1.0, 0.0)
+	check(book.power.brake > 2.0 and book.power.tail < 1.0 and book.power.reverse > 2.0 and book.power["turn-l"] > 2.0 and book.power["turn-r"] == 0.0, "each lamp for itself, %s" % [book.power])
+	lights.free()
+	var car := Car.new()
+	root.add_child(car)
+	var one := ImageTexture.create_from_image(Image.create(4, 2, false, Image.FORMAT_RGB8))
+	var two := ImageTexture.create_from_image(Image.create(8, 2, false, Image.FORMAT_RGB8))
+	car.open(folder, {"plate": one, "plate_size": Vector2(0.33, 0.165), "front": two, "front_size": Vector2(0.52, 0.11), "paint": {"pigment": "#336699", "metal": 0.6, "flake": 0.4}})
+	var ahead := car._model.find_child("plate*", true, false)
+	check(ahead.get_child(0).material_override.albedo_texture == two and is_equal_approx(ahead.mesh.size.x, 0.52), "the front plate")
+	check(Car.takes_front({"size": [0.52, 0.11]}, Vector2(0.52, 0.11)) and not Car.takes_front({"size": [0.33, 0.165]}, Vector2(0.52, 0.11)) and not Car.takes_front({"size": [0.52, 0.11]}, null), "a long holder behind takes the long plate")
+	check(is_equal_approx(car.body.finishes.paint.get_shader_parameter("metal"), 0.6) and car.body.finishes.paint.get_shader_parameter("pigment") == Color("#336699"), "paint with metal in it")
+	car.free()
+
+
+class FakeBody:
+	var finishes := {}
+	var power := {}
+	func light(finish: String, much: float, _colour: Color) -> void: power[finish] = much
 
 
 # Lamps from before daytime lights: indicators of their own, and nothing lit by day.

@@ -13,16 +13,50 @@ Everything needed to build it again is here, except the photographs.
 | [build.sh](build.sh) | Runs them in order in a folder of your choice |
 
 ```sh
-cp -R assets/cars/model_y ~/car-new       # the build keeps the finishes in its sheet.json
 PYTHON=~/car-env/bin/python BLENDER=/path/to/Blender ASSET=~/car-new sh recipes/cars/model_y/build.sh ~/car-build
+~/car-env/bin/python tests/special_surfaces.py ~/car-new
+~/car-env/bin/python -m tools.vehicles.arches ~/car-new --lock .62
 ```
 
-The meshes take 43 seconds on an M2, the traced light about 12 minutes more. Add `mesh` to stop before it. A second build
-in an empty folder gave the same meshes and the same `body.glb.bin` to the byte. The packages are listed in
-`tools/vehicles/README.md`; this build also needs opencv. Without `ASSET` it writes over `assets/cars/model_y`.
+The build seeds a new destination with the tracked exterior finishes in `sheet.json` and the five cabin fabric
+scans. It leaves existing scans and exterior finishes in place. Add `mesh` to stop before tracing light,
+or set `SAMPLES` for a shorter lighting study.
+The full build uses 192 ambient occlusion samples and 112 daylight samples by default. The packages are listed
+in `tools/vehicles/README.md`. This build also needs OpenCV. Without `ASSET` it updates `assets/cars/model_y`.
 
-The results are `body.glb.bin`, `cabin.glb.bin` and `sheet.json`, the data sheet: what each part does, its finishes, the
-seats, mirrors, and the points a hand closes on. A game reads only these.
+The game reads `body.glb.bin`, `cabin.glb.bin`, the `mid` and `far` traffic meshes and `sheet.json`.
+Both traffic meshes keep the tread height of the full body, including its slight preload.
+The bonnet and doors retain their fitted broad-panel vertices. A shared tangent at the centre of each mirrored
+glass surface removes the reflection seam. Both the cabin bake and the runtime openings read the glass
+transmission from the exterior finishes.
+
+The mirror check places both front seats as the game does, then looks out through the
+closed doors from the cabin eye point. At least 95% of each mirror must remain in view.
+
+The steering rim, door pulls and other swept trim use `vehicles.shapes.tube(outward=True)` through
+`geo.py`. This preserves the measured vertices while making the side faces and end caps face outwards.
+The test isolates the steering rim in the packed cabin and checks its signed volume and normals.
+
+The test samples reflection direction on the packed bonnet, both pairs of doors, windscreen and roof. It
+also checks all seven cabin openings against their exterior finishes and looks for light leaks along
+the glazing. It leaves the handles, intentional folds and edges to visual review.
+
+The dark bond behind the ceramic borders overlaps the windscreen by 9 mm and the roof and rear screen
+by 6 mm. Channels back the side seals. A scuttle under the bonnet closes the lower windscreen joint.
+These hidden overlaps are modelling allowances.
+
+The original wheel rig allows a uniform 4 mm of tyre preload.
+The liners follow 96 radial sections of the measured trim on each arch. The hidden return overlaps
+22 mm of the 30 mm moulding to close the opening above the wheel. Its depth is an estimate.
+The front floor and liner leave room for the planted tyre through 0.62 radians of player steering,
+including the pitch, roll and heave limits in `chassis.gd`. The 10 mm inner return and 6 mm
+clearance are estimates. The test samples this inner wall and checks fixed faces against the
+upright rolling cylinders at neutral, half and full lock. The game allows 40 mm of body travel
+at each wheel. The arch test checks the full turn of the tread at sampled steering and body poses.
+
+The rear number plate rests on the original dark trim. Its fitted seat moves 13 mm inwards
+and tips by 0.065 radians, measured from the packed recess. With either width of plate
+the overlap lies inside the metal, leaving the printed face clear.
 
 ## How true it is
 
