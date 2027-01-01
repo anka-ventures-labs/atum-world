@@ -1,5 +1,11 @@
 # Change log
 
+## No white spots before the leaves on a wet road · 1 January 2027
+
+**Litter can keep out of what is mirrored on the screen.** On a wet road by day every fallen leaf had a white spot before it. The spot is not on the leaf: where a ray of the reflections on the screen passes behind a leaf, it finds nothing there, and the road takes the bare sky in its place. With `finish.litter_last = true` before `dress()` leaves and twigs are drawn after the reflections and write no depth, so no ray meets them. They wear `finish.fallen`, which hears of the same lamps and the same shade as `ware`. A place that gives `ware` numbers of its own gives them to `fallen` too.
+
+Went into Atum World: all of it, off until a place asks. `tests/anka_finish.gd` asks what the heaps wear with and without, and whether the lamps reach them.
+
 ## Walls and panes with a program each, and what hangs on blind walls · 1 January 2027
 
 **A plain wall no longer pays for the rooms behind its windows.** One shader drew all of a cell, paint and glass, and one drew all strips far off. A graphics card keeps room in every pixel for the longest way through a program, whichever way that pixel takes. Curtains, mirrored houses and relief had made the longest way longer, so every pixel of bare wall got dearer, and turning these things off by their uniforms won nothing back. With `fronts.apart = true` before `setup()` panes and shutters are a surface of their own in each mesh (`Cells.mesh(kind, true)`, surfaces called "solid", "panes" and "clear"), strips without an opening are a draw of their own, and each program leaves out what the other draws (`ANKA_WALLS`, `ANKA_PANES`, `ANKA_BLIND`). The picture is the same.

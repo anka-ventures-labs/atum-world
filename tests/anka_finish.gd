@@ -156,12 +156,19 @@ func run() -> void:
 		var finish := Finish.new()
 		root.add_child(finish)
 		finish.cheap = name == "town_high"
+		finish.litter_last = name == "town_left"
 		check(not finish.open(work.path_join("nowhere"), "res://assets/finish"), "A finish out of nothing")
 		if not finish.open(work.path_join("finish_" + name), "res://assets/finish"):
 			check(false, "No finish for " + name)
 			break
 		finish.dress(town)
 		check(town.open(work.path_join(name)), "No town")
+		# Litter that reflections on the screen must not see keeps out of the depth, and hears of the same lamps as everything else.
+		check(finish._heaps.size() == 3, name + ": no litter")
+		for heap in finish._heaps: check(heap.material_override == (finish.fallen if finish.litter_last else finish.ware), name + ": litter wears the wrong thing")
+		if finish.litter_last:
+			check("depth_draw_never" in finish.fallen.shader.code and not finish.fallen.shader.get_shader_uniform_list().is_empty(), "Litter is still in the depth, or its program does not read")
+			check(finish.fallen.get_shader_parameter("anka_lamp_map") == finish.ware.get_shader_parameter("anka_lamp_map"), "No lamps on litter")
 		finish.furnish(town.footing)
 		town.fill(Vector3.ZERO)
 		finish.fill(Vector3.ZERO)
