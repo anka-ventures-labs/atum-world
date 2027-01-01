@@ -590,6 +590,10 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null && [ -d to
   "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_standing.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
   grep '^ANKA STANDING OK' "$log"
   if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+  python3 tests/street_furniture.py "$work/street_furniture"
+  "${GODOT:-godot}" --headless --fixed-fps 60 --path . --quit-after 600 --script tests/anka_street_furniture.gd -- "$work/street_furniture" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA STREET FURNITURE OK' "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   python3 tests/bank.py "$work"
   "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_bank.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
   grep '^ANKA BANK OK' "$log"

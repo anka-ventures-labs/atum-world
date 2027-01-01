@@ -67,6 +67,8 @@ rows for cars at the kerb. A model may borrow another's shape at its own `size`,
 | `signal_clock.gd` | When a light with a button shows what, from the speed, width and slope of the road, and `must_stop` for who drives. No drawing |
 | `signal_cycle.gd` | When the lights of a crossing change where nobody drives but the player: `Cycle.new([Cycle.turn(speed, wide, green), ...], offset).at(seconds)` gives lamp, walk, hand and seconds left for each direction. No drawing |
 | `signal_standards.json` | The sizes: `caltrans` for California, and a plain post where a place has no drawing of its own yet. Add your road authority's as another entry |
+| `furniture.gd` | Road signs, bus stops, lamps, hydrants, benches, bins, bollards and utility poles built by `tools/streets/furniture.py`: one near and one low-poly far mesh per kind in block MultiMeshes (`roadside/spread.gd`), signs in one atlas (`roadside/plate.gdshader`), night lamp pools (`roadside/lamps.gd`), exact `footing` solids matching drawn obstacles, and opt-in car knock-over via `roadside/furniture.gd` and `blow.gd` |
+| `furniture_standards/` | Country rule JSON files (`vn.json`, `us.json`, `gb.json`): sign shapes, sizes, colours, heights, kerb offsets, driving side, speed unit, language templates and furniture styles, each number with its published/estimated/stand-in source |
 | `driver.gd` | The player's car: by hand, by itself, and out of trouble |
 | `ride.gd` | All of it as one thing, with the cars drawn: parked at a kerb, walked up to, entered, driven, left again, saved. Start with this one |
 | `solid.gd` | Bodies for the town out of what is drawn, each finish of its matter, so that bullets, grenades and rubble meet it. `solid.of.wall = "brick"` for what your place is built of. Joined blocks get one live body per frame. Completed jobs for departed blocks do not count against that limit. Check `whole()` or wait with `finish()`. |
@@ -437,3 +439,22 @@ Load [access.gd](access.gd) as `Access`. Use `Access.setup(ground, survey, optio
 Set the car on its new ground and carry the measured forward speed into `driver.drive.speed` before `driver.go(to)`. This works after loading a new map or handing over from the wheel. A speed of at least 0.5 m/s, a lane centre within 35 cm and a forward heading within 0.12 rad allow the driver to follow that lane immediately. The initial centre, orientation and speed survive the handover. There is no change to steering or top speed.
 
 A car at rest, a car pointed across the lane and a car whose rear may still occupy a contested turn use the ordinary low-speed approach. For active traffic on a continuous road use `carry_over` to retain tails and reservations. This is for a newly placed driver or a fresh route. The approach uses one projection on the lane the driver has already selected and one route lookup. Only a start within half a vehicle length plus three metres of a lane entrance checks nearby predecessors. Nothing runs per frame. Run `tests/anka_directions.gd` and the two maps of `tests/anka_profile_drive.gd` for clearance at a junction, both driving sides and the heading at a bend.
+
+## Street furniture and road signs (`furniture.gd`)
+
+```gdscript
+const StreetFurniture := preload("res://addons/anka_world/streets/furniture.gd")
+
+var furniture := StreetFurniture.new()
+# Optional: furniture.breakaway = true before open() to let cars knock over lamps, sign posts and bins via roadside/furniture.gd.
+add_child(furniture)
+furniture.open("res://data/furniture", town.footing)
+furniture.lit(sun_elevation)          # lamp emission, sign retroreflection and night pools
+furniture.step(dt, camera.position)   # nearest SpotLights and ground contact shadows
+```
+
+Reads `furniture.json` and `signs.bin` produced by `tools/streets/furniture.py`. Each upright kind builds one full-detail near mesh and one low-poly far silhouette mesh (12–48 triangles) batched per `96 m` block via `roadside/spread.gd` with seamless `visibility_range_end` / `visibility_range_begin` handoff. All road signs, bus stop plaques and street nameplates draw from the single `signs.bin` atlas via `roadside/plate.gdshader` (`INSTANCE_CUSTOM` UVs). Upright items register identical footprints in `town.footing` (`furnish()` by default, or keyed `footing.blocks` + layer-16 `StaticBody3D` triggers when `breakaway = true`); flush drainage covers (`manhole`, `drain`) do not block walkers.
+
+**Cost (Apple M2, Metal Forward+, 4x4 invented town with 529 items and 84 signs, 3 alternating runs):** `+65` visible draw calls (`111 -> 176`), `+1.5–1.9 MB` VRAM (`117.1–117.5 MB -> 119.0 MB`), `+3.2–3.6 MB` static RAM (`88.8–89.2 MB -> 92.5 MB`). Run `tests/street_furniture.py` and `tests/anka_street_furniture.gd`.
+
+**Limits.** Breakaway mode swaps a struck lamp, sign post or bin into `roadside/furniture.gd`'s generic breakaway mesh (no custom per-country broken sign face mesh). Signal lights use a free-running phase shader until wired to `streets/traffic.gd` or `streets/signals.gd`.

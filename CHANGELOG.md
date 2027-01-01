@@ -1,5 +1,15 @@
 # Change log
 
+## Street furniture and road signs for any country · 2 January 2027
+
+Moved general street-furniture placement, procedural sign atlas rendering and runtime MultiMesh drawing from *Wanderlust* (`feat/ocean-park`, `6834201bf4`) into Atum World with country rules as data:
+
+- `addons/anka_world/streets/furniture_standards/{vn,us,gb}.json`: data-driven country rule files for Vietnam (QCVN 41:2024/BGTVT, right-hand, km/h), the United States (FHWA MUTCD 11th Edition, right-hand, mph) and the United Kingdom (TSRGD 2016 / DfT Traffic Signs Manual, left-hand, mph), each number tagged `published`, `estimated` or `stand-in` with its source.
+- `tools/streets/signs.py` and `tools/streets/furniture.py`: reads OSM/Overture `map.osm` plus built `town.json`/`network.json`/`levels.bin`/`walls.bin`, places mapped furniture (`"source": "map"`), derives missing rule-mandated items (`"source": "derived"`: minor-junction give-way/stop, post-junction speed limits, one-way exit no-entry, crossing signs, street nameplates, bus stop poles/plaques, street lighting, hydrants, benches, bins, drainage), enforces clear lanes (`envelope.Way`), crossings/ramps, driveways, doors, minimum pedestrian width, no overlaps and unobstructed driver sightlines, counts and names every drop, and packs procedural signs into one lossless WebP atlas (`signs.bin`) using bundled SIL OFL 1.1 fonts (`assets/finish/common/fonts/`) or stroke-letter fallback.
+- `addons/anka_world/streets/furniture.gd` (with `Kit.hydrant`, LHT `arm_side` on `Kit.signal_post`, style-aware `Kit.post`, and `Spread.lay` `from_dist`/`block_side`/`slot_map`): one near mesh and one low-poly far silhouette mesh per kind in block MultiMeshes, single sign atlas (`plate.gdshader`), night lamp pools (`lamps.gd`), exact `footing` solids matching drawn obstacles, and opt-in breakaway knock-over via existing `roadside/furniture.gd` and `blow.gd`.
+- Tested in `tests/street_furniture.py` and `tests/anka_street_furniture.gd` (wired into `tests/run.sh`, plus `tests/circles.py`) on a dense right-hand old quarter (`vn`) and a wide left-hand boulevard with driveways (`gb`), plus `us` sign rules and 9 hand-injected faults seen failing. Verified visually in Metal Forward+ at walking height by day across VN, GB and US (catching and fixing an `oswald` `.notdef` ASCII subset bug and `GIVE WAY` inverted-triangle text margin). Cost on an invented 4x4 town (529 items, 84 signs, Apple M2): build `697–807 ms`, `+65` draw calls (`111 -> 176`), `+1.5–1.9 MB` VRAM, `+3.2–3.6 MB` static RAM.
+- Stays in places (*Wanderlust* / *Novino*): bespoke site hoardings, tower cranes, bus depots, beach huts/loungers and sports-court layouts until a second place shares them.
+
 ## Somebody who is hit may face -Z · 2 January 2027
 
 - `reacting/body.gd` takes the front of its character as a last argument, `Vector3.BACK` unless said. It decides two things: which way a walker turns, and whether the clip plays forwards. Old callers change nothing.
