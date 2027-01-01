@@ -5,6 +5,7 @@ extends Control
 ## A far mark is a dot. It opens into a key and a name at `near` = 1.
 
 var marks: Array = []
+var font: Font
 var text_size := 14
 var ink := Color("fffaf2")
 var plate := Color(0.03, 0.06, 0.075, 0.72)
@@ -65,8 +66,12 @@ func show_marks(camera: Camera3D, next: Array) -> void:
 	queue_redraw()
 
 
+func _face() -> Font:
+	return font if font else ThemeDB.fallback_font
+
+
 func _cap_wide(key: String, tall: float) -> float:
-	var key_wide := ThemeDB.fallback_font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+	var key_wide := _face().get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
 	return maxf(tall, key_wide + 12.0)
 
 
@@ -75,7 +80,7 @@ func plate_of(mark: Dictionary) -> Rect2:
 	if mark.near < 1.0: return Rect2(mark.p - Vector2(7, 7), Vector2(14, 14))
 	var tall := text_size * 1.7
 	var cap_w := _cap_wide(mark.key, tall)
-	return Rect2(mark.p - Vector2(tall, tall) * 0.5, Vector2(cap_w + 21.0 + ThemeDB.fallback_font.get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x, tall))
+	return Rect2(mark.p - Vector2(tall, tall) * 0.5, Vector2(cap_w + 21.0 + _face().get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x, tall))
 
 
 ## The place nearest to where `one` is at which it touches none of `others` and is inside of `room`.
@@ -101,7 +106,7 @@ static func beside(one: Rect2, others: Array, room: Rect2) -> Vector2:
 
 
 func _draw() -> void:
-	var face := ThemeDB.fallback_font
+	var face := _face()
 	for mark in marks:
 		var near: float = clampf(mark.near, 0.0, 1.0)
 		var p: Vector2 = mark.p

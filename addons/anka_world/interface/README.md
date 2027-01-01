@@ -265,7 +265,7 @@ The fonts are Barlow, Barlow Condensed and Inter under the SIL Open Font License
 
 Each of the five Latin base faces (`TITLE`, `STORY`, `LOGO`, `NUMBER`, `PLAIN`) attaches its Vietnamese and Latin-extended cuts from the same family as fallbacks at load time (193,984 bytes added across ten `.res` files), and `Look.inter(weight)` applies the requested `wght` variation to Inter's Vietnamese and Latin-extended fallbacks as well. Latin text hits the base face first and renders unchanged.
 
-For another script (Japanese, Arabic, Korean, Devanagari, and so on), load your own `FontFile` and call `Look.add_fallback(font)` once at startup: it appends the fallback to all five base faces and to every cached or future `Look.inter(weight)` face. `marks.gd` still draws with `ThemeDB.fallback_font`.
+For another script (Japanese, Arabic, Korean, Devanagari, and so on), load your own `FontFile` and call `Look.add_fallback(font)` once at startup: it appends the fallback to all five base faces and to every cached or future `Look.inter(weight)` face. Set `marks.font = Look.PLAIN` (or another `Font`) on `marks.gd` so marks draw Vietnamese and other scripts instead of `ThemeDB.fallback_font`.
 
 ### Story shell cost and limits
 

@@ -1,0 +1,6 @@
+.DS_Store
+build/
+game/.godot/
+*.import
+*.uid
+__pycache__/

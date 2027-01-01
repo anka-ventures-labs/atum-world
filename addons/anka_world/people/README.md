@@ -149,6 +149,11 @@ func move_person(at: Transform3D, dt: float) -> void:
   `palm()` and `eyes()` in world space immediately after the step. Call `lays(place, share, hand)`
   then too, with the destination in the +Z figure's frame. For synchronized two-person gestures
   (`handshake`, `fist_bump`, `give`/`take`, `toss`/`catch`), see [gestures](../gestures/README.md#two-person-gestures).
+- **Stand-in cast (`standin.gd`)**: before real rigged characters exist, `StandIn.new(specs)` subclasses
+  `People` and builds rigged humanoid figures (`figure()`, `spawn()`, `Idle`/`Walk`/`Run`/`Sit` clips,
+  configurable `height` and per-zone colours `body`/`hair`/`top`/`legs`/`shoes`, plus an attached `Face`)
+  with zero external files. Replace `StandIn.new(...)` with `People.new("res://people", "game")` once
+  real characters arrive. Verified by `tests/anka_standin.gd`.
 - On an M2, one close test figure took 0.180–0.280 ms per headless step with the same shoe shadows
   as the source (0.175–0.300 ms). The ranges overlap. The game supplies those shadows. No phone timing.
 

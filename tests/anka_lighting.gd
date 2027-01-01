@@ -302,6 +302,17 @@ func run():
 		check(closed, label + " glow meter does nothing")
 		rig.queue_free()
 	check(noon_energy.coast > noon_energy.north, "Regions share one result")
+	var Clock = load(DIR + "clock.gd")
+	var clk = Clock.new(34.0, 0.0, 23.0)
+	check(clk.day == 0 and is_equal_approx(clk.total_hours(), 23.0), "Clock starts at day 0")
+	clk.advance_hours(2.5)
+	check(clk.day == 1 and is_equal_approx(clk.hour, 1.5) and is_equal_approx(clk.total_hours(), 25.5), "Clock advance_hours crosses midnight monotonically")
+	clk.advance_hours(48.0)
+	check(clk.day == 3 and is_equal_approx(clk.hour, 1.5) and is_equal_approx(clk.total_hours(), 73.5), "Clock multi-day advance")
+	var before_next: float = clk.total_hours()
+	for i in 10:
+		clk.next()
+	check(clk.total_hours() > before_next and clk.day >= 4, "Clock next() increments day on midnight wrap")
 	await process_frame
 	print("anka lighting ", "failed" if failed else "ok")
 	quit(1 if failed else 0)

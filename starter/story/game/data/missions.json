@@ -1,0 +1,212 @@
+{
+  "stops": [
+    {
+      "id": "first_rounds",
+      "name": "m1.name",
+      "beats": [
+        {
+          "at": "start",
+          "kind": "card",
+          "id": "m1_start",
+          "data": {"kicker": "card.mission", "title": "m1.name", "short": true}
+        },
+        {
+          "after": "talk_linh",
+          "kind": "scene",
+          "id": "meet_linh"
+        },
+        {
+          "after": "check_spot",
+          "kind": "paper",
+          "id": "harbour_notice",
+          "data": {
+            "title": "paper.notice.title",
+            "pages": [
+              {
+                "heading": "paper.notice.heading",
+                "rows": [
+                  ["paper.notice.hours_k", "paper.notice.hours_v"],
+                  ["paper.notice.lanterns_k", "paper.notice.lanterns_v"],
+                  ["paper.notice.mooring_k", "paper.notice.mooring_v"]
+                ],
+                "text": "paper.notice.body",
+                "sign": "paper.notice.sign"
+              }
+            ]
+          }
+        },
+        {
+          "at": "end",
+          "kind": "card",
+          "id": "m1_done",
+          "data": {
+            "kicker": "card.complete",
+            "title": "m1.name",
+            "note": "m1.done_note",
+            "rows": [
+              ["card.choice", "{chosen_task}"],
+              ["card.standing", "{standing}"],
+              ["card.next_hours", "17:00 – 22:00"]
+            ]
+          }
+        },
+        {
+          "at": "end",
+          "kind": "reward",
+          "id": "m1_reward",
+          "then": ["fact m1.paid"]
+        }
+      ],
+      "steps": [
+        {
+          "id": "talk_linh",
+          "kind": "talk",
+          "text": "step.talk_linh",
+          "label": "spot.talk_linh",
+          "mark": {"who": "linh", "place": "keeper_post"},
+          "fact": "met.linh",
+          "done": ["fact met.linh"]
+        },
+        {
+          "id": "pick_task",
+          "kind": "choice",
+          "text": "step.pick_task",
+          "choice": "pick_task",
+          "when": ["step first_rounds/talk_linh"],
+          "any": [
+            ["fact chose.lanterns"],
+            ["fact chose.mooring"]
+          ],
+          "then": [
+            "in 1 unless fact evening.done: fact dusk.reminder"
+          ]
+        },
+        {
+          "id": "check_spot",
+          "kind": "use",
+          "text": "step.check_spot",
+          "label": "spot.read_board",
+          "mark": {"place": "notice_board"},
+          "fact": "board.checked",
+          "when": ["step first_rounds/pick_task"],
+          "done": ["fact board.checked"]
+        }
+      ]
+    },
+    {
+      "id": "evening_duty",
+      "name": "m2.name",
+      "when": ["done first_rounds"],
+      "open": [17, 22],
+      "beats": [
+        {
+          "at": "start",
+          "kind": "card",
+          "id": "m2_start",
+          "data": {"kicker": "card.mission", "title": "m2.name", "short": true}
+        },
+        {
+          "after": "report_lanterns",
+          "kind": "scene",
+          "id": "wrap_lanterns"
+        },
+        {
+          "after": "report_mooring",
+          "kind": "scene",
+          "id": "wrap_mooring"
+        },
+        {
+          "at": "end",
+          "kind": "card",
+          "id": "story_end",
+          "data": {
+            "kicker": "card.end_kicker",
+            "title": "card.end_title",
+            "note": "card.end_note",
+            "grand": true,
+            "rows": [
+              ["card.choice", "{chosen_task}"],
+              ["card.standing", "{standing}"]
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "id": "tend_lanterns",
+          "kind": "use",
+          "text": "step.tend_lanterns",
+          "label": "spot.light_lantern",
+          "mark": {"place": "north_gate"},
+          "fact": "duty.done",
+          "requires": ["fact chose.lanterns"],
+          "done": ["fact duty.done"],
+          "then": ["fact evening.done", "drop fact dusk.reminder"]
+        },
+        {
+          "id": "check_mooring",
+          "kind": "use",
+          "text": "step.check_mooring",
+          "label": "spot.tie_rope",
+          "mark": {"place": "east_shed"},
+          "fact": "duty.done",
+          "requires": ["fact chose.mooring"],
+          "done": ["fact duty.done"],
+          "then": ["fact evening.done", "drop fact dusk.reminder"]
+        },
+        {
+          "id": "report_lanterns",
+          "kind": "talk",
+          "text": "step.report_tuan",
+          "label": "spot.talk_tuan",
+          "mark": {"who": "tuan", "place": "bell_post"},
+          "fact": "story.finished",
+          "requires": ["fact chose.lanterns"],
+          "when": ["step evening_duty/tend_lanterns"],
+          "done": ["fact story.finished"],
+          "then": ["bond tuan 1 evening_help"]
+        },
+        {
+          "id": "report_mooring",
+          "kind": "talk",
+          "text": "step.report_tuan",
+          "label": "spot.talk_tuan",
+          "mark": {"who": "tuan", "place": "bell_post"},
+          "fact": "story.finished",
+          "requires": ["fact chose.mooring"],
+          "when": ["step evening_duty/check_mooring"],
+          "done": ["fact story.finished"],
+          "then": ["bond tuan 1 evening_help"]
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    {
+      "id": "walk_around",
+      "action": "move",
+      "at": ["first_rounds/talk_linh"],
+      "text": "lesson.move",
+      "done": ["moved"],
+      "priority": 10
+    },
+    {
+      "id": "use_spot",
+      "action": "use",
+      "at": ["first_rounds/talk_linh", "first_rounds/check_spot"],
+      "after": "walk_around",
+      "text": "lesson.use",
+      "done": ["fact board.checked"],
+      "priority": 5
+    },
+    {
+      "id": "wait_hours",
+      "action": "wait",
+      "at": ["evening_duty"],
+      "when": ["closed"],
+      "text": "lesson.wait",
+      "done": ["!closed"],
+      "priority": 8
+    }
+  ]
+}

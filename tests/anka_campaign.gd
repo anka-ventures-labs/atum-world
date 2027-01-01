@@ -92,10 +92,34 @@ func test_removed_targets() -> void:
 	host.dispose()
 
 
+func test_kind_handlers() -> void:
+	var line := Line.new({"stops": [{
+		"id": "rounds",
+		"steps": [
+			{"id": "first", "kind": "use", "done": ["fact one"]},
+			{"id": "second", "kind": "use", "when": ["step rounds/first"], "done": ["fact two"]},
+		],
+	}]})
+	var seen := []
+	var host := StepHost.new(line)
+	host.register("kind:use", func(_run: int) -> void:
+		seen.append("kind:" + str(host.current_step().id)))
+	host.register("rounds/second", func(_run: int) -> void:
+		seen.append("exact:second"))
+	host.tick(0.1)
+	check(seen == ["kind:first"], "StepHost falls back to kind:<kind> when no exact handler is registered")
+	line.set_fact("one")
+	line.tick(0.1)
+	host.tick(0.1)
+	check(seen == ["kind:first", "exact:second"], "Explicit stop/step handler overrides kind:<kind>")
+	host.dispose()
+
+
 func _initialize() -> void:
 	await process_frame
 	test_removed_targets()
 	test_queue_boundaries()
+	test_kind_handlers()
 	test_night_watchman()
 	test_baker_week()
 	test_step_host_cancellation()
