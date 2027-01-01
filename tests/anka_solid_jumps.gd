@@ -23,7 +23,8 @@ func _initialize() -> void:
 		await process_frame
 	solid._process(0.0)
 	var ok := solid.whole() and current.get_parent() == section and not old.any(is_instance_valid)
-	if not ok: push_error("Completed bodies for departed blocks delayed the replacement")
+	if ok: print("ANKA SOLID JUMPS OK")
+	else: push_error("Completed bodies for departed blocks delayed the replacement")
 	solid.free()
 	section.free()
 	quit(0 if ok else 1)

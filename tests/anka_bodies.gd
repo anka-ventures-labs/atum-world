@@ -66,8 +66,9 @@ func car() -> void:
 	hulls.prepare([CAR])
 	hulls.sync([row], row.at.origin + Vector3(3, 0, 0))
 	check(hulls.bodies.has(1), "a car beside the player has no body")
+	until = Time.get_ticks_msec() + 10000
 	while not hulls.prepared() and Time.get_ticks_msec() < until: await process_frame
-	check(is_same(hulls.bodies[1].get_child(0).shape, Hulls.shapes(CAR).shapes[0]), "it is made a second time")
+	check(hulls.prepared() and is_same(hulls.bodies[1].get_child(0).shape, Hulls.shapes(CAR).shapes[0]), "it is made a second time")
 	# Taken away while a thread is at work.
 	Hulls._made.erase(CAR)
 	hulls.prepare([CAR])

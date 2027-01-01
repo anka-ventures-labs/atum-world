@@ -1,5 +1,9 @@
 # Change log
 
+## Collision bodies in the street trials · 1 January 2027
+
+Went into Atum World. `tests/run.sh streets` checks that one update clears completed jobs for departed blocks and uses the generated town to compare collision bodies with their meshes. Both passed headless. The second car preparation gets its own deadline and must finish.
+
 ## Suspension after a hit · 1 January 2027
 
 Went into Atum World. The springs still compressed after a hit but the body ignored that motion. It now rises and falls within the same axle travel as pitch and roll. `anka_repair.gd` checks the travel at each wheel as well as the rebound. The rear impact trial now identifies its car as a four-wheeler, as a real ride does.
