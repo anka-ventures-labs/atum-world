@@ -127,16 +127,20 @@ views can still differ because of those conditions.
 | --- | --- |
 | `join.py`, `slim.py` | Small pieces of a scene joined by material, and no number finer than one can see: fewer things to draw and less to send |
 | `display/simple_files.gd` | Every shader file of a copy of the game, turned for the simple renderer |
-| `web/shell.html` | The page: how far the loading is, then the game |
+| `web/shell.html` | The page: desktop loading and shader warm-up by default; with `window.atumWeb = { phone: true }` adds DPR cap, safe areas, landscape lock, audio unlock, CSS progress bar, watchdog and chapter volume loading |
 | `web/ahead.js` | Shaders made while the files travel, from a list that a run of the game wrote |
-| `web/renderer.js` | Five faults of the simple renderer, mended |
+| `web/renderer.js` | Five faults of the simple renderer (4.7), mended with non-WebGL2 and shader-structure guards |
 | `web/heap.mjs` | Narrows Emscripten's `_emscripten_resize_heap` growth step in `index.js` (~4%, 8–16 MiB) instead of +20% / +96 MiB |
-| `web/own.mjs` | The packs are not copied once more as the page lays them into the browser's file system. `pack.mjs` does it for `index.pck` and `boot.pck` |
-| `web/horizon.js` | What stands behind the houses, for a game in streets: the browser build of Godot has no such thing |
+| `web/own.mjs` | Packs are owned once without a copy, evicted with `ArrayBuffer.transfer(0)` on `null`, or mounted on disk via `shelf.js` (`atumMount`). Applied by `pack.mjs` |
+| `web/horizon.js` | What stands behind the houses, for a game in streets (512 bins on desktop, 256 bins + `Float32Array` on phones via `window.atumMobile` or `{ mobile: true }`) |
 | `web/probe.js` | For measuring: what each kind of drawing costs, by leaving it out while the game runs |
-| `web/pack.mjs`, `web/serve.mjs` | Brotli copies, and a small server that hands them out |
-| `web/publish.mjs` | A page laid out by version, so that an update never mixes with a game that is being played; `--lean` keeps only the packed copy, for a place that is far away or nearly full |
-| `web/steady.js` | The game itself in pieces of 16 MB (`pack.mjs` cuts them), each asked for again until it is whole. Without it one break of the line while loading ends in no game |
+| `web/pack.mjs`, `web/serve.mjs` | Cuts BOM-safe pieces, patches Godot 4.7.2 (`own`, `heap`, `trackFailures`, `connectAudio`), prepends `bridge.js`, optionally splits volumes (`--volumes`) and strips mobile mips (`--mobile`/`--lighten`), writes incremental Brotli copies, and serves them |
+| `web/publish.mjs` | A page laid out by version (`v-<hash>/`, `part-<hash>/`) with `versions.json` clean-up; `--lean` keeps only `.br` copies; `--shared` moves pack pieces to a shared `p/<20-hex>` pool and removes unused pieces only once no kept version references them |
+| `web/steady.js` | Streams pack pieces through a bounded sliding window (6 desktop / 2 phone) with mid-piece resume, single pre-sized buffer (`readPack`), `once()` short-deadline fetch, and versioned Cache Storage (`atumSteady.piece`) |
+| `web/shelf.js` | Phone-only (`window.atumMobile`) IndexedDB piece store with an 80 MiB LRU and synchronous blob-URL reads so large packs stay off RAM |
+| `web/lighten.mjs`, `web/regions.mjs` | Optional Godot 4.7.2 `.pck` v4 chapter splitter and ASTC 4×4 / ETC2 RG11 top-mip stripper, driven by a game's JSON config |
+| `thin.gd` | `godot --headless --path COPY --script .../thin.gd -- res://folder ...`: compresses mesh attributes (40 → 24 B/vertex) and drops `shadow_mesh` on imported `.glb`/`.gltf` scenes in a disposable copy |
+| `web/pack-select.js` | Real WebGL 2 4×4 compressed block upload + draw + `readPixels` probe (`window.atumPack`) that chooses `desktop`, `mobile` or `portable` packs and falls back to `portable` on failure |
 | `web/bridge.js` | Laid before Godot's audio worklet by `pack.mjs`: when a picture comes late there is no sound to play, and instead of breaking off, the last moment goes on |
 | `clicks.py` | Where a recording of a game breaks off, comes back or jumps |
 | `web/courier.js` | Fetches files in a worker, so they go on coming while the game sets itself up. `later.gd` uses it if the page has it |
@@ -174,6 +178,72 @@ A game may go further and let a pack go once all that was in it has been made: `
 **What a kind of drawing costs.** Load `probe.js` before everything else, turn the browser's pacing off, hold the scene still and ask `await atumProbe.compare(['skin', 'sun', 'lamp', 'main'])`. See [the order of work](../../PLAYBOOK.md#making-the-browser-build-faster).
 
 **A page for one computer** needs no more than `node web/serve.mjs FOLDER`. No special headers are needed, because the export has no threads.
+
+### Desktop and phone pages
+
+One set of files in `tools/play/web/` serves both an open-world desktop page and a phone chapter page. All phone behaviour is off by default.
+
+**Desktop page (open world or plain export):**
+
+1. Export from Godot 4.7.2 (Compatibility, WebGL 2, no threads) using `tools/play/web/shell.html` as the Custom HTML Shell, leaving `Head Include` empty (or setting title/text overrides only).
+2. Copy `ahead.js`, `horizon.js`, `renderer.js`, `courier.js`, `steady.js` and `shelf.js` beside `index.html` (plus optional `programs.json`, `boot.pck`, and `parts/`).
+3. Pack and publish:
+   ```sh
+   node tools/play/web/pack.mjs EXPORT
+   node tools/play/web/publish.mjs EXPORT SITE --days 30
+   node tools/play/web/serve.mjs SITE --port 8020
+   ```
+   `pack.mjs` cuts `index.pck` and `boot.pck` into BOM-safe 16 MiB pieces, patches Godot 4.7.2's `index.js` (`own`, `heap`, `trackFailures`, `connectAudio`), prepends `bridge.js` to `index.audio.worklet.js`, and writes incremental `.br` copies. `shell.html` leaves DPR, orientation and `shelf.js` untouched, warms `programs.json` through `ahead.js`, preloads `boot.pck` if present, and loads `index.pck` in a single pre-sized buffer through `steady.js` (6-way sliding window, Cache Storage on `/v-<hash>/`).
+
+**Phone page (chapter volumes, disk-backed packs, lighter meshes and textures):**
+
+1. On a **disposable copy** of the project with mobile textures (`import_etc2_astc=true`, `for_mobile=true`, `for_desktop=false`), optionally shrink imported meshes before exporting:
+   ```sh
+   "$GODOT" --headless --path COPY --script /path/to/tools/play/thin.gd -- res://art/buildings res://art/props
+   ```
+2. In the Web export preset's `Head Include`, enable phone mode and name any chapter options:
+   ```html
+   <script>window.atumWeb = { phone: true, bootVolume: 'harbor', volumePrefix: '/tmp/harbor-', warmVolumes: ['island'] }</script>
+   ```
+3. Pack and publish with `--mobile`, optional `--volumes config.json`, `--lean` and `--shared`:
+   ```sh
+   node tools/play/web/pack.mjs EXPORT --mobile --volumes volumes.json --lean
+   node tools/play/web/publish.mjs EXPORT SITE --days 30 --lean --shared
+   node tools/play/web/serve.mjs SITE --port 8020
+   ```
+   `pack.mjs --mobile` strips top mip levels of ASTC 4×4 and ETC2 RG11 textures (`lighten.mjs`), splits chapters per `volumes.json` (`regions.mjs`), cuts BOM-safe 1 MiB pieces so `shelf.js` can seek by division and read synchronously without UTF-BOM corruption, and writes `window.atumVolumes` beside `window.atumPieces`. `publish.mjs --shared` stores pieces in `SITE/p/<20-hex>(.br)` so phone updates download only changed pieces; `versions.json` clean-up removes a piece from `p/` only once no kept version uses it.
+
+**Picking a GPU texture family (`web/pack-select.js`):** load `pack-select.js` before startup and call `atumPack.pick()` (or set `window.atumWeb = { packs: { desktop: 'my.desktop.pck', mobile: 'my.mobile.pck', portable: 'index.pck' } }`). It uploads real 4×4 DXT1/DXT5/RGTC_RG or ETC2_RGB8/ETC2_RGBA8/ETC2_RG11 blocks to a disposable WebGL 2 context, draws a triangle, and verifies `readPixels` within ±8 before trusting the extension. Call `atumPack.failed()` on texture/pack failure to rewrite `#pack=portable` and reload once.
+
+**Options reference:**
+
+| Where | Option | Default | Effect |
+| --- | --- | --- | --- |
+| `window.atumWeb` | `phone` | `false` | Enables coarse-pointer mobile detection (`window.atumMobile`), DPR cap, landscape lock, `audioSession='playback'`, Android fullscreen on first tap, and `shelf.js` |
+| `window.atumWeb` | `maxDpr` | `2` | Upper cap on `devicePixelRatio` when `atumMobile` is true |
+| `window.atumWeb` | `landscape` | `true` | Forces landscape `innerWidth`/`innerHeight` and shows the rotate overlay when portrait (`atumUpright(cb)`) |
+| `window.atumWeb` | `bootVolume` | unset | Volume ID preloaded beside `index.pck` and evicted on `window.atumReady()` |
+| `window.atumWeb` | `volumePrefix` | `'/tmp/atum-'` | Emscripten MEMFS path prefix for mounted/evicted chapter volumes (`<prefix><id>.pck`) |
+| `window.atumWeb` | `warmVolumes` | `[]` | Volume IDs that `shelf.js` gently prefetches when mounted |
+| `window.atumWeb` | `shelfRoom` | `80 MiB` | In-RAM LRU ceiling for `shelf.js` |
+| `window.atumWeb` | `shelfDb` | `'atum-shelf'` | IndexedDB database name for `shelf.js` |
+| `window.atumWeb` | `watchdogMs` | `180000` | Milliseconds without `atumProgress()` before showing `text.slow` and Retry (`0` disables) |
+| `window.atumWeb` | `paceKey` | `'atum-pace'` | `localStorage` key remembering build time across visits |
+| `window.atumWeb` | `title`, `subtitle` | `$GODOT_PROJECT_NAME` | Overrides heading and optional `<small>` subtitle |
+| `window.atumWeb` | `text` | plain English | Overrides any player-facing string (`loading`, `retrying`, `preparing`, `starting`, `retry`, `reload`, `slow`, `loadFailed`, `soundDesktop`, `soundTouch`, `turnPhone`, `missingEngine`, `missingLoader`, `unsupported`, `startFailed`) |
+| `window.atumWeb` | `packs` | `desktop.pck`, `mobile.pck`, `index.pck` | Filenames or pack definitions for `pack-select.js` |
+| `pack.mjs` | `--mobile` | off | 1 MiB BOM-safe pieces, enables `lighten.mjs` (override with `--no-lighten`), Brotli q=5 on binary pieces |
+| `pack.mjs` | `--volumes FILE` | off | Splits `index.pck` using a JSON config (`keep`, `volumes`, `plans`, `meshFallback`, `volumePrefix`, `lighten`) |
+| `pack.mjs` | `--lighten` / `--no-lighten` | on with `--mobile` | Strips top ASTC 4×4 / ETC2 RG11 mips inside `.pck` |
+| `pack.mjs` | `--lean` | off | Removes uncompressed copies beside `.br` files (keeps `index.html`) |
+| `publish.mjs` | `--shared` | off | Moves pack pieces into `p/<20-hex>(.br)` with `versions.json` reference-counted clean-up |
+| `horizon.js` | `create(src, { mobile, width })` | `window.atumMobile` | 256 bins + `Float32Array` on phone; 512 bins + `Float64Array` on desktop |
+
+**Costs and limits:**
+
+- **Godot 4.7.2 template coupling:** `own.mjs`, `heap.mjs`, `trackFailures`, `connectAudio`, `renderer.js`, `regions.mjs` and `lighten.mjs` match exact Godot 4.7.2 JS/GLSL/PCK/CTEX formats. Each fails loudly if a future Godot patch changes them; re-check after any template upgrade.
+- **Phone memory ceiling:** iOS WebKit enforces ~2 GiB across **page + GPU processes combined**. `shelf.js` caps open pieces at 80 MiB (sync blob-URL XHR ~2 ms each); `thin.gd` halves mesh VRAM by compressing vertex attributes and dropping `shadow_mesh`; `lighten.mjs` strips only 16-byte 4×4 blocks (`ETC2_RG11` format 28 and `ASTC_4x4` format 35) whose dimensions halve cleanly on 8-pixel boundaries.
+- **Real hardware limits:** Automated Node and headless Godot tests verify every contract on invented data, but cannot confirm iOS Jetsam thresholds, Safari `audioSession` under the hardware mute switch, IndexedDB connection drops during app switching, real touch/fullscreen orientation locks, or GPU compressed-block drivers — test those on a real phone before release.
 
 ### Time for optional draws
 
