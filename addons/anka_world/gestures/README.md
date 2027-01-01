@@ -7,6 +7,7 @@ Small things that hands do while the rest of the body drives, walks or sits.
 | `window.gd` | The window beside whoever drives and their near arm. One key for the glass, one for the arm: a tap lays it on the sill or takes it in, held it goes out into the wind. Glass and arm never meet |
 | `limbs.gd` | Turns of an arm's bones out of `gestures.bin`, laid over a skeleton that something else has just posed, and a way through several poses without a corner |
 | `serving.gd` | Close the right hand on a cup or a meal, lift it, touch the lips and put it back. On foot the object stays in the hand |
+| `play.gd` | Everyday keyed gestures (`talk_a`, `talk_b`, `talk_c`, `nod`, `shake_head`, `shrug`, `point`, `hands_up`, `sit_kerb`, `wave`), smooth key interpolation and `add(rows)` for game-specific gestures |
 
 ```gdscript
 var window := Window.new()
@@ -61,3 +62,20 @@ python3 tools/people/gestures.py /tmp/arms assets/people/players pf pm
 ```
 
 The original Microsoft Rocketbox figures and their right-hand skeletons supply the lengths. The existing grasp solver fits separate grips for the natural driving size and the height used on foot and at a table. Each file is 13,684 bytes, up 2,232 per figure. No additional picture, draw or shader is needed for the movements. The props themselves are supplied separately.
+
+## Keyed gestures
+
+`play.gd` holds everyday keyed gestures authored once for a 1.8 m reference body (`WROTE`) in +X left, +Y up, +Z ahead coordinates, and interpolates positions, directions, scalars and `people/wrists.gd` finger shapes smoothly between keys.
+
+```gdscript
+const Play := preload("res://addons/anka_world/gestures/play.gd")
+
+Play.add({"salute": {"walk": true, "keys": [[0.0, {}], [0.35, {"R": Vector3(-0.14, 1.60, 0.14), "Rp": Vector3(0.4, -0.8, 0.3), "Rh": "flat"}], [0.9, {}]]}})
+var act := Play.play("hands_up", 3.0)       # null if unknown
+act.step(dt)                                # call once per tick; set act.ends = true to break off (eases out in EASE_OUT = 0.38 s)
+var pose := Play.pose(act.one, act.t)       # interpolated targets, directions, finger shapes and weights (Lw, Rw)
+var share := act.share()                    # smooth 0..1 blend weight scaled by act.much
+```
+
+- **Registering game gestures.** Call `Play.add(rows)` to register game-specific gestures into the shared table. Passing an id that already exists emits a warning and keeps the existing entry unchanged.
+- **Cost and limits.** Pure GDScript interpolation with no extra nodes, draws or shaders. `play.gd` produces pose dictionaries and blend weights; the character controller applies them to the spine, head and `people/wrists.gd` and maps `"chest"`, `"head"`, `"root"`, `"table"` and `"knees"` target spaces. Story, prop and venue-specific gestures stay in the game and are registered through `add(rows)`. Checked in `tests/anka_person_talk.gd`.

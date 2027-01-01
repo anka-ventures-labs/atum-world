@@ -100,6 +100,42 @@ the original +Z actor. With a library that only has `person`, visitors apply the
 loads and removing someone during a change of outfit. `tests/anka_person.gd` checks facing,
 root motion and the return trip on the real actor using two invented bodies without private files.
 
+## Feet, wrists, words and faces
+
+Four engine modules serve any character controller on a skeleton with Godot humanoid bone names:
+
+| File | Does |
+| --- | --- |
+| `feet.gd` | Anchors weight-bearing shoes on flat ground, slopes, kerbs and turns, lifting swing feet clear of edges and lowering hips only as far as the shorter leg needs |
+| `wrists.gd` | Places a palm with an elbow pole and palm/finger direction, regrips a bar, shapes fingers from `SHAPES`, and clamps wrist flex, side and twist last of all |
+| `words.gd` | Turns spoken sound rows from a game-supplied `reader(text)` callable and `pace` (syllables/s) into deterministic mouth shapes (`SHAPES`), brow lift and head nod at any moment `t` |
+| `face.gd` | Drives eye glances, blinks (bone lids `LIDS` or shape lids `LID_SHAPES`), timed and resting moods (`MOODS`), and speech from plain `says` and `talking` fields inside `near` and `seen` metres |
+
+```gdscript
+var feet := Feet.new(rig)
+var gait := Feet.gait(walk_clip, rig)                              # once per walk clip and skeleton
+feet.step(dt, figure.global_transform.orthonormalized(), floor_at, velocity, {"gait": gait, "phase": phase, "stretch": 1.0})
+
+var wrists := Wrists.new(rig)
+wrists.place("right", target, elbow_pole, palm_dir)                # in skeleton space
+wrists.shape("right", Wrists.SHAPES.grip)
+wrists.limit()                                                     # always last, after every arm pose
+
+var line := Words.line(text, reader, seconds, pace)                # reader(text) -> [{word, sounds: [{of, long}], ...}]
+line.at(clock)                                                     # line.mouth, line.brow, line.nod, line.over()
+
+var face := Face.new()
+face.setup(rig, eye_centres, lifted, face_meshes, seed, skin_mat)  # supports both lid bones and lid_half/lid/wide shapes
+face.near = 8.0                                                    # blinks, gaze and mouth stop past near
+face.seen = 22.0                                                   # no blend shape written past seen
+face.says = line                                                   # or face.talking = true for unscripted speech
+face.mood("worried", 1.2)                                          # returns to the previous mood after 1.2 s
+```
+
+- **Order and frame.** Call `feet.step()` **after** advancing the animation clip and pass the unscaled **+Z figure** transform, not the −Z root. Call `feet.reset()` after a teleport or cut. Call `wrists.limit()` last in the step so nothing bends a wrist past its limits afterwards.
+- **Cost.** On the made-up test body, one rough step takes ~0.16 ms for `feet.gd` and ~0.10 ms for one hand with limits in `wrists.gd`. On Compatibility/WebGL each active blend shape adds a pass, so `face.gd` writes no blend shapes beyond `seen` and skips any mood shape absent from the mesh.
+- **Limits.** `feet.gd` and `wrists.gd` expect Godot humanoid bone names and an unscaled figure; `feet.gd` holds world anchors, so a moving deck needs `reset()`. `words.gd` carries no spoken-language rules or cast names—each game provides `reader` and `pace`. `face.gd` defaults eye and lid bone names to `EYES` and `LIDS`.
+
 ## A place that fills and empties
 
 `gathering.gd` holds the people of a beach, a park or a market together with what they bring. When it is full, most are there, in the evening and in the rain nobody. They come and go only where the
@@ -183,6 +219,8 @@ In the simple renderer (Compatibility, WebGL 2) each surface of a figure costs o
 
 `tests/anka_people.gd` (headless) checks shade and curvature against known
 shapes and cuts one garment to two bodies in different frames and units.
+`tests/anka_person_contacts.gd` checks `feet.gd` and `wrists.gd` from bone poses and skinned shoe vertices on both made-up body sizes across flat ground, a 0.15 m kerb, standing, turning, jumping, arm reach and wrist limits.
+`tests/anka_person_talk.gd` checks `words.gd`, `face.gd` (bone lids, shape lids, partial shapes, distances and timed moods) and `gestures/play.gd` with two invented languages.
 `tests/person_maps.py` checks the maps on a drawn atlas. `tests/stand_person.py` and `tests/anka_visitors.gd` check who stands about, and `tests/anka_visitors_views.gd`, which needs a GPU, that nobody leaves their way
 between two recorded frames.
 `tests/anka_passes.gd` holds baked and merged meshes against their sources. Run it once more with a window and `--rendering-method gl_compatibility` for the pose at rest, which needs a graphics card.
