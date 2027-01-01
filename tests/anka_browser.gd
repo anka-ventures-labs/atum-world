@@ -430,6 +430,19 @@ func later_clear() -> void:
 	var f := FileAccess.open(dir.path_join("sub/data.bin"), FileAccess.WRITE)
 	f.store_buffer(PackedByteArray([1, 2, 3, 4]))
 	f.close()
+	# The editor imports ordinary images as CompressedTexture2D. Exercise
+	# the same Texture2D contract with a file that needs no editor import.
+	var region := AtlasTexture.new()
+	region.atlas = picture(16, Color.WHITE)
+	region.region = Rect2(4, 2, 7, 5)
+	expect(ResourceSaver.save(region, dir.path_join("patch.tres")) == OK, "Save a non-image texture")
+	var local_reader := Stretch.Reader.begin(dir)
+	expect(local_reader._need_tex("patch.tres") and local_reader._got_tex != null
+		and local_reader._got_tex.get_width() == 7, "Reader rejected a local Texture2D")
+	var staged := {"floor.atex": region}
+	var preloaded := Stretch.Reader.begin(dir, {}, {}, "", false, staged)
+	expect(preloaded._need_tex("floor.webp") and is_same(preloaded._got_tex, region)
+		and staged.is_empty(), "Reader lost the staged texture or retained a second reference")
 	Later.clear_dir(dir)
 	expect(not DirAccess.dir_exists_absolute(dir), "Later.clear_dir did not remove disposable staging dir")
 	# Stretch.Reader fails cleanly on missing directory without leaking.

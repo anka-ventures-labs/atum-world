@@ -417,6 +417,10 @@ The original Model Y and right-hand-drive van failed the layer isolation test. B
 
 - A survey can now specify a strip across several street finishes. The builder cuts the running surface once and keeps its height. A crossing over a raised island still needs the existing flush correction to lower the bed. An optional list of finish names keeps the texture slots steady between partial rebuilds.
 - Two test towns check the exported triangles, including a line across a change of level, overlapping strips and a sloping street. They also compare walking levels, walls and lanes with the same towns built without strips. The added work is at build time. There is no new texture or shader.
+## Imported ground pictures during incremental loading · 29 December 2026
+
+- The road reader now accepts a native imported texture when the engine loads a stretch one step at a time. A type mismatch could leave the reader trying the same picture indefinitely. The ground and understory use their original textures without conversion.
+- The browser test exercises a saved region and a staged picture alongside its downloaded image fixtures. The local case covers the shared Texture2D contract without requiring an editor.
 
 ## A steady view through row-house windows · 29 December 2026
 

@@ -83,7 +83,7 @@ class Reader:
 	var _waiting_path := ""
 	var _got_bytes := PackedByteArray()
 	var _got_inflated := false
-	var _got_tex: ImageTexture = null
+	var _got_tex: Texture2D = null
 	var _has_got := false
 	var _gen := 0
 	var _heights_dec: Land.Heights.Decoder = null
