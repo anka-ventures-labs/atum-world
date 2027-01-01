@@ -302,7 +302,7 @@ for shot in window timber freight house stop convoy flight; do
 done
 fi
 if part things; then
-for case_id in spatial gameplay regard guards staging scenes steam; do
+for case_id in spatial gameplay regard guards staging scenes camera steam; do
   "${GODOT:-godot}" --headless --path . --quit-after 120 --script "tests/anka_$case_id.gd" >"$log" 2>&1 || { cat "$log"; exit 1; }
   cat "$log"
   grep -iq "^ANKA $case_id OK" "$log"
