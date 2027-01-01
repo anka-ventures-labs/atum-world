@@ -1,5 +1,12 @@
 # Change log
 
+## Somebody at arm's length · 2 January 2027
+
+`people/performer.gd` [draws a person who holds up at a metre and a half](addons/anka_world/people/PERFORMER.md), in Forward+ and in a browser: a pictured face that blinks, looks and speaks, hair of single strips, woven clothes that take a dye. `people/player_close.gd` lays one over `player.gd`, which goes on doing all the work. `tools/people/performer.py` makes the packs. Wanderlust has them as the host, as the traveller and at a café.
+
+- No head comes with the engine, and none may be added here. `tools/people/made_up.gd` writes people of balls, and `tests/anka_performer.gd` checks everything on them.
+- On an M2 at 1080p in the browser's renderer one person costs 1.8 ms at 1.5 m and 0.3 ms at 12 m. From three metres on `standing.gd` and `seated.gd` remain the cheaper choice.
+
 ## A speed of one's own, a way on foot, and panels put away · 1 January 2027
 
 Wanderlust's players asked to set a cruising speed, to be shown the way on foot, and to put parts of the screen away. What any place can use is here now. All of it is off until a game asks for it:
