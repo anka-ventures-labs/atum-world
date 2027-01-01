@@ -53,6 +53,13 @@ uniform vec4 age[ROWS];
 // Grain as it was scanned: the strength (1 for the scan's own, 0 for colours from `low` to `high`), and what keeps the mean of either scan at the mean of
 // the two colours. A straight line from low to high in light had left a third of the grain. Last: 1 for paving that covers pavements and paths too, -1 for these.
 uniform vec4 grain[ROWS];
+#ifdef ANKA_PAVING_LAWNS
+uniform sampler2D anka_lawns : filter_linear, repeat_disable, hint_default_black;
+uniform bool anka_has_lawns = false;
+uniform float anka_lamplit = 0.0;
+#include "sward.gdshaderinc"
+#include "lawn_rows.gdshaderinc"
+#endif
 #ifdef ANKA_PAVING_FILM
 // Wet-street reflection film (used when no planar mirror is active) and lamp streaks.
 uniform float anka_wet_film = 0.0;
@@ -157,12 +164,37 @@ void fragment() {
 	int said = int(plan.x + 0.5);
 	if (own >= 0 && said < ROWS && grain[own].w < -0.5 && grain[said].w > 0.5) own = -1;
 	int r = own >= 0 ? own : said;
+#ifdef ANKA_PAVING_LAWNS
+	float l_rim = 9.0;
+	if (anka_has_lawns && (r > 254 || (own < 0 && (r == split_rows.x || r == split_rows.y)))) {
+		float l_inner = (textureLod(anka_lawns, (p - town_near.xy) / town_near.zw, 0.0).r - 0.5) * 2.5;
+		l_rim = l_inner;
+		r = abs(l_inner) < 0.07 ? split_rows.z : l_inner < 0.0 ? split_rows.x : split_rows.y;
+	} else if (r > 254) {
+		float l_inner2 = min(lie.g * 6.4 - split.x, lie.b * 8.0 - split.y);
+		l_rim = l_inner2;
+		r = abs(l_inner2) < 0.07 ? split_rows.z : l_inner2 < 0.0 ? split_rows.x : split_rows.y;
+	}
+#else
 	if (r > 254) {
 		float inner = min(lie.g * 6.4 - split.x, lie.b * 8.0 - split.y);
 		r = abs(inner) < 0.07 ? split_rows.z : inner < 0.0 ? split_rows.x : split_rows.y;
 	}
+#endif
 	r = clamp(r, 0, ROWS - 1);
 	float bearing = texture(land, where).g * PI;
+#ifdef ANKA_PAVING_ROADS
+	if (!upright && !lean && lie.g < 0.95) {
+		bool r_rows = false;
+		for (int ri = 0; ri < 4; ri++) r_rows = r_rows || (bands[ri].w > 0.0 && int(bands[ri].x + 0.5) == r);
+		if (r_rows && distance(at, CAMERA_POSITION_WORLD) < 60.0) {
+			vec2 r_along = vec2(cos(bearing), sin(bearing)) / town_near.zw;
+			vec2 r_here = (p - town_near.xy) / town_near.zw;
+			lie.g = (lie.g + textureLod(near_, r_here + r_along * 0.9, 0.0).g + textureLod(near_, r_here - r_along * 0.9, 0.0).g + textureLod(near_, r_here + r_along * 2.1, 0.0).g
+				+ textureLod(near_, r_here - r_along * 2.1, 0.0).g + textureLod(near_, r_here + r_along * 3.6, 0.0).g + textureLod(near_, r_here - r_along * 3.6, 0.0).g) / 7.0;
+		}
+	}
+#endif
 	if (upright) p = UV;
 	// How far inside a filled trench this is, metres, and which one.
 	vec3 fill = vec3(-1.0, 0.0, 0.0);
@@ -183,6 +215,9 @@ void fragment() {
 		dice = anka_cell_hash(ivec2(cell), 31u);
 	}
 	vec2 slope;
+#ifdef ANKA_PAVING_LAWNS
+	vec2 l_lumps = vec2(0.0);
+#endif
 	vec2 got = read(r, p, filled ? 0.0 : stones && age[r].y > 0.0 ? step(1.0 - worn[r].w, dice.y) : -1.0, slope);
 	float light = got.x;
 	// At one's feet a scan of two metres is soft. The same scan smaller gives the chips their edges back.
@@ -200,6 +235,68 @@ void fragment() {
 	}
 	colour *= mix(1.0 - look[r].z, 1.0 + look[r].z, patch_);
 	if (!upright && drift[r].w > 0.0) colour *= anka_lawn_tint(at.xz, drift[r], texture(drifts, where).r);
+#ifdef ANKA_PAVING_LAWNS
+	if (!upright && drift[r].w > 0.0) {
+		vec3 l_way = CAMERA_POSITION_WORLD - at;
+		float l_far = max(length(l_way), 1.0e-4);
+		l_way /= l_far;
+		vec2 l_leans = l_way.xz / max(l_way.y, 0.05);
+		float l_place = anka_patch(p, 2.9, 83u) * 0.6 + anka_patch(p, 0.9, 81u) * 0.4;
+		float l_feet = anka_sward_strength * (1.0 - smoothstep(8.0, 15.0, l_far));
+		vec3 l_blades = l_feet > 0.0 ? anka_sward_look(colour, p, l_way, seen, l_place) : vec3(0.0);
+		vec3 l_tuft = vec3(1.0);
+		float l_clump = 0.5, l_crumb = 0.5;
+		if (l_feet < 1.0 || l_far > 4.0) {
+			l_clump = anka_patch(p, 0.37, 82u);
+			l_crumb = anka_patch(p, 0.15, 80u);
+		}
+		if (l_feet < 1.0) {
+			float l_tips = lean ? light : max(texture(scans, vec3((p + l_leans * 0.045) / 1.1, lay[r].x), -1.2).b, texture(scans, vec3((p + l_leans * 0.02) / 1.1 + 0.4, lay[r].x), -1.2).b * 0.8);
+			l_tuft = vec3(clamp(1.0 + (l_tips - 0.5) * mix(2.4, 9.0, smoothstep(0.01, 0.08, seen)), 0.45, 1.7));
+			l_tuft *= 1.0 + 1.0 * (l_clump - 0.5) * (1.0 - smoothstep(0.25, 1.0, seen)) + 0.9 * (l_crumb - 0.5) * (1.0 - smoothstep(0.1, 0.35, seen));
+			l_tuft *= mix(vec3(0.9, 0.96, 0.95), vec3(1.35, 1.18, 1.08), smoothstep(0.52, 0.8, l_place));
+			l_tuft *= mix(0.9, 1.25, 1.0 - l_way.y);
+			float l_afar = smoothstep(9.0, 24.0, l_far);
+			if (l_afar > 0.0 && !lean) {
+				vec3 l_grown = texture(scans, vec3(turned(p, 0.7) / 3.1, lay[r].x), -1.7).rgb;
+				vec3 l_wide = texture(scans, vec3(turned(p, 2.1) / 13.7, lay[r].x), -1.7).rgb;
+				l_tuft *= 1.0 + l_afar * (clamp((l_grown.b - 0.5) * 4.6, -0.45, 0.7) + clamp((l_wide.b - 0.5) * 4.2, -0.35, 0.6));
+				l_lumps = ((l_grown.rg - 0.5) * 2.2 + (l_wide.rg - 0.5) * 1.8) * vec2(1.0, -1.0) * l_afar;
+				float l_facing = dot(l_way.xz, anka_canyon_shade.zw) * anka_canyon_shade.x * smoothstep(20.0, 60.0, l_far);
+				l_tuft *= l_facing > 0.0 ? vec3(1.0 + 0.22 * l_facing) : mix(vec3(1.0), vec3(0.86, 0.84, 0.66), -l_facing);
+			}
+		}
+		colour = mix(colour * mix(vec3(0.82), l_tuft, smoothstep(2.5, 7.0, l_far)), l_blades, l_feet);
+		if (!lean) {
+			float l_thin = anka_lawn_thin(l_place, l_clump, l_crumb, l_rim);
+			float l_stands = smoothstep(12.0, 20.0, l_far) * (1.0 - smoothstep(55.0, 95.0, l_far));
+			colour = anka_lawn_straw(colour, l_thin * smoothstep(4.0, 9.0, l_far), l_rim);
+			if (l_stands > 0.0) {
+				colour *= mix(1.0, anka_lawn_rows(scans, lay[r].x, p, l_way, mix(0.075, 0.045, l_thin), length(dFdx(p))), l_stands);
+			}
+		}
+		colour *= mix(vec3(1.0), vec3(0.62, 0.9, 1.5), anka_lamplit);
+	}
+#endif
+#ifdef ANKA_PAVING_ROADS
+	if (!upright && drift[r].w <= 0.0 && look[r].w > 0.5) {
+		float r_low_eye = 1.0 - smoothstep(0.02, 0.34, normalize(CAMERA_POSITION_WORLD - at).y);
+		colour *= mix(vec3(1.0), vec3(1.55, 1.5, 1.42), r_low_eye);
+		if (!lean) {
+			vec2 r_bent = texture(scans, vec3(turned(p, 1.9) / 41.0, broad_scan.x)).rg - 0.5;
+			float r_cloud = texture(scans, vec3((turned(p, 0.9) + r_bent * 9.0) / 26.0, broad_scan.x)).b;
+			float r_off = lie.r * 2.55 - 0.82;
+			float r_dust = smoothstep(0.36, 0.72, r_cloud) * (1.0 - 0.6 * exp(-r_off * r_off / 0.12) * step(lie.r, 0.95));
+			colour = mix(colour, colour * vec3(1.72, 1.66, 1.56) + 0.012, r_dust * (1.0 - 0.7 * wet));
+			vec4 r_spill = anka_cell_hash(ivec2(floor(p / 2.3)), 91u);
+			if (r_spill.z < 0.2) {
+				float r_size = mix(0.05, 0.34, r_spill.w * r_spill.w);
+				float r_blot = distance(fract(p / 2.3) * 2.3, 0.45 + r_spill.xy * 1.4) + (anka_patch(p, 0.19, 92u) - 0.5) * r_size * 1.3;
+				colour *= 1.0 - mix(0.25, 0.5, r_spill.x) * (1.0 - smoothstep(r_size * 0.55, r_size + max(seen, 0.02), r_blot)) * min(1.0, r_size * 2.0 / max(seen, 1.0e-4));
+			}
+		}
+	}
+#endif
 	float rough = mix(look[r].x, look[r].y, t);
 	slope *= lay[r].w;
 	// Cracks are darker than any stone in the asphalt.
@@ -355,7 +452,11 @@ void fragment() {
 #endif
 	if (!upright) {
 		// Relief finer than a pixel becomes roughness, not glitter.
+#ifdef ANKA_PAVING_LAWNS
+		vec3 n = normalize(vec3(slope.x * show + l_lumps.x, 1.0, slope.y * show + l_lumps.y));
+#else
 		vec3 n = normalize(vec3(slope.x * show, 1.0, slope.y * show));
+#endif
 #ifdef ANKA_PAVING_FILM
 		if (p_lies.x > 0.0) {
 			vec3 f_way = normalize(CAMERA_POSITION_WORLD - at);

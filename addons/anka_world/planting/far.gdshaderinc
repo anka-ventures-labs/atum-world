@@ -73,7 +73,13 @@ void vertex() {
 #endif
 	UV = (vec2(mod(n, across) * 3.0 + picture, floor(n / across)) + clamp(at, 0.004, 0.996)) / cells;
 	vec4 dice = anka_plant_dice(root);
+#ifdef ANKA_RICH_FOLIAGE
+	vec2 grows = root.xz + vec2(anka_origin);
+	float young = 0.5 + 0.25 * (sin(grows.x * 0.31 + 1.7 * sin(grows.y * 0.13)) + sin(grows.y * 0.37 + 1.3 * sin(grows.x * 0.11 + 2.0)));
+	tint = mix(vec3(0.68, 0.82, 0.86), vec3(1.5, 1.24, 0.8), clamp(young * 0.85 + dice.x * 0.15, 0.0, 1.0)) * mix(0.9, 1.08, dice.y);
+#else
 	tint = mix(vec3(0.86, 0.9, 0.84), vec3(1.14, 1.08, 1.02), dice.x) * mix(0.9, 1.08, dice.y);
+#endif
 	if (toned) {
 		float told = INSTANCE_CUSTOM.w;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -83,30 +89,67 @@ void vertex() {
 		tint = mix(vec3(1.0), tint, 0.5) * vec3(floor(told / 65536.0), mod(floor(told / 256.0), 256.0), mod(told, 256.0)) / 128.0;
 #endif
 	}
+#ifdef ANKA_RICH_FOLIAGE
+	tint *= hue * mix(vec3(1.0), vec3(0.72, 0.86, 1.4), min(anka_lamp_tone.r, 1.0));
+#else
 	tint *= hue;
+#endif
 	// Another form draws all of it: no pane needs to be filled.
 	if (share.x <= 0.0 || share.y >= 1.0 || level > 0.0 && UV2.x > 0.5) VERTEX = root;
 }
 
 void fragment() {
+#if defined(ANKA_FOLIAGE_BUNCHES) && defined(ANKA_TEMPORAL_DITHER)
+	float f_bias = anka_dither_turn > 0.0 && !IN_SHADOW_PASS ? mix(1.6 * smoothstep(0.0, 1.4, ANKA_SMALLER(map, UV)), -0.8, anka_dither_calm) : 0.0;
+	vec4 leaf = texture(map, UV, f_bias);
+#else
 	vec4 leaf = texture(map, UV);
+#endif
 	float smaller = max(ANKA_SMALLER(map, UV), 0.0);
 	vec4 facing = texture(faces, UV);
 	// Only after the pictures are read: a pixel given up earlier leaves its neighbours without the step from which the size of the copy is found.
 	if (!anka_mine(share, FRAGCOORD.xy)) discard;
 	float green = clamp(facing.a * 2.0 - 1.0, 0.0, 1.0);
+#ifdef ANKA_FOLIAGE_BUNCHES
+	vec3 colour = leaf.rgb * mix(vec3(1.0), tint, green);
+	float around = dot(textureLod(map, UV, smaller + 3.0).rgb, vec3(0.3, 0.6, 0.1));
+	float bunch = clamp(dot(leaf.rgb, vec3(0.3, 0.6, 0.1)) / max(around, 0.004), 0.3, 2.0);
+	float tree = green * (1.0 - level);
+	colour *= mix(1.0, bunch * bunch * 0.97, tree);
+	ALBEDO = mix(colour, mix(vec3(dot(colour, vec3(0.3, 0.6, 0.1))), colour, 0.8), green);
+#else
 	ALBEDO = leaf.rgb * mix(vec3(1.0), tint, green);
+#endif
 	ALPHA = clamp(leaf.a * (1.0 + 0.3 * smaller), 0.0, 1.0);
 	// Not ALPHA_ANTIALIASING_EDGE: that would draw all leaves among the transparent things, at twice the price. README.md has the numbers.
+#ifdef ANKA_TEMPORAL_DITHER
+	bool gathers = anka_dither_turn > 0.0 && PROJECTION_MATRIX[3][3] < 0.5;
+	if (gathers) ALPHA = clamp(leaf.a * (1.0 + 0.06 * smaller), 0.0, 1.0);
+	ALPHA_SCISSOR_THRESHOLD = gathers ? 0.5 + 0.76 * anka_dither_calm * (anka_dither(FRAGCOORD.xy + 41.0) - 0.5) : 0.4;
+#else
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
+#endif
 	vec3 n = facing.rgb * 2.0 - 1.0;
 	vec3 passes = through * green;
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(normalize(right * n.x + up * n.y + out_ * (n.z + 1e-3)), vec3(0.0, 1.0, 0.0), level), 0.0)).xyz);
+#ifdef ANKA_RICH_FOLIAGE
+	BACKLIGHT = ALBEDO * passes * vec3(1.1, 1.0, 0.9) * mix(2.6, 1.0, min(anka_lamp_tone.r, 1.0));
+#else
 	BACKLIGHT = ALBEDO * passes;
+#endif
 	float under = 0.5 - 0.5 * normalize(right * n.x + up * n.y + out_ * (n.z + 1e-3)).y;
 	EMISSION = ALBEDO * (vec3(0.8) + 4.0 * passes) * 0.55 * mix(0.3, 1.0, under) * anka_lamplight((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD);
+#ifdef ANKA_RICH_FOLIAGE
+	EMISSION += 2.2 * anka_through_leaves(ALBEDO, passes, daylight * street, under);
+#else
 	EMISSION += anka_through_leaves(ALBEDO, passes, daylight * street, under);
+#endif
+#ifdef ANKA_FOLIAGE_BUNCHES
+	AO = street * mix(1.0, mix(0.35, 1.0, 1.0 - smoothstep(0.25, 1.0, under)) * min(bunch, 1.0), tree);
+	AO_LIGHT_AFFECT = 0.45 * tree;
+#else
 	AO = street;
+#endif
 	ROUGHNESS = mix(0.6, 1.0, level);
 	SPECULAR = 0.2 * (1.0 - level);
 #ifdef ANKA_AIR_BEFORE
