@@ -17,6 +17,20 @@ The shared campaign machinery built by hand in *Novino* and *Veil* now lives in 
 Checked in `tests/anka_campaign.gd` on invented data across two unlike settings (a harbour night watchman on a custom host clock and a bilingual French/English baker's week on `journey/trip.gd` and `interface/loc.gd`) and 22 hand-injected faults (each caught).
 
 Stays in *Novino* and *Veil*: their own stories, dialogue, cast, places, legacy save migrations, combat/pursuit/activity rules and custom `ask`/`perform` domain verbs.
+## Scenes that film talks and stay out of walls · 1 January 2027
+
+The general parts of *Novino* `game/place/scenes.gd` and *Veil* `game/cinema.gd` / `game/sets/cutaways.gd` moved into `addons/anka_world/staging/`, all off or zero by default so existing callers see unchanged behaviour:
+
+- `staging/talk.gd` and `Cinema.talk()` (from *Novino* `game/place/scenes.gd`, generalised for any cast height and layout): builds a `cinema.gd` scene with an establishing wide shot and speaker reverse shots, keeps all cameras on one side of the 180-degree line, holds consecutive lines by the same speaker on one shot to avoid jump cuts, adds `eyes` gaze marks, and frames faces by each actor's `eye` height (sitting, standing or mounted) with eyes in the upper part of the letterboxed frame.
+- Reading time and beat remapping in `staging/cinema.gd` (from *Novino* `game/place/scenes.gd`, with no language names): opt-in `fit_reading`, `reading` (`{base, per_char}`) or `read_time` callback keep each line up long enough for whatever language `resolve()` returns, move timed marks and `insert` windows piecewise-linearly with stretched lines, and extend remaining time on live `refresh()` without restarting the shot clock.
+- `hurry()` with `hurry_guard` (from *Veil* `game/cinema.gd`): advances line by line or to the next shot while firing intermediate marks and advancing walks; double-press `request_skip()` and `skip()` stay unchanged.
+- Wall clearance (`clear`, `wall_margin`) in `staging/cinema.gd` (from *Veil* `game/cinema.gd`, using the `camera/boom.gd` contract): accepts a `camera/sight.gd`-style `.reach` object, a 1-arg `clear(point) -> bool` callable, or a 3-arg `reach(from, ray, most) -> float` callable, pulling the camera to this side of any wall between `look` and the eye. Untouched when `clear` is null.
+- Deterministic `drift` (zero by default, frame-rate independent and repeatable in tests) and returning moving `insert.to` (from *Veil* `game/cinema.gd` and `game/sets/cutaways.gd`).
+- End-of-scene standing transforms (`left` dictionary and `placed(left)` signal, from *Novino* `left_at` extended to all placed cast members and yaw): fast-forwards remaining `put` and `go` moves on `skip()` so the host gets the same end poses after a skip as after a natural finish, and nobody jumps back or ends inside another.
+
+Checked in `tests/anka_scenes.gd` (138 checks) across two invented settings — two people of unlike height at a narrow kitchen table with a wall behind one in two languages, and three people on an open hillside with one on horseback, hurried and skipped — plus 18 hand-injected faults (all caught) and 12 rendered frames inspected directly.
+
+Stays in *Novino* and *Veil*: game-specific sets, props, wardrobe, mood/DOF grading, `staging.json` production overrides, voice-lip-sync harnesses, bystander hiding, character intro cards (`ui/intro.gd`) and story transitions.
 
 ## Story shell parts and Vietnamese/Latin-extended type · 1 January 2027
 
