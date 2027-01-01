@@ -45,7 +45,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 13 | Guards who see, hear, search and can be fooled | Veil `senses.gd`, `hunt.gd`, `disguise.gd` on `stealth/pursuit.gd` | Novino's tables of offences, zones and lures | Novino | here |
 | 14 | Fights | `fighting/` | Novino's host, Wing Chun and props. Veil's grab and disarm | Novino, then Veil | open, after 12 |
 | 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | horses, riding, carts and riders together are here (`horses/`), seats on anything that moves as well. Open: two wheels, long reins for a cart. Done when Veil switches |
-| 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | building |
+| 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | here: `walking/climb.gd`, `walking/rope.gd`, `weapons/bow.gd`. Veil switches. Left: from one rope to another in the air, left-handed archers, round corners |
 | 17 | How people feel about the player | `regard/regard.gd` | Veil's next step, Novino's meetings by the hour | Novino, Veil: both ignore the shared one | here. The games have not switched |
 | 18 | Camera that changes between walking, fighting, riding, aiming, talking | `camera/` with Veil `view.gd` | Novino's light on faces at night, `camera/face_light.gd` | Veil | here, `camera/view.gd`. Nobody has watched it move, no game has switched |
 

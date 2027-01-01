@@ -35,7 +35,7 @@ const ABYSS := 40.0
 ## Walls of the ground nearer than this are looked at, gathered anew after so many metres or seconds.
 const NEAR := 42.0
 const NEAR_MOVED := 6.0
-const NEAR_FOR := 0.25
+const Near := preload("../walking/near.gd")
 
 ## gallop top speed (m/s) and seconds of continuous gallop before blowing.
 const KINDS := {
@@ -124,11 +124,7 @@ var _good_in := 0.0
 var _stuck := 0.0
 var _under := 0.0
 var _footing := 0.0
-var _near := {}
-var _near_of := {}
-var _near_count := -1
-var _near_at := Vector3.INF
-var _near_in := 0.0
+var _near := Near.new(NEAR, NEAR_MOVED)
 var _way := PackedVector3Array()
 var _leg := 0
 var _pace := 0.0
@@ -290,29 +286,7 @@ func _floor(at: Vector3, from_y: float) -> float:
 	return best
 
 
-func _blocks() -> Dictionary:
-	if ground != null and "blocks" in ground:
-		var b = ground.get("blocks")
-		if b is Dictionary: return _nearby(b)
-	return {}
-
-
-## The walls round about, out of a district of thousands. What moves stays in it: the rows are shared.
-func _nearby(all: Dictionary) -> Dictionary:
-	var here := global_position
-	if _near_in > 0.0 and all.size() == _near_count and is_same(all, _near_of) \
-			and here.distance_squared_to(_near_at) < NEAR_MOVED * NEAR_MOVED: return _near
-	_near = {}
-	_near_of = all
-	_near_count = all.size()
-	_near_at = here
-	_near_in = NEAR_FOR
-	for id in all:
-		var b: Dictionary = all[id]
-		var at: Vector3 = b.at
-		var size: Vector3 = b.size
-		if absf(at.x - here.x) < NEAR + size.x + size.z and absf(at.z - here.z) < NEAR + size.x + size.z: _near[id] = b
-	return _near
+func _blocks() -> Dictionary: return _near.of(ground, global_position)
 
 
 ## Distance and outward horizontal normal if circle (p, radius) penetrates box `b` at height `y`.
@@ -646,7 +620,6 @@ func drive(dt: float, go: float, turn: float, spur := 0.0, walk_only := false) -
 	turn = clampf(turn, -1.0, 1.0)
 	spur = clampf(spur, 0.0, 1.0)
 	refuses = ""
-	_near_in -= dt
 	if halt:
 		go = -1.0 if speed > 0.25 else 0.0
 		turn = 0.0
@@ -733,7 +706,6 @@ func step(dt: float) -> void:
 	if _leg < _way.size():
 		_follow(dt)
 		return
-	_near_in -= dt
 	speed = move_toward(speed, 0.0, dt * 6.0)
 	spin = 0.0
 	_settle(dt)

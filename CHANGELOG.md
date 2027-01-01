@@ -1,5 +1,21 @@
 # Change log
 
+## Climbing and the bow: low walls, places without physics, many arrows · 2 January 2027
+
+Read and looked at while merging row 16. Each was seen failing first (`tests/anka_climbing.gd`, now 569 checks, `tests/anka_bow.gd`, 168):
+
+- At every wall lower than somebody hangs, 1.7 m and less, the body went through the floor: by 1.44 m at a wall of 0.5 m. They now
+  stand on the floor, bend to the edge and push up. Somebody small could not climb down any wall, for want of room that they do not need.
+- No arrow ever landed where the ground is not in the physics. It now sticks in the floors and meshes of `ground.gd`, also on a slope
+  and at -430 m, and flies on under a bridge.
+- Twelve arrows over 4,000 walls took 16 ms a step, since they shared one list of the walls nearby and threw it away for each other.
+  Now 0.56 ms.
+- How long a ladder is kept free was written by one climber's clock and read by another's. Somebody new waited 20 s for 0.05.
+- Somebody idle kept the walls of the last district and climbed one that was gone.
+- New: `walking/near.gd`, one definition of "the walls round about" and of what a line meets, instead of three copies in climbing,
+  the bow and horses. A step of climbing in 4,001 walls fell from 114 to 18 us.
+- Seen and left: at half of a pull-up the knee of somebody small goes up to 5 cm into the edge.
+
 ## Gestures for two: what a game would have met first · 2 January 2027
 
 Read and looked at while merging row 12a. Each was seen failing first (`tests/anka_gestures_two.gd`):
@@ -60,6 +76,21 @@ Atum World gained the shared everyday/prop gesture rows and synchronized two-per
   - **Pictures inspected (Compatibility/llvmpipe via `RenderingServer.force_draw(false)`, kept out of Git):** side and front walking-distance views of short-vs-tall handshake across a 0.16 m step, tall standing giving a red box to short seated on a 0.34 m stool, toss mid-flight with catcher tracking the arc, clap from the front, and low-wall lean from the side (first render caught low-wall hands dipping into the wall front edge; raised onto the top surface with outward-forward fingers and re-verified visually).
 - **What Novino can delete after switching:** the 13 copied rows (`arms_crossed`, `laugh`, `hold_phone`, `phone_call`, `stool`, `chair`, `lean`, `handshake`, `fist_bump`, `give`, `take`, `toss`, `catch`) and table playback boilerplate from `game/place/gestures.gd` (keeping only Novino's story/meal/prop rows registered through `Gestures.add(rows)`), plus manual pair timing/drop-and-hold beats in `game/place/scenes.gd` once cutscenes drive `gestures/pair.gd`.
 - **Unproven:** real game cast rigs and cloth/garment clearance, Forward+ renders on real GPU hardware, M2/phone timing, live motion inspection at 60 fps, obstacle avoidance during approach, and independent review.
+## Climbing, ladders, rope and bow · 2 January 2027
+
+What went into Atum World (row 16, generalised from `anka-ventures-labs/veil` `main` commit `b904774bf96641cd735c638a4bce5ddfb75e11d7` — `game/player/player.gd` mantle/ladder/rope, `game/player/rope.gd`, `game/watch/climbs.gd`, `game/player/bow.gd`, `game/watch/bolts.gd`, `people/person.gd` rung alignment — with no game, place, faction or currency names and `walking/vault.gd` kept unchanged for jumps and low obstacles):
+
+- `addons/anka_world/walking/climb.gd`: hold discovery (ledges, wall tops, declared ladders with any rung spacing and lean, pipes, and ropes) across `walking/ground.gd` `blocks` (spatial 18 m near-cache for 4,000+ walls), Godot 3D physics (`space` with collision exceptions), and declared holds at any elevation (`-400 m`, `0 m`, `+2000 m`). Plain numeric input, explicit refusal reasons (`too_high`, `too_low`, `too_steep`, `blocked_overhead`, `no_room`, `low_stamina`, `occupied`, `cooldown`, `forbidden`, `can_climb`), low-headroom crouch mantles (`ended_crouched`), top and bottom ladder entry, smooth reversal on mid-pull-up / mid-climb-down cancellation, safe wall-clear drop, and `people/controller.gd` `person.seat` contacts placing hands and feet on the actual hold.
+- `addons/anka_world/walking/rope.gd`: upward grappling-hook throw (`WHIRLING -> FLYING -> ANCHORED`) and downward rappel anchor discovery (overhead swing clearance, eaves, landing room, mid-span rope clearance), plus fixed/free-hanging ropes with catenary sag from length (`sqrt(3/8 * (L^2 - d^2))`), pendulum swing, live curve queries for hand contact, and procedural 3D rope + 3-claw iron hook visuals.
+- `addons/anka_world/weapons/bow.gd` and `addons/anka_world/weapons/sheets/recurve_bow.json`: hand bow (`nock`, `begin_draw`, full-draw sway and `hold_stamina` tiring, `loose`, `let_down`, `cancel`) and crossbow winding/raising (`wind`, `raise`, `loose`, `cancel` on existing `sheets/crossbow.json`), reusing `weapons/flight.gd` directly with no second projectile integrator. Published recurve arrow ballistics with sources (`450 gr` at `58.0 m/s`, `G1 BC 0.0485` matching `Cd*A = 1.6e-4 m^2`), flexed 3D bow/string/arrow rig, `archer_pose()` contacts for `person.seat` where bow hand, draw hand, string nock and arrow nock meet, between-ends wall and torso checks, sticky arrows that ride moving bodies or `ground.blocks` walls, and pickup (`nearby_arrows`, `pick_up`).
+
+Verified in `tests/anka_climbing.gd` (417 checks) and `tests/anka_bow.gd` (130 checks), both wired into `tests/run.sh` part `things`, plus `tests/circles.py` and `tests/weapon_roster.py`:
+- Two unlike contexts: a stone house courtyard (`ground.blocks` only: ledges, low headroom, overhangs, leaning ladder across 0.22/0.29/0.38 m rung spacings on both `Fixture.SIZES [0.8, 1.1]`, drainpipe, occupancy/cooldown, climb-down) and a `-400 m` / `+2000 m` cliff & mountain ridge (physics-only walls with player collision exception, grappling rope throw/sag/swing, thin-air crossbow and `ground.blocks` targets), at 20, 60 and 144 Hz including full-speed (`6 m/s`) entry and mid-action cancellation.
+- Independent bone contact errors: ladder hand/foot `10.25 / 0.00 mm`, ledge hand `0.54 mm`, rope hand `0.75 mm`, bow hand `2.06 mm`, draw-hand/string/arrow `1.08 mm`.
+- Faults seen failing before fix or by hand injection (4 caught on first run: short-figure wide-rung reach, roof hiding low-headroom ledge, `climb_down` probing below floor, reversed archery stance clipping chest; plus 9/9 hand-injected faults caught: crossbow `require_raised`, ignored player collision exception, `-8 m` absolute floor clamp, 4,000-wall full scan at `9,481 us`, skipped arrow wall guard, skipped shimmy wall guard, 6 cm climbing hand detach, 6 cm draw-hand detach, and full-speed approach snap).
+- Rendered and inspected 8 Forward+ stills on Apple M2 with `tests/person_fixture.gd` figures (ladder side/back, ledge hang, mid pull-up, rope climb, bow brace, bow full draw side/back + stuck arrow). Visual inspection caught and fixed two issues before final capture: pull-up shins clipping the wall edge (now hands press the top edge while legs stay clear outside the wall) and a high chicken-wing draw elbow (now level behind the arrow shaft, with draw-hand error dropping from `4.22` to `1.08 mm`).
+- Measured headless M2 CPU cost (Godot 4.7.2, 6 alternating turns): `Climb` shimmy `9.7–11.0 us/step` (1 wall) and `92.6–112.6 us/step` (4,001 walls); ladder + `people/controller.gd` pose `81.3–127.9 us/step`; swinging `Rope` `45.7–48.0 us/step`; `Bow` + `Flight` arrow `52.9–57.8 us/step` (1 wall) and `66.6–70.4 us/step` (4,001 walls).
+- **What Veil can delete once switched:** `game/player/rope.gd`, the mantle/ladder/rope discovery, climbing state and occupancy/cooldown boilerplate in `game/player/player.gd` and `game/watch/climbs.gd`, and the bolt flight/wind/drop/pickup state machine in `game/player/bow.gd` and `game/watch/bolts.gd` (replacing Veil's custom bolt integrator with `weapons/bow.gd` over `weapons/flight.gd`). **What stays in Veil:** watchtower/story rules (`only_by_ladder`, mission/lesson gates, `city_lesson.return_line`), thrown-knife combat/takedowns (`reach.gd`), guard AI climbing decisions (`guard.gd`), inventory/shop/noise/damage hooks, and key bindings.
 
 ## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
 
