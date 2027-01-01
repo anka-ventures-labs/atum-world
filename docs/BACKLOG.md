@@ -88,8 +88,14 @@ another game can use or adapt them, also when only one game has them today.
 
 36. Bring each existing game onto the foundation, one at a time: Novino, Veil, Wanderlust, then Mirasa. Go through every file that the game still
     has of its own and give it one of four names: *story* (stays), *tuning* (stays, as data), *glue* (stays, as little as possible) or *mechanic*
-    (comes here, and gets a row above). Count them. A game is done when no mechanic is left, it plays from start to end by `lab/walker.gd`, and it looks and runs
-    no worse than before.
+    (comes here, and gets a row above). Count them. A game is done when no mechanic is left, it plays from start to end by `lab/walker.gd`, and it
+    **runs on the best the foundation has**. "No worse than before" is not enough:
+    - It is on the current engine, and follows it: each release of the engine is taken up, not skipped.
+    - For every system in the [table](../PLAYBOOK.md) that the game has a use for, it uses the best version, switched on. Much of what comes here is off
+      until a game asks, so that nothing breaks on the day it lands. An old way still in use is a debt with a row, a reason and a date.
+    - The same goes for people, cars, places, light, sound and materials: the best the foundation holds, not what the game started with.
+    - Pictures and motion are compared with reality and with the best of the other games, not with the game's own past.
+    - When one game gets something better, that goes here and the others take it up.
 37. Make a small new story game from the foundation alone, and write down everything that had to be made by hand. Each of those gets a row too.
 
 Where the count starts, Godot code outside the engine copy, tests and tools, on 2 January 2027. Nobody has sorted it into the four names yet:
