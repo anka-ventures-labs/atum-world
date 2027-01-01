@@ -150,6 +150,9 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
   nothing anew while something is held down.
 - **A full rectangle is not one before it has a parent.** `set_anchors_preset(PRESET_FULL_RECT)` keeps the size a control has, so screens built in code stuck in the corner at no size, and no test of words or focus noticed. Use
   `set_anchors_and_offsets_preset` after `add_child`, and look at a picture first.
+- **Done is not the same as told.** A story engine closes every step of an ended mission, also the ways that nobody went, so a journal that asked it gave away the other endings. Write down what began when it begins, and save that.
+- **Words have no width before they are in the tree.** The tabs of the journal were measured just before they were added and lay over each other. Add first, then ask for the smallest size. And a list whose rows are only estimated cannot go to its end in one
+  step: go, measure what came into sight, and go again.
 - **No function in a static variable.** A lambda that a `static var` of a script still held when the game ended broke the memory of Godot 4.7.2: every picture was there, and the run ended with "double free or corruption". A bare
   script of ten lines does it too. Keep a value there, or empty it before `quit()`.
 

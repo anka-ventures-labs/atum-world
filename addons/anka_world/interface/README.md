@@ -184,10 +184,12 @@ Questions in a talk, cards, papers, the menu and the settings: one family on one
 | `paper.gd` | `hold({"id", "title", "vars", "pages": [{"picture", "text", "heading", "rows", "sign", "face", "ground", "ink"}]})`. Tells `turned(page)` and `put_away(id)`. A page with a `picture` shows it, one without is typed on paper. Zoom up to fourfold, and always the same words in plain type |
 | `presenting.gd` | `Presenting.new(line, {"card": card.present, "paper": paper.present, "scene": func(entry, done): ...})` shows the queue of [`journey/line.gd`](../journey/README.md) one after the other, and finishes each token once |
 | `menu.gd` | `menu.pages.pause = {"rows": ["resume", "save", "load", "settings", {"id": "to_title", "loses": unsaved}]}` and `menu.open("pause")`. Pages are rows, save slots of a `keep.gd`, credits, a `make` of the game's own or another `screen`. Tells `picked(page, id)`. It neither loads nor saves |
+| `journal.gd` | The book of a story: missions, people, papers, a map and lessons. See [below](#the-journal) |
+| `long_list.gd` | Any number of rows in a `roll` of `screen.gd`, of which only those near what is seen exist |
 | `settings.gd` | Rows as data. `Settings.standard({"window", "loc", "names", "buses"})` has those that every game needs. `of`, `put`, `reset`, `snapshot`, `restore`, `try_out` and `settle`. Tells `changed(id, value)` |
 | `settings_screen.gd` | Draws a `settings.gd`, and the keys and buttons of a `keys.gd` with listening, swapping and resetting |
 | `words.gd` | The one table of what these screens say by themselves, in plain English. To translate or polish, put the same `ui.` keys into the game's own language tables. `tests/anka_screens_words.json` has French and Vietnamese to begin with |
-| `screen.gd` | What they share. A screen of the game's own that extends it gets all of the next section |
+| `screen.gd` | What they share. A screen of the game's own that extends it gets all of the next section, `lay_over(other, opens)` to put another one on top, and `here(button)` for the tab that is open |
 
 ```gdscript
 # In a CanvasLayer over the game. Each gets the game's words and keys.
@@ -239,6 +241,70 @@ An accent may be too pale to be read. `Look.legible(colour, ground, least)` move
 
 `tests/anka_screens.gd -- FOLDER` drives two invented games by synthetic keys, mouse, fingers and gamepad. `-- --pictures FOLDER` with a display draws every screen of both at three sizes. Look at them after a change.
 
+## The journal
+
+`journal.gd` is a book that the player opens: what to do now and what came of the rest, who they have met, papers to read again, the map, and lessons learnt. It reads what the game knows and decides nothing. Nothing of it
+exists until a game adds it.
+
+```gdscript
+journal = Journal.new()
+journal.loc = loc
+journal.keys = keys
+journal.line = line                                        # journey/line.gd, before its first tick
+journal.people = func(): return met                        # [{"id": "ines", "name": "ines.name", "note": "ines.trade", "picture": photo, "stands": "ines.trusts", "knows": ["ines.1", {"text": "ines.2", "when": ["fact storm"]}]}]
+journal.papers = func(): return Journal.found(line)        # papers that the line has shown, or dictionaries of paper.gd with a "note"
+journal.lessons = func(): return Journal.learnt(line)      # or [{"id", "title", "text", "action"}]
+journal.map = {"ground": ground, "at": func(): return {"at": Vector2(x, z), "yaw": yaw}, "pins": pins, "credit": "map.credit"}
+journal.closes = "journal"                                 # the row of keys.gd that opens it closes it too
+layer.add_child(journal)
+journal.closed.connect(func(): save.journal = journal.snapshot())
+# When a save is read: line.restore(save.line), then journal.restore(save.get("journal", {})).
+# When the key is pressed: journal.open(), or journal.open("people", "ines"). journal.news() is a number for the button.
+```
+
+| Section | What it reads |
+| --- | --- |
+| Missions | The stops of the line that have begun, in the order now, also open, left for later, done. Of a stop `name` and `note`, of a step `text` and `help`. A stop whose last step was lost is lost. The card of a mission that is over can be seen again, if it was one of its beats |
+| People | `name`, `note`, `picture` (a texture, or a Callable that makes one when its row is seen) or the initials, `stands` if the game wants it said, `knows` |
+| Papers | What `paper.gd` takes. It opens there, and comes back to the same row |
+| Map | `ground` and `at` as `chart.gd` takes them, north up. `pins`: `{"id", "at", "letter", "says", "colour"}`. A pin with the id of a mission or a person gets a button there that leads to it |
+| Lessons | `title`, `text`, and `action` for the cap of its key |
+
+- **A section with nothing in it has no tab**, whether the game left it out or nothing is known yet. A book with nothing at all says so once. The tabs are renamed by the keys `ui.journal.*` in the game's tables.
+- **No spoilers.** A mission is there once the line has started it, and a step once it was the current one or is over. `line.gd` counts every step of an ended stop as done, also a way that nobody went, and again after each `restore`. So the
+  journal listens to the line from the start and keeps in `snapshot()["told"]` what really began. Without that record, as in a save from before there was a journal, a way whose `requires` do not hold is left out.
+  People, papers, lessons, pins and single facts may have `when`, in the words of `line.gd`. Without a line no such condition holds.
+- **New** is what was never looked at, or has changed: another step, another fact, other words. How somebody stands to the player is no news. What is shown counts as seen at once and keeps its mark until one goes on, and all pins do so
+  together. The marks compare what was handed over, so hand over keys or pairs: plain text that the game translates itself would be new in every language. `see_all()` is for a save from before there was a journal.
+- **Hands.** Arrows, cross and stick walk the list, and what has the light is shown beside it. Right and left go over and back. Page Up, Page Down and the shoulders turn to the next section, Home and End go to the ends. A mouse that only
+  passes over a row lights it, and a click chooses. The wheel and a finger take the light along. On a phone that stands, and with large letters, the list and one thing take turns, and nothing counts as seen by going past it.
+  On the map: drag, two fingers, wheel, + and −, W A S D, right stick and triggers.
+- **The game goes on behind it** with `holds = false`. Then call `refresh()` when something has changed.
+
+**Cost.** Only the rows near the window exist, never more than 40 of 300 in the test. Measured headless in Godot 4.7.2 on a computer with twelve threads that other builds were filling, nine times each, as least, middle and most:
+
+| | A handful of everything | 302 missions, 300 people, 300 papers, 300 lessons, 40 pins |
+| --- | --- | --- |
+| `open()` | 13, 24, 115 ms | 58, 64, 101 ms |
+| The first picture after it | 7, 14, 37 ms | 28, 40, 47 ms |
+| Another section | 16, 35, 147 ms | 26, 44, 67 ms |
+| One row on | 4, 6, 38 ms | up to 27, middle 10 ms |
+| A picture while nothing happens | 0.01 ms | 0.01 to 0.02 ms |
+| `news()` | 0.4 to 2.7 ms | 26 to 32 ms |
+
+In a quieter hour the large book opened in 28 to 49 ms and turned a section in 10 to 19.
+On a phone nobody has measured it. `news()` looks at everything that was handed over, so call it when something happens and not in every picture.
+
+**Limits.**
+
+- It offers nothing to do but to read, look and go to the map: no tracking, no choosing of a way, no waypoint, no search. Those are decisions, and a second game has to ask for them first.
+- A mission that the game ends with `complete_stop(id, false)` tells nobody, and then only `requires` keeps a way back that nobody went.
+- `lesson_card.gd` could not be used for the lessons: it has one width and one size of letters, and says "Hide tips". `story_card.gd` shows the card of a mission that is over, and the steps are rows of the journal's own.
+- Opening hours of a mission are not shown. The ground of the map is made the first time that it is opened, and again only for another journal. Zooming makes its streets anew, as on the small chart.
+- No real phone, thumb, gamepad or screen reader has tried it, and nobody has looked at it from right to left.
+
+`tests/anka_journal.gd` plays a harbour on foot with a handful of things in French, and a race through a desert with three hundred of each in Vietnamese. `-- --pictures FOLDER` with a display draws every section at five sizes.
+
 ## Panels
 
 A bar with the hour and how one is, round buttons, what comes next, a map that turns, a card about the place, and the speed. Each is a `Control` that is handed plain values as often as you
@@ -251,7 +317,7 @@ like and draws only when they have changed. None knows a place, a stage or a fil
 | `tools.gd` | `show_tools([{"id": "auto", "icon": "wheel", "label": "Autopilot", "key": "G", "on": false}])`. Tells `pressed(id)`. Let a button call what its key calls |
 | `cue.gd` | `show_cue("right", "300 ft", "Harbour Street", "Coast road")`. Without an icon it hides |
 | `pace.gd` | `show_pace(45, "mph", "D", 0.3, "Electric estate")`. A sixth value marks the speed that the car holds, as a share like the fourth |
-| `chart.gd` | `show_ground` once: route, water, sand, parks, houses, streets, in metres as x and z. `show_place(at, yaw, along, title, state, below)` every frame. `pins`, `head_for`, `day`, `zoom_by`. `show_route(line)` changes the way and leaves the ground as it was made. `Chart.lanes(net)` makes the streets out of a town's network. The ground is one mesh for each colour, so 2,700 houses cost as much as ten, and nothing is fetched while one plays |
+| `chart.gd` | `show_ground` once: route, water, sand, parks, houses, streets, in metres as x and z. `show_place(at, yaw, along, title, state, below)` every frame. `pins`, `head_for`, `day`, `zoom_by`. `show_route(line)` changes the way and leaves the ground as it was made. `Chart.lanes(net)` makes the streets out of a town's network. `bare`, `north`, `aside` and `larger` make it the large map of a book, `extent()` is how far its ground goes and `pin_at(point)` what is under a finger. The ground is one mesh for each colour, so 2,700 houses cost as much as ten, and nothing is fetched while one plays |
 | `tuck.gd` | Any of these, or a panel of your own: `add("map", chart, "Map", SIDE_LEFT)` once and `lay(area, dt)` after you have placed them. A small button puts a panel away to a tab on that edge, a press on the tab fetches it. `away()` is for the save, `put(names)` from it. The panel keeps its own `visible` and `modulate` and lies beside the screen while it is away. One that is hidden for another reason has neither |
 | `titles.gd` | `show_title({"kicker", "title", "body", "grand"}, 0, 3, 0.4)`: a film's title over the picture, with bars, how many follow and a button to leave. The game moves its camera by the same number |
 | `card.gd` | `show_card({"kicker", "title", "story", "photo", "credit", "focus"}, "3 / 12 visited")`. Tells `asked("next")` and `asked("back")`. The player folds it to a tab |

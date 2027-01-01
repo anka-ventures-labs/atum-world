@@ -504,8 +504,10 @@ func many(which: String) -> void:
 		await process_frame
 		var held: Variant = one._list._hand
 		var high: int = window.call().scroll_vertical
-		window.call().scroll_vertical = high + 6000
-		await frames(4)
+		# Twice: at the first it still has the light, and that alone would keep it.
+		for far_ in [3000, 6000]:
+			window.call().scroll_vertical = high + far_
+			await frames(8)
 		check(held != null and is_instance_valid(held) and held.is_inside_tree(), of + ": a row goes away under the finger")
 		mouse(over, false)
 		await frames(3)
