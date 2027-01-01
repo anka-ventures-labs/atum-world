@@ -119,12 +119,15 @@ var intent := guard.tick(dt, {
   sample points (e.g. head/chest/knees) for partial cover. Blocked rays always
   return `0.0`.
 - `heard(ear, at, loud, walls, rain, cfg)` and `hear_ray(...)` — open-air reach
-  attenuated by walls (`0.55`) and rain (`1 - 0.4 * rain`).
+  attenuated by walls (`0.55`, shared with `audio/acoustics.gd`) and rain (`1 - 0.4 * rain`).
+  Pass `acoustics.occlusion_cfg()` in `cfg` to share multi-ray opening/partial-cover probes
+  and air temperature with the player's ear.
 - `step_loudness(surface, speed, crouched, cfg)` — footstep range in metres by
   surface table (`stone`, `asphalt`, `tile`, `gravel`, `wood`, `earth`, `grass`,
   `water`, `carpet`, `straw`), speed and crouch.
 - `sound_delay(ear, at, cfg)` and `guess(ear, at, spread, rng)` — air travel
-  delay and distance-scaled localisation error.
+  delay (340 m/s by default, or `audio/acoustics.gd`'s temperature-based speed when
+  `cfg.temperature_c` is set) and distance-scaled localisation error.
 - `advance(meter, dt, gain_rate, ceiling, decay_rate, threshold, exponential)` —
   frame-rate independent noticing and forgetting.
 
