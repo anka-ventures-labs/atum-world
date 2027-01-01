@@ -19,12 +19,14 @@ engine, of `tools/` and of these rules, so a new session needs no briefing. Its 
 
 | Tool, in a place under `atum/tools/play/` | Does |
 | --- | --- |
-| `engine.py`, at the root of a place | Pins a commit of the engine, takes a newer one, notices edits to the copy |
+| `engine.py`, at the root of a place | Pins a commit of the engine, takes a newer one, checks the copy fast on every commit (`check`, against `atum.lock.json`, `places.lock.json` and game code), and derives the Godot `exclude_filter` of unused addon modules (`modules`) |
+| `lint.py` | Checks every GDScript of a project with Godot's own `--check-only` and high-signal warnings, fast and without a window, skipping `addons/` in a game |
+| `draw.py` | Draws Godot pictures without a screen on Linux (Xvfb + Lavapipe software Vulkan), prints which card drew, refuses speed measurements on software rendering, and checks pictures with `verify_views.py`. On macOS it calls Godot directly |
 | `place.py` | Pins reusable place packages (`place.package.json`) into a game under `res://places/<id>/` (`places.lock.json`), fetches their `store.py` packs, and verifies integrity offline |
-| `check.py` | Runs a list of Godot tests in a copy with its own user folder, several parts side by side if wanted. Catches silent script errors and hangs |
+| `check.py` | Runs a list of Godot tests in a copy with its own user folder, several parts side by side if wanted, and routes `"draw": true` rows through `draw.py`. Catches silent script errors and hangs |
 | `verify_views.py` | Refuses captured views that are blank, flat, missing, repeated or not what was recorded |
 | `compare_views.py` | Says how far a change moved each fixed view, shows those side by side, and fails if one moved that should not |
-| `store.py` | Large data of a place outside Git: `put` packs it into a folder, such as one of a cloud drive, `get` brings the same bytes back, `check` compares. Only the list with the hashes is in Git |
+| `store.py` | Large data of a place outside Git: `put` packs it into a folder, `get` brings the same bytes back (also `--offline` from unpacked files/local cache and `--mirror` from a folder or `https://` address, with the same SHA-256 checks), `check` compares. Only the list with the hashes is in Git |
 | `package_mac.py` | A signed Mac app with everybody's credits and licences beside it, and a list of files it would lack |
 | `stream/serve.mjs` | Runs the game here and lets somebody play it in a browser on your private network, on a phone too. The quickest way to have a build looked at |
 

@@ -27,7 +27,7 @@ var mesh_drop := Surface.DEFAULT_DROP
 var mesh_step_sample := 0.12
 
 
-func _surface() -> Surface:
+func _footing() -> Surface:
 	if meshes == null:
 		meshes = Surface.new()
 	return meshes
@@ -35,17 +35,17 @@ func _surface() -> Surface:
 
 ## Registers a Mesh (one or several surfaces) as part of this ground. Returns handle id or -1.
 func add_mesh(mesh: Mesh, xform := Transform3D.IDENTITY, kind := "", opts := {}) -> int:
-	return _surface().add_mesh(mesh, xform, kind, opts)
+	return _footing().add_mesh(mesh, xform, kind, opts)
 
 
 ## Registers raw triangle faces (every 3 Vector3s form one triangle) as part of this ground.
 func add_faces(faces: PackedVector3Array, kind := "", xform := Transform3D.IDENTITY, opts := {}) -> int:
-	return _surface().add_faces(faces, kind, xform, opts)
+	return _footing().add_faces(faces, kind, xform, opts)
 
 
 ## Walks a Node3D subtree and registers its MeshInstance3D surfaces as part of this ground.
 func add_node(node: Node3D, kind_of := Callable(), opts := {}) -> PackedInt32Array:
-	return _surface().add_node(node, kind_of, opts)
+	return _footing().add_node(node, kind_of, opts)
 
 
 ## Updates the transform of a registered mesh without rebuilding its TriangleMesh.

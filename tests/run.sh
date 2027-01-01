@@ -174,6 +174,9 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 cat "$log"
 grep -q '^ANKA PEOPLE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --script tests/anka_performer.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PERFORMER OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_passes.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PASSES OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
@@ -803,6 +806,8 @@ if part light; then
 python3 tests/store.py
 python3 tests/place.py
 python3 tests/starter.py
+python3 tools/play/lint.py --include-addons .
+python3 tests/play_tools.py
 if [ -n "$light" ]; then
   wait "$light" || { light=; cat "$work/light.log"; exit 1; }
   light=

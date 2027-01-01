@@ -143,7 +143,7 @@ func shoals(stage: SubViewport, camera: Camera3D, look: Shader) -> Array:
 	for depth in [0.12, 1.35, 24.0]:
 		bed.fill(Color(-depth, 0, 0))
 		seabed.update(bed)
-		var earlier: Image
+		var earlier: Image = null
 		for dt in [0.0, 2.6]:
 			sea.show_at(dt, Vector3.ZERO)
 			for i in 3: await RenderingServer.frame_post_draw
