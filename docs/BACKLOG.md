@@ -81,9 +81,25 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 34 | Quality that follows the device, and touch controls. Veil's `game/pace.gd` and `ui/touch.gd` are the best, and read Veil's game directly, so they need a small seam. Take `pace.gd` from `perf/phone-ladder` or later: the one before stayed at the top quality while a phone fell to 15 pictures a second | open, after 3, when Veil has merged it |
 | 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | open |
 
-## Last
+## Last: does the foundation cover it?
 
-36. Make a small new story game from the foundation alone, write down everything that had to be made by hand, and move that here too.
+A game keeps its storyline, dialogue and missions, its places and characters, and the numbers that tune them. Mechanics belong here, because
+another game can use or adapt them, also when only one game has them today.
+
+36. Bring each existing game onto the foundation, one at a time: Novino, Veil, Wanderlust, then Mirasa. Go through every file that the game still
+    has of its own and give it one of four names: *story* (stays), *tuning* (stays, as data), *glue* (stays, as little as possible) or *mechanic*
+    (comes here, and gets a row above). Count them. A game is done when no mechanic is left, it plays from start to end by `lab/walker.gd`, and it looks and runs
+    no worse than before.
+37. Make a small new story game from the foundation alone, and write down everything that had to be made by hand. Each of those gets a row too.
+
+Where the count starts, Godot code outside the engine copy, tests and tools, on 2 January 2027. Nobody has sorted it into the four names yet:
+
+| Game | Own code | Where most of it is |
+| --- | --- | --- |
+| Veil | 3,070 KB | `ui`, `game`, `people` |
+| Novino | 1,214 KB | `game/place` |
+| Wanderlust | 1,074 KB | `godot/malibu` (the older game), `places/bixby/game` |
+| Mirasa | 166 KB | `foundation/godot` |
 
 ## Nobody has it yet
 
