@@ -53,6 +53,7 @@ class Place extends Control:
 
 var failed := 0
 var did := 0
+var mice := 0
 
 
 func check(good: bool, what: String) -> void:
@@ -77,7 +78,8 @@ func run(args: PackedStringArray) -> void:
 		quit()
 		return
 	await run_checks(args[0] if args else OS.get_user_data_dir().path_join("anka_screens"), args.slice(1))
-	if DisplayServer.get_name() == "headless": print("Without a display nobody can hold the mouse: that it is given back is checked only with one")
+	if mice: print("The mouse was held and given back %d times" % mice)
+	else: print("Without a display nobody can hold the mouse: that it is given back was not checked")
 	if failed == 0: print("ANKA SCREENS OK: %d checks" % did)
 	quit(mini(failed, 1))
 
@@ -467,6 +469,7 @@ func choices(game) -> void:
 	one.queue_free()
 	await frames()
 	given_back(of + " freed")
+	await held_mouse(game, of)
 	# A game that goes on behind it, and does not hear the keys all the same.
 	var ears := Ears.new()
 	stage.add_child(ears)
@@ -480,6 +483,25 @@ func choices(game) -> void:
 	check(ears.heard == 1, of + ": the world is deaf afterwards")
 	ears.queue_free()
 	one.queue_free()
+
+
+# A mouse that looks around is let go for the screens, and held again after the last of them, in whatever order they close.
+func held_mouse(game, of: String) -> void:
+	for mode in [Input.MOUSE_MODE_CAPTURED, Input.MOUSE_MODE_HIDDEN]:
+		Input.mouse_mode = mode
+		if Input.mouse_mode != mode: continue
+		mice += 1
+		var two: Array = [put(Choice.new(), game), put(Choice.new(), game)]
+		for each in two: each.ask(game.question())
+		await frames()
+		check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, of + ": nobody can see the mouse")
+		two[0].shut()
+		check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, of + ": the mouse goes while a screen is open")
+		two[1].shut()
+		check(Input.mouse_mode == mode, of + ": the mouse is not given back as it was, %d" % Input.mouse_mode)
+		for each in two: each.queue_free()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await frames()
 
 
 class Ears extends Node:
