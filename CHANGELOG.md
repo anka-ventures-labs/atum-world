@@ -1,5 +1,9 @@
 # Change log
 
+## Collision bodies after rapid jumps · 1 January 2027
+
+Went into Atum World. `streets/solid.gd` now retires completed jobs for departed blocks before attaching one live body per frame. Each job still waits for its worker before releasing the body. Replacing eight blocks per frame for 32 frames left 224 jobs queued before the fix and seven after it on the MacBook. Twelve scene changes left no orphan nodes. `tests/anka_solid_jumps.gd` failed before the fix and passed after it.
+
 ## Guests behind shop windows with faces · 1 January 2027
 
 **A place can bring its own people into the rooms behind panes.** Cafés, restaurants, salons and clinics show two rows of guests, drawn at 160 pixels a metre from the coarse crowd. A head is thirty pixels high there, which is enough across a road; from the footway it is a brown oval with black hair. `fronts.guests(folder)` after `goods()` takes finer pictures of the two rows, `KIND.near.bin` and `KIND.mid.bin`, of any size. The walls look them up in place of the coarse ones, at the same two depths, so they still shift against each other and no wall looks up more than before.

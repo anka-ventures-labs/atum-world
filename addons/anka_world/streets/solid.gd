@@ -56,16 +56,20 @@ func finish() -> void:
 
 
 func _process(_dt: float) -> void:
-	# One a picture.
-	if _sorting and WorkerThreadPool.is_task_completed(_sorting[0][0]): _stand(_sorting.pop_front())
+	# Attach one a picture. Finished jobs for blocks left behind must not delay the next live one.
+	while _sorting and WorkerThreadPool.is_task_completed(_sorting[0][0]):
+		if _stand(_sorting.pop_front()): break
 
 
-func _stand(row: Array) -> void:
+func _stand(row: Array) -> bool:
 	Threads.finish(row[0])
 	# Gone again in the meantime, or there is another by now.
-	if not is_instance_valid(row[2]): return
-	if is_instance_valid(row[3]) and bodies.get(row[1]) == row[2]: row[3].add_child(row[2])
-	else: row[2].free()
+	if not is_instance_valid(row[2]): return false
+	if is_instance_valid(row[3]) and bodies.get(row[1]) == row[2]:
+		row[3].add_child(row[2])
+		return true
+	row[2].free()
+	return false
 
 
 func _notification(what: int) -> void:
