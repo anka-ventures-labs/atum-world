@@ -344,7 +344,7 @@ func _dist_to_park_leave() -> float:
 		if id == _park_stop.lane:
 			return d + float(_park_stop.leave_s)
 		d += traffic.net.length(id)
-		if d > 120.0:
+		if d > 120.0 + me.v * me.v / (2.0 * Traffic.Network.EASE):
 			return INF
 	return INF
 
@@ -485,20 +485,21 @@ func _step_parking(dt: float) -> void:
 				pull_in_aborted.emit("lost_lane")
 				if next_g.is_finite(): go(next_g)
 				return
-			# Gently pre-slow when nearing leave_s so entry speed stays comfortable.
+			# Slow down for leave_s from as far as it takes to do so gently. Asked late, it brakes as hard as it can.
 			var dist := _dist_to_park_leave()
-			if dist < 45.0:
-				var want_v := sqrt(maxf(0.0, Parking.MAX_ENTRY_SPEED * Parking.MAX_ENTRY_SPEED + 2.0 * Traffic.Network.EASE * maxf(dist, 0.0)))
-				me.v = minf(me.v, maxf(want_v, 4.0))
+			if dist < INF:
+				var want_v := sqrt(Parking.MAX_ENTRY_SPEED * Parking.MAX_ENTRY_SPEED + 2.0 * Traffic.Network.EASE * dist)
+				me.v = minf(me.v, maxf(want_v, me.v - Traffic.HARD * dt))
 			_ride_along(dt)
 			if me.is_empty():
 				return
 			if not me.loose and me.lane == _park_stop.lane and me.s >= float(_park_stop.leave_s) - 0.5:
 				# Re-check clearance right before leaving the lane.
-				if not Parking.bay_clear(net, ground, traffic, _park_stop.bay, _half, int(_park_stop.lane), float(_park_stop.bay_s), bool(_park_stop.clear_of_lane), me):
+				var fast: bool = me.v > Parking.MAX_ENTRY_SPEED + 3.0
+				if fast or not Parking.bay_clear(net, ground, traffic, _park_stop.bay, _half, int(_park_stop.lane), float(_park_stop.bay_s), bool(_park_stop.clear_of_lane), me):
 					var next_g := _park_next_goal
 					_clear_parking()
-					pull_in_aborted.emit("blocked")
+					pull_in_aborted.emit("too_fast" if fast else "blocked")
 					if next_g.is_finite(): go(next_g)
 					return
 				var proj := net.project(int(_park_stop.lane), Underfoot.set_down(ground, pose.origin))

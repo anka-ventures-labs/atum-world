@@ -8,7 +8,7 @@ extends Control
 ##       chart.position = ...                             # where it belongs, as always
 ##       tuck.lay(Vector2(1280, 720), dt)                 # after that: slides what is away off its edge
 ##
-## A panel keeps its own visibility and modulate. What is hidden for other reasons has neither a button nor a tab, unless `keeps` names it.
+## A panel keeps its own visibility and modulate: what is away lies beside the screen and is as visible as before. What is hidden for other reasons has neither a button nor a tab, unless `keeps` names it.
 signal changed(id: String, is_away: bool)
 
 const Look := preload("look.gd")
@@ -140,7 +140,6 @@ func lay(area: Vector2, dt: float) -> void:
 		var tab: Knob = row.tab
 		tab.visible = row.gone > 0.0 and (there or keeps.has(id))
 		tab.tooltip_text = "%s · %s" % [shows, tab.label]
-		if row.gone >= 1.0: panel.visible = false
 		if tab.visible: at_edge[row.side].append([home.get_center().y if row.side in [SIDE_LEFT, SIDE_RIGHT] else home.get_center().x, tab, gone])
 	for side in at_edge:
 		var upright: bool = side in [SIDE_LEFT, SIDE_RIGHT]

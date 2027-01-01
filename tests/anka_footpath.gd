@@ -25,8 +25,43 @@ func _initialize() -> void: _all.call_deferred()
 func _all() -> void:
 	house()
 	yard()
+	winding()
 	if failed == 0: print("ANKA FOOTPATH OK, %d checks" % checks)
 	quit(mini(failed, 1))
+
+
+# Counts what it is asked.
+class Asked extends Ground:
+	var asked := 0
+	func opens(from: Vector3, to: Vector3, radius: float, step: float, without := []) -> bool:
+		asked += 1
+		return super(from, to, radius, step, without)
+	func floor_height_at(p: Vector3) -> float:
+		asked += 1
+		return super(p)
+
+
+# A yard of many walls with a gap at one end and then at the other. No single step costs much, the last one neither.
+func winding() -> void:
+	for walls in [3, 12]:
+		var g := Asked.new()
+		g.floors = [{"min_x": -10.0, "max_x": 10.0, "min_z": 0.0, "max_z": 2.5 * (walls + 1), "y": 0.0}]
+		for i in walls: _wall(g, "wall %d" % i, Vector2(-10.0 if i % 2 else -6.0, 2.5 * (i + 1)), Vector2(6.0 if i % 2 else 10.0, 2.5 * (i + 1)))
+		var path := Footpath.new()
+		path.limit = 9000
+		path.seek(g, Vector3(0, 0, 1), Vector3(0, 0, 2.5 * walls + 1.2))
+		check(Footpath.along(path.way, Vector3.ZERO).is_empty(), "nothing to walk along yet")
+		var most := 0
+		var steps := 0
+		while steps < 200000:
+			g.asked = 0
+			steps += 1
+			var done := path.step(0)
+			most = maxi(most, g.asked)
+			if done: break
+		print("winding, %d walls: %d steps, at most %d questions in one, %d points" % [walls, steps, most, path.way.size()])
+		check(path.whole and not path.busy and path.way[-1].z > 2.5 * walls, "through to the end")
+		check(most < 60, "no step takes long: %d questions" % most)
 
 
 func _wall(g: Ground, name: String, a: Vector2, b: Vector2, low := -1.0, high := 2.4) -> void:

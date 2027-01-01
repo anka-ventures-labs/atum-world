@@ -6,6 +6,8 @@ const Tuck := preload("res://addons/anka_world/interface/tuck.gd")
 const Chart := preload("res://addons/anka_world/interface/chart.gd")
 const Pace := preload("res://addons/anka_world/interface/pace.gd")
 
+const DT := 1.0 / 60.0
+
 var failed := 0
 var checks := 0
 
@@ -44,9 +46,7 @@ func _all() -> void:
 		var heard := []
 		tuck.changed.connect(func(id, on): heard.append([id, on]))
 		var lay := func(dt: float) -> void:
-			for id in panels:
-				panels[id].position = homes[id].position
-				panels[id].visible = true
+			for id in panels: panels[id].position = homes[id].position
 			tuck.lay(area, dt)
 		lay.call(0.016)
 		for id in panels: check(panels[id].position == homes[id].position and tuck._rows[id].button.visible and not tuck._rows[id].tab.visible, "%s is at home, with a button and no tab" % id)
@@ -60,7 +60,7 @@ func _all() -> void:
 		var tabs := []
 		for id in panels:
 			var tab: Control = tuck._rows[id].tab
-			check(not panels[id].visible and not tuck._rows[id].button.visible and tab.visible, "%s is a tab only" % id)
+			check(not screen.intersects(panels[id].get_rect()) and not tuck._rows[id].button.visible and tab.visible, "%s is a tab only" % id)
 			check(screen.encloses(tab.get_rect()), "the tab of %s is on the screen: %s" % [id, tab.get_rect()])
 			for other in tabs: check(not other.intersects(tab.get_rect()), "no two tabs on top of each other")
 			tabs.append(tab.get_rect())
@@ -73,6 +73,7 @@ func _all() -> void:
 		tuck.keeps = ["a"]
 		tuck.lay(area, 0.0)
 		check(tuck._rows.a.tab.visible, "but one that it was told to keep")
+		panels.a.visible = true
 		press(tuck._rows.b.tab)
 		for i in 10: lay.call(0.1)
 		check(panels.b.visible and panels.b.position == homes.b.position and not tuck.is_away("b"), "a press on the tab brings it home")
@@ -82,7 +83,9 @@ func _all() -> void:
 		check(tuck.away().is_empty() and panels.a.visible and panels.a.position == homes.a.position, "a save puts them back at once")
 		tuck.put(kept + ["unknown"])
 		lay.call(0.0)
-		check(tuck.away() == kept and not panels.a.visible, "and away at once")
+		check(tuck.away() == kept and not screen.intersects(panels.a.get_rect()), "and away at once")
+		for i in 60: lay.call(DT)
+		check(tuck._rows.a.tab.visible, "its tab stays as long as it is away")
 		tuck.free()
 		for id in panels: panels[id].free()
 	# The map takes another way without making its ground anew.
