@@ -56,9 +56,9 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 19 | Lakes and wet streets that mirror | Novino `water`, `shore`, `mirror`, `skyline` | Goes into `lagoon/` and `paving/`, as settings. Novino now changes our shaders by replacing text at run time (`mirror`, `shade`, `turf`, `shops`). When a line moves it warns and falls back to the plain look | Novino | open, after its lane on walls and night |
 | 20 | Evening light of a city, shade in narrow streets, lamp halos, beams, spray, lawns | Novino `rig`, `air`, `shade`, `halo`, `beams`, `spray`, `turf` | Same | Novino | open, same |
 | 20a | Shop windows and walls seen from afar | Novino `shops.gd`, `walls.gd`, which extends `fronts.gd` | Settings of `fronts/` instead of changed shader text | Novino | open, same |
-| 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | building |
+| 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | here: `weather/sea_mist.gd`, `landscape/far_country.gd` |
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | here, off until a game asks. Nobody has listened to it |
-| 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | building |
+| 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | here: `tools/houses/far_blocks.py`, `architecture/blocks.gd` |
 | 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | here (`vehicles/manoeuvre.gd`, `driver.turn_round()`). Nobody has watched it in a real street. Done when Wanderlust switches |
 | 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | here: `tools/streets/furniture.py`, `streets/furniture.gd`, rules for Vietnam, the United States and the United Kingdom. Tried on invented towns only, not on a real map |
 | 26 | Ground under shoes from any mesh | Wanderlust `godot/footing.gd` | | Wanderlust | here (`walking/surface.gd`, in every ground). Done when Wanderlust switches |

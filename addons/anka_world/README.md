@@ -33,7 +33,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | [spatial](spatial/README.md) | Neighbours in the horizontal plane, safe arrivals and reach through open space |
 | [stealth](stealth/README.md) | Senses, guards, group hunts, disguise evaluation, zones, offences and pursuit cooling |
 | [walking](walking/README.md) | A body on foot, and its way round things |
-| [weather](weather/README.md) | Rain, and what it wets |
+| [weather](weather/README.md) | Rain, what it wets, and coastal sea mist |
 
 ## Things
 
@@ -41,7 +41,7 @@ What stands, grows, moves or is met, each for itself.
 
 | Module | Is |
 | --- | --- |
-| [architecture](architecture/README.md) | Frames, panes, walls and lit windows for buildings whose shape is known |
+| [architecture](architecture/README.md) | Frames, panes, walls, lit windows and far merged kit blocks for buildings whose shape is known |
 | [breaking](breaking/README.md) | Panes, crates and walls that come apart where they are hit |
 | [fighting](fighting/README.md) | Unarmed forms, freeflow strikes and counters, crowd turns and aimed throws |
 | [fronts](fronts/README.md) | Fronts and roofs for every building of a town |
@@ -50,7 +50,7 @@ What stands, grows, moves or is met, each for itself.
 | [horses](horses/README.md) | Procedural horses, mules and oxen, riding, rider seat contacts, reins, carts and road companions |
 | [lagoon](lagoon/README.md) | Lakes, canals and pools with sloping shores |
 | [kerbside](kerbside/README.md) | Poles, wires, lamps, signs, bins and bridges beside the streets of a town, and its pavement |
-| [landscape](landscape/README.md) | Ground from a grid of heights, as far as one sees |
+| [landscape](landscape/README.md) | Ground from a grid of heights, and far fields, tree lines and villages to the horizon |
 | [outlook](outlook/README.md) | The view out of a window high up |
 | [paving](paving/README.md) | The level ground of a town: asphalt, pavers, kerbs, lawn and road paint from one table |
 | [people](people/README.md) | Skin, hair and clothes, and those who stand, sit and lie about |

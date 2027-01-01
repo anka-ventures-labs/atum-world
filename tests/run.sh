@@ -155,6 +155,10 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 cat "$log"
 grep -q '^PASS rotated roof' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 180 --script tests/anka_sea_mist.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA SEA MIST OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script res://tests/anka_architecture.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^Anka architecture passed' "$log"
@@ -554,6 +558,14 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
 else
   echo 'SKIP fronts: numpy, shapely, mapbox_earcut or Pillow is not installed'
 fi
+if python3 -c 'import numpy' 2>/dev/null; then
+  python3 tests/far_blocks.py "$work/far_blocks" | grep '^PASS'
+  "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_far_blocks.gd -- "$work/far_blocks" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA FAR BLOCKS OK' "$log"
+  if grep -q 'ERROR:' "$log"; then exit 1; fi
+else
+  echo 'SKIP far blocks: numpy is not installed'
+fi
 if python3 -c 'import numpy, scipy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
   python3 tests/suspension.py
   python3 tests/houses.py "$work" | grep '^PASS'
@@ -712,6 +724,9 @@ python3 tests/shader_places.py
 python3 tests/shader_pictures.py
 "${GODOT:-godot}" --headless --path . --quit-after 2400 --script tests/anka_far_land.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA FAR LAND OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_far_country.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA FAR COUNTRY OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_middle.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA MIDDLE OK' "$log"
