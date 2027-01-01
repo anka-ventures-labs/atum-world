@@ -405,7 +405,14 @@ func restore(from: Dictionary) -> void:
 	rain = from.rain
 	yaw = from.yaw
 	if ruins and from.get("ruins") and ruins.state().is_empty(): ruins.restore(from.ruins)
-	if ride: ride.restore(from.ride, from.at)
+	if ride:
+		# Reopening the car retires its screen and all its children at the end of the frame.
+		var screen := ride.car.screen
+		ride.restore(from.ride, from.at)
+		if ride.car.screen != screen:
+			if not screen: dash.queue_free()
+			dash = Dash.new()
+			dash.setup(ride)
 	if ride and wrecks and ride.folder and from.ride.get("folder", ride.folder) == ride.folder:
 		wrecks.restore(from.get("wreck", {}), ride.folder)
 	# Streets may have changed since, or be gone.

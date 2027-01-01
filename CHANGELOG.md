@@ -1,5 +1,9 @@
 # Change log
 
+## Dashboard after loading a trip · 1 January 2027
+
+Went into Atum World. Restoring a ride can reopen its car, which frees the old screen and its children at the end of the frame. The starter now gives a replacement screen its own dashboard. The starter trial checks the parent immediately after restore. It passed on foot and at the wheel, followed by both measured views without script errors.
+
 ## Repeatable border planting · 1 January 2027
 
 Went into Atum World. `borders.make` retains the full precision and 32-bit indices of the shipped street grove. Other meshes keep their compact encoding. `tests/planted_borders.py` reproduced all six meshes byte for byte, including the original palm crowns. No assets changed.
