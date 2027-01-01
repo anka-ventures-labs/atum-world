@@ -58,9 +58,9 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | open |
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | building |
 | 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | open |
-| 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | open |
+| 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | building |
 | 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | open |
-| 26 | Ground under shoes from any mesh | Wanderlust `godot/footing.gd` | | Wanderlust | open |
+| 26 | Ground under shoes from any mesh | Wanderlust `godot/footing.gd` | | Wanderlust | building |
 
 ## Places as packages
 
