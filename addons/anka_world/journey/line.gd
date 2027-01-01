@@ -309,6 +309,10 @@ func is_stop_done(stop_id: String) -> bool:
 	return bool(done_stops.get(stop_id, false))
 
 
+func is_stop_started(stop_id: String) -> bool:
+	return bool(_started_stops.get(stop_id, false))
+
+
 func is_step_lost(stop_id: String, step_id: String) -> bool:
 	return bool(lost_steps.get(stop_id + "/" + step_id, false))
 
