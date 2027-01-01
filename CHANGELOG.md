@@ -1,5 +1,9 @@
 # Change log
 
+## One triangle limit for every bike · 2 January 2027
+
+Went into Atum World. The six near bike bodies are below 90,000 triangles now, so `tests/assets.gd` no longer lists a higher ceiling for each of them.
+
 ## Walls keep the program that a place gave them · 1 January 2027
 
 Went into Atum World. An earlier step of this batch gave panes and far strips another shader when the room pictures were read. A place that writes its own lines into the front shaders (by extending `fronts.gd` and setting them in `_tables()`) lost all of them on those walls without a warning, and the programs were compiled twice. The renderer now decides inside the shader, so no program changes after `setup()`. A test of such a place and pictures of its shops by day and night show it.

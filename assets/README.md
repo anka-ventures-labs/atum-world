@@ -81,16 +81,7 @@ hash, and `environment/scanned.gd` makes the material.
 
 A new bike body can have at most 90,000 triangles. A new plant needs fewer than 13,000 near and fewer than 1,500 in the middle distance. The audit counts triangles in the loaded meshes and checks the plant counts against the book assembled from the base and border recipes.
 
-These shipped files have individual ceilings. A new file, even one with the same name in another folder, gets the general limits. The six close bike bodies still need lighter exports that preserve their fitted panels and running gear. The traffic copies have separate checks.
-
-| Bike body under `assets/bikes/` | Ceiling |
-| --- | ---: |
-| `honda_vision/body.glb.bin` | 113,098 |
-| `honda_wave_alpha/body.glb.bin` | 104,670 |
-| `vinfast_evo_grand/body.glb.bin` | 90,125 |
-| `vinfast_klara_s/body.glb.bin` | 100,776 |
-| `vinfast_theon_s/body.glb.bin` | 100,208 |
-| `vinfast_vento_s/body.glb.bin` | 97,211 |
+The palms in the table below have ceilings of their own. A new file, even one with the same name in another folder, gets the general limits. The traffic copies of bikes have separate checks.
 
 The [street grove](plants/street/README.md) records the cost of the flared stems, scar rings and young palm. Keep those measured details and the existing crowns when reducing the meshes.
 
