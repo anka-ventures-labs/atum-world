@@ -1,5 +1,9 @@
 # Change log
 
+## Two distant cars and the door reflection trial · 1 January 2027
+
+Went into Atum World. Repacked the two affected `plain` files with `far.rows(packed=True)` and `pack.glb`. The writer removed 29 collapsed or sub-threshold triangles on the Defender and one on the Wrangler. Every remaining triangle kept its corner positions, normals and colours. The audit passed on 110 meshes and 118 tyres. The door trial now compares nearest and fitted normals on the same reduced mesh with the original reflection, shade and face limits.
+
 ## Dashboard after loading a trip · 1 January 2027
 
 Went into Atum World. Restoring a ride can reopen its car, which frees the old screen and its children at the end of the frame. The starter now gives a replacement screen its own dashboard. The starter trial checks the parent immediately after restore. It passed on foot and at the wheel, followed by both measured views without script errors.
