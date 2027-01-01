@@ -97,6 +97,50 @@ func bars() -> void:
 	print("BARS ", middles.size(), " steel triangles ", steel[Mesh.ARRAY_INDEX].size() / 3)
 
 
+## The same for the leaves of a gate, with and without a crown.
+func leaves() -> void:
+	for how: Dictionary in [{"gate": {"crest": 0.22, "high": 1.85, "swing": 0.0, "bars": 0.13}}, {"gate": {"leaf": "bars"}}]:
+		var row := {"main": true, "post": 0.42, "wide": 3.2}
+		var p := Grounds.look(how)
+		var whole := Grounds.gate(how, row).surface_get_arrays(0)
+		var rest := Grounds.gate(how, row, false).surface_get_arrays(0)
+		var steel := Grounds.leaf_bars(how, row.wide).surface_get_arrays(0)
+		check(whole[Mesh.ARRAY_INDEX].size() == rest[Mesh.ARRAY_INDEX].size() + 2 * steel[Mesh.ARRAY_INDEX].size(), "Gate and bars are the whole gate")
+		# Each corner of a leaf stands where the whole gate has one. The arc has five sides and is turned round on one of the two, hence a centimetre.
+		var there := {}
+		for at: Vector3 in whole[Mesh.ARRAY_VERTEX]: there[at.snappedf(0.01)] = true
+		var near := func(at: Vector3) -> bool:
+			for x in [-0.01, 0.0, 0.01]: for y in [-0.01, 0.0, 0.01]: for z in [-0.01, 0.0, 0.01]: if there.has((at + Vector3(x, y, z)).snappedf(0.01)): return true
+			return false
+		var hung := Grounds.leaves(p, row)
+		check(hung.size() == 2, "Two leaves")
+		for pose in hung:
+			var lost := 0
+			for at: Vector3 in steel[Mesh.ARRAY_VERTEX]: if not near.call(pose * at): lost += 1
+			check(lost == 0, "Leaves hang where they did: %d corners do not" % lost)
+		var middles := {}
+		var top := 0.0
+		for i in steel[Mesh.ARRAY_VERTEX].size():
+			var told: Vector2 = steel[Mesh.ARRAY_TEX_UV2][i]
+			if told.y < 0.03: middles[snappedf(told.x, 0.001)] = true
+			top = maxf(top, steel[Mesh.ARRAY_VERTEX][i].y)
+		var pane := Grounds.pane_of_leaf(how, row.wide).surface_get_arrays(0)
+		var each: Vector2 = pane[Mesh.ARRAY_TEX_UV2][0]
+		var own: PackedFloat32Array = pane[Mesh.ARRAY_CUSTOM0]
+		var more: PackedFloat32Array = pane[Mesh.ARRAY_CUSTOM1]
+		# As bars_far.gdshader counts them.
+		var seen := 0
+		for k in roundi(own[3] * 2.0 / each.x):
+			var x := (k + 0.5) * each.x - own[3]
+			if absf(x) >= more[2]: continue
+			seen += 1
+			check(middles.has(snappedf(x, 0.001)) or middles.has(snappedf(x - 0.0005, 0.001)) or middles.has(snappedf(x + 0.0005, 0.001)), "The pane has a bar where the steel one is")
+		check(seen == middles.size(), "As many bars: %d and %d" % [seen, middles.size()])
+		check(absf(own[2] + more[1] - top) < 0.03, "Its free end is as high")
+		print("LEAF ", seen, " steel triangles ", steel[Mesh.ARRAY_INDEX].size() / 3)
+	check(Grounds.leaves(Grounds.look({"gate": {"leaf": "lattice"}}), {"wide": 8.0}).is_empty(), "A sliding gate has no leaves")
+
+
 func neighbours() -> void:
 	var grounds := Grounds.new()
 	var ware := StandardMaterial3D.new()
@@ -123,5 +167,6 @@ func _initialize() -> void:
 	house(1.25)
 	neighbours()
 	bars()
+	leaves()
 	if not failed: print("GARDEN FURNITURE OK")
 	quit(1 if failed else 0)
