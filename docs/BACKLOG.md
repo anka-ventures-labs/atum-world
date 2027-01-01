@@ -60,7 +60,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | here, off until a game asks. Nobody has listened to it |
 | 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | open |
 | 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | building |
-| 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | building |
+| 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | here: `tools/streets/furniture.py`, `streets/furniture.gd`, rules for Vietnam, the United States and the United Kingdom. Tried on invented towns only, not on a real map |
 | 26 | Ground under shoes from any mesh | Wanderlust `godot/footing.gd` | | Wanderlust | building |
 
 ## Places as packages

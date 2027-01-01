@@ -1,5 +1,14 @@
 # Change log
 
+## Signs on the line of a road · 2 January 2027
+
+Read while merging `tools/streets/furniture.py`. Each was seen failing first (`tests/street_furniture.py`):
+
+- Maps put STOP, GIVE WAY and speed on the line of the road, where both directions are as near. The sign went to either, so it
+  could turn its back on the drivers it is for. Now `direction` decides, and without it the nearest end of a lane.
+- A junction that the map has signed got a derived GIVE WAY beside it, and a street with a mapped limit a second one.
+- Each try of a spot counted as a dropped thing, also when the next spot was free. Now one thing is dropped once or not at all.
+
 ## The camera after a scene and after a slow picture · 2 January 2027
 
 Read while merging `camera/view.gd`, each seen failing before it was mended (`tests/anka_camera.gd`, 111 checks):
@@ -106,6 +115,15 @@ The gesture table moved beside wrists, with the previous path inheriting it. The
 Checked headlessly in `tests/anka_camera.gd` (96 checks, wired into `tests/run.sh`) across two unlike invented settings — a narrow walled street with 1v1/1v3 swordfights, corner aiming, stairs, bystanders and a `Cinema.talk` conversation; and an open coast with hills, rider, car, moving ferry deck and custom `"lookout"` mode — alongside `tests/anka_craft.gd`, `tests/anka_staging.gd`, `tests/anka_scenes.gd`, `tests/anka_keys.gd` and `tests/circles.py`. All 14 hand-injected faults failed (straight-line cinema return, hard pitch clamp, instant distance cut, disabled aim near-wall clearance, disabled fight framing, inverted turn lead, auto-turn overriding manual input, ignored `fov_scale`, ignored `sway_scale`, disabled wall-grace pull-in, disabled bystander exclusion, disabled moving-deck compensation, Euler lerp frame-rate drift, and face light enabled by default). Headless cost on the shared Linux host (4 alternating turns × 600 steps at 60 Hz): baseline `shoulder.eye()` `135–197 µs/frame` vs `view.step()` walk `274–595 µs/frame` and 1v3 crowded fight `515–1,058 µs/frame`. **Unproven:** nobody has watched it in rendered motion or tested mouse/stick/touch feel on real hardware.
 
 Stays in *Veil* and *Novino*: *Veil*'s rifle/scope/first-person arms glue, screen-space shockwave shader pass, takedown closeup, title overlook and `veil_part` prop parting; *Novino*'s player wardrobe/actor dressing and shadow-only mesh wiring. Once switched, *Veil* can delete the third-person follow, brawl framing, riding pullback, shoulder aiming, standalone talk, input turn/invert/comfort plumbing and `_night_fill` from `game/player/view.gd` and `people/v25/camera.gd`; *Novino* can delete `game/place/faces.gd` and replace its `Shoulder` camera plumbing in `game/place/shoulder.gd` with `camera/view.gd`.
+## Street furniture and road signs for any country · 2 January 2027
+
+Moved general street-furniture placement, procedural sign atlas rendering and runtime MultiMesh drawing from *Wanderlust* (`feat/ocean-park`, `6834201bf4`) into Atum World with country rules as data:
+
+- `addons/anka_world/streets/furniture_standards/{vn,us,gb}.json`: data-driven country rule files for Vietnam (QCVN 41:2024/BGTVT, right-hand, km/h), the United States (FHWA MUTCD 11th Edition, right-hand, mph) and the United Kingdom (TSRGD 2016 / DfT Traffic Signs Manual, left-hand, mph), each number tagged `published`, `estimated` or `stand-in` with its source.
+- `tools/streets/signs.py` and `tools/streets/furniture.py`: reads OSM/Overture `map.osm` plus built `town.json`/`network.json`/`levels.bin`/`walls.bin`, places mapped furniture (`"source": "map"`), derives missing rule-mandated items (`"source": "derived"`: minor-junction give-way/stop, post-junction speed limits, one-way exit no-entry, crossing signs, street nameplates, bus stop poles/plaques, street lighting, hydrants, benches, bins, drainage), enforces clear lanes (`envelope.Way`), crossings/ramps, driveways, doors, minimum pedestrian width, no overlaps and unobstructed driver sightlines, counts and names every drop, and packs procedural signs into one lossless WebP atlas (`signs.bin`) using bundled SIL OFL 1.1 fonts (`assets/finish/common/fonts/`) or stroke-letter fallback.
+- `addons/anka_world/streets/furniture.gd` (with `Kit.hydrant`, LHT `arm_side` on `Kit.signal_post`, style-aware `Kit.post`, and `Spread.lay` `from_dist`/`block_side`/`slot_map`): one near mesh and one low-poly far silhouette mesh per kind in block MultiMeshes, single sign atlas (`plate.gdshader`), night lamp pools (`lamps.gd`), exact `footing` solids matching drawn obstacles, and opt-in breakaway knock-over via existing `roadside/furniture.gd` and `blow.gd`.
+- Tested in `tests/street_furniture.py` and `tests/anka_street_furniture.gd` (wired into `tests/run.sh`, plus `tests/circles.py`) on a dense right-hand old quarter (`vn`) and a wide left-hand boulevard with driveways (`gb`), plus `us` sign rules and 9 hand-injected faults seen failing. Verified visually in Metal Forward+ at walking height by day across VN, GB and US (catching and fixing an `oswald` `.notdef` ASCII subset bug and `GIVE WAY` inverted-triangle text margin). Cost on an invented 4x4 town (529 items, 84 signs, Apple M2): build `697–807 ms`, `+65` draw calls (`111 -> 176`), `+1.5–1.9 MB` VRAM, `+3.2–3.6 MB` static RAM.
+- Stays in places (*Wanderlust* / *Novino*): bespoke site hoardings, tower cranes, bus depots, beach huts/loungers and sports-court layouts until a second place shares them.
 
 ## Somebody who is hit may face -Z · 2 January 2027
 
