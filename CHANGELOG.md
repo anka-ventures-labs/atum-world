@@ -15,6 +15,15 @@ Measured in *Novino* on an M2 in a street of villas, walls alone, 2560 by 1440 a
 **Blind walls have rain pipes and the caps of kitchen fans.** `fronts.fitted = true` before `setup()`, and with `carved`: some columns of wall without windows get a pipe on its collars, others a cap in each storey with the run it leaves. Both are drawn in the wall's shader with the shadow the sun gives them, and cost no mesh. Without it, no word of them is in any program (`ANKA_FITTED`).
 
 Went into Atum World: all of it, off until a place asks. `tests/anka_fronts.gd` counts the triangles of each slot with and without, asks every strip for its program, and every part whether it hears what the walls are told.
+## Bodies of towns and cars made beside the game · 1 January 2027
+
+**A block of a town that comes in no longer holds its picture.** `solid.gd` asked each new mesh for its triangles, which means to ask the graphics card, and that answers when it is through with the work it has. In a running game this took 20 to 40 ms a block, and sorting the triangles for Jolt 7 to 17 more. With an idle card it is a millisecond, so no test without a game around it ever showed it. `town.gd` now brings the triangles of joined blocks along from the thread that reads them, and the new `sorter.gd` has Jolt sort them on another thread. The town's share of a picture with a new block went from 29 to 36 ms to 1 to 2 ms, and `fill()` from 2.5 to 1.3 s.
+
+**The first car of a kind no longer does either.** It took 50 to 60 ms, 40 of them to ask the card for some fifty small parts. `hulls.prepare(folders)` reads all kinds from their files beside the game. A car within 8 m of the eye does not wait for that: it is read at once, so nobody walks or drives through one. Without `prepare()` everything is as before.
+
+**What a game may have to know:** the body of a joined block comes into the world a few pictures after the block, one in each picture, the oldest first. `solid.whole()` says whether all are there, and `solid.finish()` waits for them. Kerbs of joined blocks had two bodies, one more from the copy that throws their shadow, and have one now. Towns that do not join their sections get their bodies at once, as before.
+
+New: `town.fill_near(at, metres)` and a second argument for `ahead()`, for a jump that has nothing to hide behind. Measured in a game with 27 kinds of cars and blocks of 256 m, on an M2. `tests/anka_bodies.gd` holds prepared bodies against those made at once, corner by corner, lets blocks and cars go while a thread is at work, and fails on the code before.
 
 ## Walking around fixed objects · 1 January 2027
 
