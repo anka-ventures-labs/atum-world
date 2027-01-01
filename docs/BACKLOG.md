@@ -19,6 +19,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | --- | --- | --- | --- | --- | --- |
 | 1 | One engine again: `integrate/ocean-park` into `main` | both | Its later commits in small merges | all | building, waits for Novino's test fixes |
 | 2 | Story shell, small parts: what can be done here, marks at the edge of the screen, languages, lesson card | Novino `game/place/spots.gd`, `marks.gd`, `loc.gd`. Wanderlust `story/lesson.gd` | A font with Vietnamese and other letters in `look.gd` | Novino | building |
+| 2a | The arrow for a goal behind the player stays on one side | Novino `marks.gd`, six lines, not public yet | | Novino | open, Novino sends the commit |
 | 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | building |
 
 ## A story game from a command
@@ -50,8 +51,9 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
-| 19 | Lakes and wet streets that mirror | Novino `water`, `shore`, `mirror`, `skyline` | Goes into `lagoon/` and `paving/`, as settings. Novino now changes our shaders by replacing text at run time, which breaks without a word when a line moves | Novino | open, after its lane on walls and night |
+| 19 | Lakes and wet streets that mirror | Novino `water`, `shore`, `mirror`, `skyline` | Goes into `lagoon/` and `paving/`, as settings. Novino now changes our shaders by replacing text at run time (`mirror`, `shade`, `turf`, `shops`). When a line moves it warns and falls back to the plain look | Novino | open, after its lane on walls and night |
 | 20 | Evening light of a city, shade in narrow streets, lamp halos, beams, spray, lawns | Novino `rig`, `air`, `shade`, `halo`, `beams`, `spray`, `turf` | Same | Novino | open, same |
+| 20a | Shop windows and walls seen from afar | Novino `shops.gd`, `walls.gd`, which extends `fronts.gd` | Settings of `fronts/` instead of changed shader text | Novino | open, same |
 | 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | open |
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | open |
 | 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | open |
