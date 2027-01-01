@@ -1,5 +1,9 @@
 # Change log
 
+## Door fixture in the full vehicle suite · 1 January 2027
+
+Went into Atum World. The earlier panel fixture also calls its points `cloud`. Qualifying the sampling function as `wrap.cloud` keeps both cases independent. The complete vehicle tools script passed, including traced lighting and door reflections.
+
 ## Walking over a busy stream · 1 January 2027
 
 Went into Atum World. The starter stream test now holds the key for 60 delivered pictures at the host's 30 fps, with the existing bounded wait. A busy host had advanced the walker just 5 cm during a two-second wall-clock delay. The stream trial passed with its original distance and clock checks.

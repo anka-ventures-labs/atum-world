@@ -16,7 +16,7 @@ from scipy import interpolate, ndimage
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 from vehicles import blend, carve, crease, pack, panels, photos, shapes, skim, tuck, upholstery, wheels
 from vehicles import far as light_copy
-from vehicles.wrap import cloud
+from vehicles import wrap
 from vehicles.sheet import Sheet
 
 from made import ball as ball_of
@@ -697,7 +697,7 @@ v_, n_ = v_.astype(np.float32), n_.astype(np.float32)
 door = [("body", "paint", v_, n_, f_.astype(np.uint32), (1 - 0.9 * deep).astype(np.float32))]
 cell = 0.004
 seen = np.ones(len(f_))
-points = cloud(door, [seen], 0, cell * 0.5)
+points = wrap.cloud(door, [seen], 0, cell * 0.5)
 # One visible paint surface. Compare the nearest normal and the fitted one on the very same reduced faces.
 v2, n2, f2, kind, _ = light_copy.reduce(v_, n_, f_, np.zeros(len(f_), int), seen, np.ones(1), np.array([light_copy.MIRROR["car"]["far"]]), 300)
 v2, n2, f2, kind = light_copy.corners(v2, n2, f2, kind, points, cell)
