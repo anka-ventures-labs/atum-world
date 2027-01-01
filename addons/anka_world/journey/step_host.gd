@@ -101,6 +101,22 @@ func clear() -> void:
 	ticked.emit()
 
 
+## Ends any active run and releases registered handlers and host callables to break closure cycles on teardown.
+func dispose() -> void:
+	clear()
+	handlers.clear()
+	position = Callable()
+	resolve_point = Callable()
+	converse = Callable()
+	show_bark = Callable()
+	bark_busy = Callable()
+	reading_time = Callable()
+	on_clear = Callable()
+	on_resume = Callable()
+	line = null
+	spots = null
+
+
 ## Starts one run explicitly (outside or alongside `line`), clearing any previous run first.
 func start(key: String, handler := Callable(), stop := {}, step := {}) -> int:
 	clear()
@@ -182,7 +198,7 @@ func later(run: int) -> bool:
 func rest(run: int, seconds: float) -> bool:
 	if run != _run:
 		return false
-	while seconds > 0.0:
+	while seconds > 1e-5:
 		await ticked
 		if run != _run:
 			return false
@@ -317,7 +333,7 @@ func resume(stop_ids := []) -> Array:
 			var sw = s.get("when", [])
 			if sw is Array and not sw.is_empty() and not line.holds(sw):
 				continue
-			var has_progress := sid == cur_id or line.is_stop_started(sid)
+			var has_progress: bool = sid == cur_id or bool(line.is_stop_started(sid))
 			if not has_progress:
 				for st in s.get("steps", []):
 					if st is Dictionary and st.has("id") and line.is_step_over(sid, str(st.id)):
