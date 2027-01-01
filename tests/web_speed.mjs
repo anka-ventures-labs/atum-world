@@ -43,6 +43,10 @@ const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.
   // Any other path does with null what Godot does: the file is emptied, and stays.
   write('user/save', null)
   assert.equal(files['user/save'].contents.length, 0)
+  // A disk-backed shelf object (shelf.js) mounts through atumMount instead of writing bytes into MEMFS.
+  let mounted = null
+  write('index.pck', { atumMount(fsArg, p) { mounted = [fsArg === FS, p] } })
+  assert.deepEqual(mounted, [true, 'index.pck'])
   assert.equal(own(own(godot, ['a']), ['a']), own(godot, ['a']), 'turned twice')
   assert.equal(own(own(`before;${godot};after`, ['a']), ['b'], /x/), own(`before;${godot};after`, ['b'], /x/), 'other files did not count')
   assert.ok(owned(own(godot, ['a'])) && !owned(godot))

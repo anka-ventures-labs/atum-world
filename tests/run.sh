@@ -184,6 +184,7 @@ if command -v node >/dev/null; then
   node tests/stream.mjs
   node tests/page.mjs
   node tests/web_speed.mjs
+  node tests/web_phone.mjs
 fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_scripts.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"

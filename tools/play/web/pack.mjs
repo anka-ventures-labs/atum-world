@@ -1,15 +1,21 @@
-// node pack.mjs FOLDER: lays a Brotli copy (.br) beside every file of a page that gets smaller by it, for serve.mjs or any server that knows them. Files that have not changed keep theirs.
-// The game itself is cut into pieces before that, and pieces.js tells steady.js which: over a line that breaks a file of a hundred megabytes never arrives.
+// node pack.mjs FOLDER [--mobile] [--volumes FILE] [--lighten] [--no-lighten] [--lean]
+// Cuts packs into BOM-safe pieces (16 MiB desktop, 1 MiB --mobile), optionally splits
+// chapter volumes and lightens mobile textures (regions.mjs / lighten.mjs), patches
+// Godot 4.7.2's index.js (own.mjs, heap.mjs, trackFailures, connectAudio), prepends
+// bridge.js to the audio worklet, and incrementally writes Brotli (.br) copies.
 import { readdirSync, readFileSync, statSync, utimesSync, writeFileSync, rmSync, existsSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { brotliCompress, constants as z } from 'node:zlib'
 import { promisify } from 'node:util'
 import { own, owned } from './own.mjs'
 import { NEW_HEAP_STEP, patchHeap } from './heap.mjs'
+import { blocks, loadConfig, volumes as splitVolumes } from './regions.mjs'
 
 const squeeze = promisify(brotliCompress)
 export const LARGE = 16 << 20
+export const MOBILE_CHUNK = 1 << 20
 
 const PROGRESS = '\n\t\t\t\tonloadprogress(reader, controller).then('
 const PROGRESS_FIXED = '\n\t\t\t\treturn onloadprogress(reader, controller).then('
@@ -61,9 +67,54 @@ export function patchEngine(js, { names = ['index.pck', 'boot.pck'], temporary =
   return js
 }
 
-export async function pack(folder, { chunk = LARGE, temporary = null } = {}) {
+function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }
+
+async function writeVolumePieces(folder, file, volume, startChunk) {
+  const esc = escapeRe(`${volume.id}.pck`)
+  for (const f of readdirSync(folder)) if (new RegExp(`^${esc}\\.\\d+(\\.br)?$`).test(f)) rmSync(join(folder, f))
+  for (let chunk = startChunk; chunk >= 4096; chunk -= 4096) {
+    const pieces = []
+    let again = false
+    for await (const buf of blocks(file, volume, chunk)) {
+      if (hasBom(buf)) { again = true; break }
+      const name = `${volume.id}.pck.${String(pieces.length).padStart(2, '0')}`
+      writeFileSync(join(folder, name), buf)
+      pieces.push([name, buf.length])
+    }
+    if (!again) return pieces
+    for (const [name] of pieces) rmSync(join(folder, name), { force: true })
+  }
+  throw new Error(`Could not find a BOM-free piece size for ${volume.id}.pck`)
+}
+
+export async function pack(folder, options = {}) {
+  const mobile = !!options.mobile
+  const lean = !!options.lean
+  const chunk = options.chunk ?? (mobile ? MOBILE_CHUNK : LARGE)
+  const loaded = options.volumesConfig ? loadConfig(options.volumesConfig) : null
+  const config = options.config ?? loaded?.config ?? null
+  const baseDir = options.baseDir ?? loaded?.baseDir ?? process.cwd()
+  const lightenOpt = options.lighten !== undefined ? options.lighten : (mobile ? (config?.lighten ?? true) : false)
   const list = {}
-  for (const name of ['index.pck', 'boot.pck']) {
+  const volumeMap = {}
+
+  const indexPath = join(folder, 'index.pck')
+  const useRegions = existsSync(indexPath) && (config || options.classify || lightenOpt)
+  if (useRegions) {
+    const size = statSync(indexPath).size
+    const file = await open(indexPath)
+    try {
+      const vols = await splitVolumes(file, size, { config, classify: options.classify, lighten: lightenOpt, baseDir })
+      for (const vol of vols) {
+        const pieces = await writeVolumePieces(folder, file, vol, chunk)
+        if (vol.id === 'index') list['index.pck'] = pieces
+        else volumeMap[vol.id] = pieces
+      }
+    } finally { await file.close() }
+    rmSync(indexPath)
+  }
+
+  for (const name of (useRegions ? ['boot.pck'] : ['index.pck', 'boot.pck'])) {
     const esc = name.replace('.', '\\.')
     if (existsSync(join(folder, name))) {
       for (const f of readdirSync(folder)) if (new RegExp(`^${esc}\\.\\d+(\\.br)?$`).test(f)) rmSync(join(folder, f))
@@ -77,6 +128,11 @@ export async function pack(folder, { chunk = LARGE, temporary = null } = {}) {
     const cut = readdirSync(folder).filter((f) => new RegExp(`^${esc}\\.\\d+$`).test(f)).sort()
     if (cut.length) list[name] = cut.map((f) => [f, statSync(join(folder, f)).size])
   }
+
+  const volumeIds = Object.keys(volumeMap)
+  const volPrefix = config?.volumePrefix ?? options.volumePrefix ?? '/tmp/atum-'
+  const temporary = options.temporary ?? (volumeIds.length || config ? new RegExp(`^${escapeRe(volPrefix)}[\\w-]+\\.pck$`) : null)
+
   // Patch Godot's engine wrapper once; leave unchanged files untouched so .br mtimes hold.
   const engine = join(folder, 'index.js')
   if (existsSync(engine)) {
@@ -91,7 +147,10 @@ export async function pack(folder, { chunk = LARGE, temporary = null } = {}) {
     if (!existing.startsWith(bridge)) writeFileSync(player, bridge + existing)
   }
   for (const f of ['index.wasm', 'programs.json']) if (existsSync(join(folder, f))) list[f] = [[f, statSync(join(folder, f)).size]]
-  writeFileSync(join(folder, 'pieces.js'), `window.atumPieces = ${JSON.stringify(list)}\n`)
+  const piecesLines = [`window.atumPieces = ${JSON.stringify(list)}`]
+  if (volumeIds.length) piecesLines.push(`window.atumVolumes = ${JSON.stringify(volumeMap)}`)
+  writeFileSync(join(folder, 'pieces.js'), piecesLines.join('\n') + '\n')
+
   const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
   for (const f of files) if (f.endsWith('.br') && !existsSync(f.slice(0, -3))) rmSync(f)
   let plain = 0, packed = 0
@@ -100,24 +159,43 @@ export async function pack(folder, { chunk = LARGE, temporary = null } = {}) {
     plain += size
     const to = file + '.br'
     if (!existsSync(to) || statSync(to).mtimeMs !== mtime.getTime()) {
-      // Nine is within some hundredths of the best and thirty times as fast.
-      const out = await squeeze(readFileSync(file), { params: { [z.BROTLI_PARAM_QUALITY]: 9, [z.BROTLI_PARAM_LGWIN]: 24, [z.BROTLI_PARAM_SIZE_HINT]: size } })
+      // Nine for scripts/WASM, five for large binary pieces when --mobile.
+      const isText = file.endsWith('.js') || file.endsWith('.html') || file.endsWith('.json')
+      const highRatio = !mobile || isText || file.endsWith('.wasm')
+      const out = await squeeze(readFileSync(file), {
+        params: {
+          [z.BROTLI_PARAM_QUALITY]: highRatio ? 9 : 5,
+          [z.BROTLI_PARAM_LGWIN]: 24,
+          [z.BROTLI_PARAM_SIZE_HINT]: size,
+          ...(isText ? { [z.BROTLI_PARAM_MODE]: z.BROTLI_MODE_TEXT } : {}),
+        },
+      })
       writeFileSync(to, out)
       utimesSync(to, mtime, mtime)
     }
     const less = statSync(to).size
     packed += Math.min(size, less)
+    if (lean && !file.endsWith('index.html')) rmSync(file)
     return [file.slice(folder.length + 1), less]
   }
   const todo = files.filter((f) => !f.endsWith('.br'))
   const rows = []
   await Promise.all([0, 1, 2].map(async () => { while (todo.length) rows.push(await one(todo.pop())) }))
   const first = rows.filter(([name]) => !name.startsWith('parts/')).reduce((a, [, n]) => a + n, 0)
-  return { list, plain, packed, first }
+  return { list, volumes: volumeMap, plain, packed, first }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const folder = process.argv[2]
-  const { plain, packed, first } = await pack(folder)
+  const args = process.argv.slice(2)
+  const folder = args.find((a) => !a.startsWith('--'))
+  const opt = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null)
+  const mobile = args.includes('--mobile')
+  const lighten = args.includes('--no-lighten') ? false : args.includes('--lighten') ? true : undefined
+  const { plain, packed, first } = await pack(folder, {
+    mobile,
+    lean: args.includes('--lean'),
+    volumesConfig: opt('--volumes'),
+    lighten,
+  })
   console.log(`${(plain / 1e6).toFixed(0)} MB travel as ${(packed / 1e6).toFixed(0)}: ${(first / 1e6).toFixed(0)} before the game begins, the rest on the way`)
 }
