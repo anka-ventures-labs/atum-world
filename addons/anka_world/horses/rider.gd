@@ -20,13 +20,13 @@ const DOWN := 0.95
 const ANKLE := Vector3(0, 0.105, 0.075)
 const FIST := 0.085
 ## Fraction of k over which person.seat weight `w` ramps 0 -> 1 on mount (and 1 -> 0 on dismount).
-const BLEND := 0.22
+const BLEND := 0.28
 
 ## Getting on from the near side (`side` -1 left, +1 right).
 ## [k, hip, turn toward horse, lean, near foot, far foot, near hand, far hand].
 ## "S" stirrup ankle, "R" rein wrist, "C" saddle hip, "g<y>" height above ground.
 const KEYS := [
-	[0.00, [0.62, "g0.94", 0.06], 0.95, 0.05, [0.56, "g0.1", -0.12], [0.72, "g0.1", 0.18], [0.12, 0.13, -0.34], [0.14, 0.10, 0.20]],
+	[0.00, [0.62, "g0.94", 0.06], 0.95, 0.05, [0.56, "g0.1", -0.12], [0.72, "g0.1", 0.18], [0.46, "g0.82", -0.10], [0.52, "g0.82", 0.22]],
 	[0.20, [0.56, "g0.88", 0.08], 1.05, 0.28, "S", [0.68, "g0.1", 0.24], [0.06, 0.15, -0.34], [0.08, 0.12, 0.20]],
 	[0.44, [0.40, -0.10, 0.04], 0.95, 0.62, "S", [0.62, -0.72, 0.42], [0.04, 0.15, -0.34], [0.06, 0.12, 0.18]],
 	[0.66, [0.21, 0.24, -0.02], 0.42, 0.72, "S", [0.10, 0.16, 0.66], [0.04, 0.15, -0.34], [0.02, 0.12, 0.06]],
@@ -270,7 +270,7 @@ static func sit(h: Node3D, o := {}) -> Dictionary:
 	var low: float = maxf(float(o.get("low", 0.0)), fast * 0.75)
 	var hip := seat.origin + flat * Vector3(0, 0.055 * fast, 0.045 - 0.09 * fast)
 	var slope_pitch := asin(clampf(-b.z.y, -0.6, 0.6))
-	var lean := 0.05 + 0.12 * smoothstep(2.0, 6.0, speed) + 0.60 * low + maxf(0.0, slope_pitch) * 0.7 + minf(0.0, slope_pitch) * 0.6
+	var lean := maxf(0.05, 0.05 + 0.12 * smoothstep(2.0, 6.0, speed) + 0.60 * low + maxf(0.0, slope_pitch) * 0.7 + minf(0.0, slope_pitch) * 0.35)
 	var bank := clampf(euler.z * 0.65, -0.25, 0.25)
 	var out := {
 		"hip": hip,

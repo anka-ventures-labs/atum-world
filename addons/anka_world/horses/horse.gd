@@ -54,6 +54,8 @@ var floor_at := Callable()
 var ground_mask := 1
 ## Optional func(foot: int, at: Vector3, hard: float) called whenever a hoof lands (e.g. audio/bank.gd wrapper).
 var on_hoof := Callable()
+## Set false when a host (such as Mount) drives step(dt) manually so _process() never double-steps.
+var auto_step := true
 
 static var _stock := {}
 
@@ -100,6 +102,7 @@ var _tail_v := PackedVector2Array()
 var _was_velocity := Vector3.ZERO
 var _was_yaw := 0.0
 var _here := Transform3D.IDENTITY
+var _last_origin := Vector3.INF
 var _blink := 0.0
 var _next_blink := 2.0
 var _glance := Vector2.ZERO
@@ -177,6 +180,18 @@ func step(dt: float) -> void:
 
 func skeleton() -> Skeleton3D: return _bones
 func fallen() -> bool: return _fallen
+
+
+## Re-grounds all four hooves and clears slope/height smoothing after a teleport.
+func reset_feet() -> void:
+	_slope = 0.0
+	_raised = 0.0
+	_last_origin = Vector3.INF
+	for leg in _legs:
+		leg.began = false
+		leg.down = true
+		leg.floor = 0.0
+	_place(0.001)
 
 
 func act(name_: String) -> float:
@@ -437,6 +452,7 @@ func _lips(k: float) -> float:
 static var _headless := DisplayServer.get_name() == "headless"
 
 func _process(dt: float) -> void:
+	if not auto_step: return
 	_owed += dt
 	_count += 1
 	var every: int = UNSEEN if is_inside_tree() and not _seen.is_on_screen() and not _headless else EVERY[_level]
@@ -449,6 +465,14 @@ func _place(dt: float) -> void:
 	_time += dt
 	_here = _world().orthonormalized()
 	_out = _here.affine_inverse()
+	if _last_origin.is_finite() and _here.origin.distance_to(_last_origin) > maxf(0.45, _speed * dt * 3.0 + 0.2):
+		_slope = 0.0
+		_raised = 0.0
+		for leg in _legs:
+			leg.began = false
+			leg.down = true
+			leg.floor = 0.0
+	_last_origin = _here.origin
 	if _act != "":
 		_act_time += dt
 		if _act_time >= ACTS[_act]:

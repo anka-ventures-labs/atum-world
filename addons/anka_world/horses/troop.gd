@@ -114,14 +114,19 @@ func _steer_follow(row: Dictionary, lead: Node3D, index: int) -> Vector3:
 	var abreast_slot := lead.global_position + l_right * s * ABREAST - l_fwd * (float(tier) * FILE_GAP) + l_fwd * ahead_look
 	var file_slot := lead.global_position - l_fwd * (FILE_GAP * float(index)) + l_fwd * minf(ahead_look, 2.5)
 	var aim := abreast_slot if _slot_clear(m, abreast_slot) else file_slot
-	# Separation nudge away from any other mount in the troop.
+	# Separation nudge and longitudinal yielding away from any other mount in the troop.
+	var yield_cap := float(m.top())
+	var m_fwd: Vector3 = m.forward()
 	for other_row in members:
 		var o: Node3D = other_row.mount
 		if o == m or not is_instance_valid(o): continue
 		var diff := Vector3(m.global_position.x - o.global_position.x, 0.0, m.global_position.z - o.global_position.z)
 		var dist := diff.length()
-		if dist > 0.01 and dist < CLEARANCE:
-			aim += diff.normalized() * (CLEARANCE - dist) * 1.4
+		if dist > 0.01 and dist < CLEARANCE * 1.25:
+			aim += diff.normalized() * (CLEARANCE * 1.25 - dist) * 2.4
+		var ahead := (-diff).dot(m_fwd)
+		if ahead > 0.4 and dist < 3.0 and (other_row.rank < row.rank or dist < CLEARANCE):
+			yield_cap = minf(yield_cap, maxf(0.0, float(o.speed) * clampf((dist - 1.5) / 1.5, 0.0, 1.0)))
 	var delta := Vector3(aim.x - m.global_position.x, 0.0, aim.z - m.global_position.z)
 	var dist_to_aim := delta.length()
 	if l_speed < 0.4 and dist_to_aim < 1.6:
@@ -129,7 +134,7 @@ func _steer_follow(row: Dictionary, lead: Node3D, index: int) -> Vector3:
 	var lag := (lead.global_position - m.global_position).dot(l_fwd)
 	var want_v := l_speed + clampf(lag * 1.2 + maxf(0.0, dist_to_aim - 2.2) * 0.6, -3.5, 5.0)
 	if dist_to_aim < 1.5 and lag < -0.5: want_v = minf(want_v, l_speed * 0.5)
-	want_v = clampf(want_v, 0.0, float(m.top()))
+	want_v = clampf(want_v, 0.0, yield_cap)
 	return _to_inputs(m, aim, want_v)
 
 

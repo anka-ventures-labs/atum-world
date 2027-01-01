@@ -65,6 +65,8 @@ var on_hoof := Callable():
 	set(v):
 		on_hoof = v
 		if is_instance_valid(body): body.on_hoof = v
+## Optional func(reason: String) called when the mount refuses ("wall", "edge", "too_high", "no_landing").
+var on_refuse := Callable()
 ## Also query Godot 3D physics (walls and floors on wall_mask/ground_mask) when inside tree.
 var use_physics := true
 var ground_mask := 1
@@ -126,11 +128,12 @@ func setup(what := "pony", looks := 1, ground_obj: Object = null, coat_ := "", a
 	collision_mask = wall_mask
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	body = Horse.create(kind, looks, coat_, assets_dir)
-	body.set_process(false)
+	body.auto_step = false
 	body.floor_at = _hoof_floor
 	body.ground_mask = ground_mask
 	if on_hoof.is_valid(): body.on_hoof = on_hoof
 	add_child(body)
+	body.set_process(false)
 	_long = clampf(float(body.size.length) * 0.5 - THICK - 0.04, 0.35, 0.8)
 	if _pillar_shape == null:
 		_pillar_shape = CapsuleShape3D.new()
@@ -219,8 +222,10 @@ func put(at: Vector3, to: float) -> void:
 				global_position = cand
 				yaw += turn_off
 				_dress(0.001)
+				body.reset_feet()
 				return
 	_dress(0.001)
+	body.reset_feet()
 
 
 # ----------------------------------------------------------- ground & obstacles
@@ -805,6 +810,7 @@ func reset() -> void:
 			yaw = to_yaw
 			global_position = t.origin
 			_dress(0.001)
+			body.reset_feet()
 			return
 	if nearest_safe.is_valid():
 		var safe: Vector3 = nearest_safe.call(global_position)
