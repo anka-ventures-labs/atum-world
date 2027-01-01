@@ -413,7 +413,7 @@ func _show_head(i: int) -> void:
 func _take(event: InputEvent) -> bool:
 	if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag: _by_hand = true
 	elif event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion: _by_hand = false
-	if closes and event.is_pressed() and not event.is_echo():
+	if closes and event.is_pressed():
 		for row in keys.rows:
 			if row.id != closes or keys.pressed(event, row["in"][0] if row["in"] else "") != closes: continue
 			shut()

@@ -297,7 +297,7 @@ func hands(which: String) -> void:
 	one.show_section("people")
 	await frames()
 	var shown_ := one._entry().id as String
-	var next: String = one._all.people[1].id
+	var next: String = one._all.people.filter(func(row_): return row_.id != shown_)[0].id
 	move(one.part("row." + next).get_global_rect().get_center())
 	await frames()
 	check(one.focused() == "row." + next and one._entry().id == shown_, which + ": a mouse on its way changes what is shown")
@@ -484,16 +484,34 @@ func many(which: String) -> void:
 		await frames(3)
 		var over: Vector2 = window.call().get_global_rect().get_center()
 		move(over)
+		var back := 0
+		var last_: int = window.call().scroll_vertical
 		for i in 60:
 			mouse(over, true, MOUSE_BUTTON_WHEEL_DOWN)
 			mouse(over, false, MOUSE_BUTTON_WHEEL_DOWN)
 			await process_frame
+			back = maxi(back, last_ - window.call().scroll_vertical)
+			last_ = window.call().scroll_vertical
+		check(back == 0, "%s: the wheel goes down and the list up, by %d" % [of, back])
 		await frames(8)
 		check(window.call().scroll_vertical > window.call().size.y, "%s: the wheel, %d" % [of, window.call().scroll_vertical])
 		sight(one, of + ": the wheel")
 		await straight(one, of + ", the wheel")
 		check(one._chosen.people == shown_, of + ": the wheel changes what is shown")
 		check(one._list.made() <= 40, "%s: %d rows after the wheel" % [of, one._list.made()])
+		# A row that somebody holds down stays there, however far the list goes meanwhile.
+		mouse(over, true)
+		await process_frame
+		var held: Variant = one._list._hand
+		var high: int = window.call().scroll_vertical
+		window.call().scroll_vertical = high + 6000
+		await frames(4)
+		check(held != null and is_instance_valid(held) and held.is_inside_tree(), of + ": a row goes away under the finger")
+		mouse(over, false)
+		await frames(3)
+		check(not one._deep and one._list._hand == null and one._list.made() <= 40, "%s: let go again, %d rows" % [of, one._list.made()])
+		window.call().scroll_vertical = high
+		await frames(4)
 		# A finger that pulls. Godot asks whether there is a touch screen, which this makes true.
 		Input.emulate_touch_from_mouse = true
 		var from: int = window.call().scroll_vertical
@@ -515,15 +533,14 @@ func many(which: String) -> void:
 		await wait(0.3)
 		sight(one, of + ": a finger")
 		# The stick for reading moves the list where nothing else is to be read.
-		if narrow:
-			stick(JOY_AXIS_RIGHT_Y, 1.0)
-			await frames(3)
-			from = window.call().scroll_vertical
-			await wait(0.4)
-			stick(JOY_AXIS_RIGHT_Y, 0.0)
-			await frames(6)
-			check(window.call().scroll_vertical > from, "%s: the stick, from %d to %d" % [of, from, window.call().scroll_vertical])
-			sight(one, of + ": the stick")
+		stick(JOY_AXIS_RIGHT_Y, 1.0)
+		await frames(3)
+		from = window.call().scroll_vertical
+		await wait(0.4)
+		stick(JOY_AXIS_RIGHT_Y, 0.0)
+		await frames(6)
+		check(window.call().scroll_vertical > from, "%s: the stick, from %d to %d" % [of, from, window.call().scroll_vertical])
+		sight(one, of + ": the stick")
 		# In the middle of it into another language: the same place.
 		one._by_hand = false
 		one._list.reach(150).grab_focus()
