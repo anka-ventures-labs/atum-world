@@ -60,14 +60,14 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | here, off until a game asks. Nobody has listened to it |
 | 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | open |
 | 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | building |
-| 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | open |
+| 25 | Road signs, bus stops and furniture from the map, for any country | Wanderlust `hanoi/tools/furniture.py` | Rules of a country become data | Novino | building |
 | 26 | Ground under shoes from any mesh | Wanderlust `godot/footing.gd` | | Wanderlust | building |
 
 ## Places as packages
 
 | # | What | Size | State |
 | --- | --- | --- | --- |
-| 27 | `place.json` and `tools/play/place.py`: a place has its own small repository, heavy files in `store.py`, and is mounted read-only under `res://places/` | | building |
+| 27 | `place.package.json` and `tools/play/place.py`: a place has its own small repository, heavy files in `store.py`, and is mounted read-only under `res://places/`. `place.gd` lays a game's own facts over it | | here. Tried on invented places only, not on one of 190 MB |
 | 28 | Ocean Park, Hanoi | 189 MB | open, after 27. First, since two games use it. Novino pins a branch of Wanderlust for it, which must not be deleted |
 | 29 | California | 1.25 GB | open, after 28. Its geography is mixed with Wanderlust's story files |
 | 30 | Veil's three cities | 447 MB | open, after 31 |
