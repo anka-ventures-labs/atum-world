@@ -84,7 +84,7 @@ func _init(body: Node3D = null) -> void:
 func _hang(body: Node3D) -> void:
 	figure = body
 	figure.rotation.y = PI
-	add_child(figure)
+	if figure.get_parent() != self: add_child(figure)
 	_standing = figure.transform
 
 
@@ -387,11 +387,15 @@ func _sit(dt: float, ride: Dictionary) -> void:
 		var knee: Vector3 = ride.lk if i == 0 else ride.rk
 		# The sheet fits a bent leg from Idle. Other seats specify the pole directly.
 		if ride.has("leg_bend"):
-			_spin(name + "UpperLeg", Basis(Vector3.UP, atan2(knee.x, knee.z)) * Basis(Vector3.RIGHT, ride.leg_bend.x))
-			_spin(name + "LowerLeg", Basis(Vector3.RIGHT, ride.leg_bend.y))
+			var bend: Vector2 = ride.leg_bend[i] if ride.leg_bend is Array else ride.leg_bend
+			_spin(name + "UpperLeg", Basis(Vector3.UP, atan2(knee.x, knee.z)) * Basis(Vector3.RIGHT, bend.x))
+			_spin(name + "LowerLeg", Basis(Vector3.RIGHT, bend.y))
 			knee = Vector3.ZERO
-		var shoe := level * Basis(Vector3.UP, leg.side * 0.12)
-		feet._bend(leg, above, into, skeleton.global_transform, [ride.lf if i == 0 else ride.rf, shoe, shoe], knee)
+		var shoe_key := "l_shoe" if i == 0 else "r_shoe"
+		var toes_key := "l_toes" if i == 0 else "r_toes"
+		var shoe: Basis = ride[shoe_key] if ride.has(shoe_key) else level * Basis(Vector3.UP, leg.side * 0.12)
+		var toes: Basis = ride[toes_key] if ride.has(toes_key) else shoe
+		feet._bend(leg, above, into, skeleton.global_transform, [ride.lf if i == 0 else ride.rf, shoe, toes], knee)
 	_head(dt, [])
 	for i in 2:
 		var side := "left" if i == 0 else "right"
@@ -399,7 +403,9 @@ func _sit(dt: float, ride: Dictionary) -> void:
 		if ride.has("grips"):
 			var palm: Array = ride.palms[i]
 			wrists.place(side, into * (ride.grips[i] as Vector3), elbow, turn * (palm[0] as Vector3), turn * (palm[1] as Vector3))
-			wrists.shape(side, Wrists.SHAPES.cup if ride.get("passenger", false) else Wrists.SHAPES.grip)
+			var shape_spec: Variant = ride.get("hand_shape", "cup" if ride.get("passenger", false) else "grip")
+			var hand_shape: Array = Wrists.SHAPES.get(shape_spec, Wrists.SHAPES.grip) if shape_spec is String else shape_spec
+			wrists.shape(side, hand_shape)
 		else:
 			wrists.reach(side, into * (ride.L if i == 0 else ride.R), elbow)
 			wrists.shape(side, Wrists.SHAPES.fist, ride.get("fist", 0.8))

@@ -1,11 +1,14 @@
 extends Node3D
-## A two-wheeled cart or covered carriage drawn behind a Mount. Follows the
-## shafts with bounded articulation, stops at walls on walking/ground.gd or 3D
-## physics, rolls its wheels and provides a driver bench() for Rider.bench().
+## A two-wheeled cart or covered carriage drawn behind one Mount or a team of two.
+## Follows the shafts (or central pole) with bounded articulation, stops at walls on
+## walking/ground.gd or 3D physics, rolls its wheels and provides a driver bench()
+## and front_board() geometry for long reins.
 
 const KINDS := {
-	"cart": {"top": 5.0, "far": 2.55, "wide": 0.92, "bench": Vector3(0, 1.14, -0.66), "wheel_r": 0.62},
-	"carriage": {"top": 7.0, "far": 2.35, "wide": 0.86, "bench": Vector3(0, 1.36, -0.93), "wheel_r": 0.62},
+	"cart": {"top": 5.0, "far": 2.55, "wide": 0.92, "bench": Vector3(0, 1.14, -0.66), "wheel_r": 0.62,
+		"board": {"z": -1.24, "top": 1.10, "half_x": 0.62}},
+	"carriage": {"top": 7.0, "far": 2.35, "wide": 0.86, "bench": Vector3(0, 1.36, -0.93), "wheel_r": 0.62,
+		"board": {"z": -1.52, "top": 1.28, "half_x": 0.60}},
 }
 ## Maximum shaft bend angle relative to the horse, radians.
 const BENDS := 0.62
@@ -14,11 +17,19 @@ var kind := "cart"
 var yaw := 0.0
 var wall_mask := 1
 var body_layer := 16
+## Hitched mounts: one for single shafts, two [near_left, off_right] for a pair team.
+var mounts: Array[Node3D] = []
+## Lateral centre-to-centre spacing between two hitched animals (metres).
+var pair_span := 0.96
+## Optional override for front board geometry {"z", "top", "half_x"} in cart local space.
+var board := {}
 ## Optional func(at: Vector3, speed: float) for audio/bank.gd wheel creaks.
 var on_creak := Callable()
 
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _wheels: Array[Node3D] = []
+var _shafts: Array[Node3D] = []
+var _pole: Node3D
 var _rolled := 0.0
 var _creak_dist := 0.0
 var _stood_pos := Vector3.INF
@@ -53,17 +64,45 @@ func top() -> float:
 	return float(KINDS[kind].top)
 
 
-func hitch(mount: Node3D) -> void:
+## Front board (splashboard/dashboard) dimensions in cart local space: {"z", "top", "half_x"}.
+func front_board() -> Dictionary:
+	return board if not board.is_empty() else (KINDS[kind].board as Dictionary)
+
+
+## Hitches one Mount between the shafts, or a team of two abreast (`mount` on the left, `mate` on the right).
+func hitch(mount: Node3D, mate: Node3D = null) -> void:
+	unhitch(mount)
 	mount.cart = self
+	mounts = [mount]
+	if is_instance_valid(mate) and mate != mount:
+		mate.cart = self
+		mounts.append(mate)
+		var w0: float = float(mount.body.size.get("width", 0.56)) if is_instance_valid(mount.get("body")) else 0.56
+		var w1: float = float(mate.body.size.get("width", 0.56)) if is_instance_valid(mate.get("body")) else 0.56
+		pair_span = maxf(0.86, maxf(w0, w1) + 0.36)
+		_place_mate(mount, mate, 0.0)
+	_sync_rigging()
 	yaw = float(mount.yaw)
 	_stand(mount, _hip(mount) - mount.forward() * float(KINDS[kind].far))
 	_stood_pos = mount.global_position
 	_stood_yaw = float(mount.yaw)
 
 
-func unhitch(mount: Node3D) -> void:
+func unhitch(mount: Node3D = null) -> void:
+	for m in mounts:
+		if is_instance_valid(m) and m.cart == self:
+			m.cart = null
 	if is_instance_valid(mount) and mount.cart == self:
 		mount.cart = null
+	mounts.clear()
+	_sync_rigging()
+
+
+func _sync_rigging() -> void:
+	var is_pair := mounts.size() >= 2
+	for s in _shafts:
+		if is_instance_valid(s): s.visible = not is_pair
+	if is_instance_valid(_pole): _pole.visible = is_pair
 
 
 func bench() -> Transform3D:
@@ -80,6 +119,7 @@ func wheels_rolled() -> float:
 
 ## Before the horse moves: true if the cart stays clear of walls (or is already wedged and freeing itself).
 func allows(mount: Node3D, dt: float) -> bool:
+	if mounts.size() >= 2 and mount != mounts[0]: return true
 	var next := _axle(global_position, float(mount.yaw), _hip(mount) + mount.forward() * float(mount.speed) * dt)
 	next.y = global_position.y
 	return _free(mount, next) or not _free(mount, global_position)
@@ -87,6 +127,9 @@ func allows(mount: Node3D, dt: float) -> bool:
 
 ## After the horse moves: trails the axle behind the horse's hip and rolls the wheels.
 func follow(mount: Node3D, dt: float) -> void:
+	if mounts.size() >= 2 and mount != mounts[0]: return
+	if mounts.size() >= 2 and is_instance_valid(mounts[1]):
+		_place_mate(mount, mounts[1], dt)
 	var h_pos: Vector3 = mount.global_position
 	if float(mount.speed) == 0.0 and float(mount.spin) == 0.0 and not bool(mount.flying) and _stood_pos == h_pos and _stood_yaw == float(mount.yaw):
 		return
@@ -104,9 +147,29 @@ func follow(mount: Node3D, dt: float) -> void:
 			on_creak.call(global_position, absf(float(mount.speed)))
 
 
+func _place_mate(leader: Node3D, mate: Node3D, dt: float) -> void:
+	var target: Vector3 = leader.global_position + leader.side() * pair_span
+	var y: float = leader._floor(target, leader.global_position.y) if leader.has_method("_floor") else leader.global_position.y
+	if is_finite(y): target.y = y
+	mate.global_position = target
+	mate.yaw = float(leader.yaw)
+	mate.pitch = float(leader.pitch)
+	mate.speed = float(leader.speed)
+	mate.spin = float(leader.spin)
+	mate.velocity = leader.velocity
+	mate.global_basis = Basis(Vector3.UP, mate.yaw) * Basis(Vector3.RIGHT, mate.pitch)
+	if is_instance_valid(mate.get("body")):
+		mate.body.move(leader.velocity, float(leader.spin))
+		if dt > 0.0: mate.body.step(dt)
+		else: mate.body.step(0.001)
+
+
 func _hip(mount: Node3D) -> Vector3:
 	var half: float = mount.half_length() if mount.has_method("half_length") else 0.65
-	return mount.global_position - mount.forward() * (half + 0.15)
+	var origin := mount.global_position
+	if mounts.size() >= 2 and is_instance_valid(mounts[0]) and is_instance_valid(mounts[1]):
+		origin = (mounts[0].global_position + mounts[1].global_position) * 0.5
+	return origin - mount.forward() * (half + 0.15)
 
 
 func _axle(from: Vector3, ahead: float, hip: Vector3) -> Vector3:
@@ -149,12 +212,19 @@ func _build() -> void:
 	var cloth := _stain(Color("2d3a46"), 0.95)
 	var iron := _stain(Color("2a2724"), 0.6)
 	_box(Vector3(1.24, 0.09, 2.1), Vector3(0, 0.86, 0.15), wood)
+	_shafts.clear()
 	for x: float in [-0.59, 0.59]:
 		_box(Vector3(0.05, 0.42, 1.5), Vector3(x, 1.11, 0.42), lacquer if kind == "carriage" else wood)
-		_box(Vector3(0.07, 0.07, 2.9), Vector3(x * 0.86, 0.82, -1.9), wood)
+		_shafts.append(_box(Vector3(0.07, 0.07, 2.9), Vector3(x * 0.86, 0.82, -1.9), wood))
 		if kind == "carriage":
 			for z: float in [-0.32, 1.16]: _box(Vector3(0.06, 1.22, 0.06), Vector3(x, 1.5, z), wood)
 			_box(Vector3(0.03, 0.72, 1.44), Vector3(x, 1.68, 0.42), cloth)
+	# Central pole + splinter bar for a team of two (hidden for single hitch).
+	_pole = Node3D.new()
+	add_child(_pole)
+	_box(Vector3(0.08, 0.08, 3.2), Vector3(0, 0.84, -2.05), wood, _pole)
+	_box(Vector3(1.5, 0.07, 0.08), Vector3(0, 0.84, -1.10), wood, _pole)
+	_sync_rigging()
 	if kind == "carriage":
 		_box(Vector3(1.2, 1.12, 0.03), Vector3(0, 1.48, 1.17), cloth)
 		_box(Vector3(1.18, 0.95, 0.03), Vector3(0, 1.56, -0.33), cloth)
@@ -164,9 +234,13 @@ func _build() -> void:
 			slat.rotation.z = -a
 		_box(Vector3(1.1, 0.06, 0.36), Vector3(0, 1.24, -0.98), wood)
 		_box(Vector3(1.1, 0.34, 0.05), Vector3(0, 1.05, -0.82), lacquer)
+		_box(Vector3(1.16, 0.06, 0.66), Vector3(0, 0.92, -1.20), wood)
+		_box(Vector3(1.16, 0.34, 0.05), Vector3(0, 1.11, -1.52), lacquer)
 	else:
 		_box(Vector3(1.2, 0.42, 0.05), Vector3(0, 1.11, 1.17), wood)
 		_box(Vector3(1.1, 0.06, 0.36), Vector3(0, 1.02, -0.68), wood)
+		_box(Vector3(1.22, 0.06, 0.42), Vector3(0, 0.74, -1.04), wood)
+		_box(Vector3(1.22, 0.34, 0.05), Vector3(0, 0.93, -1.24), wood)
 	for x: float in [-0.76, 0.76]:
 		var wheel := Node3D.new()
 		wheel.position = Vector3(x, 0.62, 0.2)
