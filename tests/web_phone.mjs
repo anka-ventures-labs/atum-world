@@ -669,6 +669,7 @@ func _init() -> void:
     runInNewContext(bootScript.replace('$GODOT_CONFIG', cfg), ctx)
     for (let i = 0; i < 80 && !docClasses.has('playing'); i++) await new Promise((r) => setTimeout(r, 5))
     assert.ok(docClasses.has('playing'), 'shell must add playing class after ready')
+    for (const mark of ['start', 'loaded', 'ready']) assert.equal(typeof ctx.atumBoot[mark], 'number', `the phone page writes down when it was ${mark}`)
     assert.deepEqual(stages, ['init:index', 'frame', '--main-pack', 'index.pck', '--mobile', 'warmed', 'shelf:clear', 'frame', 'ready'])
     assert.equal(shelfFilled[0][0], 3, 'shelf.fill loads index + bootVolume together')
     assert.equal(shelfFilled[0][1], 1, 'bootVolume passed as soon pieces')
@@ -755,6 +756,7 @@ func _init() -> void:
     for (let i = 0; i < 40 && !stages.includes('wait:removed'); i++) await new Promise((r) => setTimeout(r, 5))
     assert.deepEqual(preloaded, [['boot.pck', 'boot.pck'], ['index.pck', 128]])
     assert.deepEqual(stages, ['init:index', 'frame', 'start:--main-pack index.pck', 'wait:removed'])
+    for (const mark of ['start', 'loaded', 'ready']) assert.equal(typeof ctx.atumBoot[mark], 'number', `the desktop page writes down when it was ${mark}`)
   }
 
   // Watchdog fires with plain English slow-start message and unhides Retry button if game stalls during warming.

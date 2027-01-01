@@ -331,7 +331,7 @@ void (async () => {
 
   // Shaders compile while packs travel; no programs.json or unsupported browser falls back cleanly to Godot.
   const paint = atumSteady.once('programs.json').then((text) => { if (text) atumAhead.begin(document.getElementById('canvas'), text) }).catch((why) => console.warn('No shaders ahead:', why))
-  const boot = Object.hasOwn(piecesMap, 'boot.pck') ? engine.preloadFile('boot.pck', 'boot.pck', sumBytes(piecesMap['boot.pck'])) : Promise.resolve()
+  const firstPack = Object.hasOwn(piecesMap, 'boot.pck') ? engine.preloadFile('boot.pck', 'boot.pck', sumBytes(piecesMap['boot.pck'])) : Promise.resolve()
 
   let come = 0, transferLabel = ''
   const useSplitStart = typeof engine.init === 'function' && (
@@ -387,7 +387,7 @@ void (async () => {
             copied.add(bootVolumeId)
           }
         })()
-    await Promise.all([init, load, boot, paint.then(() => atumAhead.ready)])
+    await Promise.all([init, load, firstPack, paint.then(() => atumAhead.ready)])
     boot.loaded = nowMs()
     clearInterval(shown)
     say.textContent = copy.loading
@@ -408,7 +408,7 @@ void (async () => {
     document.documentElement?.classList?.add('playing')
   } else {
     const start = engine.start
-    engine.start = (...how) => Promise.all([paint.then(() => atumAhead.ready), boot]).then(async () => {
+    engine.start = (...how) => Promise.all([paint.then(() => atumAhead.ready), firstPack]).then(async () => {
       come = 1
       show()
       clearInterval(shown)
@@ -417,7 +417,7 @@ void (async () => {
     })
     shown = setInterval(show, 100)
     const game = engine.startGame({ onProgress: (now, all) => { if (all > 0) come = Math.min(now / all, 1) } })
-    await Promise.all([boot, game])
+    await Promise.all([firstPack, game])
     boot.loaded = boot.ready = nowMs()
     wait.remove()
     document.documentElement?.classList?.add('playing')
