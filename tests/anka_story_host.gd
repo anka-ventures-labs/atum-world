@@ -989,15 +989,24 @@ func _test_saves_versioning_junk_and_safe_transitions(data_dir: String, saves_pa
 		"v1 migration preserved line, clock and player position")
 	check(scene.journal.news() == 0, "v1 migration called journal.see_all() so old progress is not flooded as new")
 
-	# 4. Partial / junk save keeps valid line & regard while discarding corrupted fields!
+	# 4. Partial / junk save keeps valid line & regard while discarding corrupted fields,
+	#    while empty-line or non-finite/truncated player.at slots are refused untouched!
 	var junk_keep := Keep.new(saves_path, 2)
+	var bad_at := snap.duplicate(true)
+	bad_at.player.at = [NAN, 0.0, 0.0]
+	check(junk_keep.write("bad_at", bad_at) and not scene.load_slot("bad_at"), "Non-finite player position refused before touching live state")
+	var short_at := snap.duplicate(true)
+	short_at.player.at = [1.0]
+	check(junk_keep.write("short_at", short_at) and not scene.load_slot("short_at"), "Truncated player position refused before touching live state")
+	check(junk_keep.write("no_line", {"clock": {"day": 99, "hour": 8.0}}) and not scene.load_slot("no_line") and scene.clock.day == 1,
+		"Slot without campaign refused without overwriting live clock")
 	var partial_junk := {
 		"version": 2,
 		"line": snap.line.duplicate(true),
 		"regard": snap.regard.duplicate(true),
 		"schedule": "not_a_dict",
 		"clock": {"day": -5, "hour": NAN},
-		"player": {"at": [NAN, 0.0, 0.0], "yaw": INF},
+		"player": {"at": [1.0, 0.0, 2.0], "yaw": INF},
 		"moved": "yes",
 		"extra": {"battery": "broken"},
 	}
@@ -1005,8 +1014,8 @@ func _test_saves_versioning_junk_and_safe_transitions(data_dir: String, saves_pa
 	check(scene.load_slot("junk"), "Loaded partial-junk save without crashing")
 	check(scene.line.has_fact("freq.low") and scene.regard.person("astrid").bond() == 2,
 		"Partial-junk save kept valid line and regard progress")
-	check(scene.clock.day >= 0 and is_finite(scene.clock.hour) and scene.player_position().is_finite() and is_equal_approx(scene.battery, 100.0),
-		"Partial-junk save replaced corrupt clock/player/battery with safe defaults")
+	check(scene.clock.day >= 0 and is_finite(scene.clock.hour) and scene.player_position().is_equal_approx(Vector3(1.0, 0.0, 2.0)) and is_equal_approx(scene.battery, 100.0),
+		"Partial-junk save replaced corrupt clock/yaw/battery with safe defaults")
 
 	# 5. Completely unreadable garbage file returns false and leaves current state intact!
 	var bad_file := FileAccess.open(scene.keep.file("garb"), FileAccess.WRITE)

@@ -164,8 +164,10 @@ func step_cinema(dt: float) -> void:
 func abort_scene() -> void:
 	_scene_done = Callable()
 	_stop_actors()
-	if cinema.playing(): cinema.abort()
+	var was_playing := cinema.playing()
+	if was_playing: cinema.abort()
 	_cleanup_scene()
+	if was_playing and _on_finished.is_valid(): _on_finished.call(true)
 
 
 func dispose() -> void:

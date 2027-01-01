@@ -390,15 +390,10 @@ func _setup_story() -> void:
 		if schedule.perform(w): return
 		if on_perform.is_valid() and bool(on_perform.call(w)): return
 		perform_extra(w)
-	var sr := standing_rules()
-	var has_standing: bool = sr.get("set") is Array and not sr.set.is_empty()
 	host = StepHost.new(line, {
 		"spots": ui.spots,
 		"position": player_position,
 		"resolve_point": place_point,
-		"standing_rules": sr,
-		"on_resume": func(standing: Array, _s: Dictionary, _st: Dictionary) -> void:
-			if has_standing: line.apply(standing),
 	})
 	host.register("kind:talk", _run_spot)
 	host.register("kind:use", _run_spot)
@@ -414,9 +409,6 @@ func register_step(key: String, handler: Callable) -> void:
 
 
 ## Extension hooks for games.
-func standing_rules() -> Dictionary:
-	var pv: Variant = manifest.get("placement_verbs", {})
-	return pv if pv is Dictionary else {}
 func register_steps() -> void: pass
 func ask_extra(_words: PackedStringArray) -> bool: return false
 func perform_extra(_words: PackedStringArray) -> bool: return false
@@ -603,6 +595,7 @@ func start_new() -> void:
 
 
 func _clear_overlays() -> void:
+	if presenting: presenting.cancel()
 	if host: host.clear()
 	spots.clear()
 	_active_choice = ""
@@ -958,7 +951,6 @@ func restore(data: Dictionary) -> void:
 	started = true
 	sync_light(true)
 	sync_cast(0.0)
-	host.resume()
 	presenting.go_on(true)
 	step_world(0.016)
 
@@ -982,7 +974,7 @@ func load_slot(slot: String) -> bool:
 	var line_data: Variant = data.get("line")
 	var player_data: Variant = data.get("player")
 	var raw_at: Variant = player_data.get("at") if player_data is Dictionary else null
-	if not (line_data is Dictionary) or line_data.is_empty() or (raw_at is Array and raw_at.size() != 3):
+	if not (line_data is Dictionary) or line_data.is_empty() or not Saves.valid_vec3(raw_at):
 		keep.refuse(slot, Keep.SHUT)
 		notice(loc.saving(keep.trouble))
 		return false

@@ -83,6 +83,10 @@ static func sanitize(data: Dictionary, hours_per_day: float, default_hour: float
 	return out
 
 
+static func valid_vec3(v: Variant) -> bool:
+	return v is Array and v.size() == 3 and _finite_num(v[0]) and _finite_num(v[1]) and _finite_num(v[2])
+
+
 static func _finite_num(v: Variant) -> bool:
 	return (v is int or v is float) and is_finite(float(v))
 
