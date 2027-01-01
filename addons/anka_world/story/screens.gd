@@ -79,6 +79,8 @@ var _owner: Node3D
 var _notice_left := 0.0
 # There was no room for the notice in this picture.
 var _notice_waits := false
+# Places that were searched for lately, see _beside().
+var _found := {}
 var _sub_key := ""
 var _sync_fn: Callable
 
@@ -357,9 +359,15 @@ static func _rect_of(node: Control) -> Rect2: return Rect2(node.position, node.s
 
 
 # The nearest place to `one` that is inside `room` and touches nothing of `others`.
-static func _beside(one: Rect2, others: Array, room: Rect2, gap: float) -> Vector2:
+# The answer is kept, for from one picture to the next nothing moves and the search costs more than all the rest.
+func _beside(one: Rect2, others: Array, room: Rect2, gap: float) -> Vector2:
+	var key := [one, others, room, gap]
+	if _found.has(key): return _found[key]
 	var grown := others.map(func(r: Rect2) -> Rect2: return r.grow(gap * 0.5))
-	return Marks.beside(one, grown, room)
+	if _found.size() > 31: _found.clear()
+	var at := Marks.beside(one, grown, room)
+	_found[[one, others.duplicate(), room, gap]] = at
+	return at
 
 
 # A legend that is wider than the room gets smaller letters, down to 11 points.

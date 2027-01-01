@@ -206,7 +206,9 @@ func _row(one: Dictionary, narrow: bool) -> Control:
 			on = slider
 		"do":
 			# A button that wants the settings, such as the one that lets the player move the touch buttons and keeps where they are, gets them.
-			control = press(one.id, one.get("button", says), func() -> void: one.does.call(settings) if one.does.get_argument_count() > 0 else one.does.call())
+			control = press(one.id, one.get("button", says), func() -> void:
+				if one.does.get_argument_count() > 0: one.does.call(settings)
+				else: one.does.call())
 			on = control
 		_:
 			control = _pick(one)
