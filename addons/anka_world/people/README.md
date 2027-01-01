@@ -20,6 +20,10 @@ Everything stands in the environment field and in bounced room light like
 any other surface. Bind each material, and its `next_pass`, with
 `field.bind()` and the room.
 
+## At arm's length
+
+[`performer.gd`](PERFORMER.md) draws whoever one talks to, in Forward+ and in a browser: a face that blinks, looks and speaks, strips of hair, woven clothes. It brings no head of its own.
+
 ## Seen in passing
 
 Somebody behind glass, on a scooter or across the street needs none of the above. `seated.gd` draws one still mesh with one picture, in one draw, and only the head

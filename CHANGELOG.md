@@ -113,6 +113,8 @@ Read while merging rows 24 and 26. Each was seen failing first (`tests/anka_mano
 - A car that had broken down went on with its manoeuvre.
 - At the end of each move the car came in at 2 to 4 km/h and stood at once, the harder the fewer pictures a second. It now
   brakes for where the step ends, and the turn takes 9.5 to 9.7 s at 20, 60 and 144 Hz (8.9 to 9.3 before).
+- Found by the whole suite, not by the tests of the module: `walking/ground.gd` had got a `_surface()` of its own, and so had
+  `streets/footing.gd`, which extends it. Venues no longer compiled. A private name in a class that others extend is not private.
 
 ## Horses: getting off at a gallop, low country, big places, reins round the neck · 2 January 2027
 
@@ -374,6 +376,16 @@ Places can now live in their own lightweight Git repositories (text data in Git,
 Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py` and `starter.py`) across two unlike invented places (one with `store.py` packs + scene/texture/data, one text-only) in two unlike invented games at two different commits, plus real Godot 4.7.2 `--import`, `place.gd` overlays, real Mac `.app` export (`package_mac.py`), real Web export (`tools/play/web/{pack,publish}.mjs`), and four hand-injected faults (changed file, broken download, path with `..`, wrong engine) each confirmed failing.
 
 Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
+## Somebody at arm's length · 2 January 2027
+
+`people/performer.gd` [draws a person who holds up at a metre and a half](addons/anka_world/people/PERFORMER.md), in Forward+ and in a browser: a pictured face that blinks, looks and speaks, hair of single strips, woven clothes that take a dye. `people/player_close.gd` lays one over `player.gd`, which goes on doing all the work. `tools/people/performer.py` makes the packs. Wanderlust has them as the host, as the traveller and at a café.
+
+- Trees and scrub read pictures again that a build has packed for the graphics card. That had been lost in a merge, and Wanderlust stood without plants.
+- `ride.restore()` opens the car anew since it can carry more than one. The [streets README](addons/anka_world/streets/README.md) says what that takes away. Wanderlust crashed on its dash.
+- A ride that begins without models can dress its fleet later again. Its fleet did not know the traffic then, so no car was drawn on Wanderlust's highway. In `tests/anka_ride.gd`.
+- No head comes with the engine, and none may be added here. `tools/people/made_up.gd` writes people of balls, and `tests/anka_performer.gd` checks everything on them.
+- On an M2 at 1080p in the browser's renderer one person costs 1.8 ms at 1.5 m and 0.3 ms at 12 m. From three metres on `standing.gd` and `seated.gd` remain the cheaper choice.
+
 ## A speed of one's own, a way on foot, and panels put away · 1 January 2027
 
 Wanderlust's players asked to set a cruising speed, to be shown the way on foot, and to put parts of the screen away. What any place can use is here now. All of it is off until a game asks for it:
