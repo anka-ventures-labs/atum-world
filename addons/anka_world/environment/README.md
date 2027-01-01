@@ -229,3 +229,40 @@ an M2. SDFGI had already failed on Metal.
 ## Scanned surfaces
 
 `scanned.gd` makes a material from a folder that `tools/polyhaven.py` filled: `Scanned.open("res://assets/scans").surface("white_stucco")`. It is laid by place in the world at the size the scan really has, so walls and slabs that meet carry one unbroken surface. Pass `laid := true` for a mesh with a layout of its own in metres. A plain `StandardMaterial3D`, sampled three times a map for the three directions. The repeat shows on a surface many times larger than the scan: break it with a second scan, wear or things that stand on it.
+
+## Planar mirror (`mirror.gd`, `mirror.gdshaderinc`)
+
+Renders the scene a second time from below a horizontal plane into a `SubViewport`, for `lagoon/` water and `paving/` wet streets. One level is active at a time: the nearest water surface in the frustum within `reach` (60 m), or the street plane (`y = 0`) when `wet > wet_threshold` (0.12), eye height `< max_street_height` (25 m), and no water is within `water_priority` (6 m).
+
+```gdscript
+const Mirror := preload("res://addons/anka_world/environment/mirror.gd")
+var mirror := Mirror.new()
+add_child(mirror)
+mirror.setup(camera, rig.environment, lakes.water_places())
+mirror.street(paving.materials())
+# each drawn frame
+mirror.step(wet.amount)
+```
+
+- **Settings.** `on` (toggle rendering off/on), `fine` (viewport scale, default `0.5`), `reach` (60 m), `cell` (8 m grid), `max_far` (2500 m), `wet_threshold` (0.12), `water_priority` (6 m), `max_street_height` (25 m), `check_every` (8 frames between water scans unless the camera moves > 2 m or turns), `lod_threshold` (8.0), `cull_mask` (defaults to excluding `Surroundings.MIRROR`, `SMALL` and `INSIDE`).
+- **Cost & limits.** Draws a second opaque scene pass at `fine` resolution with linear tonemap, no MSAA, no positional shadows, no glow/SSR/SSAO/SSIL/volumetric fog, and coarse mesh LOD when active; `UPDATE_DISABLED` (zero draw cost) when dry and away from water or when `on = false`. Only one horizontal level mirrors at a time. Under `gl_compatibility`, `use_hdr_2d` is disabled (LDR buffer, bright reflections clamp at 1.0).
+
+## Horizon skyline and lamp rings (`skyline.gd`)
+
+Computes 1D 360-degree textures around the eye on a worker thread for water and wet streets when no live planar mirror is active:
+
+- `picture` (`round_size` × 1 `FORMAT_RGF`, default 256): `R` = tangent of the building skyline elevation angle, `G` = distance in metres (fallback `trees = Vector2(0.012, 500.0)`).
+- `lamps` (`lamp_bins` × 1 `FORMAT_RGBAF`, default 512): nearest unoccluded waterside lamp per azimuth (`RGB` = world head position, `A` = intensity).
+- `over_streets` (`street_bins` × 1 `FORMAT_RGBAF`, default 256): nearest unoccluded street lamp per azimuth while `streets = true`.
+- `open_to(dir)` reports whether a direction (such as the sun) clears surrounding roofs; `hidden(eye, at)` checks building occlusion against both the skyline ring and the `lies` footprint map.
+
+```gdscript
+const Skyline := preload("res://addons/anka_world/environment/skyline.gd")
+var skyline := Skyline.new()
+skyline.open("res://data/town/buildings.json")   # or Array of {top, fronts}
+skyline.hang(lamp_heads, "res://data/lies.bin", town_frame)
+# each frame
+skyline.step(camera.global_position)
+```
+
+- **Cost & limits.** Runs off the main thread whenever the eye travels past `step_distance` (10 m for roofs, 1 m for lamps), so per-frame main-thread cost is near zero. Approximates occlusion from vertical building footprints only (ignores trees, bridges and terrain slope). Call `skyline.close()` on exit.
