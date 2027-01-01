@@ -346,6 +346,11 @@ func find_climb_down(feet: Vector3, forward_dir: Vector3, opts := {}) -> Diction
 	return find_hold(feet, forward_dir, o)
 
 
+static func _lost_rope(h: Dictionary) -> bool:
+	if h.get("kind") != "rope" or not h.has("rope"): return false
+	return not is_instance_valid(h.rope) or (h.rope.has_method("anchored") and not h.rope.anchored())
+
+
 func _check_declared(h: Dictionary, feet: Vector3, dir: Vector3, max_dist: float,
 		want_down: bool, near: Dictionary, sp: PhysicsDirectSpaceState3D) -> Dictionary:
 	var hid: String = str(h.get("id", ""))
@@ -356,10 +361,10 @@ func _check_declared(h: Dictionary, feet: Vector3, dir: Vector3, max_dist: float
 			var owner: String = str(registry["claims"].get(hid, ""))
 			if not owner.is_empty() and owner != climber_id:
 				return {"ok": false, "reason": "occupied"}
+	if _lost_rope(h): return {"ok": false, "reason": "no_hold"}
 	if h.kind == "rope":
 		var rope_node: Node3D = h.get("rope")
 		if is_instance_valid(rope_node) and rope_node.has_method("anchored"):
-			if not rope_node.anchored(): return {"ok": false, "reason": "no_hold"}
 			var anch: Dictionary = rope_node.anchor
 			h = h.duplicate()
 			h.merge(anch, false)
@@ -620,7 +625,7 @@ func start(target_hold: Dictionary, start_pos := Vector3.INF, start_yaw := NAN, 
 	if state != IDLE:
 		_refuse("busy")
 		return false
-	if target_hold.is_empty():
+	if target_hold.is_empty() or _lost_rope(target_hold):
 		_refuse("no_hold")
 		return false
 	if can_climb.is_valid():
@@ -806,12 +811,13 @@ func step(dt: float, climb_input := 0.0, strafe_input := 0.0, fast := 0.0) -> Di
 		if auto_step_person and is_instance_valid(person):
 			person.step(dt)
 		return _status()
+	if state != DROP and _lost_rope(hold): drop()
 	var left := dt
 	while left > 1e-9 and state != IDLE:
 		var h := minf(left, MAX_SUBSTEP)
 		left -= h
 		_step_sub(h, climb_input, strafe_input, fast)
-	_compute_pose(dt)
+	if state != IDLE: _compute_pose(dt)
 	if is_instance_valid(person):
 		person.global_position = position
 		person.global_rotation = Vector3(0.0, yaw, 0.0)
@@ -1016,11 +1022,17 @@ func _bind_person() -> void:
 	if not is_instance_valid(person) or _bound: return
 	_prev_seat = person.seat
 	person.seat = pose
+	person.tree_exiting.connect(_climber_left)
 	_bound = true
+
+
+func _climber_left() -> void:
+	_finish(true)
 
 
 func _unbind_person() -> void:
 	if not is_instance_valid(person) or not _bound: return
+	person.tree_exiting.disconnect(_climber_left)
 	person.seat = _prev_seat
 	_prev_seat = Callable()
 	_bound = false

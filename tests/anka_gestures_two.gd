@@ -730,6 +730,16 @@ func _test_manners() -> void:
 	check(not slow.active() and slow.reason == "too_far" and far_a._look == null and far_b._look == null, "They stare after nobody came: %s" % slow.reason)
 	far_a.free(); far_b.free()
 
+	var alone := _make_person(room, book, flat, Vector3.ZERO, 0.0)
+	var leaving := _make_person(room, book, flat, Vector3(0, 0, -0.9), PI)
+	var interrupted := Pair.new()
+	check(interrupted.start("handshake", alone, leaving), "The handshake began before the partner left")
+	for tick in 30: interrupted.prepare(DT); alone.step(DT); leaving.step(DT); interrupted.step(DT)
+	leaving.free()
+	for tick in 24: interrupted.step(DT)
+	check(not interrupted.active() and alone._look == null, "A freed partner must release the other person")
+	alone.free()
+
 	# The thing itself: it neither turns nor moves at once when it changes hands or is caught.
 	for kind in ["give", "toss"]:
 		for hz: int in [30, 60, 144]:

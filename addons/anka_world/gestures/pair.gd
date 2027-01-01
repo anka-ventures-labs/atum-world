@@ -349,7 +349,7 @@ func _go_on(dt: float) -> void:
 	if state in ["idle", "refused"]:
 		return
 	if not is_instance_valid(a) or not is_instance_valid(b):
-		interrupt(a if not is_instance_valid(a) else b, "interrupted_freed")
+		interrupt(null, "interrupted_freed")
 
 	if state == "approach":
 		if not _prepared:
@@ -489,9 +489,6 @@ func _taken() -> bool:
 
 
 func _check_interruptions() -> void:
-	if not is_instance_valid(a) or not is_instance_valid(b):
-		interrupt(a if not is_instance_valid(a) else b, "interrupted_freed")
-		return
 	if _taken():
 		return
 	var moved_a := ((a.global_position - _start_a) * FLAT).length()

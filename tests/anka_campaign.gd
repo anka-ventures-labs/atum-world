@@ -53,6 +53,16 @@ func test_queue_boundaries() -> void:
 	check(line.finish("scene:welcome") and line.has_fact("briefed"), "Opening results survive immediate progression")
 	line.tick(0.1)
 	check(line.is_stop_done("next"), "The ready step completes after the opening")
+	line.restore({"facts": {"earlier": true}})
+	check(not line.is_stop_done("first") and line.current_step_key() == "first/leave",
+		"An older slot without progress tables does not inherit completed stops or steps")
+	line.restore({"pending": [{"token": ""}, {"token": "scene:welcome"}]})
+	check(not line.has_fact("earlier"), "A partial save starts with clean facts")
+	check(line.finish("scene:welcome") and not line.blocked(), "Skip an unfinishable empty token")
+	line.restore({"later": [{"at": null, "then": ["fact lost"]}, {"at": 3, "then": ["fact due"]}],
+		"queue_seq": [], "pending": [{"token": "scene:next"}]})
+	check(line.pending_later().size() == 1 and line.finish("scene:next"),
+		"Bad saved times and counters cannot discard later actions or the waiting scene")
 
 	for token in ["", "wages"]:
 		var opts := {"once": false, "then": ["pay"], "token": token}

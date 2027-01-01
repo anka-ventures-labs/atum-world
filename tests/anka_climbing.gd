@@ -314,6 +314,9 @@ func test_ladder_occupancy_and_pipe() -> void:
 	var dl := Vector2(pl.x, pl.z).distance_to(pipe_xz)
 	var dr := Vector2(pr.x, pr.z).distance_to(pipe_xz)
 	check(dl < 0.085 and dr < 0.085, "pipe palms missed pipe axis: L=%.3f R=%.3f" % [dl, dr])
+	p1.free()
+	check(c2.start(fp.hold, Vector3(4, 0, -1.2), 0.0) and not c1.active(),
+		"A climber removed from the world leaves the pipe free for the next person")
 	stage.free()
 
 
@@ -607,6 +610,14 @@ func test_rope_throw_sag_swing_and_between_ends() -> void:
 		min_d_r = minf(min_d_r, _pt_seg_dist(sp_r, rpts[i], rpts[i + 1]))
 	worst_rope_hand = maxf(worst_rope_hand, maxf(min_d_l, min_d_r))
 	check(min_d_l < 0.02 and min_d_r < 0.02, "swinging rope palms detached: L=%.1f mm R=%.1f mm" % [min_d_l * 1000.0, min_d_r * 1000.0])
+	c_sw.floor_at = func(_at: Vector3) -> float: return base_y
+	swing_rope.detach()
+	for _i in 90: c_sw.step(dt)
+	check(not c_sw.active() and not p_sw.seat.is_valid() and is_equal_approx(c_sw.position.y, base_y),
+		"Detaching the rope releases the climber to the ground")
+	swing_rope.free()
+	var another := Climb.new()
+	check(not another.start(sf.hold, p_sw.global_position, 0.0), "A previously found rope cannot be grabbed after removal")
 
 	stage.free()
 	await process_frame

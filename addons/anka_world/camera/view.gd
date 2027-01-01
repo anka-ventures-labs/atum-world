@@ -669,7 +669,8 @@ func apply(camera: Camera3D) -> void:
 ## A `dt` of 0 recomputes the current pose without advancing timers or springs.
 func step(dt: float, state: Dictionary = {}) -> Transform3D:
 	var safe_dt := clampf(dt, 0.0, 0.1)
-	var subject: Node3D = state.get("subject") as Node3D
+	var who = state.get("subject")
+	var subject: Node3D = who as Node3D if is_instance_valid(who) else null
 	var subj_pos := _resolve_position(state, subject)
 	var subj_eyes := _resolve_eyes(state, subject, subj_pos)
 	var vel: Vector3 = state.get("velocity", Vector3.ZERO)
@@ -691,8 +692,8 @@ func step(dt: float, state: Dictionary = {}) -> Transform3D:
 	var cinema = state.get("cinema", null)
 	var cinema_playing: bool = cinema != null and is_instance_valid(cinema) and cinema.has_method("playing") and bool(cinema.playing())
 	if cinema_playing:
-		var c_cam: Camera3D = cinema.get("camera") as Camera3D
-		if c_cam != null and is_instance_valid(c_cam):
+		var c_cam = cinema.get("camera")
+		if is_instance_valid(c_cam) and c_cam is Camera3D:
 			return _step_cinema(safe_dt, cinema, c_cam, subj_eyes)
 	var spec: Dictionary = _modes[mode]
 	if _cinema_active:

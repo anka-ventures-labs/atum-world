@@ -145,10 +145,8 @@ func _init() -> void:
 	_nocked_arrow.visible = false
 
 
-func _exit_tree() -> void:
-	_disconnect_flight()
-
-
+# Putting a bow away can take it out of the tree while arrows still fly.
+# Disconnect only when changing flight systems. Godot disconnects a freed bow.
 func _disconnect_flight() -> void:
 	if _connected_flight != null:
 		if _connected_flight.struck.is_connected(_on_flight_struck):

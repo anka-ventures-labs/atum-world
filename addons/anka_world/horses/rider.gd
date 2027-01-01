@@ -79,10 +79,14 @@ func seated() -> bool:
 	return state == RIDING
 
 
+func _has_mount() -> bool:
+	return is_instance_valid(mount_node) and is_instance_valid(mount_node.get("body"))
+
+
 ## Starts mounting from `side_sign` (-1 left, +1 right) and holds the horse meanwhile. If currently
 ## dismounting, reverses smoothly back into the saddle without a jump. False on a horse that runs.
 func mount(side_sign := -1.0) -> bool:
-	if not is_instance_valid(mount_node) or not is_instance_valid(person): return false
+	if not _has_mount() or not is_instance_valid(person): return false
 	if state == RIDING: return true
 	if state == DISMOUNTING:
 		if progress >= 1.0:
@@ -108,6 +112,7 @@ func mount(side_sign := -1.0) -> bool:
 	if not _bound:
 		_prev_seat = person.seat
 		person.seat = pose
+		person.tree_exiting.connect(_finish_dismount)
 		_bound = true
 	progress = 0.0
 	state = MOUNTING
@@ -123,6 +128,9 @@ func mount(side_sign := -1.0) -> bool:
 ## If called mid-mount, smoothly reverses back to standing without a jump.
 func dismount(side_sign := 0.0) -> bool:
 	if state == IDLE: return false
+	if not _has_mount():
+		_finish_dismount()
+		return true
 	if state == DISMOUNTING: return true
 	if state == MOUNTING:
 		state = DISMOUNTING
@@ -166,6 +174,9 @@ func _swing_off() -> void:
 ## Immediately puts the rider safely on their feet beside the horse.
 func dismount_now(side_sign := 0.0) -> void:
 	if state == IDLE: return
+	if not _has_mount():
+		_finish_dismount()
+		return
 	var want := side if absf(side_sign) < 0.1 else (-1.0 if side_sign < 0.0 else 1.0)
 	var spot := _pick_dismount_spot(want)
 	_stand_at = spot[0]
@@ -177,7 +188,7 @@ func dismount_now(side_sign := 0.0) -> void:
 ## Call once per frame right after `mount.drive(dt, ...)` or `mount.step(dt)`.
 func step(dt: float) -> void:
 	if dt <= 0.0 or not is_instance_valid(person): return
-	if state != IDLE and (not is_instance_valid(mount_node) or not is_instance_valid(mount_node.get("body"))):
+	if state != IDLE and not _has_mount():
 		_finish_dismount()
 		person.step(dt)
 		return
@@ -223,6 +234,7 @@ func _finish_dismount() -> void:
 		mount_node.manned(false)
 	if is_instance_valid(person):
 		if _bound:
+			person.tree_exiting.disconnect(_finish_dismount)
 			person.seat = _prev_seat
 			_prev_seat = Callable()
 			_bound = false
@@ -233,7 +245,7 @@ func _finish_dismount() -> void:
 
 ## Callable bound to `person.seat`. Returns the world-space contact dictionary for this frame.
 func pose() -> Dictionary:
-	if state == IDLE or not is_instance_valid(mount_node) or not is_instance_valid(mount_node.get("body")):
+	if state == IDLE or not _has_mount():
 		return {}
 	var cart: Node3D = mount_node.get("cart")
 	if is_instance_valid(cart):

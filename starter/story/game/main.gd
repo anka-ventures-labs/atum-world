@@ -226,7 +226,6 @@ func _build_story() -> void:
 		if not regard.perform(w): schedule.perform(w)
 	host = StepHost.new(line, {
 		"spots": spots, "position": func() -> Vector3: return walker.body, "resolve_point": place_point,
-		"on_resume": func(standing: Array, _s: Dictionary, _st: Dictionary) -> void: line.apply(standing),
 	})
 	host.register("kind:talk", _run_spot)
 	host.register("kind:use", _run_spot)
@@ -334,11 +333,14 @@ func start_new() -> void:
 
 
 func _clear_overlays() -> void:
+	presenting.cancel()
 	if host: host.clear()
 	spots.clear()
 	_active_choice = ""
-	if cinema.playing(): cinema.abort()
 	_scene_done = Callable()
+	if cinema.playing():
+		cinema.abort()
+		_on_cinema_finished(true)
 	card.drop()
 	paper.shut()
 	choice.shut()
@@ -706,7 +708,6 @@ func restore(data: Dictionary) -> void:
 	menu.shut()
 	_sync_light(true)
 	_sync_cast(0.0)
-	host.resume()
 	presenting.go_on(true)
 	step_world(0.016)
 
@@ -718,8 +719,14 @@ func save_slot(slot: String) -> bool:
 
 
 func load_slot(slot: String) -> bool:
-	var data := keep.read(slot)
+	var data := keep.read(slot, {"line": {}, "regard": {}, "schedule": {},
+		"clock": {"day": 0, "hour": float(place.hour)}, "player": {"at": place.start.at, "yaw": float(place.start.yaw)}})
 	if data.is_empty(): return false
+	var at: Array = data.player.at
+	if data.line.is_empty() or at.size() != 3 or not at.all(func(v): return (v is float or v is int) and is_finite(v)):
+		keep.refuse(slot, Keep.SHUT)
+		_notice(loc.saving(keep.trouble))
+		return false
 	restore(data)
 	_notice(loc.t("hud.loaded"))
 	return true

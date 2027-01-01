@@ -801,6 +801,22 @@ func test_train_framerate_and_save() -> void:
 
 
 func test_old_save_compatibility() -> void:
+	var appointments := Schedule.new()
+	appointments.restore({"meetings": [{"who": "a", "place": "dock", "at": null},
+		{"who": "b", "place": "dock", "at": 12.0}]})
+	check(appointments.meetings().size() == 1 and appointments.meetings()[0].who == "b",
+		"A bad saved appointment time must not lose the following meeting")
+	var circle := Regard.circle(_village_rules(), {"pending": [
+		{"to": "bren", "key": "damaged", "at": null},
+		{"to": "bren", "key": "news", "at": 4.0}]})
+	circle.advance(5.0)
+	check(circle.person("bren").knows("news") and circle.pending_spread().is_empty(),
+		"A damaged rumour cannot block the next one every frame")
+	circle.rebind({"people": [], "pending": {}})
+	circle.tell("bren", "visited")
+	circle.spread("bren", "visited", 1.0, {"to": ["crew"]})
+	check(circle.has("bren") and circle.pending_spread().size() == 1,
+		"After a partial load the cast can remember new events again")
 	# Minimal v1 save containing only bond + chapter + visit + actions (no scales, memories, wear, reasons).
 	var legacy: Dictionary = JSON.parse_string('{"bond":3,"chapter":1,"visit":{"day":2,"progress":1},"actions":{"gesture":{"day":2,"progress":1}}}')
 	var rules: Dictionary = _village_rules().bren
