@@ -7,9 +7,13 @@ extends RefCounted
 ##   lasts   seconds that it is held if nobody says how long
 ##   to      what its places go with: "chest" (as they are), "head", "hips", "root" (the ground, for somebody else's hand), "table" (the same as far as
 ##           the table and the mouth above it) or "knees"
-##   walk    it goes on while the actor walks
+##   walk    it goes on while the actor walks (for timed gestures)
+##   carries it goes on while the actor walks even when held indefinitely (such as carrying a tray)
 ##   seat    they sit: the hips go down to whatever is behind them, or to so many metres over the feet if it is a number
+##   table   height in metres of the authored table surface, overridden by Controller.table_at when finite
+##   wall    they lean against a wall; Controller.wall_at (height) and wall_gap (distance behind) adapt it when finite
 ##   air     the feet hang
+##   pair    two-person specification used by gestures/pair.gd (role, partner, mode, timings, reach height)
 ##
 ## A pose has, all of them optional and in metres and radians with +X to the left, +Y up and +Z ahead:
 ##   L, R        where the middle of the palm is. A key without a hand leaves that arm to the animation
@@ -51,12 +55,57 @@ static func table() -> Dictionary:
 		[0.85, {"sh": 0.20, "R": v.call(-0.34, 1.12, 0.22), "L": v.call(0.34, 1.12, 0.22), "Rp": v.call(0.25, 0.95, 0.15), "Lp": v.call(-0.25, 0.95, 0.15), "Rh": "open", "Lh": "open", "tilt": 0.15}], [1.4, {}]]}
 	var points := {"R": v.call(-0.20, 1.40, 0.60), "Rp": v.call(0.45, -0.85, 0.0), "Ra": v.call(0.02, 0.04, 1.0), "Re": v.call(-0.7, -1, 0), "Rh": "point", "twist": 0.10}
 	t.point = {"walk": true, "to": "chest", "aims": true, "keys": [[0.0, {}], [0.42, points], [1.15, points], [1.75, {}]]}
+	var crossed := {"R": v.call(0.060, 1.175, 0.150), "L": v.call(-0.045, 1.225, 0.195), "Rp": v.call(-0.15, 0.1, -1), "Lp": v.call(0.1, -0.25, -1), "Ra": v.call(1, 0.18, -0.12), "La": v.call(-1, 0.14, -0.22),
+		"Re": v.call(-1.0, -1.0, 0.15), "Le": v.call(1.0, -1.0, 0.25), "Rh": "relaxed", "Lh": "relaxed", "lean": -0.03, "sh": 0.02}
+	t.arms_crossed = {"hold": [0.6, 0.6], "lasts": 4.0, "keys": [[0.0, {}], [0.6, crossed], [1.1, {}]]}
 	var up := {"R": v.call(-0.31, 1.66, 0.17), "L": v.call(0.31, 1.66, 0.17), "Rp": v.call(0.1, 0.1, 1), "Lp": v.call(-0.1, 0.1, 1), "Re": v.call(-1, -0.9, -0.1), "Le": v.call(1, -0.9, -0.1), "Rh": "open", "Lh": "open", "sh": 0.08, "lean": -0.04}
 	t.hands_up = {"hold": [0.45, 0.45], "lasts": 2.5, "keys": [[0.0, {}], [0.45, up], [1.0, {}]]}
+	var belly := func(lean: float, nod: float) -> Dictionary: return {"R": v.call(-0.03, 1.10, 0.165), "Rp": v.call(0.1, 0.0, -1), "Ra": v.call(1, 0.15, 0.0), "Re": v.call(-1, -0.8, 0.0), "Rh": "relaxed", "lean": lean, "nod": nod, "sh": 0.05}
+	t.laugh = {"keys": [[0.0, {}], [0.30, belly.call(-0.10, -0.22)], [0.52, belly.call(0.02, -0.12)], [0.70, belly.call(-0.03, -0.18)], [0.90, belly.call(0.12, 0.02)], [1.08, belly.call(0.07, -0.04)],
+		[1.28, belly.call(0.16, 0.08)], [1.46, belly.call(0.10, 0.02)], [1.66, belly.call(0.12, 0.06)], [2.3, {}]]}
+	var clap_open := {"L": v.call(0.085, 1.245, 0.30), "R": v.call(-0.085, 1.255, 0.30), "Lp": v.call(-0.92, 0.25, -0.25), "Rp": v.call(0.92, 0.25, -0.25),
+		"La": v.call(-0.15, 0.72, 0.68), "Ra": v.call(0.15, 0.72, 0.68), "Le": v.call(0.7, -1.0, -0.2), "Re": v.call(-0.7, -1.0, -0.2), "Lh": "open", "Rh": "open", "sh": 0.02}
+	var clap_meet := {"L": v.call(0.008, 1.250, 0.31), "R": v.call(-0.008, 1.255, 0.31), "Lp": v.call(-0.96, 0.20, -0.15), "Rp": v.call(0.96, 0.20, -0.15),
+		"La": v.call(0.0, 0.74, 0.67), "Ra": v.call(0.0, 0.74, 0.67), "Le": v.call(0.65, -1.0, -0.2), "Re": v.call(-0.65, -1.0, -0.2), "Lh": "flat", "Rh": "flat", "sh": 0.03}
+	t.clap = {"walk": true, "hold": [0.35, 1.71], "lasts": 2.4, "keys": [[0.0, {}], [0.35, clap_open], [0.48, clap_meet.merged({"nod": 0.03})], [0.69, clap_open],
+		[0.82, clap_meet.merged({"nod": 0.02})], [1.03, clap_open], [1.16, clap_meet.merged({"nod": 0.03})], [1.37, clap_open], [1.50, clap_meet.merged({"nod": 0.02})], [1.71, clap_open], [2.15, {}]]}
+	# --- two people. Written for 1.05 m apart as one-person fallback; gestures/pair.gd solves the live meeting point for any pair
+	var knock := {"R": v.call(-0.06, 1.24, 0.485), "Rp": v.call(0.45, -0.9, 0.0), "Ra": v.call(0.10, 0.0, 1), "Rh": "fist", "Re": v.call(-0.8, -1, 0.0), "twist": 0.12, "lean": 0.04}
+	t.fist_bump = {"to": "root", "pair": {"mode": "contact", "partner": "fist_bump", "duration": 1.20, "wind": 0.30, "meet": 0.52, "hold": 0.66, "drop": 0.12, "shape_a": "fist", "shape_b": "fist", "palm": "down"},
+		"keys": [[0.0, {}], [0.34, {"R": v.call(-0.16, 1.20, 0.30), "Rp": v.call(0.55, -0.8, 0.0), "Ra": v.call(0.10, 0.1, 1), "Rh": "fist"}], [0.52, knock], [0.66, knock], [1.2, {}]]}
+	var shaken := func(y: float) -> Dictionary: return {"R": v.call(-0.015, y, 0.505), "Rp": v.call(1, 0.05, 0.05), "Ra": v.call(0.12, 0.02, 1), "Rh": "wide", "Re": v.call(-0.6, -1, -0.1), "twist": 0.14, "lean": 0.06}
+	t.handshake = {"to": "root", "pair": {"mode": "contact", "partner": "handshake", "duration": 2.20, "meet": 0.50, "hold": 1.60, "drop": 0.24, "shake": 0.032, "shakes": 3, "shape_a": "wide", "shape_b": "wide", "clasp_a": "grip", "clasp_b": "grip", "palm": "clasp"},
+		"keys": [[0.0, {}], [0.5, shaken.call(1.04)], [0.72, shaken.call(1.075)], [0.94, shaken.call(1.02)], [1.16, shaken.call(1.07)], [1.38, shaken.call(1.03)], [1.6, shaken.call(1.045)], [2.2, {}]]}
+	var gives := {"R": v.call(-0.09, 1.14, 0.50), "Rp": v.call(0.62, 0.75, 0.0), "Rh": "pinch", "Re": v.call(-0.5, -1, -0.1), "twist": 0.12, "lean": 0.05}
+	t.give = {"to": "root", "pair": {"mode": "transfer", "partner": "take", "duration": 1.60, "meet": 0.52, "transfer": 0.68, "hold": 0.88, "drop": 0.20, "shape_a": "pinch", "shape_b": "open", "after_a": "open", "after_b": "pinch", "palm": "offer"},
+		"keys": [[0.0, {}], [0.55, gives], [1.05, gives], [1.6, {}]]}
+	t.take = {"to": "root", "pair": {"mode": "transfer", "partner": "give", "role": "receiver", "duration": 1.60, "meet": 0.52, "transfer": 0.68, "hold": 0.88, "drop": 0.20, "shape_a": "pinch", "shape_b": "open", "after_a": "open", "after_b": "pinch", "palm": "offer"},
+		"keys": [[0.0, {}], [0.50, {"R": v.call(-0.09, 1.13, 0.51), "Rp": v.call(0.95, 0.30, 0.0), "Rh": "open", "Re": v.call(-0.6, -1, -0.1), "twist": 0.12, "lean": 0.05}],
+		[0.72, {"R": v.call(-0.09, 1.14, 0.51), "Rp": v.call(0.95, 0.30, 0.0), "Rh": "pinch", "Re": v.call(-0.6, -1, -0.1), "twist": 0.12, "lean": 0.05}], [1.05, {"R": v.call(-0.13, 1.16, 0.28), "Rp": v.call(0.8, 0.3, -0.4), "Rh": "pinch", "nod": 0.12}], [1.6, {}]]}
+	t.toss = {"to": "root", "pair": {"mode": "throw", "partner": "catch", "wind": 0.28, "release": 0.48, "follow": 0.64, "end_a": 1.15, "cushion": 0.24, "retract_b": 0.52, "shape_a": "grip", "after_a": "open", "shape_b": "open", "after_b": "grip"},
+		"keys": [[0.0, {}], [0.30, {"R": v.call(-0.27, 0.90, -0.10), "Rp": v.call(0.35, 0.2, 1), "Rh": "grip", "Re": v.call(-0.4, -0.4, -1), "lean": 0.08, "twist": -0.10}],
+		[0.50, {"R": v.call(-0.20, 1.12, 0.44), "Rp": v.call(0.45, 0.85, 0.15), "Rh": "open", "Re": v.call(-0.4, -1, -0.2), "lean": 0.04, "twist": 0.12}],
+		[0.64, {"R": v.call(-0.17, 1.33, 0.46), "Rp": v.call(0.5, 0.65, -0.35), "Rh": "open", "Re": v.call(-0.5, -1, 0), "twist": 0.14}], [1.15, {}]]}
+	t["catch"] = {"to": "root", "pair": {"mode": "throw", "partner": "toss", "role": "receiver", "wind": 0.28, "release": 0.48, "follow": 0.64, "end_a": 1.15, "cushion": 0.24, "retract_b": 0.52, "shape_a": "grip", "after_a": "open", "shape_b": "open", "after_b": "grip"},
+		"keys": [[0.0, {}], [0.28, {"R": v.call(-0.11, 1.38, 0.44), "Rp": v.call(0.35, 0.25, 1), "Rh": "open", "Re": v.call(-0.7, -1, 0.0), "nod": -0.06}],
+		[0.38, {"R": v.call(-0.11, 1.36, 0.42), "Rp": v.call(0.35, 0.25, 1), "Rh": "grip", "Re": v.call(-0.7, -1, 0.0)}], [0.66, {"R": v.call(-0.15, 1.12, 0.28), "Rp": v.call(0.75, 0.55, 0.0), "Rh": "grip", "nod": 0.14}], [1.25, {}]]}
+	# --- things
+	var reads := {"R": v.call(-0.07, 1.235, 0.32), "Rp": v.call(0.30, 0.50, -0.80), "Ra": v.call(0.30, 0.80, 0.52), "Rh": "phone", "nod": 0.30, "lean": 0.03}
+	t.hold_phone = {"walk": true, "hold": [0.5, 3.1], "lasts": 5.0, "keys": [[0.0, {}], [0.5, reads], [1.5, reads.merged({"nod": 0.32, "R": v.call(-0.07, 1.23, 0.32)}, true)], [3.1, reads], [3.6, {}]]}
+	var calls := {"R": v.call(-0.108, 1.640, 0.035), "Rp": v.call(1, 0.0, 0.10), "Ra": v.call(0.05, 0.85, -0.45), "Re": v.call(-0.65, -1, 0.35), "Rh": "phone", "tilt": -0.07}
+	t.phone_call = {"walk": true, "to": "head", "hold": [0.55, 4.0], "lasts": 5.0, "keys": [[0.0, {}], [0.55, calls], [1.7, calls.merged({"nod": 0.06}, true)], [2.8, calls.merged({"turn": 0.08}, true)], [4.0, calls], [4.5, {}]]}
 	# --- whole body
 	var sits := {"R": v.call(-0.130, 0.578, 0.045), "L": v.call(0.130, 0.578, 0.045), "Rp": v.call(0.25, -1, 0.0), "Lp": v.call(-0.25, -1, 0.0), "Re": v.call(-1, -0.5, -0.4), "Le": v.call(1, -0.5, -0.4), "Rh": "relaxed", "Lh": "relaxed",
 		"hip": v.call(0, 0, -0.30), "lean": 0.42, "nod": -0.12, "lf": v.call(0.14, -1, 0.16), "rf": v.call(-0.13, -1, 0.10)}
 	t.sit_kerb = {"to": "knees", "seat": true, "hold": [0.9, 4.9], "lasts": 6.0, "keys": [[0.0, {}], [0.9, sits], [2.9, sits.merged({"lean": 0.38, "nod": -0.05}, true)], [4.9, sits], [5.7, {}]]}
+	var rests := {"R": v.call(-0.125, 0.575, 0.030), "L": v.call(0.125, 0.575, 0.030), "Rp": v.call(0.25, -1, 0.0), "Lp": v.call(-0.25, -1, 0.0), "Re": v.call(-1, -0.5, -0.4), "Le": v.call(1, -0.5, -0.4), "Rh": "relaxed", "Lh": "relaxed"}
+	var stool := {"lean": 0.24, "lf": v.call(0.15, -1, 0.34), "rf": v.call(-0.15, -1, 0.34)}
+	var chair := {"lean": 0.07, "lf": v.call(0.12, -1, 0.42), "rf": v.call(-0.12, -1, 0.42)}
+	var round_ := func(seconds: float, shares: Array) -> Array: return [[0.0, {}]] + shares.map(func(row): return [1.0 + row[0] * seconds, row[1]]) + [[1.8 + seconds * float(shares[-1][0]), {}]]
+	t.stool = {"to": "knees", "seat": 0.225, "hold": [1.0, 7.0], "keys": round_.call(6.0, [[0.0, stool.merged(rests)], [0.4, stool.merged(rests).merged({"nod": 0.05, "lean": 0.21}, true)], [1.0, stool.merged(rests)]])}
+	t.chair = {"to": "knees", "seat": 0.405, "hold": [1.0, 7.0], "keys": round_.call(6.0, [[0.0, chair.merged(rests)], [0.4, chair.merged(rests).merged({"nod": 0.05, "lean": 0.05}, true)], [1.0, chair.merged(rests)]])}
+	t.lean = {"wall": true, "hold": [0.8, 4.8], "lasts": 5.0, "keys": [[0.0, {}], [0.8, crossed.merged({"hip": v.call(0, -0.035, -0.06), "lean": -0.15, "nod": 0.10, "lf": v.call(0.10, -1, 0.20), "rf": v.call(-0.13, -1, 0.10)}, true)],
+		[2.8, crossed.merged({"hip": v.call(0, -0.035, -0.06), "lean": -0.14, "nod": 0.05, "lf": v.call(0.10, -1, 0.20), "rf": v.call(-0.13, -1, 0.10)}, true)], [4.8, crossed.merged({"hip": v.call(0, -0.035, -0.06), "lean": -0.15, "nod": 0.10, "lf": v.call(0.10, -1, 0.20), "rf": v.call(-0.13, -1, 0.10)}, true)], [5.4, {}]]}
 	var waves := func(x: float, tip: float) -> Dictionary: return {"R": v.call(-0.34 + x, 1.70 - absf(x) * 0.15, 0.17), "Rp": v.call(0.1, 0.05, 1), "Ra": v.call(tip, 1, 0.05), "Re": v.call(-0.75, -1, -0.05), "Rh": "open", "sh": 0.03, "tilt": 0.04}
 	t.wave = {"walk": true, "keys": [[0.0, {}], [0.40, waves.call(-0.05, -0.25)], [0.62, waves.call(0.06, 0.28)], [0.84, waves.call(-0.06, -0.28)], [1.06, waves.call(0.06, 0.28)], [1.28, waves.call(-0.06, -0.28)], [1.50, waves.call(0.03, 0.15)], [2.05, {}]]}
 	for id in t: _ready_to_play(t[id])

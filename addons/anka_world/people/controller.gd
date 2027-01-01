@@ -35,6 +35,12 @@ var held := {}
 var air := false
 ## Height of what they sit on over their feet. NAN asks floor_at for the ground behind them.
 var sits_at := NAN
+## Height of a table over the feet, in metres. NAN leaves "table" poses at their authored height.
+var table_at := NAN
+## Height of a wall or rail to lean on over the feet, in metres. NAN leaves lean as authored.
+var wall_at := NAN
+## Horizontal distance behind the feet to a wall to lean on, in metres. NAN leaves lean as authored.
+var wall_gap := NAN
 ## After the host moves, seat() returns world contacts for this step or {}.
 var seat := Callable()
 ## A last pose supplied by the host, before wrist limits and the face.
@@ -155,15 +161,46 @@ func hold(thing: Node3D, hand := "right") -> void:
 	if held.has(hand) and is_instance_valid(held[hand]): held[hand].queue_free()
 	held.erase(hand)
 	if not thing: return
+	if thing.get_parent(): thing.get_parent().remove_child(thing)
 	var at := BoneAttachment3D.new()
 	at.bone_name = ("Left" if hand == "left" else "Right") + "Hand"
 	skeleton.add_child(at)
+	at.transform = skeleton.get_bone_global_pose(wrists.hands[hand].hand)
 	var palm := Node3D.new()
 	palm.transform = wrists.grip(hand)
 	at.add_child(palm)
+	thing.top_level = false
+	thing.transform = Transform3D.IDENTITY
 	palm.add_child(thing)
 	held[hand] = at
 	at.set_meta("fingers", thing.get_meta("fingers", "grip"))
+
+
+## The object currently held in `hand`, or null.
+func holding(hand := "right") -> Node3D:
+	if not held.has(hand) or not is_instance_valid(held[hand]): return null
+	var grip := held[hand].get_child(0) as Node3D
+	return grip.get_child(0) as Node3D if grip and grip.get_child_count() > 0 else null
+
+
+## Removes and returns the object held in `hand` without freeing it, or null.
+func release(hand := "right") -> Node3D:
+	var thing := holding(hand)
+	if thing and thing.get_parent():
+		thing.get_parent().remove_child(thing)
+		thing.top_level = false
+		thing.transform = Transform3D.IDENTITY
+	if held.has(hand) and is_instance_valid(held[hand]): held[hand].queue_free()
+	held.erase(hand)
+	return thing
+
+
+## True while seated via `seat` or a seated gesture (`stool`, `chair`, `sit_kerb`).
+func is_seated() -> bool:
+	if _seated_share > 0.5: return true
+	for one in _plays:
+		if not one.ends and one.one.has("seat") and one.share() > 0.25: return true
+	return false
 
 
 ## What a hand held lies at `place`, in the space of the figure, and the fingers let go of it: by a share, so that it does not jump. After step().
@@ -396,7 +433,7 @@ func _advance(dt: float) -> void:
 
 func _gesture(dt: float) -> void:
 	for one in _plays:
-		if speed > 0.25 and not (one.one.get("walk", false) and one.left < 1e6): one.ends = true
+		if speed > 0.25 and not one.one.get("carries", false) and not (one.one.get("walk", false) and one.left < 1e6): one.ends = true
 		# A pose held by sits() has no clock until it is released.
 		if one.ends and one.rate == 0.0: one.rate = 1.0
 		one.step(dt)
@@ -442,12 +479,25 @@ func _body(keys: Array) -> Dictionary:
 		hip.y += (high + 0.115 - _rest("Hips").origin.y) * _plays[i].share() * _seated(_plays[i])
 	# The bar hangs where it hangs. Whoever is shorter jumps higher to it.
 	for i in keys.size(): if _plays[i].one.get("to") == "root" and keys[i].has("hip"): hip.y += clampf(keys[i].hip.y / 0.10, 0.0, 1.0) * _fit.short * _plays[i].share()
+	var wall_lean := 0.0
+	if is_finite(wall_at) or is_finite(wall_gap):
+		var hips_scale: float = _fit.hips
+		var chest_y: float = (_fit.chest as Vector3).y
+		for i in keys.size():
+			if not _plays[i].one.get("wall", false): continue
+			var s: float = _plays[i].share()
+			if is_finite(wall_gap):
+				var shift: float = clampf(0.25 * hips_scale - wall_gap, -0.12 * hips_scale, 0.055 * hips_scale)
+				hip.z += shift * s
+			if is_finite(wall_at) and wall_at < chest_y - 0.12:
+				var support: float = clampf((wall_at - _rest("Hips").origin.y) / maxf(chest_y - _rest("Hips").origin.y, 0.2), 0.0, 1.0)
+				wall_lean -= float(keys[i].get("lean", 0.0)) * (1.0 - support) * 0.75 * s
 	if hip != Vector3.ZERO:
 		var i: int = _bones.Hips
 		skeleton.set_bone_pose_position(i, skeleton.get_bone_pose_position(i) + (skeleton.get_bone_global_pose(skeleton.get_bone_parent(i)).basis.inverse() * hip if skeleton.get_bone_parent(i) >= 0 else hip))
 	# Breath: the chest comes up and the shoulders with it.
 	var breath := sin(_time * TAU * 0.24) * 0.010
-	var lean: float = _sum(keys, "lean", 0.0) - breath
+	var lean: float = _sum(keys, "lean", 0.0) + wall_lean - breath
 	var turn: float = _sum(keys, "twist", 0.0)
 	var side: float = _sum(keys, "side", 0.0)
 	if keys or breath:
@@ -500,14 +550,20 @@ func _head(dt: float, keys: Array) -> void:
 # --- the arms
 
 # How what a hand goes with has moved from where it is at rest, and where a place that was written for the usual body is on this one.
-func _frame(to: String, at: Vector3, side: String) -> Array:
+func _frame(to: String, at: Vector3, side: String, one := {}) -> Array:
 	match to:
 		"head":
 			var now := skeleton.get_bone_global_pose(_bones.Head) * _rest("Head").affine_inverse()
 			return [now.orthonormalized() * (_fit.head + at - Gestures.WROTE.head), now.basis.orthonormalized()]
 		"root": return [at, Basis.IDENTITY]
 		# What lies on the table is where it is, and the mouth of somebody short is lower.
-		"table": return [at - Vector3(0, _fit.sits * smoothstep(0.40, 0.74, at.y - (skeleton.get_bone_global_pose(_bones.Hips).origin.y - 0.115)), 0), Basis.IDENTITY]
+		"table":
+			var mouth: float = smoothstep(0.40, 0.74, at.y - (skeleton.get_bone_global_pose(_bones.Hips).origin.y - 0.115))
+			var shift: float = -float(_fit.sits) * mouth
+			if is_finite(table_at):
+				var wrote: float = float(one.get("table", 0.46 if one.get("seat", 0.5) is float and float(one.seat) < 0.30 else 0.74))
+				shift += (table_at - wrote) * (1.0 - mouth)
+			return [at + Vector3(0, shift, 0), Basis.IDENTITY]
 		"knees":
 			var name := side.capitalize() + "LowerLeg"
 			var wrote := Vector3(0.109 if side == "left" else -0.109, 0.497, 0.016)
@@ -517,15 +573,26 @@ func _frame(to: String, at: Vector3, side: String) -> Array:
 
 
 func _arms(keys: Array) -> void:
+	var hips_scale: float = _fit.hips
+	var chest_y: float = (_fit.chest as Vector3).y
 	for i in keys.size():
 		var one := _plays[i]
 		var pose: Dictionary = keys[i]
+		var low_wall: bool = bool(one.one.get("wall", false)) and is_finite(wall_at) and wall_at < chest_y - 0.12
 		for side in ["left", "right"]:
 			var s := "L" if side == "left" else "R"
 			if not pose.has(s + "w"): continue
 			var share: float = clampf(pose[s + "w"], 0.0, 1.0) * one.share()
 			if share <= 0.001: continue
-			var there := _frame(one.one.get("to", "chest"), pose[s], side)
+			if low_wall:
+				var sign_ := 1.0 if side == "left" else -1.0
+				var ledge_y: float = clampf(wall_at, _rest("Hips").origin.y - 0.10 * hips_scale, chest_y - 0.12)
+				var ledge_z: float = -clampf(wall_gap if is_finite(wall_gap) else 0.22 * hips_scale, 0.16 * hips_scale, 0.32 * hips_scale)
+				var ledge := Vector3(sign_ * 0.25 * hips_scale, ledge_y, ledge_z)
+				wrists.place(side, ledge, Vector3(sign_ * 0.7, -0.7, -0.6), Vector3(0, -1, 0), Vector3(sign_ * 0.2, 0.0, -1.0).normalized(), 0.0, share)
+				wrists.shape(side, Wrists.SHAPES.flat, share)
+				continue
+			var there := _frame(one.one.get("to", "chest"), pose[s], side, one.one)
 			var turned: Basis = there[1]
 			var at: Vector3 = there[0]
 			# A hand between the table and the knee.
