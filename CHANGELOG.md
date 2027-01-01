@@ -1,5 +1,9 @@
 # Change log
 
+## Walking around fixed objects · 1 January 2027
+
+Atum World gained `Strollers.avoid_furniture` and `Footing.furniture_near()`. Walkers use the same circles and turned boxes as the town's feet and wheels. They choose a side before reaching a post, slow for a companion and walk back out of a blocked aisle. The option defaults to off. See the streets README and `tests/anka_pavement.gd`.
+
 ## Bars of gates, as those of fences · 1 January 2027
 
 **The leaves of a gate no longer break into dashes when the eye moves.** They have their bars twice now, as the bays of an edge do: as steel near by (`Grounds.leaf_bars()`) and as one pane (`Grounds.pane_of_leaf()`), and a bar changes from one to the other where it is 0.7 pixels wide. `Grounds.leaves()` says where the two leaves of a gate hang, each with its hinge to the left, so a gate that stands open has its bars where it had them. `bars_far.gdshader` knows a third and a fourth rail and a top that rises toward the free end (`CUSTOM1`). Posts, piers, the thick bars at both ends of a crowned leaf and the plate of its lock are steel at any distance, as are gates that slide.

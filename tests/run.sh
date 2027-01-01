@@ -492,6 +492,9 @@ else
 fi
 fi
 if part streets; then
+"${GODOT:-godot}" --headless --path . --script tests/anka_pavement.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PAVEMENT OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 60 --script tests/anka_directions.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA DIRECTIONS OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi

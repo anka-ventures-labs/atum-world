@@ -114,6 +114,7 @@ diffraction or measured reverberation are modelled.
 [Streets](addons/anka_world/streets/README.md) shows a town that [tools/streets](tools/streets/README.md) made from OpenStreetMap: roads with kerbs, paint and
 crossings, buildings in their outlines, ground for a walker, and lanes with traffic that gives way, on either side of the road. The consumer supplies the box, regional
 rules, measured widths and heights, finishes and house fronts.
+With `Strollers.avoid_furniture`, people on foot turn aside for the trunks, posts and stalls placed by `Footing.furnish()`.
 
 ## Architectural openings
 
