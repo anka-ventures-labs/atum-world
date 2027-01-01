@@ -154,6 +154,9 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 cat "$log"
 grep -q '^ANKA PEOPLE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_passes.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PASSES OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_visitors.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA VISITORS OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
@@ -165,6 +168,7 @@ if part things; then
 if command -v node >/dev/null; then
   node tests/stream.mjs
   node tests/page.mjs
+  node tests/web_speed.mjs
 fi
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_browser.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA BROWSER OK' "$log"

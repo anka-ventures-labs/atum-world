@@ -1,5 +1,19 @@
 # Change log
 
+## What a faster browser game taught · 1 January 2027
+
+Veil of the Mandate went from 45 to 63 pictures a second in a fight and from 723 to 282 MiB of packs in the browser, with the same picture. What any place can use is here now:
+
+- `people/passes.gd` makes figures cheaper in the simple renderer: shapes that never change go into the mesh, surfaces that look the same become one, and somebody who lies still keeps the pose without bones. Off until a game calls it. Checked on two invented figures, with eight bones a corner and a channel of their own, and by faults put in by hand, each of which it found.
+- `tools/play/web/own.mjs`, used by `pack.mjs`: packs are no longer held twice. An invented game with a file of 150 MB held 301 MiB before and 151 after, three runs each. Every page that is packed from now on has it.
+- `tools/play/web/horizon.js` hides what stands behind houses, and `tools/play/web/probe.js` says what each kind of drawing costs. Both are checked in `tests/web_speed.mjs`. No place here calls the horizon yet. Veil does, and its streets are where the numbers come from.
+- `lab/glyphs.gd` finds characters that a game shows and its fonts lack.
+- [Making the browser build faster](PLAYBOOK.md#making-the-browser-build-faster) gives the order of work, what was not worth doing, and how two cuts changed the picture unnoticed.
+
+Looked for here and not found: collision hulls made anew for each stone (stones here stop a body by a circle), lamps with a shadow kind that the browser lacks, and numbers of one thing's own beyond the browser's limit (`Simple.tell` has that already).
+
+Stays in Veil: which pack a file goes into and who stands where, because those are its own places and story.
+
 ## Meet the bank beyond the last cable saddle · 31 December 2026
 
 A straight suspended bridge can now have a curved approach at either end. `deck.approach_offsets` in the [bridge sheet](addons/anka_world/streets/README.md#a-suspension-bridge-with-a-curved-approach) fits the steel, roadway, rails, footings and lamps together. The optional conversion uses the existing SciPy dependency at build time. It adds deck cuts at the samples and requires no runtime code or new file format.
