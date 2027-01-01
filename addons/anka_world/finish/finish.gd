@@ -251,7 +251,7 @@ func _grounds(rule: Dictionary) -> void:
 	Spread.lay(self, Grounds.porch(_style("porch")), poses("porch"), ware, 420.0 * rule.small, true, [], "porches")
 	Spread.lay(self, Grounds.flagpole(_style("flagpole")), poses("flagpole"), ware, 420.0 * rule.small, true, [], "flags")
 	var known := paving.materials().size()
-	grounds.build(looks, ware, paving, Fronts.Boards.fonts(_assets.path_join("common/fonts")), 520.0 * rule.small, how.get("grounds", {}).get("together", []))
+	grounds.build(looks, ware, paving, Fronts.Boards.fonts(_assets.path_join("common/fonts")), 520.0 * rule.small, how.get("grounds", {}).get("together", []), bars)
 	for mat in paving.materials().slice(known): still.bind(mat)
 
 

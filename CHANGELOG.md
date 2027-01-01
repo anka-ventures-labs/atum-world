@@ -1,5 +1,13 @@
 # Change log
 
+## Bars of gates, as those of fences · 1 January 2027
+
+**The leaves of a gate no longer break into dashes when the eye moves.** They have their bars twice now, as the bays of an edge do: as steel near by (`Grounds.leaf_bars()`) and as one pane (`Grounds.pane_of_leaf()`), and a bar changes from one to the other where it is 0.7 pixels wide. `Grounds.leaves()` says where the two leaves of a gate hang, each with its hinge to the left, so a gate that stands open has its bars where it had them. `bars_far.gdshader` knows a third and a fourth rail and a top that rises toward the free end (`CUSTOM1`). Posts, piers, the thick bars at both ends of a crowned leaf and the plate of its lock are steel at any distance, as are gates that slide.
+
+`build()` does this only if it is given the materials of the bars. `finish.gd` gives them, so a place need not change anything. All leaves of one form are one draw for each square of the town.
+
+`tests/anka_gardens.gd` takes a gate apart and holds steel and pane against each other: no triangle more or less than before, each corner where it was, as many bars in the pane as of steel and in the same places. Not done: `kit.gd`'s `fence` and `railing`.
+
 ## Bars of fences that stay whole in motion · 1 January 2027
 
 **A fence of thin bars no longer breaks into dashes when the eye moves.** A bar of 18 mm is narrower than a pixel from some twenty metres on. Some lines of the picture hit it and others missed it, and an upscaler that gathers pictures lost what was left as soon as the eye rode past. Each bay of an edge now has its bars twice: as steel near by (`Grounds.bars()`, `roadside/bars.gdshader`), and as one pane (`Grounds.pane_of_bars()`, `roadside/bars_far.gdshader`) whose shader reckons how much of each pixel the bars cover, their front and the side that turns to the eye, each in its own light. A bar changes from one to the other where it is 0.7 pixels wide (`thinnest`), bar by bar, and is never drawn by both. Shadows are always those of the steel. `finish.gd` does this for every edge with bars, so a place need not change anything.
