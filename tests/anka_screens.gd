@@ -553,7 +553,8 @@ func queue(game) -> void:
 
 func papers(game) -> void:
 	var of: String = game.name + " paper"
-	var image := Image.create(300, 200, false, Image.FORMAT_RGB8)
+	# So wide that there is always something at its sides once it is near.
+	var image := Image.create(600, 200, false, Image.FORMAT_RGB8)
 	var one: Paper = put(Paper.new(), game)
 	one.guard = 0.0
 	var away := []

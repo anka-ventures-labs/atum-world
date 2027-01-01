@@ -25,6 +25,8 @@ var _sheet: Control
 var _whole := Vector2.ZERO
 var _fingers := {}
 var _pulled := {}
+# What the tools take from the width where they stand at the side.
+var _beside := 0.0
 
 
 func _init() -> void:
@@ -54,7 +56,6 @@ func turn(by: int) -> void:
 	page = to
 	_zoom = 1.0
 	_renew()
-	if _reader: _reader.scroll_vertical = 0
 	_look()
 
 
@@ -126,10 +127,18 @@ func _build() -> void:
 	# The tools stand below, and at the right of a phone, where there is no height to give away.
 	var all := Look.stack(u(14), low())
 	around.add_child(all)
+	var has_words := _words_of(of) != ""
+	var picture: Texture2D = of.get("picture")
+	var room := safe(16.0 if low() else 28.0).size
+	var side := has_words and picture and not low() and room.x / unit() > 1100.0 * Look.text_scale
+	var tools := _tools(has_words and not side)
+	all.add_child(tools)
+	_beside = tools.get_combined_minimum_size().x + u(14) if low() else 0.0
 	var desk := Look.stack(u(10))
 	desk.size_flags_horizontal = SIZE_EXPAND_FILL
 	desk.size_flags_vertical = SIZE_EXPAND_FILL
 	all.add_child(desk)
+	all.move_child(desk, 0)
 	# On the dark behind everything, whatever the colours of the game are.
 	var light := Look.legible(Color(1, 1, 1, 1), Color.BLACK)
 	if _now.get("title"):
@@ -138,10 +147,6 @@ func _build() -> void:
 		title.add_theme_color_override("font_color", light)
 		if low(): title.add_theme_font_size_override("font_size", Look.points(18, unit()))
 		desk.add_child(title)
-	var has_words := _words_of(of) != ""
-	var picture: Texture2D = of.get("picture")
-	var room := safe(16.0 if low() else 28.0).size
-	var side := has_words and picture and not low() and room.x / unit() > 1100.0 * Look.text_scale
 	var halves := Look.stack(u(20), true)
 	halves.size_flags_vertical = SIZE_EXPAND_FILL
 	desk.add_child(halves)
@@ -154,7 +159,6 @@ func _build() -> void:
 			beside.size_flags_stretch_ratio = 0.62
 			halves.add_child(beside)
 			_reader = halves.get_child(0).get_child(0)
-	all.add_child(_tools(has_words and not side))
 	_only_reader = true
 	appear(desk)
 
@@ -168,13 +172,13 @@ func _typed(of: Dictionary) -> Control:
 	var words := Look.label(_words_of(of))
 	words.add_theme_constant_override("line_spacing", roundi(u(7)))
 	var long := roll(words)
-	long.set_meta("id", "words")
+	long.set_meta("id", "words %d" % page)
 	plate.add_child(long)
 	_reader = long
 	# Lines that are too long are hard to find back from.
 	if _plain:
 		plate.size_flags_horizontal = SIZE_EXPAND | SIZE_SHRINK_CENTER
-		plate.custom_minimum_size.x = minf(u(760) * Look.text_scale, safe(16.0).size.x - (u(90) if low() else 0.0))
+		plate.custom_minimum_size.x = minf(u(760) * Look.text_scale, safe(16.0).size.x - _beside)
 	fit(plate, [long], safe(28.0).size.y - u(0 if low() else 130))
 	return plate
 
@@ -185,7 +189,7 @@ func _shown(of: Dictionary, picture: Texture2D) -> Control:
 	holder.size_flags_vertical = SIZE_EXPAND_FILL
 	holder.mouse_filter = MOUSE_FILTER_IGNORE
 	_reader = ScrollContainer.new()
-	_reader.set_meta("id", "sheet")
+	_reader.set_meta("id", "sheet %d" % page)
 	_reader.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if picture else ScrollContainer.SCROLL_MODE_DISABLED
 	holder.add_child(_reader)
 	var middle := CenterContainer.new()
@@ -230,7 +234,7 @@ func _leaf(of: Dictionary) -> Control:
 	var box: StyleBoxFlat = Look.theme(unit()).get_stylebox("panel", "Paper").duplicate()
 	box.bg_color = Color(ground, 1.0)
 	plate.add_theme_stylebox_override("panel", box)
-	plate.custom_minimum_size.x = minf(safe(16.0).size.x - u(90 if low() else 20), u(600) * sqrt(_zoom) * lerpf(1.0, Look.text_scale, 0.6))
+	plate.custom_minimum_size.x = minf(safe(16.0).size.x - (_beside if low() else u(20)), u(600) * sqrt(_zoom) * lerpf(1.0, Look.text_scale, 0.6))
 	var rows := Look.stack(u(12) * sqrt(_zoom))
 	plate.add_child(rows)
 	var face: Font = of.get("face", Look.inter(480))

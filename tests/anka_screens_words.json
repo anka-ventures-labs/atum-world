@@ -1,5 +1,6 @@
 {
 "fr": {
+"ui.back": "Retour", "ui.choose": "Choisir", "ui.cancel": "Annuler", "ui.on": "Oui", "ui.off": "Non", "ui.not_now": "Pas disponible maintenant", "ui.percent": "{n} %",
 "ui.choice.time": "{n} s", "ui.choice.otherwise": "Si le temps s’écoule", "ui.card.go_on": "Continuer",
 "ui.paper.page": "Page {n} sur {of}", "ui.paper.next": "Page suivante", "ui.paper.before": "Page précédente", "ui.paper.closer": "Agrandir", "ui.paper.further": "Réduire", "ui.paper.as_text": "Lire en texte simple", "ui.paper.as_paper": "Voir le papier", "ui.paper.put_away": "Ranger",
 "ui.menu.pause": "En pause", "ui.menu.continue": "Continuer", "ui.menu.resume": "Reprendre", "ui.menu.new": "Nouvelle partie", "ui.menu.load": "Charger", "ui.menu.save": "Sauvegarder", "ui.menu.chapters": "Chapitres", "ui.menu.settings": "Réglages", "ui.menu.credits": "Crédits", "ui.menu.to_title": "Retour au titre", "ui.menu.quit": "Quitter",
@@ -14,6 +15,7 @@
 "ui.keys.clash": "{cap} sert déjà à « {other} ».", "ui.keys.swap": "Échanger les deux", "ui.keys.take": "L’utiliser ici seulement", "ui.keys.leave": "Laisser comme avant", "ui.keys.failed": "« {other} » n’aurait plus la touche qu’il lui faut. Rien n’a changé.", "ui.keys.reset": "Rétablir « {what} »"
 },
 "vi": {
+"ui.back": "Quay lại", "ui.choose": "Chọn", "ui.cancel": "Huỷ", "ui.on": "Bật", "ui.off": "Tắt", "ui.not_now": "Hiện chưa dùng được", "ui.percent": "{n}%",
 "ui.choice.time": "{n} giây", "ui.choice.otherwise": "Nếu hết giờ", "ui.card.go_on": "Tiếp tục",
 "ui.paper.page": "Trang {n} trên {of}", "ui.paper.next": "Trang sau", "ui.paper.before": "Trang trước", "ui.paper.closer": "Phóng to", "ui.paper.further": "Thu nhỏ", "ui.paper.as_text": "Đọc dạng chữ", "ui.paper.as_paper": "Xem tờ giấy", "ui.paper.put_away": "Cất đi",
 "ui.menu.pause": "Tạm dừng", "ui.menu.continue": "Chơi tiếp", "ui.menu.resume": "Trở lại", "ui.menu.new": "Trò chơi mới", "ui.menu.load": "Tải", "ui.menu.save": "Lưu", "ui.menu.chapters": "Các chương", "ui.menu.settings": "Cài đặt", "ui.menu.credits": "Những người thực hiện", "ui.menu.to_title": "Về màn hình đầu", "ui.menu.quit": "Thoát",

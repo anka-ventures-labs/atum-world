@@ -161,12 +161,13 @@ func restore(data: Dictionary) -> Array:
 	var given = data.get("values", {})
 	if not given is Dictionary: given = {}
 	for one in rows: if one.has("value"): _values[one.id] = one.value
-	for id in given:
-		var one := row(str(id))
+	for named in given:
+		var id := str(named)
+		var one := row(id)
 		if not one.has("value"):
-			_foreign[id] = given[id]
+			_foreign[id] = given[named]
 			continue
-		var fits = _fitting(one, given[id])
+		var fits = _fitting(one, given[named])
 		if fits == null: bad.append(id)
 		else: _values[id] = fits
 	for id in _values: _apply(id)

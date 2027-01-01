@@ -180,7 +180,7 @@ func attend(control: Control) -> Control:
 	return control
 
 
-## Something that may be longer than the screen, in a window of its own. `fit` says how high that is.
+## Something that may be longer than the screen, in a window of its own. `fit` says how high that is. With a meta "id" it stays where it was when the screen is built anew.
 func roll(inside: Control) -> ScrollContainer:
 	var made := ScrollContainer.new()
 	made.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -404,19 +404,20 @@ func _clear() -> void:
 func _renew() -> void:
 	_stale = false
 	var down := {}
-	for roll_ in find_children("*", "ScrollContainer", true, false):
-		if roll_.has_meta("id"): down[roll_.get_meta("id")] = Vector2i(roll_.scroll_horizontal, roll_.scroll_vertical)
+	for roll_ in find_children("*", "ScrollContainer", true, false): down[str(roll_.get_meta("id", ""))] = Vector2i(roll_.scroll_horizontal, roll_.scroll_vertical)
 	_clear()
 	theme = Look.theme(unit())
 	_build()
 	_focus_again()
-	if down.is_empty(): return
-	# Where it stood can be said only once it is as long as it was.
+	# Where it stood can be said only once it is as long as it was. The focus came before anything had its place, and may have pushed a new list away from its beginning.
 	await get_tree().process_frame
+	if not is_inside_tree(): return
+	var on := get_viewport().gui_get_focus_owner()
 	for roll_ in find_children("*", "ScrollContainer", true, false):
-		if roll_.has_meta("id") and down.has(roll_.get_meta("id")):
-			roll_.scroll_horizontal = down[roll_.get_meta("id")].x
-			roll_.scroll_vertical = down[roll_.get_meta("id")].y
+		var to: Vector2i = down.get(str(roll_.get_meta("id", "")), Vector2i.ZERO)
+		roll_.scroll_horizontal = to.x
+		roll_.scroll_vertical = to.y
+		if on and roll_.follow_focus and roll_.is_ancestor_of(on): roll_.ensure_control_visible(on)
 
 
 func _said() -> String:

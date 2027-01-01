@@ -202,7 +202,7 @@ func _column(page: String) -> void:
 	var list := Look.stack(u(2))
 	_rows(list, pages[page].rows, "Row")
 	var long := roll(list)
-	long.set_meta("id", "rows")
+	long.set_meta("id", "rows of " + showing())
 	all.add_child(long)
 	if not low(): all.add_child(hints([["ui_accept", "ui.choose"]] + ([] if page == "title" else [["ui_cancel", "ui.back"]])))
 	fit(all, [long], safe(margin).size.y)
@@ -234,7 +234,7 @@ func _page_sheet(page: String) -> void:
 	clear.add_child(inside)
 	var long := roll(clear)
 	inside.size_flags_horizontal = SIZE_EXPAND_FILL
-	long.set_meta("id", "page")
+	long.set_meta("id", "parts of " + showing())
 	all.add_child(long)
 	_reader = long
 	_only_reader = what.has("parts")

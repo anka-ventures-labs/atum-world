@@ -35,8 +35,6 @@ func show_page(to: String) -> void:
 	_notice = null
 	_at = "page." + to
 	_renew()
-	var long := part("rows")
-	if long: long.scroll_vertical = 0
 
 
 func _with_settings(to) -> void:
@@ -120,7 +118,7 @@ func _build() -> void:
 	clear.add_theme_constant_override("margin_bottom", roundi(u(4)))
 	clear.add_child(inside)
 	var long := roll(clear)
-	long.set_meta("id", "rows")
+	long.set_meta("id", "rows of " + page)
 	long.size_flags_vertical = SIZE_EXPAND_FILL
 	halves.add_child(long)
 	_reader = long
