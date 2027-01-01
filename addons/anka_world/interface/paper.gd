@@ -275,6 +275,11 @@ func _leaf(of: Dictionary) -> Control:
 			both.add_child(name_)
 			both.add_child(line.call(row[1], 18, Look.inter(650)))
 			rows.add_child(both)
+		# The words below them are not one more row.
+		var apart := Control.new()
+		apart.custom_minimum_size.y = u(2)
+		apart.mouse_filter = MOUSE_FILTER_IGNORE
+		rows.add_child(apart)
 	if of.get("text"): rows.add_child(line.call(of.text, 18, face))
 	if of.get("sign"):
 		var signed: Label = line.call(of.sign, 20, face)

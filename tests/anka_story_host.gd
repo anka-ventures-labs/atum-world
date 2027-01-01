@@ -1110,7 +1110,10 @@ func _test_every_shape(data_dir: String, saves_path: String) -> void:
 	var scene := _open_station(data_dir, saves_path, true)
 	await process_frame
 	var tried := 0
-	for name: String in SHAPES:
+	var args := OS.get_cmdline_user_args()
+	# One shape can be named: -- --shapes upright
+	var named := SHAPES.keys().filter(func(one): return Array(args).any(func(arg): return not arg.begins_with("--") and arg in one))
+	for name: String in named if named else SHAPES.keys():
 		for density in [1.0, 2.0, 3.0]:
 			var points: Vector2 = SHAPES[name][0]
 			Screen.density = density
@@ -1138,7 +1141,8 @@ func _fault(good: bool, kind: String, detail: String) -> void:
 
 
 func _shape_once(scene: RoverStory, what: String) -> void:
-	var unit := Screen.point(scene.touch, Vector2(root.size))
+	# Reckoned here, and not asked of what is being tested.
+	var unit := maxf(Screen.density, minf(root.size.x / 1280.0, root.size.y / 720.0))
 	var cut: Vector4 = Screen.insets
 	var safe := Rect2(Vector2(cut.x, cut.y), Vector2(root.size) - Vector2(cut.x + cut.z, cut.y + cut.w)).grow(1.0)
 	# A new mission, with its strip at the top, a tip and a notice, under fingers and then under keys.

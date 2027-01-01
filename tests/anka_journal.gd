@@ -625,6 +625,10 @@ func all_sizes(which: String) -> void:
 
 
 # As in anka_screens.gd, for rows that come and go.
+# Pixels of a point, reckoned here and not asked of what is being tested.
+func _point() -> float: return maxf(maxf(1.0, Screen.density), minf(root.size.x / 1280.0, root.size.y / 720.0))
+
+
 func whole(one: Control, what: String, _quick := false) -> float:
 	var room := Rect2(cut.x, cut.y, root.size.x - cut.x - cut.z, root.size.y - cut.y - cut.w).grow(1.0)
 	var lowest := 99.0
@@ -634,7 +638,7 @@ func whole(one: Control, what: String, _quick := false) -> float:
 		var in_roll := _roll_of(node, one)
 		var at: Rect2 = node.get_global_rect()
 		if node is BaseButton:
-			check(node.size.x >= 44.0 * Screen.point(one, Vector2(root.size)) - 0.5 and node.size.y >= 44.0 * Screen.point(one, Vector2(root.size)) - 0.5, "%s: %s is %s large" % [what, node.get_meta("id", "?"), node.size])
+			check(node.size.x >= 44.0 * _point() - 0.5 and node.size.y >= 44.0 * _point() - 0.5, "%s: %s is %s large" % [what, node.get_meta("id", "?"), node.size])
 			if not in_roll or at.intersects(in_roll.get_global_rect()): check(room.encloses(at.intersection(in_roll.get_global_rect()) if in_roll else at), "%s: %s lies outside, %s" % [what, node.get_meta("id", "?"), at])
 			for child in node.get_children(): if child is Control: check(child.get_combined_minimum_size().x <= node.size.x + 1.0 and child.get_combined_minimum_size().y <= node.size.y + 1.0, "%s: %s is too small for what is in it" % [what, node.get_meta("id", "?")])
 		if node is ScrollContainer: check(room.encloses(at) and node.size.y >= 90.0 * one.unit(), "%s: a window of %s at %s" % [what, node.size, at.position])
@@ -645,7 +649,7 @@ func whole(one: Control, what: String, _quick := false) -> float:
 		else: check(at.position.y >= room.position.y and at.end.y <= room.end.y, "%s: “%s” is cut off above or below, %s" % [what, node.text.left(20), at])
 		check(node.size.y >= node.get_minimum_size().y - 0.5 and node.get_visible_line_count() == node.get_line_count(), "%s: “%s” has lines that are not drawn" % [what, node.text.left(20)])
 		check(node.get_line_count() <= node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n") + node.text.count("-"), "%s: “%s” is broken inside its words" % [what, node.text.left(20)])
-		check(node.get_theme_font_size("font_size") >= roundi(Screen.SMALLEST * Screen.point(one, Vector2(root.size))), "%s: “%s” has letters of %d" % [what, node.text.left(20), node.get_theme_font_size("font_size")])
+		check(node.get_theme_font_size("font_size") >= roundi(Screen.SMALLEST * _point()), "%s: “%s” has letters of %d" % [what, node.text.left(20), node.get_theme_font_size("font_size")])
 		if in_roll and not at.intersects(in_roll.get_global_rect()) or node.modulate.a < 1.0 or node.get_parent().modulate.a < 1.0: continue
 		var value := Look.contrast(node.get_theme_color("font_color"), _ground(node, one))
 		if value < 4.5: print("  %s: “%s” %.2f" % [what, node.text.left(20), value])

@@ -1101,7 +1101,7 @@ func whole(one: Control, what: String, quick := false) -> float:
 	# Reckoned here, and not asked of what is being tested.
 	var cut: Vector4 = Screen.insets if Screen.insets is Vector4 else Vector4.ZERO
 	var room := Rect2(cut.x, cut.y, root.size.x - cut.x - cut.z, root.size.y - cut.y - cut.w).grow(1.0)
-	var point := Screen.point(one, Vector2(root.size))
+	var point := maxf(maxf(1.0, Screen.density), minf(root.size.x / 1280.0, root.size.y / 720.0))
 	var pressed := []
 	var lowest := 99.0
 	# Where the focus is as it opens, before anybody moves it.

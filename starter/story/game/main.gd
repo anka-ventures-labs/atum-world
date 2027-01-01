@@ -2,7 +2,7 @@ extends "res://addons/anka_world/story/story_game.gd"
 # Sample story game on Atum World's shared story host.
 # Everything shared lives in addons/anka_world/story/; this file keeps only fixed-view capture.
 #
-#   godot --path . -- --capture FOLDER [--touch | --pad] [--scale 2] [--lang vi] [--notch 47,0,47,21]
+#   godot --path . -- --capture FOLDER [--touch | --pad] [--scale 2] [--lang vi] [--notch 47,0,47,21] [--only 07,12]
 #
 # --scale is how many pixels a point has, as on a Mac with a Retina screen (2) or many phones (3), on any machine. --notch is what a notch and the
 # bar of the system take from the left, top, right and bottom, in pixels. --touch plays with fingers, --pad with a gamepad.
@@ -20,15 +20,20 @@ func _ready() -> void:
 	super._ready()
 	if defer_start:
 		set_process(false)
-		capture.call_deferred(args[args.find("--capture") + 1], "touch" if args.has("--touch") else "pad" if args.has("--pad") else "keys", args[args.find("--lang") + 1] if args.has("--lang") else "en")
+		capture.call_deferred(args[args.find("--capture") + 1], "touch" if args.has("--touch") else "pad" if args.has("--pad") else "keys", args[args.find("--lang") + 1] if args.has("--lang") else "en",
+			args[args.find("--only") + 1].split(",") if args.has("--only") else PackedStringArray())
 
 
-func capture(folder: String, hands := "keys", lang := "en") -> void:
+# Only the pictures whose names begin with one of `only`, if there are any. What leads to them is played all the same.
+func capture(folder: String, hands := "keys", lang := "en", only := PackedStringArray()) -> void:
 	if DisplayServer.get_name() == "headless" or not DirAccess.dir_exists_absolute(folder):
 		push_error("Capture needs a display and an existing folder")
 		get_tree().quit(1)
 		return
 	var shot := func(id: String) -> void:
+		if not only.is_empty() and not Array(only).any(func(start): return id.begins_with(start)):
+			await get_tree().process_frame
+			return
 		for i in 4:
 			RenderingServer.force_draw(false)
 			await get_tree().process_frame

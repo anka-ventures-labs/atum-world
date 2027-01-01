@@ -153,7 +153,13 @@ func _build() -> void:
 	title.add_theme_font_size_override("font_size", Look.points(24 if short else (40 if small else 64) if grand else 26 if tight() else 30 if small else 42, unit()))
 	rows.add_child(title)
 	if card.get("note"): rows.add_child(Look.label(say(card.note, vars), "Quiet" if short else ""))
-	if card.get("rows"): rows.add_child(_results(card.rows, vars))
+	if card.get("rows"):
+		if card.get("note"):
+			var apart := Control.new()
+			apart.custom_minimum_size.y = u(4)
+			apart.mouse_filter = MOUSE_FILTER_IGNORE
+			rows.add_child(apart)
+		rows.add_child(_results(card.rows, vars))
 	if short: plate.add_child(middle)
 	else:
 		var go := press("go_on", card.get("go_on", "ui.card.go_on"), dismiss, "Primary")
