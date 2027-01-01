@@ -190,6 +190,27 @@ Checked in `tests/anka_acoustics.gd` (102 checks, wired into `tests/run.sh`) on 
 Read through at the merge, and one fault mended, seen failing first (now 105 checks): a player taken over by a sound that asks for no walls kept the muffling of the sound before it. Nobody has listened to any of it yet.
 
 Stays in *Veil*: its `cues.json` cue table, speech/barks/subtitles, watch beats, `town.gd` schedules/crowd/lamps/music moods and `world.indoors()` / `world.surface_at()` callbacks. Once switched, *Veil* can delete its duplicate delay queue (`_later`, `SPEED`), `behind_wall()` + `Blocked`/`BlockedVoices` buses, `_listen_to_walls()` + `ROOMS` + `Air` reverb loop, `stunned` tracking and `_evict_unused_streams()` from `sound/sound.gd`.
+## Screens of a story in `interface/` · 2 January 2027
+
+What a story game stops the world for now comes from `addons/anka_world/interface/`, with one look and for every way of playing. All of it shows data and sends signals. Nothing changes the state of a game.
+
+- `interface/screen.gd`: what the five below have in common, and the base for a game's own. A pile on which only the top one hears keys; the tree, the focus and the mouse are given back as they were, in whatever order the screens close; built anew from data when the size, the language, the device or the type changes, with the focus and the place in a list kept; insets of a notch; the two buttons of a gamepad that Godot binds to nothing.
+- `interface/choice.gd`: two to four answers, by number, arrows, mouse, finger or gamepad, with a limit of time and what happens then, and a reason at an answer that is shut.
+- `interface/story_card.gd`: cards of a mission, an act and a result, held or as a strip that goes by itself, one after another.
+- `interface/paper.gd`: letters, photographs, tickets and documents with pages, zoom and the same words as plain large text.
+- `interface/menu.gd`: title and pause menu as a shell with pages as data: rows, save slots through `interface/keep.gd`, credits and own screens. It asks before something is lost.
+- `interface/settings.gd` and `settings_screen.gd`: settings as rows of data with a standard set for picture, sound, words, motion, the hand and keys. What is kept is plain data, holds only what differs from the default and survives rows that come and go. What could make a screen unusable goes back by itself unless it is confirmed.
+- `interface/presenting.gd`: shows the presentation queue of `journey/line.gd` with these screens and the game's own scenes, without either module loading the other.
+- `interface/words.gd`: the one table of default words. A game's `loc.gd` overrides each of them by its key.
+- `interface/look.gd`: one theme for all of it from the colours and faces that are there already, the builders from the `kit.gd` of *Novino*, a measure for contrast, the size of letters and less movement. What was there is unchanged for who used it.
+
+Checked in `tests/anka_screens.gd` (in `tests/run.sh`) on two invented games, a French ice cream round by day and a Vietnamese weather station at night with letters at 150 %, with nothing but events of keys, mouse, fingers and gamepad. Every screen is measured at 1280x720, 2560x1080 and 844x390 with a notch, with the smallest and the largest letters: all within the safe part, buttons of at least 44 points, a contrast of at least 4.5, no word broken, every button brought into view. 49 faults put in by hand are each caught. With a display it also checks that a held mouse is given back. With `-- --pictures FOLDER` and a display it draws all of them.
+
+Not tried: a real gamepad, a real phone, a screen reader, writing from right to left.
+
+*Maaack's Menus Template* (MIT) was read and not taken: it is scenes, autoloads and a config file of its own, which the addon does without, and its settings write where a game cannot put them into its own save.
+
+Stays in *Novino* and *Veil*: their pages (outfits, arenas, chapters), which answers and cards exist and what follows from them, colours and faces, phone chats and other papers with a layout of their own, and the change of old saved settings.
 
 ## Gamepad, mouse and rebinding in `interface/keys.gd` · 2 January 2027
 

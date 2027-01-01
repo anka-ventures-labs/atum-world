@@ -29,7 +29,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | --- | --- | --- | --- | --- | --- |
 | 4 | Missions as data | `journey/line.gd` | Opening hours, delayed events and lost branches from Veil `story.gd`. The queue that pays once from Novino `story.gd`. A step host from Novino `missions.gd` | Novino | here |
 | 5 | Scenes | `staging/cinema.gd` | Two-shot talks and reading time from Novino `scenes.gd`. Hurry, wall check and drift from Veil `cinema.gd` | Novino, then Veil | here |
-| 6 | Choices, mission cards, papers, menu, settings | Novino `game/ui`. Veil `settings.gd` | One theme: Novino's `kit.gd` goes into `look.gd` | Novino | building |
+| 6 | Choices, mission cards, papers, menu, settings | Novino `game/ui`. Veil `settings.gd` | One theme: Novino's `kit.gd` goes into `look.gd` | Novino | here. The games have not switched |
 | 7 | Gamepad and changing keys in `interface/keys.gd` | Veil `controls.gd` | | Veil | here |
 | 8 | A journal with map, missions, people, papers, lessons | nobody has a clean one. Veil `ui/book.gd` shows what belongs in it | | Novino | open, after 6 |
 | 9 | The game plays itself in a test, and a checker reads the story | Veil `game_ways.gd`, `game_hours.gd`. Novino `play_missions.gd`, `check_story.py` | Spoilers and people in two places at once, which nobody checks yet | Novino, Veil | here |

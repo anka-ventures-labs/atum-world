@@ -144,6 +144,14 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
   count everybody who was let in before, from every side. Count those too whose front has gone on and whose tail has not: one car on a side branch of 3 m closed a ring
   round a whole block.
 - **Give a recovery a run-up.** A reset beside the goal counted as an arrival on the wrong side of the road.
+- **Godot gives a gamepad arrows and nothing to choose with.** `ui_accept` is Enter and Space and `ui_cancel` is Escape, until a project adds the two buttons, so a menu can be walked through and not used. A test that sends the
+  action instead of the button never sees it. Send the events of a real device. `interface/screen.gd` takes both buttons itself.
+- **The first press of another device changes the screen.** The caps turn from Enter to A, the screen was built anew with them, and the button that was being pressed was gone before it was let go: the first press did nothing. Build
+  nothing anew while something is held down.
+- **A full rectangle is not one before it has a parent.** `set_anchors_preset(PRESET_FULL_RECT)` keeps the size a control has, so screens built in code stuck in the corner at no size, and no test of words or focus noticed. Use
+  `set_anchors_and_offsets_preset` after `add_child`, and look at a picture first.
+- **No function in a static variable.** A lambda that a `static var` of a script still held when the game ended broke the memory of Godot 4.7.2: every picture was there, and the run ended with "double free or corruption". A bare
+  script of ten lines does it too. Keep a value there, or empty it before `quit()`.
 
 ## Sound
 

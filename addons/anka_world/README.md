@@ -22,7 +22,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | [display](display/README.md) | A sharp picture on dense screens |
 | [dressing](dressing/README.md) | Finishes put on a model by the names of its parts |
 | [environment](environment/README.md) | How much sky each spot sees, bounced light and lamps in rooms and under roofs, an eye that adapts, scanned surfaces |
-| [interface](interface/README.md) | Keys and their hints, standing spots, marks, languages, lesson cards, saves, photographs |
+| [interface](interface/README.md) | Keys and their hints, standing spots, marks, languages, lesson cards, saves, photographs, and the screens of a story: choices, cards, papers, menu, settings |
 | [interior](interior/README.md) | Light that comes in through glass, and furnished rooms out of a file |
 | [journey](journey/README.md) | Needs, scaled clock, wallet, range, rest, notices, and a data-driven line of stops, steps, and contextual lessons |
 | [lab](lab/README.md) | Records of a camera, a picture, frame time and memory, missing glyphs, and automated story play-through (`walker.gd`) |
