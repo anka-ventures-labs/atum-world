@@ -383,8 +383,14 @@ func _notification(what: int) -> void:
 
 # --- building
 
-## With the next picture. Nothing is pulled away under a hand that drags.
+## With the next picture. Nothing is pulled away under a hand that drags or that still holds a button down.
 func refresh() -> void: _stale = true
+
+
+# A button acts when it is let go. The first press of a gamepad changes the caps, and would be lost if that built the button anew.
+func _in_hand() -> bool:
+	var on := get_viewport().gui_get_focus_owner()
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or on is BaseButton and is_ancestor_of(on) and on.is_pressed()
 
 
 func _clear() -> void:
@@ -527,7 +533,7 @@ func _shortcut_input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	if not is_open(): return
-	if _stale and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): _renew()
+	if _stale and not _in_hand(): _renew()
 	if not is_on_top(): return
 	_age += dt
 	var on := get_viewport().gui_get_focus_owner()

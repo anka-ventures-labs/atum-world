@@ -11,7 +11,6 @@ const WORDS := {
 	# Everywhere
 	"ui.back": "Back",
 	"ui.choose": "Choose",
-	"ui.close": "Close",
 	"ui.cancel": "Cancel",
 	"ui.on": "On",
 	"ui.off": "Off",

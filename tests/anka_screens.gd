@@ -388,6 +388,7 @@ func choices(game) -> void:
 	paused = false
 	# A gamepad alone, and what it is told.
 	one.ask(game.question().merged({"leave": "c"}))
+	await frames()
 	await pad(JOY_BUTTON_DPAD_DOWN)
 	await pad(JOY_BUTTON_DPAD_DOWN)
 	check(one.focused() == "c" and one.keys.using_pad(), of + ": cross of a gamepad, at " + one.focused())
