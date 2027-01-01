@@ -4,7 +4,13 @@
 
 **`fronts.signs()` hands nothing over any more.** The picture of the names was drawn whole, asked back from the card, put together in main memory and handed over again, 60 MB for ninety names, and that made one picture of about 0.1 s. `boards.gd` now draws two names a frame on two small sheets, and a compute shader puts them into the picture and makes its smaller sizes there. `Boards.prepare()` reads that shader on another thread, and `finish.dress()` asks for it first. Without a RenderingDevice, as in a browser, the picture still goes through main memory, also in strips (`by_hand`). `tests/anka_boards_views.gd` draws both ways with a screen: they differ by 1 of 255 at the most, and each size is the mean of the one before.
 
+Letters are cut in four sizes (`Boards.CUT`) and scaled, where a size of its own for each of ninety names took 430 MB on the card, and now it is 72 MB. Giving those back makes one picture wait for the card, and that was the last long picture at the hand-over, so they stay until the game calls `fronts.signs_done()`, where its view cuts to another. The labels go with their strip.
+
+In a town at 30 pictures a second on an M2, the picture after the names were hung took 80 to 123 ms before, and now as long as its neighbours. The names hang after 46 pictures, where it was 14 to 18. What this change does not touch: the first three pictures of a start, and two of about 70 ms (the 10th and the 18th) that come with the same town on the old engine.
+
 **A menu board can say which menu it shows**, with a tenth value in its row, after the tint, of `things.json`. Without it the place chooses, as before.
+
+All of this went into Atum World. Which things stand before which shop stays in *Novino* (`place/shopfronts.gd`), because its lists are about one city; a second town with shops and an older dressing would move it here.
 
 ## An even start, ninety names and whole accents · 1 January 2027
 

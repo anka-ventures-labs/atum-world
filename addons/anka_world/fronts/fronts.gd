@@ -381,6 +381,10 @@ func signs(words: Array, faces := {}, tones := []) -> void:
 	tell("anka_front_word_rows", float(words.size()))
 
 
+## The letters that the names were drawn with are still on the card, 70 MB for ninety names, because giving them back makes one picture wait. Call this where the view cuts to another.
+func signs_done() -> void: if _boards: _boards.let_go()
+
+
 ## Boards that were drawn beforehand (tools/fronts/boards.py), so many rows of them: for a place that comes while somebody drives, and has no frame to give for drawing its own.
 func written(picture: Texture2D, rows: int) -> void:
 	tell("anka_front_words", picture)

@@ -84,6 +84,9 @@ static func filled(entry: Variant, i: int, faces: Array, colours := TONES) -> Di
 
 ## Names that are set in one frame. Their letters are cut then, each in its own size.
 const AT_ONCE := 2
+## Letters of names are cut in these sizes and drawn smaller. A size of its own for each of ninety names took 430 MB on the card. A font's textures are as wide as eight letters, rounded
+## up to a power of two, and these fill them.
+const CUT := [16, 32, 64, 96]
 ## So many times the picture is halved. A board is then one line high, and in smaller ones it would run into its neighbours.
 const SMALLER := 7
 # Puts how the boards of one strip look and how much they shine together, or halves the size before.
@@ -110,14 +113,20 @@ var _room := Vector2(-INF, INF)
 var _task := -1
 ## Through main memory, as where there is no RenderingDevice.
 var by_hand := RenderingServer.get_rendering_device() == null
+# Each has textures of its letters in every size that they were cut in.
+var _faces := {}
+var _drawing := false
+var _leave := false
 # The second sheet, where the same pieces are as bright as they shine. Menus have none.
 var _shines: SubViewport
 
 
 ## The names are set a few in a frame, on two sheets: how the boards look, and how much each spot of them shines. The sheets are as large as those few, and move on along the list one
 ## frame behind, so that no frame has much to do. With Forward+ and Mobile all of it stays on the card: nothing is asked back and nothing is handed over, which for a long list made pictures
-## of a tenth of a second. Keep this node as long as the picture: its two small sheets are given back at the price of a wait for the card. Without a RenderingDevice, as in a browser, it goes through main memory.
+## of a tenth of a second. Keep this node as long as the picture: its two small sheets, and the letters that its fonts have cut, are given back at the price of a wait for the card: see let_go(). Without a RenderingDevice, as in a browser, it goes through main memory.
 func draw(rows: Array, faces: Dictionary) -> Texture2D:
+	_faces = faces
+	_drawing = true
 	var large := Vector2i(WIDE, HIGH * rows.size())
 	var out := open(rows.size())
 	var strip := HIGH * AT_ONCE
@@ -135,8 +144,13 @@ func draw(rows: Array, faces: Dictionary) -> Texture2D:
 	while card and (_getting_ready < 0 or not WorkerThreadPool.is_task_completed(_getting_ready)):
 		prepare()
 		await get_tree().process_frame
+	# What this frame sets, and what the one before did.
+	var ahead: Array[Node] = []
 	for start in range(0, large.y + strip, strip):
+		var done := ahead
+		var had := [get_child_count(), _shines.get_child_count()]
 		for i in range(start / HIGH, mini(start / HIGH + AT_ONCE, rows.size())): _board(filled(rows[i], i, faces.keys(), tones), i * HIGH, faces)
+		ahead = get_children().slice(had[0]) + _shines.get_children().slice(had[1])
 		if start:
 			# What was set a frame ago is on the canvas by now, whoever asks for this picture.
 			for one: SubViewport in [self, _shines]:
@@ -145,9 +159,17 @@ func draw(rows: Array, faces: Dictionary) -> Texture2D:
 			await RenderingServer.frame_post_draw
 			if card: RenderingServer.call_on_render_thread(_take.bind(get_texture().get_rid(), _shines.get_texture().get_rid(), start - strip, large))
 			else: for one: SubViewport in [self, _shines]: pictures.append(one.get_texture().get_image())
+			for one in done: one.queue_free()
 		await get_tree().process_frame
-	for sheet: SubViewport in [self, _shines]: for one in sheet.get_children(): if one != _shines: one.queue_free()
+	_drawing = false
+	if _leave: _faces = {}
 	return out if card else await _by_hand(pictures, large)
+
+
+## Gives the letters back, 70 MB for ninety names, or as soon as all are drawn. On Metal one picture then waits for the card, so the time for it is a cut to somewhere else.
+func let_go() -> void:
+	_leave = true
+	if not _drawing: _faces = {}
 
 
 ## The picture for so many names before anything is on it, and draw() then fills this one. Whoever hangs it early changes no texture later: a material that gets another one waits for
@@ -309,24 +331,28 @@ func _write(text: String, at: Rect2, face: Font, tone: Color, shines: float, edg
 	if face: one.add_theme_font_override("font", face)
 	else: face = ThemeDB.fallback_font
 	var tall := int(at.size.y * 0.86)
-	var wide := face.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x
+	var wide := face.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _cut(tall)).x * tall / _cut(tall)
 	var high := maxi(8, int(tall * minf(1.0, at.size.x / maxf(wide, 1.0))))
 	# A mark on a mark or a dot below can leave the row, and the next row covers it. Such writing is moved, and made smaller only if it is higher than the row.
 	var room := _room + Vector2(EDGE, -EDGE) * (0.5 if edge.a > 0.0 else 0.0)
-	var ink := _ink(text, face, high)
+	var ink := _ink(text, face, high, _cut(high))
 	while ink.y - ink.x > room.y - room.x and high > 8:
 		high = mini(high - 1, int(high * (room.y - room.x) / (ink.y - ink.x)))
-		ink = _ink(text, face, high)
-	ink += Vector2.ONE * (at.position.y + maxf(0.0, at.size.y - face.get_height(high)) * 0.5)
-	one.add_theme_font_size_override("font_size", high)
+		ink = _ink(text, face, high, _cut(high))
+	var cut := _cut(high)
+	var less := float(high) / cut
+	ink += Vector2.ONE * (at.position.y + maxf(0.0, at.size.y - face.get_height(cut) * less) * 0.5)
+	one.add_theme_font_size_override("font_size", cut)
 	one.add_theme_color_override("font_color", tone)
 	if edge.a > 0.0:
-		one.add_theme_constant_override("outline_size", EDGE)
+		# Each width of an edge is a size of its own too, so there is one for each cut, and it grows and shrinks a little with the letters.
+		one.add_theme_constant_override("outline_size", EDGE + 2 if _shines else EDGE)
 		one.add_theme_color_override("font_outline_color", edge)
 	one.horizontal_alignment = side
 	one.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	one.position = at.position + Vector2(0.0, clampf(0.0, room.x - ink.x, maxf(room.x - ink.x, room.y - ink.y)))
-	one.size = at.size
+	one.size = at.size / less
+	one.scale = Vector2.ONE * less
 	add_child(one)
 	if not _shines: return
 	one = one.duplicate()
@@ -334,10 +360,17 @@ func _write(text: String, at: Rect2, face: Font, tone: Color, shines: float, edg
 	_shines.add_child(one)
 
 
+# The size that letters so high are cut in. Menus are few, and each of their lines has its own.
+func _cut(high: int) -> int:
+	if not _shines: return high
+	for step: int in CUT: if step >= high: return step
+	return CUT[-1]
+
+
 # The highest and the lowest spot of a line's ink, from the top of the line. What a face says of its own height does not hold for marks.
-static func _ink(text: String, face: Font, high: int) -> Vector2:
+static func _ink(text: String, face: Font, high: int, cut: int) -> Vector2:
 	var line := TextLine.new()
-	line.add_string(text, face, high)
+	line.add_string(text, face, cut)
 	var server := TextServerManager.get_primary_interface()
 	var out := Vector2(INF, -INF)
 	for one in server.shaped_text_get_glyphs(line.get_rid()):
@@ -346,7 +379,7 @@ static func _ink(text: String, face: Font, high: int) -> Vector2:
 		if tall <= 0.0: continue
 		var top: float = one.offset.y + server.font_get_glyph_offset(one.font_rid, Vector2i(one.font_size, 0), one.index).y
 		out = Vector2(minf(out.x, top), maxf(out.y, top + tall))
-	return out + Vector2.ONE * line.get_line_ascent() if out.x < out.y else Vector2.ZERO
+	return (out + Vector2.ONE * line.get_line_ascent()) * high / cut if out.x < out.y else Vector2.ZERO
 
 
 func _board(row: Dictionary, y: float, faces: Dictionary) -> void:
