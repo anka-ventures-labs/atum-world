@@ -48,7 +48,7 @@ static func sight(eye: Vector3, forward: Vector3, target: Vector3, light := 1.0,
 	var dy: float = target.y - eye.y
 	var dz: float = target.z - eye.z
 	var far2: float = dx * dx + dy * dy + dz * dz
-	var close_r: float = float(cfg.get("close_radius", CLOSE_RADIUS))
+	var close_r: float = CLOSE_RADIUS if cfg.is_empty() else float(cfg.get("close_radius", CLOSE_RADIUS))
 	if far2 < close_r * close_r:
 		if far2 <= 1e-12:
 			return 1.0
@@ -58,18 +58,18 @@ static func sight(eye: Vector3, forward: Vector3, target: Vector3, light := 1.0,
 			return 0.0
 		var dot_close: float = (dx * forward.x + dy * forward.y + dz * forward.z) / (far_close * fwd_len)
 		return 1.0 if dot_close > -0.15 else 0.0
-	var base_range: float = float(cfg.get("range", RANGE))
-	var dark_floor: float = float(cfg.get("dark_floor", DARK_FLOOR))
-	var crouch_scale: float = float(cfg.get("crouch_scale", CROUCH_SCALE))
-	var alert_bonus: float = float(cfg.get("alert_bonus", ALERT_BONUS))
+	var base_range: float = RANGE if cfg.is_empty() else float(cfg.get("range", RANGE))
+	var dark_floor: float = DARK_FLOOR if cfg.is_empty() else float(cfg.get("dark_floor", DARK_FLOOR))
+	var crouch_scale: float = CROUCH_SCALE if cfg.is_empty() else float(cfg.get("crouch_scale", CROUCH_SCALE))
+	var alert_bonus: float = ALERT_BONUS if cfg.is_empty() else float(cfg.get("alert_bonus", ALERT_BONUS))
 	var reach: float = base_range * lerpf(dark_floor, 1.0, clampf(light, 0.0, 1.0))
 	if crouched:
 		reach *= crouch_scale
 	reach *= 1.0 + alert_bonus * maxf(0.0, alert)
 	if speed < 0.3:
-		reach *= float(cfg.get("still_scale", STILL_SCALE))
+		reach *= STILL_SCALE if cfg.is_empty() else float(cfg.get("still_scale", STILL_SCALE))
 	elif speed > 4.0:
-		reach *= float(cfg.get("sprint_scale", SPRINT_SCALE))
+		reach *= SPRINT_SCALE if cfg.is_empty() else float(cfg.get("sprint_scale", SPRINT_SCALE))
 	if reach <= 0.0 or far2 >= reach * reach:
 		return 0.0
 	var flat_len2: float = dx * dx + dz * dz
@@ -77,10 +77,10 @@ static func sight(eye: Vector3, forward: Vector3, target: Vector3, light := 1.0,
 	if flat_len2 <= 1e-12 or fwd_len2 <= 1e-12:
 		return 0.0
 	var straight: float = (dx * forward.x + dz * forward.z) / sqrt(flat_len2 * fwd_len2)
-	var wide: float = float(cfg.get("wide", WIDE))
+	var wide: float = WIDE if cfg.is_empty() else float(cfg.get("wide", WIDE))
 	if straight < wide:
 		return 0.0
-	var narrow: float = float(cfg.get("narrow", NARROW))
+	var narrow: float = NARROW if cfg.is_empty() else float(cfg.get("narrow", NARROW))
 	var angle: float = 1.0 if straight >= narrow else remap(straight, wide, narrow, 0.12, 0.8)
 	return clampf(pow(1.0 - sqrt(far2) / reach, 1.15) * angle, 0.0, 1.0)
 
