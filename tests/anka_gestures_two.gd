@@ -299,7 +299,8 @@ func _test_setting_a_courtyard_slope_heights() -> void:
 			var saw_meeting := false
 			var saw_flight := false
 			var flight_samples: Array[Vector3] = []
-			var catcher_looked := false
+			var head_y_samples: PackedFloat32Array = PackedFloat32Array()
+			var head_best_dot := -1.0
 			var prev_transferred := false
 			var transfers := 0
 
@@ -362,11 +363,12 @@ func _test_setting_a_courtyard_slope_heights() -> void:
 						saw_flight = true
 						check(holders == 0, "Flying object still in a hand")
 						flight_samples.append(obj.global_position)
-						# Catcher head looks toward flying object
+						# Catcher head tracks the flying object along its parabolic arc (rise then drop to hands)
 						var head_xf := b.skeleton.global_transform * b.skeleton.get_bone_global_pose(b.skeleton.find_bone("Head"))
+						var head_fwd := head_xf.basis.z.normalized()
 						var to_obj := (obj.global_position - head_xf.origin).normalized()
-						if head_xf.basis.z.normalized().dot(to_obj) > 0.55:
-							catcher_looked = true
+						head_y_samples.append(head_fwd.y)
+						head_best_dot = maxf(head_best_dot, head_fwd.dot(to_obj))
 					else:
 						if holders != 1:
 							ownership_errors += 1
@@ -388,7 +390,9 @@ func _test_setting_a_courtyard_slope_heights() -> void:
 				check(transfers == 1 and b.holding(pair.b_hand) == obj and a.holding(pair.a_hand) == null, "%s/give final owner wrong" % cname)
 			if kind == "toss":
 				check(saw_flight and flight_samples.size() >= 10, "%s/toss never flew" % cname)
-				check(catcher_looked, "%s/toss catcher did not look at flying object" % cname)
+				var end_y := head_y_samples[-1] if not head_y_samples.is_empty() else 0.0
+				check(head_best_dot > 0.98 and end_y < -0.12,
+					"%s/toss catcher did not track flying arc to catch (dot=%.3f end_y=%.3f)" % [cname, head_best_dot, end_y])
 				check(transfers == 1 and b.holding(pair.b_hand) == obj, "%s/toss not caught" % cname)
 				# Verify real gravity parabolic acceleration on flight samples: p[k+1] - 2*p[k] + p[k-1] == (0, -g, 0) * dt^2
 				if flight_samples.size() >= 5:
