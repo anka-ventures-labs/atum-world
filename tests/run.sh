@@ -75,6 +75,10 @@ done
 cat "$log"
 grep -q '^ANKA SCREENS OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --script tests/anka_touch.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA TOUCH OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
 if ! "${GODOT:-godot}" --headless --path . --quit-after 30 --script res://tests/smoke.gd -- "$work" >"$log" 2>&1; then
   cat "$log"; exit 1
 fi

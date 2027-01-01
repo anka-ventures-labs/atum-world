@@ -1,5 +1,27 @@
 # Change log
 
+## The same keys under the fingers · 2 January 2027
+
+Atum World gained [controls for the fingers](addons/anka_world/interface/README.md#fingers), `interface/touch.gd`: a stick, a picture to look about with and buttons that change with what goes on, made out of a game's own
+`keys.gd`. Touch half of row 34.
+
+- Read: Veil `b904774bf96641cd735c638a4bce5ddfb75e11d7`, `ui/touch.gd`, `ui/touch_icons.gd`, `tests/game_touch.gd` and the phone notes in `docs/WEB.md`. Taken over as ideas: a finger owns what it touched first, also over another
+  button; a finger that holds a button turns the view; running over the rim; a touch whose end the browser lost; asking for the notch again after a turn; fewer buttons when there is less to do. Written anew, since Veil's reads its game
+  in some hundred places. Its colours, places and numbers stayed there.
+- New against Veil: one table for all devices, a stick that never covers a button, a double tap and a hold, left-handed, letters at 150 %, words that stay readable however much shows through, upright phones, and the end of a lost finger told
+  apart from a lifted one.
+- `keys.gd` knows `"touch"` as a third device. Only with the node: then Godot's mouse out of a finger no longer counts as a mouse button. `screen.gd` gives its size of a point and its notch to others (`point`, `cut_off`), `settings.gd` has four
+  rows more with `{"touch": touch}`, `words.gd` their words, and the tests French and Vietnamese ones.
+- `tests/anka_touch.gd`: CHECKS checks in two invented games. Every button in every state at three sizes acts once and is long enough for a game that only asks. Fourteen ways to lose four held actions leave none. 672 layouts on eight screens,
+  both hands, three sizes and two sizes of letters: nothing overlaps or leaves the safe area, the smallest target is 46 points.
+- FAULTS
+- Found by the test in the first version: a third tap was a double tap again, and a game that had changed its state never heard the end of a press.
+- PICTURES
+- Not proven: no real phone, no real thumb, no browser, no iOS, no screen reader. The time of a step was measured on a busy Linux computer and not on a phone. Nobody has reviewed it yet.
+- Veil can switch once its actions are rows of `keys.gd` (row 7). Then it deletes from `ui/touch.gd` (857 lines) the fingers, the stick, `SPOTS` and the five tables of states, the notch and the size, `_layout`, `_hit`, `_send`, `_release` and all drawing, and
+  `ui/touch_icons.gd` once its pictures are paths in `Look.icons`, with the touch words and `side` of `game/controls.gd`. It keeps, until somebody else wants them: help with aiming, the quick swipe that dodges, running on without a thumb, the
+  second stick, vibration, moving the buttons about, the sheet with more tools and the gestures on its book. Buttons that can be moved are the next thing to bring here, since a second game will ask for them.
+
 ## The camera after a scene and after a slow picture · 2 January 2027
 
 Read while merging `camera/view.gd`, each seen failing before it was mended (`tests/anka_camera.gd`, 111 checks):

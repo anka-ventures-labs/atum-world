@@ -72,6 +72,80 @@ Key caps show what is printed on the player's keyboard, or the connected gamepad
 - Per-event and per-frame work is linear in the number of rows (`O(rows × connected_pads)`, typically < 50 rows and 1–4 pads). `tests/anka_keys.gd` covers two invented games (Harbour Courier and Alpine Observatory) with synthetic events.
 - **Limit**: no physical gamepad hardware was attached when building this module; desktop SDL mappings and browser Gamepad API mappings were verified through Godot's API contracts and synthetic `InputEvent*` events only, and still need a smoke check on real Xbox, PlayStation and Nintendo controllers (and a real browser export).
 
+## Fingers
+
+`touch.gd` puts the rows of `keys.gd` under the fingers. There is no second table: a row says with `touch` where a thumb finds it. Nothing changes for a game that does not add the node.
+
+```gdscript
+keys = Keys.new([
+	{"id": "walk", "keys": [KEY_W, KEY_A, KEY_S, KEY_D], "stick": "left", "says": "Walk", "in": ["foot"], "touch": "move"},
+	{"id": "run", "keys": [KEY_SHIFT], "says": "Run", "in": ["foot"], "touch": "edge"},
+	{"id": "look", "keys": [], "stick": "right", "says": "Look", "in": ["foot", "fight"], "touch": "look"},
+	{"id": "use", "keys": [KEY_E], "says": "Open, take, talk", "short": "Use", "icon": "hand", "in": ["foot", "fight"], "touch": {"foot": "main", "fight": "far"}},
+	{"id": "pause", "keys": [KEY_ESCAPE], "says": "Pause", "short": "", "icon": "pause", "touch": "top"}])
+
+var touch := Touch.new()
+layer.add_child(touch)                       # over the game and its panels, under the screens
+touch.loc = loc
+touch.keys = keys
+touch.looked.connect(view.turn_touch)        # camera/view.gd, in points
+settings = Settings.new(Settings.standard({"window": get_window(), "loc": loc, "touch": touch}), keys)
+
+func _process(_dt):                          # as often as you like, it draws only what is new
+	touch.show_state(state, {"calls": ["use"] if near else [], "away": [] if armed else ["reload"]})
+
+func _unhandled_input(event):                # as before
+	match keys.pressed(event, state):
+		"use": use()
+	if keys.released(event, state) == "bow":
+		if Keys.lost(event): lower_bow()     # a call came in: nobody let go
+		else: shoot()
+```
+
+| `touch` | Where, and what it does |
+| --- | --- |
+| `move` | The stick, for a row that `way` reads. It appears under the thumb, or waits in one place if the player wants that |
+| `edge` | Pushing that stick over its rim, such as running. It begins at 1.16 of the ring and ends at 1.0, so that it does not stumble |
+| `look` | Dragging wherever nothing else is. It tells `looked(by)`. A thumb that holds a button turns the view too, once it has moved 12 points |
+| `main`, `near`, `far` | The large button, up to three beside it, up to five beyond them. The first rows of the table get the places that are easiest to reach |
+| `side` | Up to three over the stick |
+| `top` | Up to five along the upper edge, from the corner over the buttons inwards |
+| `hold:use`, `twice:use` | Holding (0.42 s) or double tapping the button of `use`. That one then acts when the finger leaves, if it can be held. Of a double tap the first acts at once and the second is the other action |
+| `tap`, `twice`, `hold` | The same on the free picture. `touch.tapped` is where |
+
+A Dictionary gives a place for each state, an Array several places for one action. `short` is the word on the button, `says` without it, and `""` leaves only the icon. `Touch.faults_in(rows)` says what is wrong
+with a table, and `touch.faults(true)` which words do not fit on their button in this language. Both belong in a game's own test.
+
+- **The game does not know that it is a finger.** `pressed`, `released`, `held`, `strength` and `way` answer as for a key, `keys.device` is `"touch"`, and `cap`, `hint`, `Loc`, spots and marks say "Use", "Stick" or "Hold Use". A hint
+  leaves out a button that bears the same words. A quick tap stays held for one picture and one step of physics, so that a game that only asks `held` does not miss it.
+- **Nothing stays held.** Each finger belongs to what it touched first. A touch that the system cancels, a lost focus, a page that is hidden, a turned or resized window, a screen of `screen.gd`, `show_state("")`, a hidden layer, a key, a
+  gamepad and a layer that is removed let go of everything. The end reaches the game as an event too, after the pause if the tree stands still, and `Keys.lost(event)` is true for it. Ask for more with `touch.let_go()`.
+- **Another state under the fingers.** The thumb on the stick goes on with the stick of the new state, a button that is still there stays held, and one that is gone lets go.
+- **The mouse that Godot makes out of the first finger** is no mouse while the node is there: `Input` holds its left button, and without this the thumb on the stick would fire. Screens still get it. Give the rectangles of your own panels
+  to `touch.taken`, or their buttons are not reached, and the plates of marks to `touch.prompts = [[rect, "use"]]`. `touch.places()` is what the controls cover, for `marks.taken`.
+- **It shows** once a finger is used and goes with the next key, mouse or gamepad. The first finger presses no button, as nobody had seen one yet.
+- **Settings**: size, how much shows through, left-handed, and a stick that stays in place, on the page of the controls and only where there is a touch screen.
+- **Look.** Plates, ink and accent come from `look.gd`. However much the player lets through, the words keep a contrast of 4.5 on white and on black, as `Touch.least_solid` works it out from the colours. Targets are 46 points or more, letters 12, and
+  18 at 150 %. A word that is too long does without its icon, then takes two lines, then shrinks to no less than 11.
+
+**Cost.** Four nodes. Everything but the letters is one picture, so eleven buttons and a stick add 8 to 11 draw calls (OpenGL, 2D without anything else). Walking and looking draw nothing again, a press and its end draw once each. Measured
+headless on a shared laptop with twelve threads, seven rounds each, in two games: a picture in which nothing happens 2 to 12 µs, one with a thumb on the stick 9 to 102, middle 14 and 18, another state 0.24 to 2.0 ms, middle 0.3 and
+0.7, and painting for another size, colour or share of see-through 18 to 38 ms, which happens at the start, after a turn and in the settings.
+
+**Limits.**
+
+- No real phone and no real thumb has tried it, in no browser either. All of it was checked with synthetic touches, and the pictures were drawn on a computer.
+- The player cannot move single buttons, there is no second stick for looking, no vibration, no help with aiming and no sheet with more buttons. More than nine buttons for the thumb and three over the stick do not fit: use a wheel or a page of your own.
+- A page from `tools/play/web` that stays landscape lays itself over the game when the phone is upright. The window does not change then, so call `touch.let_go()` from `window.atumUpright` if the game goes on behind it.
+- Words are placed from left to right. Nobody has looked at it with a right-to-left script, and a screen reader is told nothing.
+
+**Considered.** `InputEventScreenTouch` and `InputEventScreenDrag` are what it is built on: they have the number of the finger and say when the system cancelled it. Godot's
+[`TouchScreenButton`](https://docs.godotengine.org/en/stable/classes/class_touchscreenbutton.html) and the `VirtualJoystick` of 4.7 were compared by their properties and not built in. Both press actions of the global `InputMap`, which
+`keys.gd` does without (see above), so a game would need that second table. The button is a `Node2D` with a picture of its own for each, without words, holding, a place in a safe area or a way to tell a cancelled touch. The joystick has
+the same three ways to stand, and knows nothing of the buttons that it must not cover or of running at its rim. Start from it if a game needs only a stick and uses `InputMap`.
+
+`tests/anka_touch.gd` plays two invented games with nothing but touches, a beach by day and a rider at night in Vietnamese with letters at 150 %, left-handed. `-- --pictures FOLDER` with a display draws every state at five sizes.
+
 ## Local photographs
 
 Godot already has viewport readback and a JPEG encoder. Use these with `Keep` when pictures belong in the game. A browser stores them with the other files under `user://` in IndexedDB. Clearing the site's data removes them. They never need a download, an account or access to the player's pictures folder.

@@ -87,9 +87,11 @@ func u(points := 1.0) -> float: return points * unit()
 
 
 ## A point is at least a real one, so that what a finger has to hit is large enough, and grows with a large window.
-func unit() -> float:
-	var room := _room()
-	return maxf(_density(), minf(room.x / 1280.0, room.y / 720.0))
+func unit() -> float: return point(self, _room())
+
+
+## The same for whatever else lies over a game, in a `room` of so many pixels.
+static func point(on: Control, room: Vector2) -> float: return maxf(_density(on), minf(room.x / 1280.0, room.y / 720.0))
 
 
 ## Little height, as on a phone that lies on its side.
@@ -99,31 +101,32 @@ func low() -> bool: return _room().y / unit() < 540.0
 func _room() -> Vector2: return size if size.x > 1.0 and size.y > 1.0 else Vector2(get_viewport_rect().size) if is_inside_tree() else Vector2(1280, 720)
 
 
-func _density() -> float:
+static func _density(on: Control) -> float:
 	if density > 0.0: return density
-	if not is_inside_tree() or not get_viewport() is Window or DisplayServer.get_name() == "headless": return 1.0
+	if not on.is_inside_tree() or not on.get_viewport() is Window or DisplayServer.get_name() == "headless": return 1.0
 	# What the project's own stretching already does is not done twice.
-	return maxf(1.0, DisplayServer.screen_get_scale() / maxf(0.01, get_viewport().get_final_transform().x.x))
+	return maxf(1.0, DisplayServer.screen_get_scale() / maxf(0.01, on.get_viewport().get_final_transform().x.x))
 
 
-func _insets() -> Vector4:
+## What a notch takes from a `room` of so many pixels: left, top, right, bottom. In a browser it asks the page, so not in every picture.
+static func cut_off(on: Control, room: Vector2) -> Vector4:
 	if insets is Vector4: return insets
-	if not get_viewport() is Window: return Vector4.ZERO
+	if not on.get_viewport() is Window: return Vector4.ZERO
 	if OS.has_feature("web"):
 		# tools/play/web/shell.html knows what the page's own insets are, in its points.
 		var told := str(JavaScriptBridge.eval("window.atumScreen ? window.atumScreen() : ''", true)).split_floats(",")
 		if told.size() < 6 or told[4] <= 0.0: return Vector4.ZERO
-		return Vector4(told[3], told[0], told[1], told[2]) * (_room().x / told[4])
+		return Vector4(told[3], told[0], told[1], told[2]) * (room.x / told[4])
 	if not (OS.has_feature("android") or OS.has_feature("ios")): return Vector4.ZERO
 	var whole := Vector2(DisplayServer.screen_get_size())
 	var safe := Rect2(DisplayServer.get_display_safe_area())
 	if whole.x <= 0.0 or not safe.has_area(): return Vector4.ZERO
-	return Vector4(safe.position.x, safe.position.y, whole.x - safe.end.x, whole.y - safe.end.y) * (_room().x / whole.x)
+	return Vector4(safe.position.x, safe.position.y, whole.x - safe.end.x, whole.y - safe.end.y) * (room.x / whole.x)
 
 
 ## The part of the screen that nothing cuts off, with `margin` points around it.
 func safe(margin := 0.0) -> Rect2:
-	var cut := _insets()
+	var cut := cut_off(self, _room())
 	var out := Rect2(Vector2.ZERO, _room()).grow_individual(-maxf(cut.x, u(margin)), -maxf(cut.y, u(margin)), -maxf(cut.z, u(margin)), -maxf(cut.w, u(margin)))
 	return out
 
