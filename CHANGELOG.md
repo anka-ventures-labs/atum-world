@@ -1,5 +1,17 @@
 # Change log
 
+## A playable story game from one command (`starter/new.py --story`) · 2 January 2027
+
+Added row 10 of the foundation backlog: `python3 starter/new.py my-game --story` (and `starter/new.py "Title" FOLDER --story`, keeping the existing place starter and its options unchanged) creates a complete, journal-free, playable story game from JSON data files plus one short glue script (`starter/story/game/main.gd`): title menu, courtyard walk, conversation (`Cinema.talk`), branching choice, marked spots, readable paper, mission card, second mission gated by choice and opening hours (17:00–22:00), end card, pause, settings with live key rebinding, saves that load, and English/Vietnamese with live language switching.
+
+- **Given back to Atum World** (four small single-module seams, each tested):
+  - `addons/anka_world/people/standin.gd`: rigged stand-in `People` library (`figure()`, `spawn()`, configurable height and garment colours, `Idle`/`Walk`/`Run`/`Sit` clips, attached `Face`) so story games start without private cast files or downloads (`tests/anka_standin.gd`).
+  - `addons/anka_world/lighting/clock.gd`: monotonic `day`, `total_hours()` and `advance_hours()` for `journey/line.gd` and `regard/schedule.gd` (`tests/anka_lighting.gd`).
+  - `addons/anka_world/journey/step_host.gd`: `"kind:<kind>"` fallback in `_handler_for()` so data-driven steps register once per kind (`tests/anka_campaign.gd`).
+  - `addons/anka_world/interface/marks.gd`: optional `font` property matching `legend.gd` so marks draw Vietnamese and other scripts via `Look.PLAIN` (`tests/anka_story_shell.gd`).
+- **Proof:** `tests/starter.py` and `starter/story/tests/story.gd` verify clean headless boot with zero error or leak lines, `tools/story/check.py --strict` (0 errors, 0 warnings), `lab/walker.gd` across both choice branches, opening hours and mid-run save/restore, EN/VI parity, glyph coverage and live switching, synthetic keyboard and gamepad input plus key rebinding, and five hand-injected faults (missing word, impossible step, unreachable spot, forgotten choice on save, mission opening outside hours).
+- **Views:** 8 screenshots drawn on Mesa llvmpipe (`gl_compatibility` via `xvfb-run`) and inspected visually; caught and fixed back-to-back cinema speakers (switched `_cinema_actor` to `People.spawn()`), 1-character collapsed subtitle panel, lingering HUD hint under modal screens, and notice overlap under the short mission banner. Kept out of Git.
+
 ## The camera after a scene and after a slow picture · 2 January 2027
 
 Read while merging `camera/view.gd`, each seen failing before it was mended (`tests/anka_camera.gd`, 111 checks):
