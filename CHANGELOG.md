@@ -1,5 +1,9 @@
 # Change log
 
+## Repeatable border planting · 1 January 2027
+
+Went into Atum World. `borders.make` retains the full precision and 32-bit indices of the shipped street grove. Other meshes keep their compact encoding. `tests/planted_borders.py` reproduced all six meshes byte for byte, including the original palm crowns. No assets changed.
+
 ## Repeatable motorway comparisons · 1 January 2027
 
 Went into Atum World. The crash lab reads the display helper directly. The motorway trials use the wheel settings from the same 12.0 sheets as their crush grids, applied to the trial car and a private copy of its wheel table. The stock sheets stay as they are. The five-car trial broke two panes again, the column strike released the left exhaust and the weight and frame comparisons passed at 60 Hz.
