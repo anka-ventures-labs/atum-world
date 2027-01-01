@@ -65,11 +65,17 @@ func show_marks(camera: Camera3D, next: Array) -> void:
 	queue_redraw()
 
 
+func _cap_wide(key: String, tall: float) -> float:
+	var key_wide := ThemeDB.fallback_font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+	return maxf(tall, key_wide + 12.0)
+
+
 ## The plate that _draw() makes for a mark.
 func plate_of(mark: Dictionary) -> Rect2:
 	if mark.near < 1.0: return Rect2(mark.p - Vector2(7, 7), Vector2(14, 14))
 	var tall := text_size * 1.7
-	return Rect2(mark.p - Vector2(tall, tall) * 0.5, Vector2(tall + 21.0 + ThemeDB.fallback_font.get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x, tall))
+	var cap_w := _cap_wide(mark.key, tall)
+	return Rect2(mark.p - Vector2(tall, tall) * 0.5, Vector2(cap_w + 21.0 + ThemeDB.fallback_font.get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x, tall))
 
 
 ## The place nearest to where `one` is at which it touches none of `others` and is inside of `room`.
@@ -105,15 +111,23 @@ func _draw() -> void:
 			draw_circle(p, 3.0, Color(ink, 0.9 * fade), true, -1.0, true)
 			continue
 		var tall := text_size * 1.7
+		var cap_w := _cap_wide(mark.key, tall)
 		var name_wide := face.get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
-		var wide := tall + 9.0 + name_wide + 12.0
+		var wide := cap_w + 9.0 + name_wide + 12.0
 		var box := StyleBoxFlat.new()
 		box.bg_color = plate
 		box.set_corner_radius_all(int(tall * 0.5))
 		var at := p - Vector2(tall * 0.5, tall * 0.5)
 		draw_style_box(box, Rect2(at, Vector2(wide, tall)))
-		draw_circle(p, tall * 0.5 - 3.0, Color(ink, 0.92), true, -1.0, true)
 		var key_wide := face.get_string_size(mark.key, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
 		var drop := (face.get_ascent(text_size) - face.get_descent(text_size)) * 0.5
-		draw_string(face, p + Vector2(-key_wide * 0.5, drop), mark.key, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, Color(plate, 1.0))
-		draw_string(face, p + Vector2(tall * 0.5 + 7.0, drop), mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, ink)
+		if cap_w <= tall:
+			draw_circle(p, tall * 0.5 - 3.0, Color(ink, 0.92), true, -1.0, true)
+			draw_string(face, p + Vector2(-key_wide * 0.5, drop), mark.key, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, Color(plate, 1.0))
+		else:
+			var badge := StyleBoxFlat.new()
+			badge.bg_color = Color(ink, 0.92)
+			badge.set_corner_radius_all(int((tall - 6.0) * 0.5))
+			draw_style_box(badge, Rect2(at + Vector2(3.0, 3.0), Vector2(cap_w - 6.0, tall - 6.0)))
+			draw_string(face, Vector2(at.x + (cap_w - key_wide) * 0.5, p.y + drop), mark.key, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, Color(plate, 1.0))
+		draw_string(face, Vector2(at.x + cap_w + 7.0, p.y + drop), mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, ink)
