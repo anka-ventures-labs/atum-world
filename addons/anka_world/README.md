@@ -25,7 +25,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | [interface](interface/README.md) | Keys and their hints, standing spots, marks, languages, lesson cards, saves, photographs |
 | [interior](interior/README.md) | Light that comes in through glass, and furnished rooms out of a file |
 | [journey](journey/README.md) | Needs, scaled clock, wallet, range, rest, notices, and a data-driven line of stops, steps, and contextual lessons |
-| lab | Records of a camera, a picture, the time and the memory that a frame takes |
+| [lab](lab/README.md) | Records of a camera, a picture, frame time and memory, missing glyphs, and automated story play-through (`walker.gd`) |
 | [lighting](lighting/README.md) | Sun, sky, air and exposure from one model |
 | [measuring](measuring/README.md) | What a finger points at, a tape between two points, and whether furniture fits |
 | [regard](regard/README.md) | Standing, visits and gestures paced by shared history |
