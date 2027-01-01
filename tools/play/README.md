@@ -5,9 +5,13 @@ Everything around a place: its pin, its tests, its pictures and its app. Python 
 
 | File | Use |
 | --- | --- |
-| `engine.py` | Lives at the root of a place as a copy. `python3 engine.py update ENGINE SHA` |
+| `engine.py` | Lives at the root of a place as a copy. `python3 engine.py update ENGINE SHA`, `python3 engine.py check [--engine ENGINE]` (fast commit check against `atum.lock.json`, `places.lock.json` and game code), and `python3 engine.py modules [--apply Web]` (used-module export list for Godot). See below |
+| `lint.py` | `GODOT=... python3 lint.py [PROJECT]`: checks every GDScript of a project with Godot's `--check-only` and high-signal warnings, fast and without a window, skipping `addons/` in a game. See below |
+| `draw.py` | `GODOT=... python3 draw.py --path game --script ... -- --pictures OUT`: draws pictures on Linux without a screen using Xvfb + Lavapipe software Vulkan, reports which card drew, refuses speed measurements on software rendering, and verifies written pictures with `verify_views.py`. Calls Godot directly on macOS. See below |
+| `place.py` | Pins place packages into a game under `res://places/<id>/` (`places.lock.json`), fetches their `store.py` packs, checks integrity offline, and refuses edits, links or path escapes. See below |
+| `store.py` | Packs large built data outside Git (`put`, `get`, `check`) with SHA-256 verification, immutable `<name>-<sha12>.tar.xz` archives, `--offline` cache reuse and `--mirror` (folder or `https://` address). See below |
 | `try.py` | `sh tools/try.sh` in a place, for whoever has only a clone of it: fetches the engine, makes the place, plays it, brings what is new (`update`), shows it in a browser. After a pull it makes again what is old. See below |
-| `check.py` | `GODOT=... python3 check.py tests/checks.json --together 4`, or `--shard 1/3` on each of three machines |
+| `check.py` | `GODOT=... python3 check.py tests/checks.json --together 4`, or `--shard 1/3` on each of three machines. Rows with `"draw": true` run through `draw.py` without `--headless` |
 | `checks/water.gd` | `{"name": "water", "passed": "^WATER OK"}` in `tests/checks.json`: does the water of the town lie open, or has a sheet of plain land under the streets covered it |
 | `checks/stands.gd` | `{"name": "stands", "passed": "^STANDS OK"}`: do trees, lamps, tubs and whatever else a place sets down stand on ground, at its height, and not in a house or a pond |
 | `verify_views.py` | `python3 verify_views.py views.json CAPTURES --require trees.drawn` |
@@ -18,7 +22,7 @@ Everything around a place: its pin, its tests, its pictures and its app. Python 
 | `cost.gd` | `godot --path game --script .../cost.gd -- --only drive-day`: draws and triangles by view and part, and what the game holds in memory against a budget of 3,000 MB |
 | `pack.gd` | `godot --headless --path game --script .../pack.gd`: packs pictures for the graphics card into `data/pictures`, a quarter of their memory. See below |
 | `packed.py` | `python3 packed.py game`: whether that has been done and is still true, in a second. Leaves with 1 if not, for a script that starts the game |
-| `package_mac.py` | `GODOT=... python3 package_mac.py game build/app --version 0.1.0`. Godot packs scripts, scenes, imported files and JSON by itself. Anything else must be in the preset's `include_filter`, and the tool names what is not. `NOTICES.txt` beside the app holds every credit and licence of the game and of Godot: pass both on together |
+| `package_mac.py` | `GODOT=... python3 package_mac.py game build/app --version 0.1.0`, or `--check Web --notices build/web/NOTICES.txt`. Godot packs scripts, scenes, imported files and JSON by itself. Anything else (including mounted place `.bin` files and `CREDITS.md`) must be in the preset's `include_filter`, and the tool names what is not. `NOTICES.txt` beside the app or web export holds every credit and licence of the game, its mounted places and Godot: pass both on together |
 | `godot_notice.gd` | What Godot and the libraries in it ask to be told, as text. `package_mac.py` runs it |
 | `mac_display.gd` | Both settings that a sharp picture on a Retina screen needs. `package_mac.py` runs it |
 | `stream/serve.mjs` | `GODOT=... node stream/serve.mjs GAME --share 75`: the game runs here and is played in a browser elsewhere. See below |
@@ -265,3 +269,158 @@ unsigned constant where needed and puts the original typed value back
 after each draw. It skips incompatible enabled arrays. No extra fields are
 required in a recording. Run `node tests/page.mjs` at the repository root to
 exercise the constant, mismatch and restoration cases.
+
+## Places as packages (`place.package.json` and `place.py`)
+
+A reusable place (streets, terrain, buildings, lighting facts, local assets and credits — no storyline, missions or cast) lives in its own small Git repository with heavy built files stored as `store.py` packs. Games mount it read-only under `res://places/<id>/` and record what they took in `places.lock.json`, instead of unpacking place files into `game/data/` where game edits and place updates collide.
+
+**Why `place.package.json` is not `game/data/place.json`:** `starter/place/game/data/place.json` already holds a town's geographic and finish-pack facts (`latitude`, `finish`, `floors`, `blocks`) read by `starter/place/game/main.gd`, `tools/streets/build.py` and `tools/finish/dress.py`. A place package can be a town that already has `data/place.json`, a road, an authored city or an interior. Giving the root package manifest its own name (`place.package.json`, matching `atum.lock.json` and `places.lock.json`) avoids breaking `starter/` or `tools/streets`, avoids colliding with Node's `package.json`, and avoids having two different `place.json` files inside one place repository.
+
+### Package layout and `place.package.json` (format 1)
+
+```text
+<place-repo>/
+  place.package.json   # package manifest (mounted at res://places/<id>/place.package.json)
+  CREDITS.md           # full source, licence and SHA-256 table (always mounted)
+  store.json           # optional store.py list for heavy built packs
+  data/                # text/JSON data in Git (listed in "holds")
+  assets/              # small place-only assets in Git (listed in "holds")
+  scenes/              # optional scenes in Git (listed in "holds")
+  built/               # heavy built binaries kept out of Git, fetched via store.json
+  sources/             # dev-only raw inputs and build scripts (NOT in "holds")
+  tests/               # dev-only place checks (NOT in "holds")
+```
+
+```json
+{
+ "format": 1,
+ "id": "salt_bay",
+ "holds": ["data", "assets", "scenes"],
+ "engine": "0123456789abcdef0123456789abcdef01234567",
+ "credits": "CREDITS.md",
+ "store": "store.json"
+}
+```
+
+- `format`: `1`. Unknown format numbers are refused.
+- `id`: `[a-z0-9][a-z0-9_-]*` (max 64 chars). Mounts at `res://places/<id>/`.
+- `holds`: relative POSIX paths in Git to mount into a game. Dev-only folders (`sources/`, `tests/`) stay out. `place.package.json` and `credits` are mounted automatically.
+- `engine`: full 40-hex Atum World commit SHA this place requires at minimum. `place.py` verifies `atum.lock.json` equals it or descends from it (`git merge-base --is-ancestor`).
+- `credits`: relative path to a non-empty credits file in the commit (usually `CREDITS.md`).
+- `store` (optional): relative path to a `store.json` in the commit; omit for text-only places. Every pack in that `store.json` is fetched and verified via `store.py` and unpacked into the staged mount before swap. Keep dev-only source packs in a separate file (e.g. `sources/store.json`).
+
+### Read-only mounts, `.import` sidecars and `.godot/imported/` (measured in Godot 4.7.2)
+
+Measured directly with Godot 4.7.2 (`--headless --import` followed by loading a `.tscn`, `.png` and `.json` under `res://places/<id>/`):
+
+- If directories under `res://places/<id>/` are `0555`, Godot `--import` fails with `ERROR: Cannot open file from path '.../swatch.png.import'` even when `.import` already exists, and `load()` fails for imported textures and scenes referencing them.
+- If **files are `0444`** (`0555` for executable `100755`) and **directories are `0755`**, Godot `--import` succeeds with zero errors, writes local `<asset>.import` / `<file>.uid` sidecars beside the read-only files, writes compiled `.ctex`/`.scn`/`.md5` artifacts into the game's writable `res://.godot/imported/`, and scenes, textures, JSON and `.bin` files load cleanly.
+- `place.py` therefore mounts files `0444`/`0555` and directories `0755`, refuses `.import`/`.uid` files inside the place repository itself, and `place.py check` ignores `.import`/`.uid` sidecars only when their source file is tracked in `places.lock.json` (catching orphan `.import` files as `extra`).
+
+### Layering game state over a read-only place
+
+Games never edit files under `res://places/<id>/`. Keep game-specific overrides (locked doors, mission cast, props, tuning) in the game's own folder (e.g. `res://data/overlays/<id>/doors.json`) and merge them at load time with `addons/anka_world/place.gd`:
+
+```gdscript
+const Place := preload("res://addons/anka_world/place.gd")
+var doors := Place.load_data("salt_bay", "data/doors.json", "res://data/overlays/salt_bay/doors.json")
+```
+
+`Place.merge(base, over)` implements RFC 7396 JSON Merge Patch without mutating inputs: dictionaries merge recursively, `null` removes a key, and lists or scalars replace wholesale.
+
+### How to take a place in a game
+
+1. Pin Atum World first so `atum.lock.json` exists at the game root (`python3 engine.py update ENGINE SHA`).
+2. Add `game/places/` to `.gitignore` if the place has heavy `store.py` packs (keep `places.lock.json` in Git).
+3. Mount the place from a clone of the place repository at an exact commit:
+   ```sh
+   python3 atum/tools/play/place.py take ../place-repo FULL_40_HEX_SHA \
+     --branch main --store /path/to/store --engine ../atum-world
+   ```
+   Omit `--store` for text-only places; omit `--engine` when `atum.lock.json` is at the exact commit named in `place.package.json`. Add `--project .` if `project.godot` sits at the repository root instead of `game/`.
+4. Import assets in Godot and check integrity:
+   ```sh
+   "$GODOT" --headless --path game --import
+   python3 atum/tools/play/place.py check
+   ```
+5. Make sure `game/export_presets.cfg` includes `places/*.bin,places/*.txt,*CREDITS.md` (already in `starter/place/game/export_presets.cfg`) and any other non-imported extensions the place carries.
+   - **Mac export:** `GODOT="$GODOT" python3 atum/tools/play/package_mac.py game build/app --version 0.1.0` checks left-out files and writes every mounted place's `CREDITS.md` into `NOTICES.txt`.
+   - **Web export:** run `python3 atum/tools/play/package_mac.py game --check Web --notices build/web/NOTICES.txt` before `node atum/tools/play/web/pack.mjs build/web` and `publish.mjs`.
+6. To update later, run `place.py take` with the new commit SHA (taking the same commit again does nothing when nothing changed; a broken download or interruption leaves the old mount whole). To remove a place cleanly: `python3 atum/tools/play/place.py drop ID`.
+
+### How to make a place package from an existing game
+
+Use this sequence when splitting a built place (for example a ~190 MB town) out of an existing game repository:
+
+1. **Separate place from story.** Inventory every folder in the game and list what belongs to the place (geography, built town/finish/terrain, local place-only assets, `CREDITS.md`, raw rebuild recipes in `sources/`) vs what stays in the game (storyline, missions, dialogue, cast, player/mission vehicles, game UI, saves, story overlays). Keep reference-only or private photos out of Git and out of `store.py` packs.
+2. **Create the place repository** with `data/`, `assets/`, `scenes/` (if any), `built/` (gitignored), `sources/` and `CREDITS.md`. Copy only cleared place files — no `addons/anka_world/`, no `atum/`, no `.import`/`.uid` files, and no story files.
+3. **Pack heavy built directories with `store.py`:**
+   ```sh
+   python3 atum-world/tools/play/store.py put store.json town built/town --store /path/to/store
+   python3 atum-world/tools/play/store.py put store.json pictures built/pictures --store /path/to/store
+   ```
+   Verify `built/` is in `.gitignore` so only `store.json` (hashes and filenames) is committed to Git, keeping the Git repository small (~1–25 MB). Put any dev-only source packs in `sources/store.json`, not root `store.json`.
+4. **Write `place.package.json`** at the root of the place repository with `format: 1`, `id`, `holds` (Git folders to mount, excluding `sources/` and `tests/`), `engine` (the minimum Atum World 40-hex commit the place needs), `credits: "CREDITS.md"`, and `"store": "store.json"` (if it has packs).
+5. **Audit `CREDITS.md`** so every map, survey, scan, font and recording carried in Git or `store.json` has maker, address, date, licence, use and SHA-256. Commit and push the place repository.
+6. **Switch the consumer game:** remove the old unpacked place copies and custom sync scripts, run `place.py take` to mount at `res://places/<id>/`, point loaders at `res://places/<id>/...` (layering game-only data via `addons/anka_world/place.gd`), run `godot --headless --path game --import`, `place.py check`, `package_mac.py --check Web` / Mac build, and compare fixed views before and after.
+
+### Costs and limits
+
+- **Cost:** `place.py check` hashes every mounted file with SHA-256 (milliseconds for small places; ~1–2 s for ~190 MB on SSD). Re-running `place.py take` on the same commit skips staging and pack downloads completely. `engine.read_tree()` batches Git blob reads via `git cat-file --batch`.
+- **Limits:** `place.py` does not clone or `git fetch` repositories over the network (fetch the place and engine clones first, or use a store `https://` URL for packs). It does not unpack partial subsets of packs from one `store.json` (split optional packs into separate places or wait until a second multi-stretch place needs `--pack`). Files inside `res://places/<id>/` are `0444`, so editing them in the Godot editor is blocked by the OS; change the place repository and take a new commit instead.
+
+## Linting GDScript (`lint.py`)
+
+```sh
+GODOT=/path/to/godot python3 atum/tools/play/lint.py .
+```
+
+Works whether `project.godot` sits at the repository root (as *Veil*) or in `game/` (as *Novino*). `lint.py` builds a temporary symlinked view of the project with a merged `project.godot` so it never edits your files, never leaves temp files behind, and never executes autoloads or game code. Clean projects finish in a single `godot --headless --check-only` startup.
+
+- **Errors and warnings:** fails on every GDScript parse error, type error and high-signal Godot warning (`unassigned_variable`, `unassigned_variable_op_assign`, `unreachable_code`, `unreachable_pattern`, `standalone_expression`, `standalone_ternary`, `assert_always_false`, `confusable_identifier`, `confusable_local_usage`, `get_node_default_without_onready`, `onready_with_export`). Explicit `=0` suppressions in the project's own `project.godot` are respected. Pass `--strict` to also promote level-1 warnings in `project.godot`, or `--warning NAME` to add another warning.
+- **Addon files in a game:** files under `addons/` are skipped and `gdscript/warnings/exclude_addons=true` is enabled, so a game only sees problems in its own scripts. Pass `--include-addons` (or name a path inside `addons/`) to lint addon code directly.
+- **Why not `gdtoolkit` (MIT)?** `gdtoolkit` maintains a separate Lark grammar that lags behind Godot 4.x syntax and has no project context (`preload`, `extends`, `class_name`, engine API signatures, or Godot's type checker). It can reject valid Godot 4.7 code and miss real Godot errors, while adding an extra third-party Python dependency. Godot 4.7.2 itself is already installed wherever a project is built or tested.
+- **Limits:** `lint.py` checks static parse, type and warning diagnostics; runtime errors in dynamically typed `Variant` calls still require running the game's tests.
+
+## Pictures without a screen (`draw.py`)
+
+```sh
+GODOT=/path/to/godot python3 atum/tools/play/draw.py --path game --script res://tests/views.gd -- --pictures build/views
+```
+
+- **Linux without a display (CI or server):** when both `DISPLAY` and `WAYLAND_DISPLAY` are unset (or `--draw-software` is passed), `draw.py` runs Godot under `xvfb-run` with Lavapipe software Vulkan (`lvp_icd.json`, `VK_ICD_FILENAMES`, `VK_DRIVER_FILES`, `LIBGL_ALWAYS_SOFTWARE=1`) and `--audio-driver Dummy`. Requires `xvfb` and `mesa-vulkan-drivers`; if either is missing, it stops and says what to install.
+- **macOS:** does nothing except invoke `GODOT` with the given arguments.
+- **Honest about the card and speed:** prints which graphics device drew (`draw.py: card = ...`) and refuses speed or frame-rate runs (`numbers.gd`, `*bench*.gd`, `--draw-speed`, `--benchmark`, `--speed`) under software rendering, because Lavapipe checks pictures only and never measures real GPU speed.
+- **Real pictures only:** reuses `verify_views.py` (`verify_folder` / `check_image`) on any folder passed via `--draw-pictures DIR` or Godot's `-- --pictures DIR` / `-- --capture DIR` (using `views.json` + `metrics.json` when present, or checking every PNG otherwise). Blank, all-black, flat or missing pictures fail the run.
+- **`check.py` integration:** add `"draw": true` (and optional `"screen"`, `"pictures"`, `"views"`, `"require"`) to a row in `tests/checks.json` to run that row through `draw.py` without `--headless`. Existing rows without `"draw": true` keep running headlessly as before.
+- **Limits:** software Vulkan is slow and memory-heavy in large cities; run one drawing process at a time on memory-constrained servers.
+
+## Fast commit checks and used-module export lists (`engine.py`)
+
+```sh
+python3 engine.py check [--engine ../atum-world]
+python3 engine.py modules [--exclude-filter | --json | --apply Web] [--extra MOD,...]
+```
+
+Both work in root-project repositories (as *Veil*) and `game/`-subfolder repositories (as *Novino*).
+
+- **`engine.py check`** (fast enough for every commit, ~0.3 s offline): verifies `atum.lock.json` is whole and unchanged, checks that the pinned commit is equal to or newer than every place in `places.lock.json` (and optional `"engine"` in `try.json`), and checks that every `res://addons/anka_world/...` file referenced by the game's code exists in the pinned copy. Pass `--allow-deferred-assets` in a light checkout where gitignored `assets/` trees have not been filled yet.
+- **`engine.py modules`**: scans the game's `.gd`, `.gdshader`, `.gdshaderinc`, `.tscn`, `.tres` and `project.godot` (skipping `tests/` unless `--include-tests`), follows all static `preload`, `load`, `extends`, `#include` and resource paths transitively through `addons/anka_world/`, warns on stderr about any runtime-assembled addon paths or non-literal `load(...)` calls, and prints the Godot `exclude_filter` for every unused module and loose root file. `--apply PRESET` updates `exclude_filter` for `PRESET` in `export_presets.cfg` while preserving all non-addon excludes.
+- **Limits:** static tracing cannot know what a runtime-constructed string will load; heed the warnings and pass `--extra mod1,mod2` for any dynamically loaded module, then test the exported `.pck` or build.
+
+## Offline and mirrored packs (`store.py`)
+
+```sh
+python3 atum/tools/play/store.py get store.json --offline
+python3 atum/tools/play/store.py get store.json --mirror /path/to/mirror --cache ~/.cache/atum/store
+python3 atum/tools/play/store.py get store.json --mirror https://mirror.example/packs
+```
+
+- **Lookup order for `get`:** (1) already-unpacked files in the place (verified by full SHA-256; succeeds offline with no store or mirror), (2) `--mirror` / `ATUM_STORE_MIRROR` (local folder or `https://` address), (3) local pack cache (`--cache` / `ATUM_STORE_CACHE`, default `$XDG_CACHE_HOME/atum/store` or `~/.cache/atum/store`, populated automatically on `https://` fetches or when `--cache` is set), (4) `--store` / `ATUM_STORE` / `"store"` in `store.json`.
+- **Integrity and failure messages:** every mirror, cache and store file undergoes the same byte-size and SHA-256 check; a tampered or wrong-hash file in a mirror or cache fails immediately without silently falling back. With `--offline` (or `ATUM_OFFLINE=1`), no network request is ever opened. When a pack is missing from every checked source, `store.py` lists every location checked and whether offline mode skipped remote addresses.
+
+## What games can delete after switching
+
+- **Veil:** `tools/workshop/lint.sh` (replaced by `tools/play/lint.py`), `tools/workshop/draw.sh` (replaced by `tools/play/draw.py`), and the hand-maintained `addons/anka_world/<module>/*` list in `export_presets.cfg` (replaced by `engine.py modules --apply Web`).
+- **Novino:** the light-checkout wrapper in root `engine.py` once using `engine.py check --allow-deferred-assets` (keeping only Novino's own `tools/disk.sh` check if still wanted in `tools/all.sh`), and any custom offline/mirror copy logic around `store.py`. (Novino's `tools/godot.sh` disk-space + single-Godot lock guard stays local unless a second game needs a machine-wide lock.)
+- **Mirasa:** `foundation/assets/fetch.py` once its `manifest.json` packs move to `store.json` + `tools/play/store.py --offline --mirror --cache` (preserving the same SHA-256 check, local cache, mirror folder and offline guarantee).

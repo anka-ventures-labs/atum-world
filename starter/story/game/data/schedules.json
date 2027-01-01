@@ -1,0 +1,16 @@
+{
+  "hours_per_day": 24,
+  "people": {
+    "linh": {
+      "schedule": [
+        {"from": 6, "to": 22, "place": "keeper_post", "do": ["talk"]}
+      ]
+    },
+    "tuan": {
+      "schedule": [
+        {"from": 6, "to": 17, "place": "clock_bench", "do": ["talk"]},
+        {"from": 17, "to": 22, "place": "bell_post", "do": ["talk"]}
+      ]
+    }
+  }
+}

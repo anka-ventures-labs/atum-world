@@ -43,6 +43,7 @@ func run() -> void:
 		await arms(kind)
 		await killed(kind)
 		await twisted(kind)
+		await fronts(kind)
 	await hurts()
 	await walks()
 	await again()
@@ -118,7 +119,7 @@ func clips_for(kind: String, sk: Skeleton3D) -> AnimationLibrary:
 	return out
 
 
-func person(kind: String, at := Vector3.ZERO, turn := 0.0) -> Body:
+func person(kind: String, at := Vector3.ZERO, turn := 0.0, front := Vector3.BACK) -> Body:
 	var who := CharacterBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = CapsuleShape3D.new()
@@ -126,12 +127,14 @@ func person(kind: String, at := Vector3.ZERO, turn := 0.0) -> Body:
 	shape.shape.radius = 0.24
 	shape.position.y = 0.88
 	who.add_child(shape)
-	who.add_child(skeleton_of(kind))
+	var model := skeleton_of(kind)
+	if front == Vector3.FORWARD: model.rotation.y = PI
+	who.add_child(model)
 	who.position = at
 	who.rotation.y = turn
 	root.add_child(who)
 	var sk: Skeleton3D = who.find_children("*", "Skeleton3D", true, false)[0]
-	var out := Body.new(who, sk, clips_for(kind, sk))
+	var out := Body.new(who, sk, clips_for(kind, sk), {}, front)
 	who.add_child(out)
 	bodies.append(out)
 	# What is drawn: outside of this signal a skeleton tells of the clip only, not of the body.
@@ -421,6 +424,40 @@ func walks() -> void:
 			await wait(2.5)
 			check(body.state == Body.STANDS and body._clip == "Walk", "walks on after a shove")
 		gone(body)
+
+
+# A character that faces +Z and one that faces -Z do the same. Read from the drawn feet, not from the character.
+func fronts(kind: String) -> void:
+	for front: Vector3 in [Vector3.BACK, Vector3.FORWARD]:
+		var label := "%s, front %s" % [kind, front]
+		for way: Vector3 in [Vector3.FORWARD, Vector3.RIGHT]:
+			var body := person(kind, Vector3(6, 0, 4), 0.5, front)
+			body.set_meta("want", way * 1.4)
+			await wait(1.5)
+			check(toes(body).dot(way) > 0.9, "%s: walks %s with the toes at %.2f" % [label, way, toes(body).dot(way)])
+			check(body._clip == "Walk" and body.player.speed_scale > 0.5, "%s: walks %s by %s at %.2f" % [label, way, body._clip, body.player.speed_scale])
+			gone(body)
+		for from in [1.0, -1.0]:
+			var body := person(kind, Vector3(-6, 0, 3), 0.5, front)
+			await wait(0.4)
+			var push: Vector3 = toes(body) * from
+			shove(body, push, 230.0)
+			check(await until(body, [Body.LIES], 3.0) >= 0.0, "%s: pushed by %.0f falls" % [label, from])
+			while body.state == Body.LIES: await physics_frame
+			var lay := bone(body, "Hips")
+			await until(body, [Body.STANDS], 12.0)
+			check(Vector2(bone(body, "Hips").x - lay.x, bone(body, "Hips").z - lay.z).length() < 1.6, label + ": gets up where it lay")
+			body.set_meta("want", Vector3.LEFT * 1.4)
+			await wait(1.5)
+			check(toes(body).dot(Vector3.LEFT) > 0.9 and body.player.speed_scale > 0.5, "%s: up again, toes %.2f, clip at %.2f" % [label, toes(body).dot(Vector3.LEFT), body.player.speed_scale])
+			gone(body)
+
+
+# Where both feet point, along the ground.
+func toes(body: Body) -> Vector3:
+	var out := Vector3.ZERO
+	for side in ["Left", "Right"]: out += bone(body, side + "Toes") - bone(body, side + "Foot")
+	return Vector3(out.x, 0, out.z).normalized()
 
 
 func odd() -> void:

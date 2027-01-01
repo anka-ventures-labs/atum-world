@@ -1,0 +1,1145 @@
+extends SceneTree
+# The screens of a story game in two invented games, by synthetic keys, mouse, fingers and gamepad.
+#   godot --headless --path . --script tests/anka_screens.gd -- FOLDER            checks, with saves in FOLDER
+#   godot --path . --script tests/anka_screens.gd -- --pictures FOLDER            every screen in both looks at 1280 x 720, 2560 x 1080 and 844 x 390, to be looked at
+
+const Games := preload("res://tests/anka_screens_games.gd")
+const Look := preload("res://addons/anka_world/interface/look.gd")
+const Words := preload("res://addons/anka_world/interface/words.gd")
+const Screen := preload("res://addons/anka_world/interface/screen.gd")
+const Choice := preload("res://addons/anka_world/interface/choice.gd")
+const StoryCard := preload("res://addons/anka_world/interface/story_card.gd")
+const Paper := preload("res://addons/anka_world/interface/paper.gd")
+const Menu := preload("res://addons/anka_world/interface/menu.gd")
+const SettingsScreen := preload("res://addons/anka_world/interface/settings_screen.gd")
+const Settings := preload("res://addons/anka_world/interface/settings.gd")
+const Presenting := preload("res://addons/anka_world/interface/presenting.gd")
+const Line := preload("res://addons/anka_world/journey/line.gd")
+const Keep := preload("res://addons/anka_world/interface/keep.gd")
+
+# A phone that lies on its side, with a notch at the left and the bar of the system below.
+const NOTCH := Vector4(47, 0, 47, 21)
+const SIZES := [Vector2i(1280, 720), Vector2i(2560, 1080), Vector2i(844, 390)]
+
+
+# The place behind the screens, painted out of a few shapes.
+class Place extends Control:
+	var night := false
+	func _init(at_night: bool) -> void:
+		night = at_night
+		mouse_filter = MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var s := size
+		var band := func(from: float, to: float, a: Color, b: Color) -> void:
+			draw_polygon(PackedVector2Array([Vector2(0, from * s.y), Vector2(s.x, from * s.y), Vector2(s.x, to * s.y), Vector2(0, to * s.y)]), PackedColorArray([a, a, b, b]))
+		if night:
+			band.call(0.0, 1.0, Color("0b1626"), Color("2b4150"))
+			for i in 90: draw_circle(Vector2(fposmod(i * 0.6180339, 1.0) * s.x, fposmod(i * 0.381, 0.5) * s.y), s.y * 0.0012 * (1 + i % 3), Color(1, 1, 1, 0.7))
+			for ridge in 3:
+				var points := PackedVector2Array([Vector2(0, s.y)])
+				for i in 41: points.append(Vector2(i / 40.0 * s.x, s.y * (0.52 + ridge * 0.14 + 0.07 * sin(i * 0.7 + ridge * 2.0) + 0.04 * sin(i * 1.9 + ridge))))
+				points.append(s)
+				draw_colored_polygon(points, Color("1b2c38").darkened(ridge * 0.28))
+			draw_circle(s * Vector2(0.7, 0.47), s.y * 0.035, Color(1, 0.75, 0.3, 0.25))
+			draw_circle(s * Vector2(0.7, 0.47), s.y * 0.008, Color("ffdf9a"))
+			return
+		band.call(0.0, 0.5, Color("6fc3ee"), Color("d9f1f7"))
+		band.call(0.5, 0.72, Color("2f9fb8"), Color("8fdccf"))
+		band.call(0.72, 1.0, Color("f7e2b4"), Color("e9c98c"))
+		draw_circle(s * Vector2(0.8, 0.17), s.y * 0.07, Color("fff6d0"))
+		draw_rect(Rect2(s.x * 0.62, s.y * 0.56, s.y * 0.16, s.y * 0.22), Color("2c6fa8"))
+		draw_colored_polygon(PackedVector2Array([Vector2(s.x * 0.62 - s.y * 0.02, s.y * 0.56), Vector2(s.x * 0.62 + s.y * 0.08, s.y * 0.48), Vector2(s.x * 0.62 + s.y * 0.18, s.y * 0.56)]), Color("f4f0e6"))
+
+
+var failed := 0
+var did := 0
+var mice := 0
+
+
+func check(good: bool, what: String) -> void:
+	did += 1
+	if good: return
+	failed += 1
+	printerr("FAIL: ", what)
+
+
+func _initialize() -> void: run.call_deferred(OS.get_cmdline_user_args())
+
+
+func frames(many := 2) -> void: for i in many: await process_frame
+
+
+func run(args: PackedStringArray) -> void:
+	for bus in ["Sea", "Talk"]:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+	if "--pictures" in args:
+		await pictures(args[args.find("--pictures") + 1], args[args.find("--only") + 1] if "--only" in args else "")
+		print("%d pictures drawn, %d of them bad" % [did, failed])
+		quit(mini(failed, 1))
+		return
+	await run_checks(args[0] if args else OS.get_user_data_dir().path_join("anka_screens"), args.slice(1))
+	if mice: print("The mouse was held and given back %d times" % mice)
+	else: print("Without a display nobody can hold the mouse: that it is given back was not checked")
+	if failed == 0: print("ANKA SCREENS OK: %d checks" % did)
+	quit(mini(failed, 1))
+
+
+# --- pictures
+
+func view(size: Vector2i, night: bool) -> SubViewport:
+	var out := SubViewport.new()
+	out.size = size
+	out.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(out)
+	var place := Place.new(night)
+	out.add_child(place)
+	place.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return out
+
+
+func photo_of(night: bool) -> Texture2D:
+	var from := view(Vector2i(960, 640), night)
+	await frames(3)
+	var image := shown(from)
+	image.generate_mipmaps()
+	from.queue_free()
+	return ImageTexture.create_from_image(image)
+
+
+# A window that is covered, or on a display that sleeps, is not drawn, while the game runs on. Without the
+# forced draw the picture is black or an earlier one, without an error.
+static func shown(from: SubViewport) -> Image:
+	RenderingServer.force_draw(false)
+	return from.get_texture().get_image()
+
+
+static func small(from: Image) -> PackedByteArray:
+	var out: Image = from.duplicate()
+	out.convert(Image.FORMAT_RGB8)
+	out.resize(64, 36, Image.INTERPOLATE_BILINEAR)
+	return out.get_data()
+
+
+static func apart(a: PackedByteArray, b: PackedByteArray) -> float:
+	var far := 0
+	for i in a.size(): if absi(a[i] - b[i]) > 6: far += 1
+	return far / float(a.size())
+
+
+func pictures(folder: String, only: String) -> void:
+	DirAccess.make_dir_recursive_absolute(folder)
+	print("Drawn by ", RenderingServer.get_video_adapter_name(), " with ", RenderingServer.get_current_rendering_method())
+	for which in ["beach", "mountain"]:
+		var night: bool = which == "mountain"
+		var photo := await photo_of(night)
+		for size in SIZES:
+			var game := Games.new(which)
+			game.settings.put("text_scale", Games.SCALE[which])
+			var keep := Keep.new(folder.path_join("saves/%s/game" % which))
+			for slot in ["auto", "1"]: keep.write(slot, {"at": slot})
+			var on := view(size, night)
+			await frames(3)
+			var bare := small(shown(on))
+			Screen.insets = NOTCH if size.x < 900 else Vector4.ZERO
+			var shots := {
+				"choice": func(one) -> void: one.ask(game.question(12.0)),
+				"card": func(one) -> void: one.show_card(game.card()),
+				"card-short": func(one) -> void: one.show_card(game.card("new")),
+				"card-act": func(one) -> void: one.show_card(game.card("act")),
+				"paper-photo": func(one) -> void: one.hold(game.paper(photo)),
+				"paper-letter": func(one) -> void:
+					one.hold(game.paper(photo))
+					one.turn(1),
+				"paper-ticket": func(one) -> void:
+					one.hold(game.paper(photo))
+					one.turn(2),
+				"paper-text": func(one) -> void:
+					one.hold(game.paper(photo))
+					one.turn(1)
+					one.plain(true),
+				"menu-title": func(one) -> void: one.open("title"),
+				"menu-pause": func(one) -> void: one.open("pause"),
+				"menu-confirm": func(one) -> void:
+					one.open("pause")
+					one.sure(func() -> void: pass),
+				"menu-chapters": func(one) -> void:
+					one.open("title")
+					one.go("chapters"),
+				"menu-load": func(one) -> void:
+					one.open("pause")
+					one.go("load"),
+				"menu-save": func(one) -> void:
+					one.open("pause")
+					one.go("save"),
+				"menu-credits": func(one) -> void:
+					one.open("title")
+					one.go("credits"),
+				"settings-picture": func(one) -> void: one.open("picture"),
+				"settings-sound": func(one) -> void: one.open("sound"),
+				"settings-words": func(one) -> void: one.open("words"),
+				"settings-motion": func(one) -> void: one.open("motion"),
+				"settings-keys": func(one) -> void: one.open("keys"),
+				"settings-listen": func(one) -> void:
+					one.open("keys")
+					one._hear("use", "key:0"),
+			}
+			for shot in shots:
+				if only and not shot.begins_with(only) and not (which + "-" + shot).begins_with(only): continue
+				var one: Control = {"choice": Choice, "card": StoryCard, "paper": Paper, "menu": Menu, "settings": SettingsScreen}[shot.get_slice("-", 0)].new()
+				on.add_child(one)
+				one.loc = game.loc
+				if one is Menu:
+					var other := SettingsScreen.new()
+					other.settings = game.settings
+					one.pages = game.pages(keep, photo, other)
+					one.title = "game"
+					one.line = "line"
+					one.tree_exited.connect(other.queue_free)
+				if one is SettingsScreen: one.settings = game.settings
+				# As the settings of a game do it, with the gamepad of the player in the night.
+				if night: one.keys.notice(pad_event(JOY_BUTTON_RIGHT_STICK, true))
+				shots[shot].call(one)
+				if shot == "settings-words": one.part("subtitle_size").grab_focus()
+				if shot == "settings-sound": one.part("volume.Sea").grab_focus()
+				# By the clock: a fast machine runs many frames before a screen has faded in.
+				await wait(0.6)
+				var image := shown(on)
+				var got := small(image)
+				var of := "%s-%s-%dx%d" % [which, shot, size.x, size.y]
+				var blank := got.duplicate()
+				blank.fill(got[0])
+				check(apart(got, blank) > 0.02 and apart(got, bare) > 0.02, of + " shows no screen. Is the display asleep?")
+				image.save_png(folder.path_join(of + ".png"))
+				one.queue_free()
+				for more in on.get_children(): if more is Screen: more.queue_free()
+				await frames(2)
+			on.queue_free()
+			await frames(2)
+	Screen.insets = null
+
+
+# --- hands
+
+func pad_event(button: int, down: bool) -> InputEventJoypadButton:
+	var out := InputEventJoypadButton.new()
+	out.button_index = button
+	out.pressed = down
+	return out
+
+
+func move(to: Vector2, by := Vector2(3, 0)) -> void:
+	var out := InputEventMouseMotion.new()
+	out.position = to
+	out.global_position = to
+	out.relative = by
+	send(out)
+
+
+func mouse(at: Vector2, down: bool, button := MOUSE_BUTTON_LEFT) -> void:
+	var out := InputEventMouseButton.new()
+	out.position = at
+	out.global_position = at
+	out.button_index = button
+	out.pressed = down
+	out.button_mask = MOUSE_BUTTON_MASK_LEFT if down and button == MOUSE_BUTTON_LEFT else 0
+	send(out)
+
+
+func click(on: Control) -> void:
+	var at := on.get_global_rect().get_center()
+	move(at)
+	mouse(at, true)
+	await process_frame
+	mouse(at, false)
+	await process_frame
+
+
+func finger(at: Vector2, down: bool, index := 0) -> void:
+	var out := InputEventScreenTouch.new()
+	out.position = at
+	out.pressed = down
+	out.index = index
+	send(out)
+
+
+func tap(on: Control) -> void:
+	finger(on.get_global_rect().get_center(), true)
+	await process_frame
+	finger(on.get_global_rect().get_center(), false)
+	await process_frame
+
+
+func key_event(code: int, down: bool) -> InputEventKey:
+	var out := InputEventKey.new()
+	out.keycode = code as Key
+	out.physical_keycode = code as Key
+	out.pressed = down
+	return out
+
+
+func key(code: int) -> void:
+	send(key_event(code, true))
+	await process_frame
+	send(key_event(code, false))
+	await process_frame
+
+
+func pad(button: int) -> void:
+	send(pad_event(button, true))
+	await process_frame
+	send(pad_event(button, false))
+	await process_frame
+
+
+func stick(axis: int, value: float) -> void:
+	var out := InputEventJoypadMotion.new()
+	out.axis = axis as JoyAxis
+	out.axis_value = value
+	send(out)
+
+
+func send(event: InputEvent) -> void:
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+# --- checks
+
+var stage: Control
+var hud: Button
+
+
+# `only` names some of the parts, such as ["mountain", "papers"], for whoever works on one of them.
+func run_checks(work: String, only: PackedStringArray) -> void:
+	root.size = Vector2i(1280, 720)
+	table()
+	var loose := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var looks := {}
+	for which in ["beach", "mountain"]:
+		if which not in only and ("beach" in only or "mountain" in only): continue
+		var game := Games.new(which)
+		stage = Control.new()
+		root.add_child(stage)
+		stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# A button of the game's own behind everything, which has the focus and must get it back.
+		hud = Button.new()
+		hud.position = Vector2(600, 20)
+		hud.size = Vector2(200, 50)
+		stage.add_child(hud)
+		await frames()
+		hud.grab_focus()
+		var keep := Keep.new(work.path_join("screens-%s/game" % which), 2)
+		looks[which] = Look.theme(1.0).get_color("font_color", "Title")
+		var parts := {"choices": choices.bind(game), "cards": cards.bind(game), "queue": queue.bind(game), "papers": papers.bind(game), "menus": menus.bind(game, keep), "settings_rows": settings_rows.bind(game),
+			"settings_page": settings_page.bind(game), "bindings": bindings.bind(game), "everywhere": everywhere.bind(game, keep)}
+		for part in parts:
+			if part not in only and parts.keys().any(func(p): return p in only): continue
+			var began := Time.get_ticks_msec()
+			await parts[part].call()
+			if only: print("  %s %s: %d ms" % [which, part, Time.get_ticks_msec() - began])
+		stage.queue_free()
+		await frames()
+		check(not paused and not Screen.any_open(), which + ": something is still open or held at the end")
+	var left := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - loose
+	check(left <= 0, "%d nodes are left over that nobody frees" % left)
+	check(looks.size() < 2 or looks.beach != looks.mountain, "two games have the same look")
+
+
+# The table is the only one, whole, and every word in it is said somewhere.
+func table() -> void:
+	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/anka_screens_words.json"))
+	var code := ""
+	for file in ["screen", "choice", "story_card", "paper", "menu", "settings", "settings_screen", "touch", "journal"]: code += FileAccess.get_file_as_string("res://addons/anka_world/interface/%s.gd" % file)
+	for key_ in Words.WORDS:
+		for lang in words: check(words[lang].has(key_), "words: %s has nothing for %s" % [lang, key_])
+		var made: bool = key_.begins_with("ui.menu.") or key_.begins_with("ui.journal.") or key_.begins_with("ui.set.")
+		check(made or code.contains('"%s"' % key_), "words: nobody says " + key_)
+	check(Words.say(null, "ui.slot.name", {"n": 2}) == "Slot 2", "words: a default with a number")
+	check(Words.say(null, {"en": "Yes", "fr": "Oui"}) == "Yes" and Words.say(null, "Plain") == "Plain" and Words.say(null, null) == "", "words: pairs, plain words and nothing")
+	check(Words.say(null, func(): return "ui.back") == "Back", "words: asked at the moment")
+
+
+func put(one: Control, game) -> Control:
+	stage.add_child(one)
+	one.loc = game.loc
+	return one
+
+
+func wait(seconds: float) -> void: await create_timer(seconds, true, false, true).timeout
+
+
+# The focus is on something of this screen, and it can be seen.
+func lit(one: Control, what: String) -> void:
+	var on := root.gui_get_focus_owner()
+	check(on != null and one.is_ancestor_of(on) and on.has_focus(true) and on.is_visible_in_tree(), what + ": the focus is lost or not to be seen")
+
+
+func given_back(what: String) -> void:
+	check(root.gui_get_focus_owner() == hud, what + ": the focus did not go back")
+	check(not paused, what + ": the world stands still")
+
+
+func choices(game) -> void:
+	var of: String = game.name + " choice"
+	var one: Choice = put(Choice.new(), game)
+	var heard := []
+	var refused := []
+	one.chosen.connect(func(id: String, by: String) -> void: heard.append([id, by]))
+	one.refused.connect(func(id: String) -> void: refused.append(id))
+	for bad in [{}, {"options": [{"id": "a", "text": "a"}]}, {"options": [{"id": "a", "text": "a"}, {"id": "a", "text": "b"}]}, {"options": [{"id": "a", "text": "a", "shut": "x"}, {"id": "b", "text": "b", "shut": true}]},
+			{"seconds": 3.0, "options": [{"id": "a", "text": "a"}, {"id": "b", "text": "b"}]}, {"seconds": 3.0, "otherwise": "b", "options": [{"id": "a", "text": "a"}, {"id": "b", "text": "b", "shut": true}]},
+			{"options": range(5).map(func(i): return {"id": str(i), "text": "x"})}]:
+		check(Choice.fault(bad) != "", of + ": a question that cannot be asked passes")
+	check(Choice.fault(game.question(5.0)) == "", of + ": a good question does not pass")
+	# A key that was meant for the talk before it.
+	one.ask(game.question())
+	check(paused, of + ": the world goes on behind it")
+	lit(one, of)
+	await key(KEY_ENTER)
+	await key(KEY_1)
+	check(heard.is_empty() and one.is_open(), of + ": answered by the key before it")
+	one.guard = 0.0
+	for id in ["ask", "a", "b", "b.shut", "c", "d"]: check(one.text.contains(game.loc.t(id)), "%s: %s is not to be read" % [of, id])
+	# Keys alone. The second is shut, can be read, and cannot be chosen.
+	check(one.focused() == "a", of + ": begins at " + one.focused())
+	await key(KEY_UP)
+	check(one.focused() == "a", of + ": up from the first left the screen")
+	lit(one, of + " up")
+	# Not even for a moment, in which Enter would press it.
+	hud.grab_focus()
+	check(one.focused() == "a", of + ": the focus was let out")
+	await key(KEY_DOWN)
+	check(one.focused() == "b", of + ": down")
+	await key(KEY_ENTER)
+	await key(KEY_2)
+	check(refused == ["b", "b"] and heard.is_empty(), of + ": a shut answer")
+	await key(KEY_ESCAPE)
+	check(one.is_open(), of + ": Escape left a question that has no way out")
+	await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(heard == [["c", "player"]], of + ": by keys %s" % [heard])
+	given_back(of)
+	# The world that stood still before stays so.
+	paused = true
+	one.ask(game.question())
+	await key(KEY_4)
+	check(heard.back() == ["d", "player"] and paused, of + ": by number, or it let go what somebody else held")
+	paused = false
+	# A gamepad alone, and what it is told.
+	one.ask(game.question().merged({"leave": "c"}))
+	await frames()
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	check(one.focused() == "c" and one.keys.using_pad(), of + ": cross of a gamepad, at " + one.focused())
+	lit(one, of + " gamepad")
+	await pad(JOY_BUTTON_A)
+	check(heard.size() == 3 and heard.back() == ["c", "player"], of + ": by gamepad")
+	one.ask(game.question().merged({"leave": "d"}))
+	await pad(JOY_BUTTON_B)
+	check(heard.back() == ["d", "left"], of + ": left by gamepad")
+	# Mouse and finger.
+	one.ask(game.question())
+	await frames()
+	move(one.part("d").get_global_rect().get_center())
+	await frames()
+	check(one.focused() == "d", of + ": the focus does not follow the mouse")
+	lit(one, of + " mouse")
+	mouse(Vector2(4, 4), true)
+	mouse(Vector2(4, 4), false)
+	await frames()
+	check(one.is_open(), of + ": a click beside it")
+	lit(one, of + " after a click beside it")
+	await click(one.part("a"))
+	check(heard.back() == ["a", "player"], of + ": by mouse")
+	one.ask(game.question())
+	await frames()
+	# A finger puts the focus there without a light. Twice, for the first one builds the caps anew.
+	for i in 2: await tap(one.part("b"))
+	await frames()
+	lit(one, of + " finger")
+	await tap(one.part("c"))
+	check(heard.back() == ["c", "player"], of + ": by finger")
+	# Time. It waits under a menu, a setting lengthens it, and one without a limit has none.
+	one.ask(game.question(5.0))
+	var over := put(Menu.new(), game)
+	over.pages = {"pause": {"rows": ["resume", "quit"]}}
+	over.open("pause")
+	await frames()
+	var before := one.left()
+	await frames(5)
+	check(one.left() == before, of + ": its clock runs under a menu")
+	await key(KEY_ESCAPE)
+	check(not over.is_open() and one.is_open() and one.focused() == "a" and paused, of + ": after the menu over it")
+	lit(one, of + " after the menu")
+	over.queue_free()
+	await frames(3)
+	check(one.left() < before, of + ": its clock stands")
+	one._tick(one.left() + 0.1)
+	check(heard.back() == ["c", "time"], of + ": when time is over %s" % [heard.back()])
+	Choice.patience = 2.0
+	one.ask(game.question(5.0))
+	check(is_equal_approx(one.left(), 10.0), of + ": twice the time")
+	Choice.patience = 0.0
+	one.ask(game.question(5.0))
+	check(one.left() == INF, of + ": no limit")
+	one.ask(game.question(5.0).merged({"strict": true}))
+	check(one.left() == 5.0, of + ": a strict limit is a limit")
+	Choice.patience = 1.0
+	# Another language while it is open, at the same place.
+	one.part("d").grab_focus()
+	game.loc.set_language("en")
+	await frames()
+	check(one.focused() == "d" and not one.text.contains("ui."), of + ": the language changed")
+	var said: String = one.text
+	game.loc.set_language(Games.LANGUAGE[game.name])
+	await frames()
+	check(one.text != said and one.text.contains(game.loc.t("a")), of + ": the language did not change what is open")
+	# Torn out with everything.
+	one.queue_free()
+	await frames()
+	given_back(of + " freed")
+	await held_mouse(game, of)
+	# A game that goes on behind it, and does not hear the keys all the same.
+	var ears := Ears.new()
+	stage.add_child(ears)
+	one = put(Choice.new(), game)
+	one.holds = false
+	one.ask(game.question())
+	await key(KEY_W)
+	check(not paused and ears.heard == 0, of + ": held, or the world heard %d keys" % ears.heard)
+	one.shut()
+	await key(KEY_W)
+	check(ears.heard == 1, of + ": the world is deaf afterwards")
+	ears.queue_free()
+	one.queue_free()
+
+
+# A mouse that looks around is let go for the screens, and held again after the last of them, in whatever order they close.
+func held_mouse(game, of: String) -> void:
+	for mode in [Input.MOUSE_MODE_CAPTURED, Input.MOUSE_MODE_HIDDEN]:
+		Input.mouse_mode = mode
+		if Input.mouse_mode != mode: continue
+		mice += 1
+		var two: Array = [put(Choice.new(), game), put(Choice.new(), game)]
+		for each in two: each.ask(game.question())
+		await frames()
+		check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, of + ": nobody can see the mouse")
+		two[0].shut()
+		check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, of + ": the mouse goes while a screen is open")
+		two[1].shut()
+		check(Input.mouse_mode == mode, of + ": the mouse is not given back as it was, %d" % Input.mouse_mode)
+		for each in two: each.queue_free()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await frames()
+
+
+class Ears extends Node:
+	var heard := 0
+	func _unhandled_input(event: InputEvent) -> void: if event is InputEventKey and event.pressed: heard += 1
+
+
+func cards(game) -> void:
+	var of: String = game.name + " card"
+	var one: StoryCard = put(StoryCard.new(), game)
+	var gone := []
+	one.dismissed.connect(func(card: Dictionary) -> void: gone.append(card.title))
+	one.show_card(game.card())
+	one.show_card(game.card("act"))
+	one.show_card(game.card("new"))
+	check(one.text.contains(game.loc.t("done.title")) and one.text.contains(game.loc.t("done.note")) and one.text.contains("4:10") and paused, of + ": what it says")
+	await key(KEY_ENTER)
+	check(gone.is_empty(), of + ": gone by the key before it")
+	one.guard = 0.0
+	lit(one, of)
+	await key(KEY_ENTER)
+	check(gone == ["done.title"] and one.text.contains(game.loc.t("act.title")), of + ": the second comes after the first %s" % [gone])
+	lit(one, of + " second")
+	await pad(JOY_BUTTON_A)
+	# A short one takes neither the keys nor the time.
+	check(gone.size() == 2 and one.visible and not paused and not one.is_open() and root.gui_get_focus_owner() == hud, of + ": a short one is no more than a strip")
+	one._left = 0.01
+	await frames(4)
+	check(gone.size() == 3 and not one.visible, of + ": a short one goes by itself")
+	one.show_card(game.card("new"))
+	await frames()
+	await click(one.get_child(0).get_child(0))
+	check(gone.size() == 4, of + ": a short one goes by a click")
+	given_back(of)
+	# Another one that comes does not lengthen the one that is there.
+	one.show_card(game.card("new"))
+	one._left = 0.5
+	one.show_card(game.card("new"))
+	check(one._left <= 0.5, of + ": the next one starts the time of this one again")
+	one.drop()
+	one.show_card(game.card())
+	one.show_card(game.card())
+	one.drop()
+	check(gone.size() == 4 and one.showing().is_empty() and not one.visible, of + ": dropped")
+	given_back(of + " dropped")
+	one.queue_free()
+
+
+# The queue of a campaign, with a scene that only the game can show, and a reward that is paid once.
+func queue(game) -> void:
+	var of: String = game.name + " queue"
+	var line := Line.new()
+	line.configure({"stops": [{"id": "day", "steps": [{"id": "walk"}]}]})
+	var card: StoryCard = put(StoryCard.new(), game)
+	var paper: Paper = put(Paper.new(), game)
+	card.guard = 0.0
+	paper.guard = 0.0
+	var scenes := []
+	var presenting := Presenting.new(line, {"card": card.present, "paper": paper.present, "scene": func(entry: Dictionary, done: Callable) -> void: scenes.append([entry.id, done])})
+	var finished := []
+	line.presentation_finished.connect(func(entry: Dictionary) -> void: finished.append(entry.id))
+	line.enqueue("scene", "goodbye")
+	line.enqueue("card", "one", {"data": game.card()})
+	line.enqueue("paper", "post", {"data": game.paper(null)})
+	line.enqueue("card", "two", {"data": game.card("act")})
+	await frames()
+	check(scenes.size() == 1 and not card.visible, of + ": the card did not wait for the scene")
+	line.restore(line.snapshot())
+	presenting.go_on(true)
+	scenes[0][1].call()
+	check(scenes.size() == 2 and finished.is_empty() and not card.visible, of + ": a late skip finished the restored scene")
+	scenes[1][1].call()
+	scenes[1][1].call()
+	check(finished == ["goodbye"] and card.is_open() and not paper.is_open(), of + ": after the scene %s" % [finished])
+	await key(KEY_ENTER)
+	check(finished == ["goodbye", "one"] and paper.is_open() and not card.visible and line.blocked(), of + ": after the card %s" % [finished])
+	# A save that is read in the middle of it.
+	paper._done = Callable()
+	paper.shut()
+	presenting.go_on(true)
+	check(paper.is_open() and finished.size() == 2, of + ": what waited is shown again")
+	await key(KEY_ESCAPE)
+	check(finished.size() == 3 and card.text.contains(game.loc.t("act.title")), of + ": after the paper")
+	await key(KEY_ENTER)
+	check(finished == ["goodbye", "one", "post", "two"] and not line.blocked(), of + ": all of them, once each %s" % [finished])
+	given_back(of)
+	card.queue_free()
+	paper.queue_free()
+	var held: WeakRef = weakref(presenting)
+	presenting = null
+	check(held.get_ref() == null, of + ": it is never given back")
+
+
+func papers(game) -> void:
+	var of: String = game.name + " paper"
+	# So wide that there is always something at its sides once it is near.
+	var image := Image.create(600, 200, false, Image.FORMAT_RGB8)
+	var one: Paper = put(Paper.new(), game)
+	one.guard = 0.0
+	var away := []
+	var seen := []
+	one.put_away.connect(func(id: String) -> void: away.append(id))
+	one.turned.connect(func(page: int) -> void: seen.append(page))
+	one.hold(game.paper(ImageTexture.create_from_image(image)))
+	await frames()
+	lit(one, of)
+	check(one.focused() == "close", of + ": begins at " + one.focused())
+	# A picture never without its words.
+	check(one.text.contains(game.loc.t("paper.1")) or one.part("text") != null, of + ": nobody can read the picture")
+	var whole: Vector2 = one._sheet.size
+	await key(KEY_EQUAL)
+	await frames()
+	check(one.zoomed() == 1.5 and one._sheet.size.x > whole.x * 1.4, of + ": nearer by key, %.2f" % one.zoomed())
+	var was: int = one._reader.scroll_horizontal
+	await key(KEY_RIGHT)
+	check(one._reader.scroll_horizontal > was and one.focused() == "close", of + ": an arrow moves what is near")
+	# Another language, and it stays as near.
+	game.loc.set_language("en")
+	await frames(3)
+	check(one.zoomed() == 1.5 and one._sheet.size.x > whole.x * 1.4, of + ": far again in another language")
+	game.loc.set_language(Games.LANGUAGE[game.name])
+	await key(KEY_ESCAPE)
+	check(one.zoomed() == 1.0 and one.is_open(), of + ": Escape first goes back to the whole page")
+	stick(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	stick(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	check(one.zoomed() == 1.5, of + ": one pull is one step, %.2f" % one.zoomed())
+	stick(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	stick(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	stick(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await frames()
+	check(one.zoomed() == 1.0, of + ": further by gamepad")
+	# Two fingers.
+	finger(Vector2(600, 360), true, 0)
+	finger(Vector2(700, 360), true, 1)
+	var apart := InputEventScreenDrag.new()
+	apart.index = 1
+	apart.position = Vector2(800, 360)
+	send(apart)
+	check(is_equal_approx(one.zoomed(), 2.0), of + ": two fingers, %.2f" % one.zoomed())
+	for i in 2: finger(Vector2(600, 360), false, i)
+	one.zoom(1.0)
+	# Pages, by key, gamepad and button, and no further than the last.
+	await key(KEY_PAGEDOWN)
+	check(one.page == 1 and one.text.contains(game.loc.t("sign")), of + ": the second page")
+	await pad(JOY_BUTTON_RIGHT_SHOULDER)
+	await pad(JOY_BUTTON_RIGHT_SHOULDER)
+	check(one.page == 2 and seen == [0, 1, 2] and one.text.contains(game.loc.t("ticket.from.v")), of + ": the last page, seen %s" % [seen])
+	lit(one, of + " last page")
+	await click(one.part("before"))
+	check(one.page == 1 and seen.size() == 3, of + ": back by button")
+	# Plain type beside or instead of the paper.
+	await frames()
+	await click(one.part("text"))
+	await frames()
+	check(one.text.contains(game.loc.t("paper.2")) and one._plain and one._sheet == null, of + ": as plain text")
+	await key(KEY_PAGEDOWN)
+	check(one.text.contains(game.loc.t("ticket.price.v")), of + ": a ticket as plain text")
+	check(away.is_empty(), of + ": put away by itself")
+	await pad(JOY_BUTTON_B)
+	check(away == ["post"], of + ": put away")
+	given_back(of)
+	one.queue_free()
+
+
+func menus(game, keep) -> void:
+	var of: String = game.name + " menu"
+	var one: Menu = put(Menu.new(), game)
+	var other := SettingsScreen.new()
+	other.settings = game.settings
+	one.pages = game.pages(keep, null, other)
+	one.title = "game"
+	var picked := []
+	one.picked.connect(func(page: String, id: String) -> void: picked.append([page, id]))
+	keep.write("auto", {"at": 1})
+	keep.write("1", {"at": 2})
+	# One of a newer game, and one that somebody has broken.
+	Keep.new(keep._path, 9).write("2", {"at": 3})
+	one.open("title")
+	check(one.text.contains(game.loc.t("game")) and one.focused() == "continue", of + ": the title begins at " + one.focused())
+	lit(one, of)
+	await key(KEY_ESCAPE)
+	await pad(JOY_BUTTON_START)
+	check(one.is_open(), of + ": nobody leaves the title by Escape")
+	await pad(JOY_BUTTON_A)
+	check(picked == [["title", "continue"]], of + ": continue %s" % [picked])
+	# A page and back, at the row one came from.
+	for i in 2: await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(one.showing() == "chapters" and one.focused() == "ch1", of + ": chapters, at " + one.focused())
+	for i in 2: await key(KEY_DOWN)
+	check(one.focused() == "ch3", of + ": a shut chapter can be read")
+	await key(KEY_ENTER)
+	check(picked.size() == 1 and one.text.contains(game.loc.t("ch3.shut")), of + ": a shut chapter opened")
+	await key(KEY_ESCAPE)
+	check(one.showing() == "title" and one.focused() == "chapters", of + ": back at " + one.focused())
+	# The settings lie over it, and it is where it was afterwards.
+	await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(other.is_open() and other.is_on_top() and not one.text.contains(game.loc.t("game")), of + ": the settings over it")
+	lit(other, of + " settings")
+	await key(KEY_ESCAPE)
+	await frames()
+	check(not other.is_open() and one.focused() == "settings", of + ": back from the settings at " + one.focused())
+	lit(one, of + " after the settings")
+	await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(one.showing() == "credits" and one.text.contains("CC BY 4.0"), of + ": credits")
+	lit(one, of + " credits")
+	one.shut()
+	given_back(of)
+	# Paused. Nothing is lost without a question, and the question begins at the answer that loses nothing.
+	picked.clear()
+	one.open("pause")
+	check(paused and one.focused() == "resume", of + ": paused")
+	for i in 4: await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(one.asking.is_open() and picked.is_empty() and one.asking.focused() == "no", of + ": lost without a question")
+	one.asking.guard = 0.0
+	await key(KEY_ENTER)
+	await frames()
+	check(picked.is_empty() and one.focused() == "to_title", of + ": lost after a no")
+	await pad(JOY_BUTTON_A)
+	one.asking.guard = 0.0
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	await pad(JOY_BUTTON_A)
+	check(picked == [["pause", "to_title"]], of + ": after a yes %s" % [picked])
+	# Saving: the game's own slot cannot be taken, an empty one is free, a full one is asked about, a newer game's is left alone.
+	one.go("save")
+	await frames()
+	check(one.focused() == "auto" and one.text.contains(game.loc.t("slot.note")) and one.text.contains(game.loc.t("ui.slot.own")), of + ": the slots")
+	picked.clear()
+	await key(KEY_ENTER)
+	check(picked.is_empty(), of + ": saved over the game's own slot")
+	await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(picked.is_empty() and one.asking.is_open(), of + ": saved over without a question")
+	one.asking.guard = 0.0
+	await key(KEY_2)
+	check(picked == [["save", "1"]], of + ": save over %s" % [picked])
+	await frames()
+	await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(picked.size() == 1 and one.text.contains(game.loc.t("ui.slot.unread")), of + ": a newer save was offered")
+	await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(picked.back() == ["save", "3"], of + ": an empty slot")
+	check(keep.read("1").at == 2, of + ": it wrote by itself")
+	await pad(JOY_BUTTON_START)
+	check(not one.is_open(), of + ": start closes a paused game's menu")
+	given_back(of + " paused")
+	one.open("pause")
+	await key(KEY_ENTER)
+	check(not one.is_open(), of + ": resume")
+	# Tooth and nail: torn out while a question lies over it.
+	one.open("pause")
+	one.sure(func() -> void: pass)
+	one.queue_free()
+	one.asking.queue_free()
+	await frames()
+	given_back(of + " freed")
+	other.queue_free()
+
+
+func settings_rows(game) -> void:
+	var of: String = game.name + " settings"
+	var set_: Settings = game.settings
+	var told := []
+	set_.changed.connect(func(id: String, _value) -> void: told.append(id))
+	set_.restore({})
+	check(set_.of("volume.Sea") == 1.0 and set_.snapshot() == {"values": {"language": game.loc.language}, "keys": {}} or set_.snapshot().values.keys().all(func(k): return k == "language"), of + ": untouched, and there is something to save %s" % [set_.snapshot()])
+	check(told.is_empty(), of + ": reading them asks for a save")
+	var sea := AudioServer.get_bus_index("Sea")
+	check(set_.put("volume.Sea", 0.5) and absf(AudioServer.get_bus_volume_linear(sea) - 0.5) < 0.01 and not AudioServer.is_bus_mute(sea), of + ": a bus")
+	set_.put("volume.Sea", 0.0)
+	check(AudioServer.is_bus_mute(sea), of + ": nothing is silence")
+	check(told == ["volume.Sea", "volume.Sea"], of + ": told %s" % [told])
+	for bad in [["volume.Sea", "loud"], ["volume.Sea", NAN], ["crowd", 7], ["invert", "yes"], ["language", "xx"], ["nothing", 1]]: check(not set_.put(bad[0], bad[1]), "%s: took %s" % [of, bad])
+	check(set_.put("volume.Sea", 9.0) and set_.of("volume.Sea") == 1.0, of + ": held within its ends")
+	set_.put("volume.Sea", 0.3)
+	set_.put("crowd", 2)
+	set_.put("calm", true)
+	check(Look.calm, of + ": applied at once")
+	game.keys.rebind("bell", "key", key_event(KEY_H, true))
+	check(told.back() == "keys", of + ": a key asks for a save")
+	var count := told.size()
+	game.keys.notice(pad_event(JOY_BUTTON_A, true))
+	game.keys.notice(key_event(KEY_A, true))
+	check(told.size() == count, of + ": another device asks for a save")
+	# Through text, as somebody may keep it, into a later version that has lost a row, has a new one, and another that no longer knows the value.
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(set_.snapshot()))
+	kept.values.gone = 5
+	kept.values.shake = "much"
+	var rows: Array = set_.rows.filter(func(r): return r.id != "calm").map(func(r): return r if r.id != "crowd" else r.merged({"of": [0, 1], "names": ["few", "some"]}, true)) + [{"id": "fresh", "page": "motion", "kind": "slide", "from": 0.0, "to": 2.0, "value": 0.7}]
+	var later := Settings.new(rows, game.keys)
+	game.keys.reset_all()
+	AudioServer.set_bus_volume_linear(sea, 1.0)
+	var bad: Array = later.restore(kept)
+	bad.sort()
+	check(bad == ["crowd", "shake"], "%s: could not use %s" % [of, bad])
+	check(is_equal_approx(later.of("volume.Sea"), 0.3) and later.of("crowd") == 1 and later.of("fresh") == 0.7 and later.of("shake") == 1.0, of + ": in a later version")
+	check(absf(AudioServer.get_bus_volume_linear(sea) - 0.3) < 0.01, of + ": read and not applied")
+	check(game.keys.cap("bell", "key") == "H", of + ": the keys came back")
+	var again := later.snapshot()
+	check(again.values.get("gone") == 5 and again.values.get("calm") == true and not again.values.has("crowd"), of + ": what others know is handed on %s" % [again.values])
+	for junk in [{"values": 3, "keys": []}, {"values": {"volume.Sea": [], "invert": null}}, {7: 7}]: later.restore(junk)
+	check(later.of("volume.Sea") == 1.0 and not game.keys.is_changed(), of + ": junk")
+	# Risky ones are not saved before the player has seen them.
+	set_.restore({})
+	set_.try_out("odd_screen", true)
+	check(set_.of("odd_screen") and not set_.snapshot().values.has("odd_screen"), of + ": a risky one is saved before it is kept")
+	set_.settle(false)
+	check(not set_.of("odd_screen"), of + ": not undone")
+	set_.try_out("odd_screen", true)
+	set_.settle(true)
+	check(set_.snapshot().values.get("odd_screen") == true, of + ": kept and not saved")
+	# The language is the one of loc.gd, whoever changes it.
+	game.loc.set_language("en")
+	check(set_.of("language") == "en", of + ": the language was changed elsewhere")
+	game.loc.set_language(Games.LANGUAGE[game.name])
+	set_.reset()
+	Look.calm = false
+	Look.text_scale = Games.SCALE[game.name]
+	game.loc.set_language(Games.LANGUAGE[game.name])
+
+
+func settings_page(game) -> void:
+	var of: String = game.name + " settings page"
+	var set_: Settings = game.settings
+	var one: SettingsScreen = put(SettingsScreen.new(), game)
+	one.settings = set_
+	one.open("sound")
+	await frames()
+	lit(one, of)
+	# By keys: into the rows and along a slide.
+	await key(KEY_RIGHT)
+	if one.focused().begins_with("volume"): await frames(1)
+	else: await key(KEY_TAB)
+	one.part("volume.Sea").grab_focus()
+	await key(KEY_LEFT)
+	await key(KEY_LEFT)
+	check(is_equal_approx(set_.of("volume.Sea"), 0.9) and one.focused() == "volume.Sea", of + ": a slide by keys %s" % set_.of("volume.Sea"))
+	check(one.part("volume.Sea").get_parent().get_node("Number").text.begins_with("90"), of + ": its number")
+	check(one.part("volume.Sea").get_parent().get_parent().get_parent().theme_type_variation == "LineOn", of + ": the row is not lit")
+	await pad(JOY_BUTTON_DPAD_RIGHT)
+	check(is_equal_approx(set_.of("volume.Sea"), 0.95), of + ": a slide by gamepad %s" % set_.of("volume.Sea"))
+	# Pages by the shoulders, all round.
+	for i in set_.pages().size(): await pad(JOY_BUTTON_RIGHT_SHOULDER)
+	check(one.page == "sound", of + ": once round the pages, at " + one.page)
+	await key(KEY_PAGEDOWN)
+	check(one.page == "words" and one.focused() == "page.words", of + ": the next page by key, at " + one.page)
+	# One of a few, both ways, and letters that grow under it without losing one's place.
+	one.part("text_scale").grab_focus()
+	await key(KEY_LEFT)
+	await frames()
+	var least: float = set_.of("text_scale")
+	var letters := func() -> int: return one.find_children("*", "Label", true, false)[0].get_theme_font_size("font_size")
+	var small: int = letters.call()
+	await key(KEY_ENTER)
+	await frames()
+	check(letters.call() > small, of + ": larger letters are as small as before, %d" % small)
+	check(least < set_.of("text_scale") and Look.text_scale == set_.of("text_scale") and one.focused() == "text_scale", of + ": the size of letters, at " + one.focused())
+	lit(one, of + " letters")
+	# The language from within.
+	one.part("language").grab_focus()
+	await key(KEY_RIGHT)
+	await frames()
+	check(game.loc.language == "en" and one.focused() == "language" and one.text.contains("Text and language"), of + ": the language, at " + one.focused())
+	await pad(JOY_BUTTON_DPAD_LEFT)
+	check(game.loc.language == Games.LANGUAGE[game.name], of + ": and back")
+	# A press on the left half goes back.
+	set_.put("crowd", 1)
+	one.show_page("picture")
+	await frames()
+	var at := one.part("crowd").get_global_rect()
+	for side in [0.1, 0.9, 0.9]:
+		at = one.part("crowd").get_global_rect()
+		var where := at.position + at.size * Vector2(side, 0.5)
+		move(where)
+		mouse(where, true)
+		await process_frame
+		mouse(where, false)
+		await frames()
+		if side == 0.1: check(set_.of("crowd") == 0, of + ": a press on the left half")
+	check(set_.of("crowd") == 2, of + ": presses on the right half")
+	# What may leave one before a black screen comes back by itself, also if somebody took the limits away.
+	Choice.patience = 0.0
+	one.part("odd_screen").grab_focus()
+	await key(KEY_ENTER)
+	check(set_.of("odd_screen") == true and one.asking.is_open() and one.asking.focused() == "no" and is_finite(one.asking.left()), of + ": a risky change is not asked about")
+	one.asking._tick(99.0)
+	await frames()
+	check(set_.of("odd_screen") == false and one.focused() == "odd_screen", of + ": a risky change stays")
+	await key(KEY_ENTER)
+	one.asking.guard = 0.0
+	await key(KEY_2)
+	await frames()
+	check(set_.of("odd_screen") == true, of + ": a good change is undone")
+	Choice.patience = 1.0
+	# A page back to its first values, after a question.
+	one._ask_reset()
+	one.asking.guard = 0.0
+	await key(KEY_2)
+	await frames()
+	check(set_.of("crowd") == 1 and set_.of("odd_screen") == false, of + ": the page is not reset")
+	# A slide that is pulled is not taken away under the hand.
+	one.show_page("words")
+	await frames()
+	var slide: HSlider = one.part("subtitle_ground")
+	slide.grab_focus()
+	await frames()
+	var from := slide.get_global_rect()
+	move(from.position + from.size * Vector2(0.5, 0.5))
+	mouse(from.position + from.size * Vector2(0.5, 0.5), true)
+	await frames(3)
+	check(is_instance_valid(slide) and slide.is_inside_tree(), of + ": the slide went while it was held")
+	mouse(from.position + from.size * Vector2(0.5, 0.5), false)
+	await frames()
+	check(set_.of("subtitle_ground") != 0.7, of + ": a slide by mouse %s" % set_.of("subtitle_ground"))
+	lit(one, of + " after the mouse")
+	# Closed in the middle of a trial.
+	one.show_page("picture")
+	one.part("odd_screen").grab_focus()
+	await key(KEY_ENTER)
+	one.asking.queue_free()
+	one.queue_free()
+	await frames()
+	check(set_.of("odd_screen") == false, of + ": torn out, and the risky change stays")
+	set_.reset()
+	Look.text_scale = Games.SCALE[game.name]
+	game.loc.set_language(Games.LANGUAGE[game.name])
+	given_back(of)
+
+
+func bindings(game) -> void:
+	var of: String = game.name + " keys"
+	var its = game.keys
+	its.reset_all()
+	var one: SettingsScreen = put(SettingsScreen.new(), game)
+	one.settings = game.settings
+	one.open("keys")
+	await frames()
+	for row in its.rows: check(one.text.contains(game.loc.t(row.says)), of + ": nothing about " + row.id)
+	# Free.
+	one.part("bell.key").grab_focus()
+	await key(KEY_ENTER)
+	check(not its.listening().is_empty() and one.text.contains(game.loc.t("k.bell")), of + ": does not listen")
+	await key(KEY_H)
+	check(its.cap("bell", "key") == "H" and one.focused() == "bell.key", of + ": by key, %s at %s" % [its.cap("bell", "key"), one.focused()])
+	lit(one, of)
+	# Thought better of it: Escape, the button, and time.
+	await key(KEY_ENTER)
+	await key(KEY_ESCAPE)
+	check(one.is_open() and its.listening().is_empty() and its.cap("bell", "key") == "H", of + ": Escape")
+	await key(KEY_ENTER)
+	await frames()
+	await click(one.part("stop"))
+	check(its.listening().is_empty() and its.cap("bell", "key") == "H", of + ": the button to cancel was bound or did nothing")
+	await key(KEY_ENTER)
+	one._tick(99.0)
+	check(its.listening().is_empty(), of + ": listens for ever")
+	# The wrong device, a key that is kept back, and then one that is in use.
+	await key(KEY_ENTER)
+	await pad(JOY_BUTTON_Y)
+	check(one.text.contains(game.loc.t("ui.keys.wrong_key")), of + ": a gamepad for a key")
+	await key(KEY_M)
+	check(one.asking.is_open() and one.asking.focused() == "leave" and its.cap("map", "key") == "M", of + ": taken without a question")
+	one.asking.guard = 0.0
+	await key(KEY_2)
+	await frames()
+	check(its.cap("bell", "key") == "M" and its.cap("map", "key") == "H", of + ": swapped %s %s" % [its.cap("bell", "key"), its.cap("map", "key")])
+	lit(one, of + " swapped")
+	# One of four to walk with may be swapped and not taken.
+	await key(KEY_ENTER)
+	await key(KEY_W)
+	one.asking.guard = 0.0
+	await key(KEY_3)
+	await frames()
+	check(its.cap("walk", "key") == "WASD" and one.text.contains(game.loc.t("k.walk")) and one._notice != null, of + ": somebody cannot walk any more")
+	# One end of the cross of keys.
+	one.part("walk.key:0").grab_focus()
+	await key(KEY_ENTER)
+	await key(KEY_I)
+	check(its.cap("walk", "key") == "IASD", of + ": one of four, " + its.cap("walk", "key"))
+	# A gamepad alone. Its own button to choose can be bound as well, and nothing follows from that press.
+	one.part("bell.pad").grab_focus()
+	await pad(JOY_BUTTON_A)
+	check(its.listening().get("slot") == "pad", of + ": does not listen to a gamepad")
+	await pad(JOY_BUTTON_A)
+	check(its.listening().is_empty() and its.label_of("pad:0") == its.cap("bell", "pad"), of + ": by gamepad, " + its.cap("bell", "pad"))
+	# What is locked and a stick stay.
+	one.part("look.pad").grab_focus()
+	await key(KEY_ENTER)
+	one.part("walk.pad").grab_focus()
+	await key(KEY_ENTER)
+	check(its.listening().is_empty(), of + ": a stick or a locked one listens")
+	# One back, then all.
+	one.part("reset.walk").grab_focus()
+	await key(KEY_ENTER)
+	await frames()
+	check(its.cap("walk", "key") == "WASD", of + ": one is not reset")
+	lit(one, of + " reset")
+	one._ask_reset()
+	one.asking.guard = 0.0
+	await key(KEY_2)
+	check(not its.is_changed(), of + ": not all are reset")
+	await key(KEY_ESCAPE)
+	given_back(of)
+	one.queue_free()
+	await frames()
+
+
+# Every screen at three sizes with the smallest and the largest letters: inside what a notch leaves, large enough for a finger, readable, and every button can be brought into view.
+func everywhere(game, keep) -> void:
+	var image := ImageTexture.create_from_image(Image.create(300, 200, false, Image.FORMAT_RGB8))
+	var lowest := 99.0
+	for size in SIZES:
+		root.size = size
+		Screen.insets = NOTCH if size.x < 900 else Vector4.ZERO
+		for scale in [0.8, 1.5]:
+			Look.text_scale = scale
+			var other := SettingsScreen.new()
+			other.settings = game.settings
+			var opens := [[Choice, func(one) -> void: one.ask(game.question(9.0))], [Choice, func(one) -> void: one.ask(game.question().merged({"middle": true}))], [StoryCard, func(one) -> void: one.show_card(game.card())],
+				[StoryCard, func(one) -> void: one.show_card(game.card("act"))], [StoryCard, func(one) -> void: one.show_card(game.card("new"))]]
+			for page in 3: for plain in [false, true]: opens.append([Paper, func(one) -> void:
+				one.hold(game.paper(image))
+				one.turn(page)
+				one.plain(plain)])
+			for page in ["title", "pause", "chapters", "load", "save", "credits"]: opens.append([Menu, func(one) -> void:
+				one.pages = game.pages(keep, image, other)
+				one.title = "game"
+				one.line = "line"
+				one.open("title" if page == "title" else "pause")
+				if page not in ["title", "pause"]: one.go(page)])
+			for page in game.settings.pages(): opens.append([SettingsScreen, func(one) -> void:
+				one.settings = game.settings
+				one.open(page)])
+			for row in opens:
+				var one: Control = put(row[0].new(), game)
+				row[1].call(one)
+				await frames(4)
+				var what := "%s %s, %dx%d, letters %.1f" % [game.name, one.get_script().resource_path.get_file() + ("" if not "page" in one else " " + str(one.page)) + (" " + one.showing() if one is Menu else ""), size.x, size.y, scale]
+				lowest = minf(lowest, await whole(one, what))
+				one.queue_free()
+				await process_frame
+			other.queue_free()
+	check(lowest >= 4.5, "%s: words with a contrast of %.2f" % [game.name, lowest])
+	print("%s: least contrast of words %.2f" % [game.name, lowest])
+	Screen.insets = null
+	root.size = Vector2i(1280, 720)
+	Look.text_scale = Games.SCALE[game.name]
+	await frames()
+
+
+func whole(one: Control, what: String) -> float:
+	# Reckoned here, and not asked of what is being tested.
+	var cut := NOTCH if root.size.x < 900 else Vector4.ZERO
+	var room := Rect2(cut.x, cut.y, root.size.x - cut.x - cut.z, root.size.y - cut.y - cut.w).grow(1.0)
+	var lowest := 99.0
+	# Where the focus is as it opens, before anybody moves it.
+	var began := root.gui_get_focus_owner()
+	var first_roll := _roll_of(began, one) if began and one.is_ancestor_of(began) else null
+	var before: Rect2 = began.get_global_rect().intersection(first_roll.get_global_rect()) if first_roll else Rect2()
+	for node in one.find_children("*", "Control", true, false):
+		if not node.is_visible_in_tree(): continue
+		var in_roll := _roll_of(node, one)
+		if node is BaseButton or node is HSlider:
+			if node.focus_mode == Control.FOCUS_NONE: continue
+			check(node.size.x >= 44.0 and node.size.y >= 44.0, "%s: %s is %s large" % [what, node.get_meta("id", "?"), node.size])
+			if in_roll:
+				node.grab_focus()
+				await process_frame
+				await process_frame
+				if not is_instance_valid(node): continue
+				var seen: Rect2 = node.get_global_rect().intersection(in_roll.get_global_rect())
+				if node == began: check(before.size.y >= minf(node.size.y, in_roll.size.y) - 1.5, "%s: it opens with the focus on %s, out of sight" % [what, node.get_meta("id", "?")])
+				check(seen.size.y >= minf(node.size.y, in_roll.size.y) - 1.5 and seen.size.x >= node.size.x - 1.5, "%s: %s cannot be seen whole, %s of %s" % [what, node.get_meta("id", "?"), seen.size, node.size])
+			check(room.encloses(node.get_global_rect().intersection(in_roll.get_global_rect() if in_roll else node.get_global_rect())), "%s: %s lies outside, %s" % [what, node.get_meta("id", "?"), node.get_global_rect()])
+		if node is Label and node.text:
+			var at: Rect2 = node.get_global_rect()
+			check(at.position.x >= room.position.x and at.end.x <= room.end.x, "%s: “%s” is cut off at a side, %s" % [what, node.text.left(20), at])
+			if not in_roll: check(at.position.y >= room.position.y and at.end.y <= room.end.y, "%s: “%s” is cut off above or below, %s" % [what, node.text.left(20), at])
+			check(node.size.y >= node.get_minimum_size().y - 0.5 and node.get_visible_line_count() == node.get_line_count(), "%s: “%s” has lines that are not drawn" % [what, node.text.left(20)])
+			var words: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n")
+			check(node.get_line_count() <= words, "%s: “%s” is broken inside its words, %d lines" % [what, node.text.left(20), node.get_line_count()])
+			var ink: Color = node.get_theme_color("font_color")
+			var value := Look.contrast(ink, _ground(node, one))
+			if value < 4.5: print("  %s: “%s” %.2f" % [what, node.text.left(20), value])
+			lowest = minf(lowest, value)
+		if node is ScrollContainer and node.size.y > 1.0: check(node.size.y >= minf(44.0, node.get_child(0).size.y), "%s: a window only %.0f high" % [what, node.size.y])
+	return lowest
+
+
+func _roll_of(node: Node, top: Node) -> ScrollContainer:
+	while node != top:
+		node = node.get_parent()
+		if node is ScrollContainer: return node
+	return null
+
+
+# What a word stands on. The focus lies over the rest of its button.
+func _ground(node: Control, top: Control) -> Color:
+	var at: Node = node.get_parent()
+	while at and at != top:
+		var box: StyleBox = null
+		if at is Button: box = at.get_theme_stylebox("focus" if at.has_focus() else "normal")
+		elif at is PanelContainer: box = at.get_theme_stylebox("panel")
+		if box is StyleBoxFlat and box.draw_center and box.bg_color.a > 0.5: return Color(box.bg_color, 1.0)
+		if box is StyleBoxFlat and box.draw_center and box.bg_color.a > 0.0: return Color("3a4750")
+		at = at.get_parent()
+	return Color(0.17, 0.18, 0.2) if top is Paper else Color(Look.plate, 1.0)

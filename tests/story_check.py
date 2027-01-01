@@ -657,6 +657,85 @@ def test_faults() -> int:
     expect_error("spoiler in secondary language", f, "spoiler")
     tested += 1
 
+    # 23. Schedule days, overnight spillover, mutually exclusive `when`, conditional priority, and `{days_per_cycle, people}` format
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"] = {
+        "days_per_cycle": 7,
+        "people": {
+            "elena": {
+                "schedule": [
+                    {"from": 8, "to": 14, "place": "conservatory"},
+                    {"from": 14, "to": 20, "place": "herbarium", "days": [1, 2, 4, 5, 7]},
+                    {"from": 14, "to": 20, "place": "cold_vault", "days": [3, 6]},
+                    {"from": 20, "to": 22, "place": "herbarium", "when": ["!fact vault_sealed"]},
+                    {"from": 20, "to": 22, "place": "cold_vault", "when": ["fact vault_sealed"]},
+                ]
+            },
+            "mateo": [
+                {"from": 22, "to": 4, "place": "loading_bay", "days": [1, 4]},
+                {"from": 22, "to": 4, "place": "cold_vault", "days": [2, 5]},
+            ],
+        },
+    }
+    rep_sched, _, _ = run_fixture(f)
+    assert rep_sched["ok"], f"Valid day/when schedule failed: {rep_sched}"
+    tested += 1
+
+    # Overnight spillover into the next day's early shift MUST be caught as bilocation!
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"] = {
+        "days_per_cycle": 7,
+        "people": {
+            "mateo": [
+                {"from": 22, "to": 4, "place": "loading_bay", "days": [1]},
+                {"from": 2, "to": 6, "place": "cold_vault", "days": [2]},
+            ],
+        },
+    }
+    expect_error("bilocation overnight spillover across days", f, "bilocation")
+    tested += 1
+
+    # Overlapping market-day slot with same day MUST fail unless conditional priority override
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"] = {
+        "days_per_cycle": 7,
+        "people": {
+            "elena": [
+                {"from": 14, "to": 18, "place": "herbarium", "days": [1, 3]},
+                {"from": 16, "to": 20, "place": "cold_vault", "days": [3, 6]},
+            ],
+        },
+    }
+    expect_error("bilocation overlapping same day in schedule", f, "bilocation")
+    tested += 1
+
+    # Higher-priority conditional override (market day over everyday default) is clean
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"] = {
+        "days_per_cycle": 7,
+        "people": {
+            "elena": [
+                {"from": 8, "to": 14, "place": "conservatory"},
+                {"from": 14, "to": 20, "place": "herbarium"},
+                {"from": 14, "to": 20, "place": "cold_vault", "days": [3, 6], "priority": 1},
+            ],
+        },
+    }
+    rep_pri, _, _ = run_fixture(f)
+    assert rep_pri["ok"], f"Conditional priority override failed: {rep_pri}"
+    tested += 1
+
+    # Invalid `days` in schedule and dangling fact in schedule `when`
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"]["mateo"] = [{"from": 22, "to": 4, "place": "loading_bay", "days": [0]}]
+    expect_error("invalid schedule days", f, "invalid_schedule")
+    tested += 1
+
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"]["mateo"] = [{"from": 22, "to": 4, "place": "loading_bay", "when": ["fact never_set_shift"]}]
+    expect_error("dangling fact in schedule when", f, "fact_never_set")
+    tested += 1
+
     return tested
 
 

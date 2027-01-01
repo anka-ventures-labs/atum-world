@@ -1,0 +1,31 @@
+{
+  "pick_task": {
+    "over": "cast.linh",
+    "ask": "choice.task.ask",
+    "note": "choice.task.note",
+    "options": [
+      {
+        "id": "lanterns",
+        "text": "choice.task.lanterns",
+        "note": "choice.task.lanterns_note",
+        "then": [
+          "fact chose.lanterns",
+          "bond linh 2 picked_lanterns",
+          "feeling linh trust 1 picked_lanterns",
+          "remember linh task lanterns"
+        ]
+      },
+      {
+        "id": "mooring",
+        "text": "choice.task.mooring",
+        "note": "choice.task.mooring_note",
+        "then": [
+          "fact chose.mooring",
+          "bond linh 1 picked_mooring",
+          "feeling linh warmth 2 picked_mooring",
+          "remember linh task mooring"
+        ]
+      }
+    ]
+  }
+}
