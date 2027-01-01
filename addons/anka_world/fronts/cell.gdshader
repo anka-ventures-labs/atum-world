@@ -238,6 +238,7 @@ void fragment() {
 			v_sunny = reached.x;
 			AO *= reached.y;
 		}
+		if (anka_canyon_shade.x > 0.0 && (anka_field_far_frame.z > 0.0 || anka_field_near_frame.z > 0.0)) EMISSION += ALBEDO * AO * anka_canyon_back(v_world, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		if (anka_field_far_frame.z > 0.0 || anka_field_near_frame.z > 0.0) AO *= anka_field_wall(v_world, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz).x;
 		if (anka_front_dusk > 0.0) AO *= anka_dusk(dot(n, up), v_world.y - (anka_field_far_frame.z > 0.0 ? anka_field(v_world).w : 0.0));
 		AO_LIGHT_AFFECT = 0.0;

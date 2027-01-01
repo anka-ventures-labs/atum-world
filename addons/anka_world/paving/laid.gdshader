@@ -375,6 +375,7 @@ void fragment() {
 		// Under a wall half the sky is missing.
 		AO = mix(0.5, 1.0, smoothstep(0.0, 0.7, lie.b));
 		if (anka_field_far_frame.z > 0.0 || anka_field_near_frame.z > 0.0) AO = anka_field(at).x;
+		if (anka_canyon_shade.x > 0.0 && (anka_field_far_frame.z > 0.0 || anka_field_near_frame.z > 0.0)) EMISSION += ALBEDO * anka_canyon_thrown * length(anka_canyon_shade.zw) * 0.5 * (1.0 - AO);
 		AO_LIGHT_AFFECT = 0.0;
 	}
 }
