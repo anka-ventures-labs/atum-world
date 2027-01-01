@@ -220,7 +220,8 @@ static func theme(unit: float) -> Theme:
 	var made := Theme.new()
 	_themes[key] = made
 	var ground := Color(plate, 1.0)
-	var soft := legible(quiet, lift())
+	# Also on the row that has the focus.
+	var soft := legible(legible(quiet, lift()), lit())
 	var mark := legible(accent, ground, 3.0)
 	var ring := legible(accent, lift(), 3.0)
 	made.default_font = inter(500)

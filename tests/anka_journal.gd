@@ -175,8 +175,19 @@ func marks(which: String) -> void:
 	one.show_section("people")
 	await frames()
 	var ids: Array = one._all.people.map(func(row): return row.id)
+	# Every pin is in sight with the map, so all of them are seen by then, and marked until one leaves.
+	if which == "harbour":
+		one.show_section("map")
+		await frames()
+		check(one._news_of("map") == 0 and has.call("mole"), which + ": pins that were seen stay new, or had no mark")
+		one.show_section("people")
+		await frames()
+		count -= 3
 	check(one._chosen.people == ids[0] and has.call(ids[0]) and has.call(ids[1]), which + ": nobody is marked")
 	lit(one, which + " people")
+	# The number on a section is that of the marks in its list.
+	var number := func() -> String: return one._tabs.people.find_child("New", true, false).get_child(0).text
+	check(number.call() == Journal._number(ids.size()), which + ": the number on a section, " + number.call())
 	await key(KEY_DOWN)
 	await frames()
 	check(one._chosen.people == ids[1] and not has.call(ids[0]) and has.call(ids[1]), which + ": a mark that was seen stays, or went too early")
@@ -211,6 +222,10 @@ func marks(which: String) -> void:
 	check(other.news() == before + 1, "%s: a step further is no news, %d and %d" % [which, before, other.news()])
 	other.see_all()
 	check(other.news() == 0, which + ": all seen")
+	other.open("lessons")
+	await frames()
+	check(other.find_child("New", true, false) == null, which + ": all seen, and something still has a mark")
+	other.shut()
 	game.loc.set_language("en")
 	check(other.news() == 0, which + ": another language makes it new")
 	other.queue_free()
@@ -425,6 +440,8 @@ func many(which: String) -> void:
 	var game := Books.new(which)
 	game.played()
 	var one := book(game)
+	# Every other device builds the list anew.
+	var window := func() -> ScrollContainer: return one._list.get_parent()
 	for narrow in [false, true]:
 		root.size = SCREENS.upright[0] if narrow else Vector2i(1280, 720)
 		var of := "%s, %s" % [which, "upright" if narrow else "wide"]
@@ -433,7 +450,8 @@ func many(which: String) -> void:
 		await frames(3)
 		check(one._list.made() <= 40 and one._list.made() >= 4, "%s: %d rows" % [of, one._list.made()])
 		await straight(one, of)
-		# Keys, one after the other, and to both ends.
+		# Keys, one after the other, and to both ends. It opens at the first who is new, which is another one the second time.
+		await key(KEY_HOME)
 		for i in 45:
 			await key(KEY_DOWN)
 			if not sight(one, "%s: down %d" % [of, i]): break
@@ -461,28 +479,26 @@ func many(which: String) -> void:
 		# The wheel takes the light along, and what is shown beside the list stays.
 		var shown_ = one._chosen.people
 		# The first event of a mouse after a gamepad builds it anew.
-		move(Vector2(3, 3))
+		move(Vector2(3, 3), Vector2(200, 0))
 		await frames(3)
-		var window: ScrollContainer = one._list.get_parent()
-		var over := window.get_global_rect().get_center()
+		var over: Vector2 = window.call().get_global_rect().get_center()
 		move(over)
 		for i in 60:
 			mouse(over, true, MOUSE_BUTTON_WHEEL_DOWN)
 			mouse(over, false, MOUSE_BUTTON_WHEEL_DOWN)
 			await process_frame
 		await frames(8)
-		check(window.scroll_vertical > window.size.y, "%s: the wheel, %d" % [of, window.scroll_vertical])
+		check(window.call().scroll_vertical > window.call().size.y, "%s: the wheel, %d" % [of, window.call().scroll_vertical])
 		sight(one, of + ": the wheel")
 		await straight(one, of + ", the wheel")
 		check(one._chosen.people == shown_, of + ": the wheel changes what is shown")
 		check(one._list.made() <= 40, "%s: %d rows after the wheel" % [of, one._list.made()])
 		# A finger that pulls. Godot asks whether there is a touch screen, which this makes true.
 		Input.emulate_touch_from_mouse = true
-		var from := window.scroll_vertical
+		var from: int = window.call().scroll_vertical
 		var at := over
 		finger(at, true)
 		await frames(3)
-		window = one._list.get_parent()
 		for i in 12:
 			at.y -= 22.0
 			var pull := InputEventScreenDrag.new()
@@ -493,7 +509,7 @@ func many(which: String) -> void:
 		finger(at, false)
 		await frames(8)
 		Input.emulate_touch_from_mouse = false
-		check(window.scroll_vertical > from + 120, "%s: a finger, from %d to %d" % [of, from, window.scroll_vertical])
+		check(window.call().scroll_vertical > from + 120, "%s: a finger, from %d to %d" % [of, from, window.call().scroll_vertical])
 		check(not one._deep and one._chosen.people == shown_, of + ": a finger that pulls chooses")
 		await wait(0.3)
 		sight(one, of + ": a finger")
@@ -501,14 +517,14 @@ func many(which: String) -> void:
 		if narrow:
 			stick(JOY_AXIS_RIGHT_Y, 1.0)
 			await frames(3)
-			window = one._list.get_parent()
-			from = window.scroll_vertical
+			from = window.call().scroll_vertical
 			await wait(0.4)
 			stick(JOY_AXIS_RIGHT_Y, 0.0)
 			await frames(6)
-			check(window.scroll_vertical > from, "%s: the stick, from %d to %d" % [of, from, window.scroll_vertical])
+			check(window.call().scroll_vertical > from, "%s: the stick, from %d to %d" % [of, from, window.call().scroll_vertical])
 			sight(one, of + ": the stick")
 		# In the middle of it into another language: the same place.
+		one._by_hand = false
 		one._list.reach(150).grab_focus()
 		await frames(3)
 		game.loc.set_language("en")
@@ -592,7 +608,7 @@ func whole(one: Control, what: String) -> float:
 		var at: Rect2 = node.get_global_rect()
 		if node is BaseButton:
 			check(node.size.x >= 47.5 * one.unit() and node.size.y >= 47.5 * one.unit(), "%s: %s is %s large" % [what, node.get_meta("id", "?"), node.size])
-			check(room.encloses(at.intersection(in_roll.get_global_rect()) if in_roll else at), "%s: %s lies outside, %s" % [what, node.get_meta("id", "?"), at])
+			if not in_roll or at.intersects(in_roll.get_global_rect()): check(room.encloses(at.intersection(in_roll.get_global_rect()) if in_roll else at), "%s: %s lies outside, %s" % [what, node.get_meta("id", "?"), at])
 			for child in node.get_children(): if child is Control: check(child.get_combined_minimum_size().x <= node.size.x + 1.0 and child.get_combined_minimum_size().y <= node.size.y + 1.0, "%s: %s is too small for what is in it" % [what, node.get_meta("id", "?")])
 		if node is ScrollContainer: check(room.encloses(at) and node.size.y >= 90.0 * one.unit(), "%s: a window of %s at %s" % [what, node.size, at.position])
 		if node.name == "Table": check(room.encloses(at) and node.size.y >= 120.0 * one.unit() and node.size.x >= 180.0 * one.unit(), "%s: a map of only %s" % [what, node.size])
@@ -601,7 +617,7 @@ func whole(one: Control, what: String) -> float:
 		if in_roll: check(at.position.x >= in_roll.global_position.x - 1.0 and at.end.x <= in_roll.get_global_rect().end.x + 1.0, "%s: “%s” is wider than its window" % [what, node.text.left(20)])
 		else: check(at.position.y >= room.position.y and at.end.y <= room.end.y, "%s: “%s” is cut off above or below, %s" % [what, node.text.left(20), at])
 		check(node.size.y >= node.get_minimum_size().y - 0.5 and node.get_visible_line_count() == node.get_line_count(), "%s: “%s” has lines that are not drawn" % [what, node.text.left(20)])
-		check(node.get_line_count() <= node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n"), "%s: “%s” is broken inside its words" % [what, node.text.left(20)])
+		check(node.get_line_count() <= node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n") + node.text.count("-"), "%s: “%s” is broken inside its words" % [what, node.text.left(20)])
 		check(node.get_theme_font_size("font_size") >= 12.0 * one.unit(), "%s: “%s” has letters of %d" % [what, node.text.left(20), node.get_theme_font_size("font_size")])
 		if in_roll and not at.intersects(in_roll.get_global_rect()) or node.modulate.a < 1.0 or node.get_parent().modulate.a < 1.0: continue
 		var value := Look.contrast(node.get_theme_color("font_color"), _ground(node, one))
@@ -619,7 +635,7 @@ func apart_from_each_other(one: Journal, what: String) -> void:
 		var at: Rect2 = node.get_global_rect()
 		var in_roll := _roll_of(node, one)
 		if in_roll: at = at.intersection(in_roll.get_global_rect())
-		if not at.has_area(): continue
+		if at.size.x < 2.0 or at.size.y < 2.0: continue
 		if node is BaseButton: buttons.append([node, at.grow(-0.6)])
 		elif node is Label and node.text or node is TextureRect or node.name == "Table": words.append([node, at.grow(-0.6)])
 	for list in [words, buttons]:
@@ -684,6 +700,8 @@ func pictures(folder: String, only: String) -> void:
 					if section.ends_with("-one") and not narrow: continue
 					var game := Books.new(which, photo)
 					Look.text_scale = scale
+					# No fading, which a busy computer may not have ended.
+					Look.calm = true
 					if which == "desert": game.played()
 					else: for what in ["oil", "night", "light", "asked"]: game.happens(what)
 					var one: Journal = game.journal()

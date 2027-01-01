@@ -26,15 +26,20 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_PASS
 
 
-func fill(count: int, make: Callable, guess: float) -> void:
+## `like` is what `heights` of a list before this one said, so that the same place in both is the same row.
+func fill(count: int, make: Callable, guess: float, like := PackedFloat32Array()) -> void:
 	for i in _rows.keys(): _drop(i)
 	many = count
 	_make = make
 	_guess = guess
 	_tall.resize(count)
 	_tall.fill(guess)
+	if like.size() == count: _tall = like.duplicate()
 	_long()
 	lay()
+
+
+func heights() -> PackedFloat32Array: return _tall
 
 
 ## How many rows exist now.

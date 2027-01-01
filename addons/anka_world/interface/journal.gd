@@ -18,7 +18,7 @@ const Chart := preload("chart.gd")
 const Paper := preload("paper.gd")
 const StoryCard := preload("story_card.gd")
 const SECTIONS := ["missions", "people", "papers", "map", "lessons"]
-const ICONS := {"missions": "check", "people": "person", "papers": "text", "map": "map", "lessons": "book"}
+const ICONS := {"missions": "arrive", "people": "person", "papers": "text", "map": "map", "lessons": "book"}
 
 ## Missions, and the conditions in `when`. Without one there is no such section.
 var line: set = _with_line
@@ -39,6 +39,8 @@ var _section := ""
 # One thing fills the sheet, where there is no room for the list beside it.
 var _deep := false
 var _narrow := false
+# Rows too short for a word beside the name.
+var _slim := false
 # section -> the id of what is shown or was shown last
 var _chosen := {}
 # section -> what it has, as {"id", "raw", "stamp"} and for missions {"state", "steps"}, and {"head"} between them
@@ -47,17 +49,21 @@ var _all := {}
 var _seen := {}
 # stop -> step -> true, for what really began. line.gd counts every step of an ended stop as done, also a way that nobody went.
 var _told := {}
-# What is on show keeps its mark until one goes on.
-var _still_new := ""
+# What is on show keeps its mark until one goes on: "section/id" -> true. On the map that is every pin.
+var _still_new := {}
 var _list: LongList
 var _pane: Control
 var _detail: ScrollContainer
+# A page that has just been opened, where one begins to read.
+var _begins := false
 var _foot: Control
 var _tabs := {}
 var _by_hand := false
 var _went := 0
 var _was_at := 0
 var _slid := false
+# Which list it was before it was built anew, and how high its rows were.
+var _heights := []
 # What the game knows is asked on opening and after `refresh`, and not for every other page.
 var _ask_again := false
 var _chart: Chart
@@ -119,6 +125,7 @@ func news() -> int:
 func see_all() -> void:
 	_read_all()
 	for section in _all: for one in _all[section]: if one.has("id"): _see(section, one)
+	_still_new = {}
 	refresh()
 
 
@@ -143,7 +150,7 @@ func restore(data: Dictionary) -> void:
 			_told[str(stop)] = {}
 			for step in told[stop]: _told[str(stop)][str(step)] = true
 	_chosen = {}
-	_still_new = ""
+	_still_new = {}
 	refresh()
 
 
@@ -279,17 +286,21 @@ func _entry() -> Dictionary:
 	return _all[_section][i] if i >= 0 else {}
 
 
-func _is_new(section: String, one: Dictionary) -> bool: return one.has("id") and _seen.get(section, {}).get(one.id) != one.stamp
+func _is_new(one: Dictionary, section: String) -> bool: return one.has("id") and _seen.get(section, {}).get(one.id) != one.stamp
 
 
-func _shows_new(section: String, one: Dictionary) -> bool: return one.has("id") and (_still_new == section + "/" + one.id or _is_new(section, one))
+func _shows_new(one: Dictionary, section: String) -> bool: return one.has("id") and (_still_new.has(section + "/" + one.id) or _is_new(one, section))
 
 
-func _news_of(section: String) -> int: return _all.get(section, []).reduce(func(sum, one): return sum + int(_is_new(section, one)), 0)
+func _news_of(section: String) -> int: return _all.get(section, []).filter(_is_new.bind(section)).size()
+
+
+# As many as have a mark in the list.
+func _marked(section: String) -> int: return _all.get(section, []).filter(_shows_new.bind(section)).size()
 
 
 func _see(section: String, one: Dictionary) -> void:
-	if _is_new(section, one): _still_new = section + "/" + one.id
+	if _is_new(one, section): _still_new[section + "/" + one.id] = true
 	_seen.get_or_add(section, {})[one.id] = one.stamp
 
 
@@ -301,7 +312,7 @@ func _choose_first() -> void:
 		_chosen[_section] = rows[0].id
 		return
 	for one in rows:
-		if not _is_new(_section, one): continue
+		if not _is_new(one, _section): continue
 		_chosen[_section] = one.id
 		return
 	if _index(_section, _chosen.get(_section, "")) < 0: _chosen[_section] = rows[0].id
@@ -313,7 +324,7 @@ func show_section(to: String, id := "") -> void:
 	if not _has(to): return
 	_section = to
 	_deep = id != ""
-	_still_new = ""
+	_still_new = {}
 	if id: _chosen[to] = id
 	else: _choose_first()
 	_at = ""
@@ -330,7 +341,7 @@ func _choose(id: String) -> void:
 	if _chosen.get(_section) == id: return
 	var before := _index(_section, _chosen.get(_section, ""))
 	_chosen[_section] = id
-	_still_new = ""
+	if _section != "map": _still_new = {}
 	if _section == "map":
 		_pin = _index("map", id)
 		_centre()
@@ -369,20 +380,21 @@ func _into_list() -> void:
 func _back() -> void:
 	if _deep and _narrow:
 		_deep = false
-		_still_new = ""
+		_still_new = {}
 		_at = "row." + str(_chosen.get(_section, ""))
 		_renew()
 	else: shut()
 
 
 func shut() -> void:
-	_still_new = ""
+	_still_new = {}
 	super()
 
 
 func _focus_went(to: Control) -> void:
 	super(to)
-	_went = Engine.get_process_frames()
+	# Somebody who scrolls by hand is not pulled back to where the light was.
+	if not _by_hand: _went = Engine.get_process_frames()
 	_only_reader = to == _detail and _detail != null
 	if not is_on_top() or not _list: return
 	var i := _list.number(to)
@@ -452,8 +464,12 @@ func _process(dt: float) -> void:
 	# Long words can be walked through, short ones need no stop on the way.
 	if is_instance_valid(_detail):
 		var long: bool = _detail.get_child(0).get_combined_minimum_size().y > _detail.size.y + 1.0
-		var mode := FOCUS_ALL if long or _narrow else FOCUS_NONE
+		var mode := FOCUS_ALL if long else FOCUS_NONE
 		if _detail.focus_mode != mode and not _detail.has_focus(): _detail.focus_mode = mode
+		if long and _begins: _detail.grab_focus()
+		_begins = false
+		# The stick for reading moves what there is to read, and otherwise the list.
+		_reader = _detail if long or not is_instance_valid(_list) else _list.get_parent()
 	if not is_instance_valid(_list): return
 	# Whoever scrolls takes the light along.
 	var window: ScrollContainer = _list.get_parent()
@@ -492,6 +508,17 @@ func _clear() -> void:
 	super()
 
 
+# Built anew in the middle of scrolling, it goes on at what is seen and not at where the light was.
+func _renew() -> void:
+	var on := get_viewport().gui_get_focus_owner()
+	var i := _list.number(on) if is_instance_valid(_list) and on and _list.is_ancestor_of(on) else -1
+	if i >= 0 and _slid and Engine.get_process_frames() - _went > 4 and not _list.in_sight(on) and _at == str(on.get_meta("id", "")):
+		var to := _list.nearest(i)
+		if to: _at = to.get_meta("id")
+	_heights = [_list.get_parent().get_meta("id"), _list.heights()] if is_instance_valid(_list) else []
+	super()
+
+
 func _build() -> void:
 	shade()
 	if _away:
@@ -521,6 +548,7 @@ func _build() -> void:
 	around.add_child(plate)
 	var inner := plate.custom_minimum_size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x if not (low() or upright) else plate.custom_minimum_size.x - u(28)
 	_narrow = inner / (unit() * Look.text_scale) < 600.0
+	_slim = inner * (1.0 if _narrow else 0.38) / (unit() * Look.text_scale) < 340.0
 	var all := Look.stack(u(8 if low() else 14))
 	plate.add_child(all)
 	if not _section:
@@ -569,17 +597,19 @@ func _build_head(all: Control, inner: float) -> void:
 	for names in ["all", "one", "none"]:
 		if row: row.free()
 		row = Look.stack(u(6), true)
-		for section in there: row.add_child(_tab(section, names == "all" or names == "one" and section == _section))
+		# Words know how wide they are only once they have the letters of this screen.
+		(top if low() else all).add_child(row)
+		for section in there:
+			var made := _tab(section, names == "all" or names == "one" and section == _section)
+			row.add_child(made)
+			made.custom_minimum_size = made.get_child(0).get_combined_minimum_size().max(Vector2(u(48), u(48)))
 		named = names
 		if row.get_combined_minimum_size().x <= room: break
 	for i in there.size(): _tabs[there[i]] = row.get_child(i)
-	if low():
-		top.add_child(row)
-		return
+	if low(): return
 	var name_ := Look.label(say("ui.journal" if named == "all" else "ui.journal." + _section), "Heading")
 	name_.size_flags_vertical = SIZE_SHRINK_CENTER
 	top.add_child(name_)
-	all.add_child(row)
 
 
 func _tab(section: String, named: bool) -> Button:
@@ -588,7 +618,7 @@ func _tab(section: String, named: bool) -> Button:
 	var ink := Look.legible(Look.ink if open_ else Look.quiet, Look.lift())
 	var inside := MarginContainer.new()
 	inside.mouse_filter = MOUSE_FILTER_IGNORE
-	for side in ["left", "right"]: inside.add_theme_constant_override("margin_" + side, roundi(u(12)))
+	for side in ["left", "right"]: inside.add_theme_constant_override("margin_" + side, roundi(u(12 if named else 8)))
 	made.add_child(inside)
 	inside.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var across := Look.stack(u(8), true)
@@ -609,21 +639,26 @@ func _tab(section: String, named: bool) -> Button:
 		box.corner_radius_bottom_left = 0
 		box.corner_radius_bottom_right = 0
 	for state in ["normal", "hover"]: made.add_theme_stylebox_override(state, box)
-	var many := _news_of(section)
-	if many: across.add_child(_pill(str(mini(many, 99)) + ("+" if many > 99 else "")))
+	var many := _marked(section)
+	# Without room for its name there is none for a number either.
+	if many: across.add_child(_pill(_number(many) if named else ""))
 	made.accessibility_name = say("ui.journal.news", {"what": say("ui.journal." + section), "n": many}) if many else say("ui.journal." + section)
 	made.tooltip_text = made.accessibility_name
-	made.custom_minimum_size = Vector2(maxf(u(48), inside.get_combined_minimum_size().x), maxf(u(48), inside.get_combined_minimum_size().y))
 	return made
 
 
+static func _number(many: int) -> String: return str(mini(many, 99)) + ("+" if many > 99 else "")
+
+
+# A dot, if there is nothing to say.
 func _pill(words: String) -> PanelContainer:
 	var made := PanelContainer.new()
 	made.name = "New"
 	made.mouse_filter = MOUSE_FILTER_IGNORE
 	made.size_flags_vertical = SIZE_SHRINK_CENTER
 	var ground := Color(Look.accent, 1.0)
-	made.add_theme_stylebox_override("panel", Look.padded(ground, u(10) * Look.text_scale, u(8), u(1)))
+	made.add_theme_stylebox_override("panel", Look.padded(ground, u(10) * Look.text_scale, u(8 if words else 5), u(1 if words else 5)))
+	if not words: return made
 	var label := Look.label(words, "Kicker", false)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_color_override("font_color", Look.legible(Color(Look.plate, 1.0), ground))
@@ -635,10 +670,10 @@ func _pill(words: String) -> PanelContainer:
 func _count() -> void:
 	for section in _tabs:
 		var across: Control = _tabs[section].get_child(0).get_child(0)
-		var many := _news_of(section)
+		var many := _marked(section)
 		var pill := across.get_node_or_null("New")
 		if pill == null: continue
-		if many: pill.get_child(0).text = str(mini(many, 99)) + ("+" if many > 99 else "")
+		if many and pill.get_child_count(): pill.get_child(0).text = _number(many)
 		# Its place stays, so that nothing jumps.
 		pill.modulate.a = 1.0 if many else 0.0
 
@@ -653,9 +688,10 @@ func _build_list(into: Control) -> void:
 	window.size_flags_vertical = SIZE_EXPAND_FILL
 	window.size_flags_stretch_ratio = 0.62
 	into.add_child(window)
-	_list.fill(_all[_section].size(), _row, u(48))
+	_reader = window
+	_list.fill(_all[_section].size(), _row, u(48), _heights[1] if _heights and _heights[0] == window.get_meta("id") else PackedFloat32Array())
 	var id: String = _chosen.get(_section, "")
-	if not _at: _at = "row." + id
+	if not _at and id: _at = "row." + id
 	# The one with the focus has to be there before the focus is given.
 	_list.reach(maxi(0, _index(_section, _at.trim_prefix("row.")) if _at.begins_with("row.") else _index(_section, id)))
 	_was_at = 0
@@ -693,9 +729,11 @@ func _dress(row: Button, one: Dictionary) -> void:
 	here(row, not _narrow and _chosen.get(_section) == one.id)
 	var across: Control = row.get_child(0).get_child(0)
 	var pill := across.get_node_or_null("New")
-	var fresh := _section != "map" and _shows_new(_section, one)
+	var fresh := _shows_new(one, _section)
 	if fresh == (pill != null): return
-	if fresh: across.add_child(_pill(say("ui.journal.new")))
+	var new_: String = say("ui.journal.new")
+	row.accessibility_description = new_ if fresh else ""
+	if fresh: across.add_child(_pill("" if _slim else new_))
 	else:
 		across.remove_child(pill)
 		pill.queue_free()
@@ -783,18 +821,19 @@ func _fill_pane() -> void:
 	var rows := Look.stack(u(8))
 	var clear := MarginContainer.new()
 	clear.mouse_filter = MOUSE_FILTER_PASS
-	for side in [["right", 12], ["left", 6], ["top", 2], ["bottom", 6]]: clear.add_theme_constant_override("margin_" + side[0], roundi(u(side[1])))
+	for side in [["right", 12], ["left", 14], ["top", 2], ["bottom", 6]]: clear.add_theme_constant_override("margin_" + side[0], roundi(u(side[1])))
 	clear.add_child(rows)
 	_detail = roll(clear)
 	rows.size_flags_horizontal = SIZE_EXPAND_FILL
 	_detail.size_flags_vertical = SIZE_EXPAND_FILL
 	_detail.set_meta("id", "detail of %s %s" % [_section, one.get("id", "")])
-	var ring := Look.padded(Color.TRANSPARENT, u(Look.corner * 0.6), 0, 0, Look.legible(Look.accent, Look.sheet(), 3.0), u(2))
-	ring.draw_center = false
-	_detail.add_theme_stylebox_override("focus", ring)
+	# The bar of the family at the left, for an outline around a whole page is loud.
+	var bar := Look.padded(Color.TRANSPARENT, 0, 0, 0, Look.legible(Look.accent, Look.sheet(), 3.0))
+	bar.draw_center = false
+	bar.border_width_left = roundi(u(4))
+	_detail.add_theme_stylebox_override("focus", bar)
 	_detail.draw_focus_border = true
-	_detail.focus_mode = FOCUS_ALL if _narrow else FOCUS_NONE
-	if _narrow: _at = _detail.get_meta("id")
+	_detail.focus_mode = FOCUS_NONE
 	_pane.add_child(_detail)
 	_foot = HFlowContainer.new()
 	_foot.mouse_filter = MOUSE_FILTER_IGNORE
@@ -809,8 +848,16 @@ func _fill_pane() -> void:
 			"lessons": _lesson(rows, one)
 		_see(_section, one)
 		if _has("map") and _index("map", one.id) >= 0: _foot.add_child(press("on_map", "ui.journal.on_map", show_section.bind("map", one.id), "", "map"))
-	_foot.visible = _foot.get_child_count() > 0
-	_pane.add_child(_foot)
+	# In line with the words above it.
+	var edge := MarginContainer.new()
+	edge.mouse_filter = MOUSE_FILTER_IGNORE
+	edge.add_theme_constant_override("margin_left", roundi(u(14)))
+	edge.add_child(_foot)
+	edge.visible = _foot.get_child_count() > 0
+	_pane.add_child(edge)
+	if _narrow and not _at:
+		_at = str(_foot.get_child(0).get_meta("id")) if _foot.get_child_count() else "back"
+		_begins = true
 
 
 func _gap(into: Control, points: float) -> void:
@@ -958,6 +1005,7 @@ func _build_map(into: Control) -> void:
 	_chart.larger = 1.25 * lerpf(1.0, Look.text_scale, 0.6)
 	var pins: Array = _all.get("map", [])
 	_chart.pins = pins.map(func(one): return {"letter": "", "at": Vector2.ZERO}.merged(one.raw, true))
+	for one in pins: _see("map", one)
 	if pins and not _narrow: _build_list(into)
 	var side := Look.stack(u(6))
 	side.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -972,7 +1020,11 @@ func _build_map(into: Control) -> void:
 	_table.gui_input.connect(_over_map)
 	_table.add_child(_chart)
 	_table.resized.connect(_lay_chart)
-	var tools := Look.stack(u(6), not low())
+	# At the side of a phone that lies, four do not fit below each other.
+	var tools: Container = GridContainer.new() if low() else Look.stack(u(6), true)
+	if low():
+		tools.columns = 2 if pins and _narrow else 1
+		for gap in ["h_separation", "v_separation"]: tools.add_theme_constant_override(gap, roundi(u(6)))
 	tools.add_child(press_icon("closer", "more", "ui.paper.closer", _nearer.bind(1.5)))
 	tools.add_child(press_icon("further", "less", "ui.paper.further", _nearer.bind(1.0 / 1.5)))
 	tools.add_child(press_icon("here", "target", "ui.journal.here", func() -> void:
@@ -988,20 +1040,15 @@ func _build_map(into: Control) -> void:
 	words.add_child(_caption)
 	if map.get("credit"): words.add_child(Look.label(say(map.credit), "Quiet"))
 	if low():
-		# At the side of a phone that lies, which has no height to give away.
 		var across := Look.stack(u(10), true)
 		across.size_flags_vertical = SIZE_EXPAND_FILL
 		across.add_child(_table)
-		var window := roll(tools)
-		window.size_flags_horizontal = SIZE_SHRINK_END
-		window.custom_minimum_size.x = u(56)
-		window.size_flags_vertical = SIZE_EXPAND_FILL
-		across.add_child(window)
+		across.add_child(tools)
 		side.add_child(across)
 		side.add_child(words)
 	else:
 		side.add_child(_table)
-		var under := Look.stack(u(14), true)
+		var under := Look.stack(u(8 if _narrow else 14), not _narrow)
 		under.add_child(words)
 		tools.size_flags_vertical = SIZE_SHRINK_BEGIN
 		under.add_child(tools)

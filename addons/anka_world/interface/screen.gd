@@ -274,7 +274,9 @@ func grow(button: Button, inside: Control, inner: Control) -> void:
 ## The name of a page with the way back before it.
 func head(says: String, does: Callable) -> Control:
 	var out := Look.stack(u(14), true)
-	out.add_child(press_icon("back", "back", "ui.back", does))
+	var back := press_icon("back", "back", "ui.back", does)
+	back.size_flags_vertical = SIZE_SHRINK_CENTER
+	out.add_child(back)
 	var name_ := Look.label(says, "Heading")
 	name_.size_flags_vertical = SIZE_SHRINK_CENTER
 	out.add_child(name_)
