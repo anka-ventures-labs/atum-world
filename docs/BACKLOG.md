@@ -21,7 +21,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 2 | Story shell, small parts: what can be done here, marks at the edge of the screen, languages, lesson card | Novino `game/place/spots.gd`, `marks.gd`, `loc.gd`. Wanderlust `story/lesson.gd` | A font with Vietnamese and other letters in `look.gd` | Novino | here |
 | 2a | The arrow for a goal behind the player stays on one side | Novino `marks.gd`, six lines | | Novino | here |
 | 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | here |
-| 3a | Phones: fewer WebGL calls, shaders compiled side by side, walls redone less often | Veil `tools/web/renderer.js`, `occlusion.js` and `game/pace.gd`, `game/web_warm.gd` in its `main` (b904774) | Needs a switch: it reports every shader as compiled, so a broken one is no longer seen on a phone. Measured only in a slowed Chrome: a fight from 23.5 to 32.6 pictures a second | Veil | building, off unless a game asks for it, until it has run on a real iPhone |
+| 3a | Phones: fewer WebGL calls, shaders compiled side by side, walls redone less often | Veil `tools/web/renderer.js`, `occlusion.js` and `game/pace.gd`, `game/web_warm.gd` in its `main` (b904774) | Needs a switch: it reports every shader as compiled, so a broken one is no longer seen on a phone. Measured only in a slowed Chrome: a fight from 23.5 to 32.6 pictures a second | Veil | here |
 
 ## A story game from a command
 
@@ -78,7 +78,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open, after 1 |
 | 32 | Mirasa, 526 behind | open, after 1 |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
-| 34 | Quality that follows the device, and touch controls. Veil's `game/pace.gd` and `ui/touch.gd` are the best, and read Veil's game directly, so they need a small seam. Take `pace.gd` from `perf/phone-ladder` or later: the one before stayed at the top quality while a phone fell to 15 pictures a second | open, after 3, when Veil has merged it |
+| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Left: touch controls. Veil's `ui/touch.gd` is the best and reads Veil's game directly, so it needs a small seam | building: the ladder is here, touch is open |
 | 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | open |
 
 ## Last: does the foundation cover it?
