@@ -116,12 +116,14 @@ static func _baseline(tags: Array, pos: Dictionary, side_sign: float) -> Diction
 		var a: Vector3 = pos[tags[0]]
 		var b: Vector3 = pos[tags[1]]
 		for i in tags.size():
+			var p_i: Vector3 = pos[tags[i]]
 			for j in range(i + 1, tags.size()):
-				var d := (pos[tags[j]] - pos[tags[i]]).slide(Vector3.UP).length_squared()
+				var p_j: Vector3 = pos[tags[j]]
+				var d := (p_j - p_i).slide(Vector3.UP).length_squared()
 				if d > best_d:
 					best_d = d
-					a = pos[tags[i]]
-					b = pos[tags[j]]
+					a = p_i
+					b = p_j
 		var span := (b - a).slide(Vector3.UP)
 		if span.length() > 1e-4: u = span.normalized()
 	var n := Vector3.UP.cross(u).normalized()
@@ -176,9 +178,11 @@ static func _listener(who: String, explicit: String, prev_speaker: String, parse
 	var best := ""
 	var best_d := INF
 	if pos.has(who):
+		var p_w: Vector3 = pos[who]
 		for tag in tags:
 			if tag == who: continue
-			var d := pos[tag].distance_squared_to(pos[who])
+			var p_t: Vector3 = pos[tag]
+			var d := p_t.distance_squared_to(p_w)
 			if d < best_d:
 				best_d = d
 				best = tag
@@ -248,7 +252,8 @@ static func _close_cam(who: String, listener: String, tags: Array, pos: Dictiona
 		var blocked := false
 		for other in tags:
 			if other == who: continue
-			var q: Vector3 = pos[other].slide(Vector3.UP)
+			var p_o: Vector3 = pos[other]
+			var q := p_o.slide(Vector3.UP)
 			var a := p_s.slide(Vector3.UP)
 			var b := a + dir * CLOSE_DIST
 			if Geometry3D.get_closest_point_to_segment(q, a, b).distance_to(q) < 0.45:
