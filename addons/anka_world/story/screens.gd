@@ -373,7 +373,7 @@ static func _fit_width(legend: Legend, letters: float, room: float) -> void:
 	for row in legend.rows: for item in row: rows.append([item])
 	legend.show_rows(rows)
 	legend.unit = letters
-	if legend.size.x > room: legend.unit = maxf(letters * Screen.SMALLEST / float(legend.text_size), letters * room / legend.size.x)
+	if legend.size.x > room: legend.unit = maxf(letters / Look.text_scale * Screen.SMALLEST / float(legend.text_size), letters * room / legend.size.x)
 
 
 func _place_notice(taken: Array, safe: Rect2, room: Vector2, gap: float) -> void:

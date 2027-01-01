@@ -1121,9 +1121,14 @@ func _test_every_shape(data_dir: String, saves_path: String) -> void:
 			root.size = Vector2i((points * density).round())
 			Screen.refresh_all()
 			for lang in ["fr", "de"]:
-				tried += 1
-				scene.loc.set_language(lang)
-				await _shape_once(scene, "%s ×%d %s" % [name, int(density), lang])
+				# The largest letters that the settings offer, once for each shape, in the longer language.
+				for letters in ([1.0, 1.5] if density == 1.0 and lang == "de" else [1.0]):
+					tried += 1
+					Look.text_scale = letters
+					scene.loc.set_language(lang)
+					Screen.refresh_all()
+					await _shape_once(scene, "%s ×%d %s, letters %.1f" % [name, int(density), lang, letters])
+			Look.text_scale = 1.0
 	for what in shape_faults: push_error("STORY HOST TEST FAIL: %s (%d times)" % [what, shape_faults[what]])
 	check(shape_faults.is_empty(), "every shape: %d kinds of fault" % shape_faults.size())
 	print("  every shape: %d windows, %d kinds of fault, %d pictures of a talk not judged while the camera was handed over" % [tried, shape_faults.size(), skipped_handovers])
