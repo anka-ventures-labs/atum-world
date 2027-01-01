@@ -289,14 +289,14 @@ void anka_fitted(inout vec3 color, inout vec2 tilt, inout float rough, inout vec
 		rough = mix(rough, 0.45, pipe);
 	} else if (a > 0.76 && size.y < 3.7) {
 		vec2 q = p - vec2(mix(0.6, size.x - 0.6, b), size.y - 0.46);
-		float wide = max(max(pixel.x, pixel.y), 0.004), round_ = length(q), cap = smoothstep(0.095 + wide * 0.5, 0.095 - wide * 0.5, round_) * min(1.0, 0.19 / wide);
-		float shadow = smoothstep(0.1 + wide, 0.08, length(q + clamp(slide, vec2(-2.5), vec2(2.5)) * 0.07)) * min(1.0, 0.19 / wide);
+		float wide = max(max(pixel.x, pixel.y), 0.004), round_ = length(q), cap = (1.0 - smoothstep(0.095 - wide * 0.5, 0.095 + wide * 0.5, round_)) * min(1.0, 0.19 / wide);
+		float shadow = (1.0 - smoothstep(0.08, 0.1 + wide, length(q + clamp(slide, vec2(-2.5), vec2(2.5)) * 0.07))) * min(1.0, 0.19 / wide);
 		// Steam and grease run down from it.
 		float run = exp(-abs(q.x + 0.02 * sin(q.y * 9.0)) / 0.05) * step(q.y, 0.0) * smoothstep(-1.5, -0.05, q.y) * min(1.0, 0.1 / wide);
 		color *= 1.0 - run * (1.0 - cap) * vec3(0.2, 0.22, 0.26);
 		reached.x *= 1.0 - shadow * (1.0 - cap) * step(0.0, sun.z);
 		// A hood over the upper half, dark slats under it.
-		color = mix(color, mix(vec3(0.5, 0.5, 0.48), vec3(0.03), smoothstep(0.012, -0.012, q.y) * smoothstep(0.085, 0.07, round_)), cap);
+		color = mix(color, mix(vec3(0.5, 0.5, 0.48), vec3(0.03), (1.0 - smoothstep(-0.012, 0.012, q.y)) * (1.0 - smoothstep(0.07, 0.085, round_))), cap);
 		tilt = mix(tilt, q / 0.095 * step(0.0, q.y), cap);
 	}
 }
