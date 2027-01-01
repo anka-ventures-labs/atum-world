@@ -274,8 +274,9 @@ func _tools(can_read: bool) -> Control:
 	plate.add_theme_stylebox_override("panel", Look.padded(Look.sheet(), u(Look.corner), u(8), u(8), Look.edge, maxf(1.0, u(1))))
 	plate.size_flags_horizontal = SIZE_SHRINK_CENTER
 	plate.size_flags_vertical = SIZE_SHRINK_CENTER
-	var row: Container = Look.stack(u(4 if upright else 8), not upright)
-	if upright:
+	var row: Container
+	if not upright: row = Look.stack(u(8), true)
+	else:
 		row = GridContainer.new()
 		# Two beside each other, where seven would not fit below each other.
 		row.columns = 2

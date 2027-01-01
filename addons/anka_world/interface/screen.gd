@@ -20,8 +20,9 @@ const Words := preload("words.gd")
 
 ## Pixels of one point, where the screen cannot say it itself. 0 asks it.
 static var density := 0.0
-## What a notch or a rounded corner takes from the left, the top, the right and the bottom, in pixels of the viewport: func(viewport) -> Vector4. Without one the screen is asked.
-static var insets := Callable()
+## What a notch or a rounded corner takes from the left, the top, the right and the bottom, as a Vector4 in pixels of the viewport. null asks the screen. `refresh_all()` after a change.
+## No function on purpose: one written in place that a static variable still holds when the game ends breaks the memory of Godot 4.7.2.
+static var insets = null
 ## The last thing that touched the game was a finger.
 static var touch := false
 static var _pile: Array = []
@@ -42,6 +43,7 @@ var guard := 0.0
 
 var _before := {}
 var _stale := false
+var _times := 0
 var _age := 0.0
 var _at := ""
 # Long text that Page Up, Page Down and the right stick move, and up and down as well if there is nothing else to go to.
@@ -105,7 +107,7 @@ func _density() -> float:
 
 
 func _insets() -> Vector4:
-	if insets.is_valid(): return insets.call(get_viewport())
+	if insets is Vector4: return insets
 	if not get_viewport() is Window: return Vector4.ZERO
 	if OS.has_feature("web"):
 		# tools/play/web/shell.html knows what the page's own insets are, in its points.
@@ -410,14 +412,18 @@ func _renew() -> void:
 	_build()
 	_focus_again()
 	# Where it stood can be said only once it is as long as it was. The focus came before anything had its place, and may have pushed a new list away from its beginning.
-	await get_tree().process_frame
-	if not is_inside_tree(): return
-	var on := get_viewport().gui_get_focus_owner()
-	for roll_ in find_children("*", "ScrollContainer", true, false):
-		var to: Vector2i = down.get(str(roll_.get_meta("id", "")), Vector2i.ZERO)
-		roll_.scroll_horizontal = to.x
-		roll_.scroll_vertical = to.y
-		if on and roll_.follow_focus and roll_.is_ancestor_of(on): roll_.ensure_control_visible(on)
+	# Lines that break make rows higher a picture later, so it is said twice.
+	_times += 1
+	var mine := _times
+	for i in 2:
+		await get_tree().process_frame
+		if mine != _times or not is_inside_tree(): return
+		var on := get_viewport().gui_get_focus_owner()
+		for roll_ in find_children("*", "ScrollContainer", true, false):
+			var to: Vector2i = down.get(str(roll_.get_meta("id", "")), Vector2i.ZERO)
+			roll_.scroll_horizontal = to.x
+			roll_.scroll_vertical = to.y
+			if on and roll_.follow_focus and roll_.is_ancestor_of(on): roll_.ensure_control_visible(on)
 
 
 func _said() -> String:

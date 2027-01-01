@@ -134,7 +134,7 @@ menu.pages.settings = {"screen": settings_page}
 - **The world.** An open screen pauses the tree. Set `holds = false` for a question in the middle of a chase. Then the game asks `Screen.any_open()` before it moves somebody: keys that were pressed do not reach `_unhandled_input`, but a game that polls sees them. Shader time is not stopped.
 - **Words.** A word is a key of the loc table, a pair such as `{"en": ..., "fr": ...}`, plain text or a `func() -> String`. Everything is said anew when the language changes.
 - **Size.** Sizes are points. A point is the larger of a real one on a dense screen and a share of 1280 by 720, so buttons are 48 points high or more. `Look.text_scale` is 0.8 to 1.5. Long things scroll, and the page follows the focus. Page Up, Page Down and the right stick move long text.
-- **Notch.** Android and iOS are asked, and in a browser `tools/play/web/shell.html` is. `Screen.insets = func(viewport) -> Vector4` answers for anything else, and `Screen.density` says how many pixels a point has where the system does not know.
+- **Notch.** Android and iOS are asked, and in a browser `tools/play/web/shell.html` is. `Screen.insets = Vector4(left, top, right, bottom)` in pixels answers for anything else, set again with `Screen.refresh_all()` when the window changes, and `Screen.density` says how many pixels a point has where the system does not know.
 - **Motion.** A short fade when something opens, and none with `Look.calm`. The bar of a time limit still moves.
 - **A key too many.** A question, a card and a paper take no answer in their first 0.3 s (`guard`), so that the key that ended a line does not choose.
 
@@ -153,7 +153,7 @@ An accent may be too pale to be read. `Look.legible(colour, ground, least)` move
 
 ### Cost and limits
 
-- A screen is built again after a change of size, language, device or setting, and otherwise only draws. Ten to a hundred and fifty controls. An open screen costs nothing when closed.
+- A screen is built again after a change of size, language, device or setting, and otherwise only draws. Measured on a laptop with twelve threads that other builds were using (Godot 4.7.2, headless, nine times each): a card of 30 controls 4 to 75 ms, middle 9, a question of 54 14 to 38 ms, middle 25, and the page of keys with 121 controls 25 to 94 ms, middle 37. That is a frame or two when it opens and nothing while it stands. Closed, it costs nothing. On a phone nobody has measured it.
 - Save slots read every save in full, since a `keep.gd` has no headline. Keep them to a handful or the page opens late.
 - No deleting of saves: `keep.gd` has none.
 - A stick that walks can be seen on the keys page and not changed there. Key names (`Enter`, `Shift`) come from Godot and are not translated.

@@ -116,7 +116,7 @@ func _build() -> void:
 	elif grand: plate.add_theme_stylebox_override("panel", Look.padded(Color.TRANSPARENT, 0, 0, 0))
 	var middle := Look.stack(u(16 if short else 24), true)
 	middle.size_flags_horizontal = SIZE_FILL if short else SIZE_SHRINK_CENTER
-	if not short: middle.custom_minimum_size.x = minf(safe(24.0).size.x, u(860) * lerpf(1.0, Look.text_scale, 0.5))
+	if not short and not low(): middle.custom_minimum_size.x = minf(safe(24.0).size.x, u(860) * lerpf(1.0, Look.text_scale, 0.5))
 	var line := ColorRect.new()
 	line.color = Look.legible(colour, ground, 3.0)
 	line.custom_minimum_size.x = u(5)
@@ -130,7 +130,7 @@ func _build() -> void:
 		over.add_theme_color_override("font_color", Look.legible(colour, ground))
 		rows.add_child(over)
 	var title := Look.label(say(card.get("title", ""), vars), "Title")
-	title.add_theme_font_size_override("font_size", Look.points(24 if short else (40 if low() else 64) if grand else 30 if low() else 42, unit()))
+	title.add_theme_font_size_override("font_size", Look.points(24 if short else (40 if low() else 64) if grand else 26 if low() else 42, unit()))
 	rows.add_child(title)
 	if card.get("note"): rows.add_child(Look.label(say(card.note, vars), "Quiet" if short else ""))
 	if card.get("rows"): rows.add_child(_results(card.rows, vars))
@@ -141,19 +141,25 @@ func _build() -> void:
 		var foot := Look.stack(0)
 		foot.add_theme_constant_override("separation", roundi(u(18)))
 		foot.size_flags_horizontal = SIZE_SHRINK_CENTER
-		var all := Look.stack(u(18))
+		# Beside the words on a phone, where a button below them would hide what came of it.
+		var all := Look.stack(u(18), low())
 		var long := roll(middle)
-		middle.size_flags_horizontal = SIZE_SHRINK_CENTER | SIZE_EXPAND
+		if not low(): middle.size_flags_horizontal = SIZE_SHRINK_CENTER | SIZE_EXPAND
 		all.add_child(long)
-		foot.custom_minimum_size.x = middle.custom_minimum_size.x
+		if low(): foot.size_flags_vertical = SIZE_SHRINK_END
+		else: foot.custom_minimum_size.x = middle.custom_minimum_size.x
 		var indent := MarginContainer.new()
-		indent.add_theme_constant_override("margin_left", roundi(u(29)))
+		indent.add_theme_constant_override("margin_left", roundi(u(4 if low() else 29)))
+		indent.add_theme_constant_override("margin_right", roundi(u(4)))
 		indent.add_theme_constant_override("margin_top", roundi(u(4)))
 		indent.add_theme_constant_override("margin_bottom", roundi(u(4)))
 		indent.add_child(go)
 		foot.add_child(indent)
 		all.add_child(foot)
-		plate.add_child(all)
+		var edges := MarginContainer.new()
+		for at in ["left", "right"]: edges.add_theme_constant_override("margin_" + at, roundi(u(20 if low() else 0)))
+		edges.add_child(all)
+		plate.add_child(edges)
 		_reader = long
 		_only_reader = true
 		fit(plate, [long], room.y)

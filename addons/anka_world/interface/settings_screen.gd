@@ -82,18 +82,24 @@ func _build() -> void:
 	halves.size_flags_vertical = SIZE_EXPAND_FILL
 	all.add_child(halves)
 	var names := Look.stack(u(2))
+	var widest := 0.0
 	for one in settings.pages():
 		var button := entry("page." + one, say("ui.set." + one), "", false, show_page.bind(one), "Row")
 		if one == page:
 			# The page one is on is told by a line and by its weight, so not by a colour alone.
 			var here := Look.padded(Look.lift(), u(Look.corner * 0.6), u(16), u(10), Look.legible(Look.quiet, Look.lift(), 3.0))
 			here.border_width_left = roundi(u(2))
+			here.corner_radius_top_left = 0
+			here.corner_radius_bottom_left = 0
 			for state in ["normal", "hover"]: button.add_theme_stylebox_override(state, here)
 			for label in button.find_children("*", "Label", true, false): label.add_theme_font_override("font", Look.inter(750))
+		for word in say("ui.set." + one).split(" "): widest = maxf(widest, Look.inter(750).get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, Look.points(18.5, unit())).x)
 		names.add_child(button)
 	var index := roll(names)
 	index.set_meta("id", "pages")
 	index.size_flags_stretch_ratio = 0.4
+	# No name of a page is broken inside a word: its margins and the bar beside it come on top.
+	index.custom_minimum_size.x = minf(widest + u(48), plate.custom_minimum_size.x * 0.45)
 	index.size_flags_vertical = SIZE_EXPAND_FILL
 	halves.add_child(index)
 	var inside := Look.stack(u(2))
@@ -195,7 +201,7 @@ func _row(one: Dictionary, narrow: bool) -> Control:
 	var sample := Look.subtitle(say("ui.set.subtitle_sample"), unit(), settings.of("subtitle_size"), settings.of(one.id))
 	sample.name = "Sample"
 	sample.size_flags_horizontal = SIZE_SHRINK_CENTER
-	sample.custom_minimum_size.x = u(300)
+	sample.custom_minimum_size.x = u(260 if low() else 420)
 	# On something bright and something dark, for that is what subtitles stand on.
 	var behind := PanelContainer.new()
 	var ramp := Gradient.new()

@@ -106,16 +106,17 @@ func photo_of(night: bool) -> Texture2D:
 
 func pictures(folder: String, only: String) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
-	Screen.insets = func(viewport: Viewport) -> Vector4: return NOTCH if viewport.get_visible_rect().size.x < 900.0 else Vector4.ZERO
 	print("Drawn by ", RenderingServer.get_video_adapter_name(), " with ", RenderingServer.get_current_rendering_method())
 	for which in ["beach", "mountain"]:
 		var night: bool = which == "mountain"
 		var photo := await photo_of(night)
 		for size in SIZES:
 			var game := Games.new(which)
+			game.settings.put("text_scale", Games.SCALE[which])
 			var keep := Keep.new(folder.path_join("saves/%s/game" % which))
 			for slot in ["auto", "1"]: keep.write(slot, {"at": slot})
 			var on := view(size, night)
+			Screen.insets = NOTCH if size.x < 900 else Vector4.ZERO
 			var shots := {
 				"choice": func(one) -> void: one.ask(game.question(12.0)),
 				"card": func(one) -> void: one.show_card(game.card()),
@@ -159,7 +160,7 @@ func pictures(folder: String, only: String) -> void:
 					one._hear("use", "key:0"),
 			}
 			for shot in shots:
-				if only and not shot.begins_with(only): continue
+				if only and not shot.begins_with(only) and not (which + "-" + shot).begins_with(only): continue
 				var one: Control = {"choice": Choice, "card": StoryCard, "paper": Paper, "menu": Menu, "settings": SettingsScreen}[shot.get_slice("-", 0)].new()
 				on.add_child(one)
 				one.loc = game.loc
@@ -183,6 +184,7 @@ func pictures(folder: String, only: String) -> void:
 				await frames(2)
 			on.queue_free()
 			await frames(2)
+	Screen.insets = null
 
 
 # --- hands
@@ -280,6 +282,7 @@ var hud: Button
 func run_checks(work: String, only: PackedStringArray) -> void:
 	root.size = Vector2i(1280, 720)
 	table()
+	var loose := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
 	var looks := {}
 	for which in ["beach", "mountain"]:
 		if which not in only and ("beach" in only or "mountain" in only): continue
@@ -306,6 +309,8 @@ func run_checks(work: String, only: PackedStringArray) -> void:
 		stage.queue_free()
 		await frames()
 		check(not paused and not Screen.any_open(), which + ": something is still open or held at the end")
+	var left := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - loose
+	check(left <= 0, "%d nodes are left over that nobody frees" % left)
 	check(looks.size() < 2 or looks.beach != looks.mountain, "two games have the same look")
 
 
@@ -369,6 +374,9 @@ func choices(game) -> void:
 	await key(KEY_UP)
 	check(one.focused() == "a", of + ": up from the first left the screen")
 	lit(one, of + " up")
+	# Not even for a moment, in which Enter would press it.
+	hud.grab_focus()
+	check(one.focused() == "a", of + ": the focus was let out")
 	await key(KEY_DOWN)
 	check(one.focused() == "b", of + ": down")
 	await key(KEY_ENTER)
@@ -414,6 +422,10 @@ func choices(game) -> void:
 	check(heard.back() == ["a", "player"], of + ": by mouse")
 	one.ask(game.question())
 	await frames()
+	# A finger puts the focus there without a light. Twice, for the first one builds the caps anew.
+	for i in 2: await tap(one.part("b"))
+	await frames()
+	lit(one, of + " finger")
 	await tap(one.part("c"))
 	check(heard.back() == ["c", "player"], of + ": by finger")
 	# Time. It waits under a menu, a setting lengthens it, and one without a limit has none.
@@ -502,6 +514,12 @@ func cards(game) -> void:
 	await click(one.get_child(0).get_child(0))
 	check(gone.size() == 4, of + ": a short one goes by a click")
 	given_back(of)
+	# Another one that comes does not lengthen the one that is there.
+	one.show_card(game.card("new"))
+	one._left = 0.5
+	one.show_card(game.card("new"))
+	check(one._left <= 0.5, of + ": the next one starts the time of this one again")
+	one.drop()
 	one.show_card(game.card())
 	one.show_card(game.card())
 	one.drop()
@@ -753,10 +771,12 @@ func settings_rows(game) -> void:
 	var rows: Array = set_.rows.filter(func(r): return r.id != "calm").map(func(r): return r if r.id != "crowd" else r.merged({"of": [0, 1], "names": ["few", "some"]}, true)) + [{"id": "fresh", "page": "motion", "kind": "slide", "from": 0.0, "to": 2.0, "value": 0.7}]
 	var later := Settings.new(rows, game.keys)
 	game.keys.reset_all()
+	AudioServer.set_bus_volume_linear(sea, 1.0)
 	var bad: Array = later.restore(kept)
 	bad.sort()
 	check(bad == ["crowd", "shake"], "%s: could not use %s" % [of, bad])
 	check(is_equal_approx(later.of("volume.Sea"), 0.3) and later.of("crowd") == 1 and later.of("fresh") == 0.7 and later.of("shake") == 1.0, of + ": in a later version")
+	check(absf(AudioServer.get_bus_volume_linear(sea) - 0.3) < 0.01, of + ": read and not applied")
 	check(game.keys.cap("bell", "key") == "H", of + ": the keys came back")
 	var again := later.snapshot()
 	check(again.values.get("gone") == 5 and again.values.get("calm") == true and not again.values.has("crowd"), of + ": what others know is handed on %s" % [again.values])
@@ -808,9 +828,13 @@ func settings_page(game) -> void:
 	# One of a few, both ways, and letters that grow under it without losing one's place.
 	one.part("text_scale").grab_focus()
 	await key(KEY_LEFT)
+	await frames()
 	var least: float = set_.of("text_scale")
+	var letters := func() -> int: return one.find_children("*", "Label", true, false)[0].get_theme_font_size("font_size")
+	var small: int = letters.call()
 	await key(KEY_ENTER)
 	await frames()
+	check(letters.call() > small, of + ": larger letters are as small as before, %d" % small)
 	check(least < set_.of("text_scale") and Look.text_scale == set_.of("text_scale") and one.focused() == "text_scale", of + ": the size of letters, at " + one.focused())
 	lit(one, of + " letters")
 	# The language from within.
@@ -869,6 +893,7 @@ func settings_page(game) -> void:
 	mouse(from.position + from.size * Vector2(0.5, 0.5), false)
 	await frames()
 	check(set_.of("subtitle_ground") != 0.7, of + ": a slide by mouse %s" % set_.of("subtitle_ground"))
+	lit(one, of + " after the mouse")
 	# Closed in the middle of a trial.
 	one.show_page("picture")
 	one.part("odd_screen").grab_focus()
@@ -964,10 +989,10 @@ func bindings(game) -> void:
 # Every screen at three sizes with the smallest and the largest letters: inside what a notch leaves, large enough for a finger, readable, and every button can be brought into view.
 func everywhere(game, keep) -> void:
 	var image := ImageTexture.create_from_image(Image.create(300, 200, false, Image.FORMAT_RGB8))
-	Screen.insets = func(_viewport) -> Vector4: return NOTCH if root.size.x < 900 else Vector4.ZERO
 	var lowest := 99.0
 	for size in SIZES:
 		root.size = size
+		Screen.insets = NOTCH if size.x < 900 else Vector4.ZERO
 		for scale in [0.8, 1.5]:
 			Look.text_scale = scale
 			var other := SettingsScreen.new()
@@ -998,15 +1023,21 @@ func everywhere(game, keep) -> void:
 			other.queue_free()
 	check(lowest >= 4.5, "%s: words with a contrast of %.2f" % [game.name, lowest])
 	print("%s: least contrast of words %.2f" % [game.name, lowest])
-	Screen.insets = Callable()
+	Screen.insets = null
 	root.size = Vector2i(1280, 720)
 	Look.text_scale = Games.SCALE[game.name]
 	await frames()
 
 
 func whole(one: Control, what: String) -> float:
-	var room: Rect2 = one.safe(0.0).grow(1.0)
+	# Reckoned here, and not asked of what is being tested.
+	var cut := NOTCH if root.size.x < 900 else Vector4.ZERO
+	var room := Rect2(cut.x, cut.y, root.size.x - cut.x - cut.z, root.size.y - cut.y - cut.w).grow(1.0)
 	var lowest := 99.0
+	# Where the focus is as it opens, before anybody moves it.
+	var began := root.gui_get_focus_owner()
+	var first_roll := _roll_of(began, one) if began and one.is_ancestor_of(began) else null
+	var before: Rect2 = began.get_global_rect().intersection(first_roll.get_global_rect()) if first_roll else Rect2()
 	for node in one.find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree(): continue
 		var in_roll := _roll_of(node, one)
@@ -1019,6 +1050,7 @@ func whole(one: Control, what: String) -> float:
 				await process_frame
 				if not is_instance_valid(node): continue
 				var seen: Rect2 = node.get_global_rect().intersection(in_roll.get_global_rect())
+				if node == began: check(before.size.y >= minf(node.size.y, in_roll.size.y) - 1.5, "%s: it opens with the focus on %s, out of sight" % [what, node.get_meta("id", "?")])
 				check(seen.size.y >= minf(node.size.y, in_roll.size.y) - 1.5 and seen.size.x >= node.size.x - 1.5, "%s: %s cannot be seen whole, %s of %s" % [what, node.get_meta("id", "?"), seen.size, node.size])
 			check(room.encloses(node.get_global_rect().intersection(in_roll.get_global_rect() if in_roll else node.get_global_rect())), "%s: %s lies outside, %s" % [what, node.get_meta("id", "?"), node.get_global_rect()])
 		if node is Label and node.text:
@@ -1026,6 +1058,8 @@ func whole(one: Control, what: String) -> float:
 			check(at.position.x >= room.position.x and at.end.x <= room.end.x, "%s: “%s” is cut off at a side, %s" % [what, node.text.left(20), at])
 			if not in_roll: check(at.position.y >= room.position.y and at.end.y <= room.end.y, "%s: “%s” is cut off above or below, %s" % [what, node.text.left(20), at])
 			check(node.size.y >= node.get_minimum_size().y - 0.5 and node.get_visible_line_count() == node.get_line_count(), "%s: “%s” has lines that are not drawn" % [what, node.text.left(20)])
+			var words: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n")
+			check(node.get_line_count() <= words, "%s: “%s” is broken inside its words, %d lines" % [what, node.text.left(20), node.get_line_count()])
 			var ink: Color = node.get_theme_color("font_color")
 			var value := Look.contrast(ink, _ground(node, one))
 			if value < 4.5: print("  %s: “%s” %.2f" % [what, node.text.left(20), value])

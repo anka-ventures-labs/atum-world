@@ -150,6 +150,8 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
   nothing anew while something is held down.
 - **A full rectangle is not one before it has a parent.** `set_anchors_preset(PRESET_FULL_RECT)` keeps the size a control has, so screens built in code stuck in the corner at no size, and no test of words or focus noticed. Use
   `set_anchors_and_offsets_preset` after `add_child`, and look at a picture first.
+- **No function in a static variable.** A lambda that a `static var` of a script still held when the game ended broke the memory of Godot 4.7.2: every picture was there, and the run ended with "double free or corruption". A bare
+  script of ten lines does it too. Keep a value there, or empty it before `quit()`.
 
 ## Sound
 
