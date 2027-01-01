@@ -6,7 +6,7 @@
 
 Letters are cut in four sizes (`Boards.CUT`) and scaled, where a size of its own for each of ninety names took 430 MB on the card, and now it is 72 MB. Giving those back makes one picture wait for the card, and that was the last long picture at the hand-over, so they stay until the game calls `fronts.signs_done()`, where its view cuts to another. The labels go with their strip.
 
-In a town at 30 pictures a second on an M2, the picture after the names were hung took 80 to 123 ms before, and now as long as its neighbours. The names hang after 46 pictures, where it was 14 to 18. What this change does not touch: the first three pictures of a start, and two of about 70 ms (the 10th and the 18th) that come with the same town on the old engine.
+In a town at 30 pictures a second on an M2, the picture after the names were hung took 80 to 123 ms before, and now as long as its neighbours. The names hang after 46 pictures, where it was 14 to 20, and those pictures take about 5 ms longer. What this change does not touch: the first three pictures of a start, and two of about 70 ms (the 10th and the 18th) that come with the same town on the old engine.
 
 **A menu board can say which menu it shows**, with a tenth value in its row, after the tint, of `things.json`. Without it the place chooses, as before.
 
