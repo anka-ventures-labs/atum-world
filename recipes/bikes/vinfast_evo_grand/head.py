@@ -306,7 +306,7 @@ inside_ = wheels.inside_by(S5)
 in_flute = lambda q: np.where(shapely.contains_xy(flutes, q[:, 0], q[:, 1]), np.minimum(shapely.distance(flutes.boundary, shapely.points(q)) / .0016, 1), 0)
 rise_ = lambda q: np.interp(np.hypot(*q.T), [.02, .040, .060, .100, .130, .146], [.0320, .0310, .0230, .0205, .0190, .0185]) - .0045 * np.exp(-np.maximum(inside_(q), 0) / .0030) - .0038 * in_flute(q)
 for flip in (False, True): H.put("wheel-f", "rim", wheel_at(wheels.relief(S5, rise_, cell=.0065, step=.0055, wall=.016, draft=.05), 0, flip))
-H.put("wheel-f", "rim", wheel_at(ring_(rim_profile(FLANGE, WELL, .0265), 96)), wheel_at(ring_([(.0420, .030), (.0425, -.030)], 40, False)))
+H.put("wheel-f", "rim", wheel_at(ring_(rim_profile(FLANGE, WELL, .0265), 72)), wheel_at(ring_([(.0420, .030), (.0425, -.030)], 40, False)))
 H.put("wheel-f", "metal", wheel_at(ring_([(.0260, .033), (.0190, .036), (.0120, .060), (.0110, .060)], 28, False)), wheel_at(ring_([(.0260, .033), (.0190, .036), (.0120, .052), (.0110, .052)], 28, False), 0, True))
 H.put("wheel-f", "rubber", wheel_at(tyre(90, 90, 12, .057, OD=2 * RF, around=104)))
 CUTS = [[(.07, .00), (.20, .50), (.44, 1.10), (.86, 1.60)], [(-.07, .50), (-.20, 1.0), (-.44, 1.60), (-.86, 2.10)], [(.60, .55), (.95, .85)], [(-.60, 1.05), (-.95, 1.35)], [(.02, -.05), (-.02, .45), (.02, .95)]]

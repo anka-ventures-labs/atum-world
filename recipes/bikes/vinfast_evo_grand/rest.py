@@ -207,7 +207,7 @@ for flip in (False, True):
     for k in range(12):
         a_ = np.radians(17.5 + 30 * k)
         H.put("wheel-r", "metal", wheel_at(bolt([.0365, .1283 * np.sin(a_), .1283 * np.cos(a_)], [1, 0, 0], .0042, .003), flip))
-H.put("wheel-r", "rim", wheel_at(ring_(rim_profile(FLANGE, WELL, .0265), 96)))
+H.put("wheel-r", "rim", wheel_at(ring_(rim_profile(FLANGE, WELL, .0265), 72)))
 H.put("wheel-r", "rubber", wheel_at(tyre(90, 90, 12, .057, OD=.4668, around=96)))
 H.put("wheel-r", "groove", wheel_at(grooves(90, 90, 12, CUTS, 22, OD=.4668, wide=.0044, turn=-1)))
 
@@ -227,7 +227,7 @@ H.put("arm", "metal", tube([[-.11, *HUB[1:]], [.11, *HUB[1:]]], .009, 8))
 # Springs, from the frame down to the arm.
 a, b = R((960, 2210), .124), R((900, 2560), .124)
 d = nrm(b - a)
-H.put("arm", "metal", spring(a + d * .012, b - d * .004, 7.0, .0215, .0040, 14, 5), mirror=True)
+H.put("arm", "metal", spring(a + d * .012, b - d * .004, 7.0, .0215, .0040, 12, 5), mirror=True)
 H.put("arm", "black", lathe(a, b, [(.0, .0001), (.0, .015), (.010, .023), (.014, .023), (.015, .008)], 14), lathe(b, a, [(-.03, .010), (0, .012), (.003, .023), (.006, .023), (.007, .011), (.045, .011), (.046, .001)], 14), mirror=True)
 H.put("arm", "metal", tube([a, b], .0055, 8), mirror=True)
 
@@ -257,7 +257,7 @@ turn_axis, turn = nrm(np.cross(rest_way, free_way)), float(np.arccos(rest_way @ 
 S1 = P0 + rest_way * length
 bent = lerp(P0, S1, .55) + [-.004, -.006, 0]
 H.put("stand", "black", tube(line(P0 + [-.004, 0, 0], bent, S1, n=14), .0085, 8), bar(np.stack([S1 + [-.002, .004, -.030], S1 + [0, 0, .012]]), oval(.004, .013, 8, 4), up=(0, 1, 0)), tube(line(lerp(P0, S1, .66) + [-.008, .006, 0], lerp(P0, S1, .85) + [-.032, .012, 0], S1 + [-.030, .010, .004], S1 + [0, .003, .010], n=14), .0035, 6), lathe(P0 + [.012, 0, 0], P0 + [-.012, 0, 0], [(0, .016), (.022, .016), (.024, .013)], 14))
-H.put("stand", "metal", bolt(P0 + [-.012, 0, 0], [-1, 0, 0], .0095, .005), spring(P0 + [-.013, .024, .0], P0 + rest_way * .085 + [-.013, .010, 0], 14, .0062, .0014, 8, 4))
+H.put("stand", "metal", bolt(P0 + [-.012, 0, 0], [-1, 0, 0], .0095, .005), spring(P0 + [-.013, .024, .0], P0 + rest_way * .085 + [-.013, .010, 0], 14, .0062, .0014, 7, 4))
 # The hollow on the left where it folds up, with the plate that carries it.
 low_x = lambda y: np.interp(y, [.150, .165, .20, .26], [.158, .182, .191, .195])
 v, n, f = BAND.cut(BAY_ON.buffer(.004), gap=0, inset=.026, radius=.0005, depth=.001, cell=.03, step=.02)
@@ -272,7 +272,7 @@ legs = [K0 + [x, 0, 0], K0 + [x, -.020, .090], K0 + [x, -.038, .200], K0 + [x + 
 H.put("body", "black", tube(line(*legs, n=12), .0110, 8), bar(A([legs[2] + [.010, .004, -.012], legs[3] + [.006, -.002, .022]]), oval(.012, .007, 8, 4), up=(1, 0, 0)), mirror=True)
 H.put("body", "black", tube([legs[1] * [-1, 1, 1], legs[1]], .0095, 8), tube([K0 + [-.132, 0, 0], K0 + [.132, 0, 0]], .0115, 8))
 H.put("body", "metal", bolt(K0 + [.130, 0, 0], [1, 0, 0], .0095, .005), mirror=True)
-H.put("body", "metal", spring(K0 + [.118, -.002, .045], K0 + [.118, .006, .125], 11, .0085, .0018, 8, 4))
+H.put("body", "metal", spring(K0 + [.118, -.002, .045], K0 + [.118, .006, .125], 11, .0085, .0018, 7, 4))
 k_ = lambda px, x_: (lambda c, d: c.place + d * ((x_ - c.place[0]) / d[0]))(CAMS["cream"], CAMS["cream"].sight([px])[0])
 H.put("body", "black", tube(line(K0 + [-.118, -.010, .080], k_((1217, 1027), -.150), k_((1222, 1000), -.178), k_((1240, 960), -.186), k_((1252, 953), -.188), k_((1276, 953), -.210), n=20), .0068, 8))
 
