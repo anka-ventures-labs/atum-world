@@ -188,6 +188,97 @@ try {
     r.on('data', (d) => { n += d.filter((c) => c === 97).length }).on('end', () => then([Number(r.headers['content-length']), n]))
   }).end())
   assert.deepEqual(swap, [3e6, 3e6])
+  // Shared piece pool (p/<20-hex>) with versions.json GC and serve.mjs immutable rules.
+  {
+    const src = join(work, 'shared-src'), pub = join(work, 'shared-pub')
+    const writeBuild = (piece0, piece1, script) => {
+      rmSync(src, { recursive: true, force: true })
+      mkdirSync(src, { recursive: true })
+      writeFileSync(join(src, 'index.html'), '<html><head><title>s</title></head></html>')
+      writeFileSync(join(src, 'index.js'), script)
+      writeFileSync(join(src, 'index.pck.00'), piece0)
+      writeFileSync(join(src, 'index.pck.01'), piece1)
+      writeFileSync(join(src, 'pieces.js'), `window.atumPieces = {"index.pck":[["index.pck.00",${piece0.length}],["index.pck.01",${piece1.length}]]}\n`)
+      execFileSync('node', [join(web, 'pack.mjs'), src])
+    }
+    const readListed = (dest) => {
+      const base = readFileSync(join(dest, 'index.html'), 'utf8').match(/<base href="(.+?)"/)[1]
+      const jsPath = existsSync(join(dest, base, 'pieces.js'))
+        ? readFileSync(join(dest, base, 'pieces.js'), 'utf8')
+        : brotliDecompressSync(readFileSync(join(dest, base, 'pieces.js.br'))).toString()
+      const box = { window: {} }
+      vm.runInNewContext(jsPath, box)
+      return { base, pieces: JSON.parse(JSON.stringify(box.window.atumPieces['index.pck'])) }
+    }
+    const day = 86400e3, t0 = 1_700_000_000_000
+    const pA = Buffer.alloc(1024, 1), pB = Buffer.alloc(512, 2), pC = Buffer.alloc(512, 3), pD = Buffer.alloc(512, 4)
+    // v1 uses [A, B] at day 0; v2 uses [A, C] at day 1 (both --lean --shared).
+    writeBuild(pA, pB, 'v1')
+    const v1 = publish(src, pub, 30, t0, true, true)
+    const list1 = readListed(pub)
+    assert.ok(list1.pieces.every(([name]) => /^\.\.\/p\/[0-9a-f]{20}$/.test(name)), 'shared publish must rewrite pieces to ../p/<20-hex>')
+    const idA = list1.pieces[0][0].slice(5), idB = list1.pieces[1][0].slice(5)
+    assert.ok(!existsSync(join(pub, v1.now.page, 'index.pck.00.br')) && existsSync(join(pub, 'p', idA + '.br')) && existsSync(join(pub, 'p', idB + '.br')))
+    writeFileSync(join(pub, 'p', 'note.txt'), 'keep me')
+
+    writeBuild(pA, pC, 'v2')
+    const v2 = publish(src, pub, 30, t0 + day, true, true)
+    const list2 = readListed(pub)
+    assert.equal(list2.pieces[0][0], list1.pieces[0][0], 'unchanged piece keeps exact ../p/<hash> across updates')
+    assert.notEqual(list2.pieces[1][0], list1.pieces[1][0], 'changed piece gets fresh ../p/<hash>')
+    const idC = list2.pieces[1][0].slice(5)
+
+    // v3 uses [A, D] at day 32: v1 expires (replaced at day 1, age 31d >= 30d), v2 stays kept (replaced at day 32, age 0d).
+    // GC MUST delete B (only in expired v1), and MUST NOT delete A (shared by expired v1 and kept v2/v3) or C (used only by kept v2)!
+    writeBuild(pA, pD, 'v3')
+    const v3 = publish(src, pub, 30, t0 + 32 * day, true, true)
+    const idD = readListed(pub).pieces[1][0].slice(5)
+    assert.ok(v3.gone.includes(v1.now.page), 'expired v1 folder must be removed')
+    assert.ok(!existsSync(join(pub, 'p', idB + '.br')), 'piece B used only by expired v1 must be deleted')
+    assert.ok(existsSync(join(pub, 'p', idA + '.br')), 'piece A shared with kept versions must NOT be deleted')
+    assert.ok(existsSync(join(pub, 'p', idC + '.br')), 'piece C used by kept v2 must NOT be deleted')
+    assert.ok(existsSync(join(pub, 'p', idD + '.br')), 'piece D used by current v3 must exist')
+    assert.ok(existsSync(join(pub, 'p', 'note.txt')), 'non-piece file in p/ must never be deleted')
+
+    // serve.mjs serves p/<20-hex> as immutable (both compressed and decompressed) and resolves /v-.../../p/<hash>.
+    const sharedSrv = createServer(handler(pub)).listen(0, '127.0.0.1')
+    await new Promise((then) => sharedSrv.once('listening', then))
+    const sPort = sharedSrv.address().port
+    const sFetch = (path, headers = {}) => new Promise((then) => request({ port: sPort, host: '127.0.0.1', path, headers }, (r) => { const all = []; r.on('data', (d) => all.push(d)).on('end', () => then({ code: r.statusCode, heads: r.headers, body: Buffer.concat(all) })) }).end())
+    const gotBr = await sFetch(`/p/${idA}`, { 'accept-encoding': 'br' })
+    assert.equal(gotBr.code, 200)
+    assert.equal(gotBr.heads['content-encoding'], 'br')
+    assert.equal(gotBr.heads['cache-control'], 'public, max-age=31536000, immutable')
+    assert.ok(brotliDecompressSync(gotBr.body).equals(pA))
+    const gotRaw = await sFetch(`/p/${idC}`)
+    assert.equal(gotRaw.code, 200)
+    assert.equal(gotRaw.heads['content-encoding'], undefined)
+    assert.equal(gotRaw.heads['cache-control'], 'public, max-age=31536000, immutable')
+    assert.ok(gotRaw.body.equals(pC))
+    assert.equal((await sFetch(`/p/${idB}`)).code, 404, 'deleted piece B returns 404')
+    sharedSrv.closeAllConnections(); sharedSrv.close()
+
+    // Non-shared v4 at day 65 expires v2 (replaced day 32) while v3 is still kept (replaced day 65):
+    // C goes, while A and D (still used by kept shared v3) MUST survive a non-shared publish!
+    writeBuild(pA, pD, 'v4')
+    publish(src, pub, 30, t0 + 65 * day, true, false)
+    assert.ok(!existsSync(join(pub, 'p', idC + '.br')), 'piece C of expired v2 must be deleted')
+    assert.ok(existsSync(join(pub, 'p', idA + '.br')) && existsSync(join(pub, 'p', idD + '.br')), 'pieces of kept shared v3 must survive a non-shared publish')
+    // Non-shared v5 at day 96 expires v3 -> now A and D are cleaned up too, note.txt stays.
+    writeBuild(pA, pD, 'v5')
+    publish(src, pub, 30, t0 + 96 * day, true, false)
+    assert.ok(!existsSync(join(pub, 'p', idA + '.br')) && !existsSync(join(pub, 'p', idD + '.br')), 'pieces of expired v3 must be cleaned up')
+    assert.ok(existsSync(join(pub, 'p', 'note.txt')))
+
+    // Non-lean shared publish keeps BOTH raw p/<id> and p/<id>.br under the SAME 20-hex id.
+    const pubFull = join(work, 'shared-full')
+    writeBuild(pA, pB, 'full')
+    publish(src, pubFull, 30, t0, false, true)
+    const fullList = readListed(pubFull)
+    const fullId0 = fullList.pieces[0][0].slice(5)
+    assert.equal(fullId0, idA, 'lean and non-lean shared publish must derive identical piece id')
+    assert.ok(existsSync(join(pubFull, 'p', fullId0)) && existsSync(join(pubFull, 'p', fullId0 + '.br')))
+  }
   out.close()
   server.close()
   assert.deepEqual(['br', 'gzip, br', '*', 'BR;Q=0.5', 'gzip, br;q=0', 'br; q=0.0', '*;q=0', 'gzip', undefined].map((said) => takes(said, 'br')), [true, true, true, true, false, false, false, false, false])
