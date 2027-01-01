@@ -104,6 +104,10 @@ func run() -> void:
 	test_boxed_dismount_and_free(true)
 	test_audio_hoof_callback()
 	test_cart()
+	for hz: int in [20, 60, 144]:
+		test_long_reins("pony", "cart", hz)
+		test_long_reins("ox", "carriage", hz)
+	test_long_reins_team()
 	test_road_troop()
 	check(worst_rein_err < 0.002, "reins endpoint missed bit or palm by %.3f mm" % (worst_rein_err * 1000.0))
 	if not failed:
@@ -939,3 +943,245 @@ func skinned(of: MeshInstance3D, rig: Skeleton3D) -> TriangleMesh:
 	var out := TriangleMesh.new()
 	out.create_from_faces(faces)
 	return out
+
+
+## Checks whether segment [a, b] intersects a cart's front board box in cart local space.
+func hits_front_board(a: Vector3, b: Vector3, cart: Cart) -> bool:
+	var fb: Dictionary = cart.front_board()
+	if fb.is_empty(): return false
+	var inv := cart.global_transform.orthonormalized().affine_inverse()
+	var la := inv * a
+	var lb := inv * b
+	var bz := float(fb.z)
+	var half_x := float(fb.half_x)
+	var top_y := float(fb.top)
+	var box := AABB(Vector3(-half_x, top_y - 0.35, bz - 0.03), Vector3(half_x * 2.0, 0.35, 0.06))
+	return box.intersects_segment(la, lb) != null
+
+
+# Long driving reins for two unlike animals/vehicles (pony cart & ox carriage) at 20/60/144 Hz:
+# bit -> harness terrets -> driver palms, sagging, moving with gait & shaft steering, never cutting
+# the animal's body or the cart's front board, and put away when nobody drives.
+func test_long_reins(kind: String, cart_kind: String, hz: int) -> void:
+	var dt := 1.0 / float(hz)
+	var flat_floor := func(_at: Vector3) -> float: return 0.0
+	var m := Mount.new()
+	m.use_physics = false
+	m.floor_at = flat_floor
+	root.add_child(m)
+	m.setup(kind, 5)
+	m.put(Vector3.ZERO, 0.0)
+
+	var cart := Cart.new()
+	root.add_child(cart)
+	cart.setup(cart_kind)
+	cart.hitch(m)
+
+	var p := make_person(root, 1.0, flat_floor)
+	var rider := Rider.new(m, p)
+	var reins := Reins.new(m.body, p, cart)
+	root.add_child(reins)
+
+	# Before anyone mounts the bench: long reins must be put away!
+	p.step(dt)
+	reins.update()
+	check(not reins.active() and reins.team_lines().is_empty(), "long reins %s %dHz: visible with no driver" % [kind, hz])
+
+	# Mount the cart bench.
+	rider.mount(-1.0)
+	for _i in roundi(1.5 * hz):
+		m.step(dt)
+		rider.step(dt)
+		reins.update()
+	check(rider.seated() and reins.active(), "long reins %s %dHz: not active once driver seated" % [kind, hz])
+
+	var hide_cuts := 0
+	var board_cuts := 0
+	var looked := 0
+	var max_terret_err := 0.0
+	var max_sag := 0.0
+	var min_y := INF
+	var max_y := -INF
+	var min_bend := INF
+	var max_bend := -INF
+	var mid_shift := 0.0
+	var prev_mid := Vector3.INF
+	var steer_lat_min := INF
+	var steer_lat_max := -INF
+
+	# Drive straight (gait), turn hard left, then turn hard right so shafts bend both ways.
+	var total := roundi(4.5 * hz)
+	var check_every := maxi(1, int(hz / 4))
+	for tick in total:
+		var t := float(tick) * dt
+		var steer := 0.0 if t < 1.2 else (0.95 if t < 2.8 else -0.95)
+		m.drive(dt, 0.9, steer, 0.0, false)
+		rider.step(dt)
+		reins.update()
+
+		var bend := wrapf(cart.yaw - m.yaw, -PI, PI)
+		min_bend = minf(min_bend, bend)
+		max_bend = maxf(max_bend, bend)
+
+		for s: float in [-1.0, 1.0]:
+			var ep := reins.endpoints(s)
+			var sname := "left" if s < 0.0 else "right"
+			var err_bit := (ep[0] as Vector3).distance_to(m.body.bit(s))
+			var err_palm := (ep[1] as Vector3).distance_to(p.palm(sname))
+			worst_rein_err = maxf(worst_rein_err, maxf(err_bit, err_palm))
+			var pts := reins.line(s)
+			check(pts.size() >= 15, "long reins %s %dHz: too few points (%d)" % [kind, hz, pts.size()])
+			# Verify the rein passes directly through the harness terret ring!
+			var ring: Vector3 = m.body.terret(s)
+			var best_ring := INF
+			var ring_i := 0
+			for k in pts.size():
+				var d := pts[k].distance_to(ring)
+				if d < best_ring:
+					best_ring = d
+					ring_i = k
+			max_terret_err = maxf(max_terret_err, best_ring)
+			# Measure sag in the back span (between terret and palm).
+			if ring_i > 0 and ring_i < pts.size() - 2:
+				var mid_i := (ring_i + pts.size() - 1) >> 1
+				var chord_y := lerpf(ring.y, p.palm(sname).y, float(mid_i - ring_i) / float(pts.size() - 1 - ring_i))
+				max_sag = maxf(max_sag, chord_y - pts[mid_i].y)
+				if s < 0.0:
+					min_y = minf(min_y, pts[mid_i].y)
+					max_y = maxf(max_y, pts[mid_i].y)
+					var loc_mid := cart.global_transform.affine_inverse() * pts[mid_i]
+					steer_lat_min = minf(steer_lat_min, loc_mid.x)
+					steer_lat_max = maxf(steer_lat_max, loc_mid.x)
+					if prev_mid.is_finite(): mid_shift = maxf(mid_shift, prev_mid.distance_to(pts[mid_i]))
+					prev_mid = pts[mid_i]
+
+		if tick % check_every == 0:
+			var hide: MeshInstance3D = m.body._meshes.hide
+			var skin := skinned(hide, m.body.skeleton())
+			var back: Transform3D = m.body.skeleton().global_transform.affine_inverse()
+			for s: float in [-1.0, 1.0]:
+				var pts := reins.line(s)
+				for k in range(1, pts.size() - 2):
+					looked += 1
+					if not skin.intersect_segment(back * pts[k], back * pts[k + 1]).is_empty():
+						hide_cuts += 1
+					if hits_front_board(pts[k], pts[k + 1], cart):
+						board_cuts += 1
+
+	check(looked > 80, "long reins %s %dHz: too few segments checked (%d)" % [kind, hz, looked])
+	check(hide_cuts == 0, "long reins %s %dHz: cut through animal hide in %d/%d segments" % [kind, hz, hide_cuts, looked])
+	check(board_cuts == 0, "long reins %s %dHz: cut through cart front board in %d/%d segments" % [kind, hz, board_cuts, looked])
+	check(max_terret_err < 0.002, "long reins %s %dHz: missed terret ring by %.2f mm" % [kind, hz, max_terret_err * 1000.0])
+	check(max_sag > 0.025, "long reins %s %dHz: back span did not sag (%.3f m)" % [kind, hz, max_sag])
+	check(max_y - min_y > 0.004, "long reins %s %dHz: did not move with gait (dy=%.4f)" % [kind, hz, max_y - min_y])
+	check(steer_lat_max - steer_lat_min > 0.08 and max_bend - min_bend > 0.15, "long reins %s %dHz: did not move with shaft steering (dx=%.3f bend=%.2f..%.2f)" % [kind, hz, steer_lat_max - steer_lat_min, min_bend, max_bend])
+
+	# Low-hand / slack-rein check: even when the driver holds hands low, reins must drape over the back/croup, not cut hide.
+	reins.hand_at = func(s: float) -> Vector3:
+		return cart.global_transform * Vector3(s * 0.16, 0.78, -0.78)
+	reins.update()
+	var low_hide_cuts := 0
+	var low_skin := skinned(m.body._meshes.hide, m.body.skeleton())
+	var low_back: Transform3D = m.body.skeleton().global_transform.affine_inverse()
+	for s: float in [-1.0, 1.0]:
+		var pts := reins.line(s)
+		for k in range(1, pts.size() - 2):
+			if not low_skin.intersect_segment(low_back * pts[k], low_back * pts[k + 1]).is_empty():
+				low_hide_cuts += 1
+	check(low_hide_cuts == 0, "long reins %s %dHz: cut animal hide with low hands in %d segments" % [kind, hz, low_hide_cuts])
+	reins.hand_at = Callable()
+
+	# High splashboard check: a tall front board right under the driver's hands must still be cleared!
+	var high_top := 1.36 if cart_kind == "cart" else 1.54
+	cart.board = {"z": float(cart.front_board().z), "top": high_top, "half_x": float(cart.front_board().half_x)}
+	reins.update()
+	var high_cuts := 0
+	for s: float in [-1.0, 1.0]:
+		var pts := reins.line(s)
+		for k in range(1, pts.size() - 1):
+			if hits_front_board(pts[k], pts[k + 1], cart): high_cuts += 1
+	check(high_cuts == 0, "long reins %s %dHz: cut through high front board (top=%.2f) in %d segments" % [kind, hz, high_top, high_cuts])
+	cart.board = {}
+
+	# Dismount -> long reins must be put away!
+	rider.dismount_now()
+	p.step(dt)
+	reins.update()
+	check(not reins.active() and reins.team_lines().is_empty(), "long reins %s %dHz: not put away after dismount" % [kind, hz])
+
+	reins.free()
+	p.free()
+	cart.free()
+	m.free()
+
+
+# Team of two horses hitched abreast to a cart with four driving straps (two outer + two coupling reins).
+func test_long_reins_team() -> void:
+	var dt := 1.0 / 60.0
+	var flat_floor := func(_at: Vector3) -> float: return 0.0
+	var left_m := Mount.new()
+	var right_m := Mount.new()
+	for m in [left_m, right_m]:
+		m.use_physics = false
+		m.floor_at = flat_floor
+		root.add_child(m)
+	left_m.setup("pony", 2)
+	right_m.setup("pony", 4)
+	left_m.put(Vector3(-0.5, 0.0, 0.0), 0.0)
+	right_m.put(Vector3(0.5, 0.0, 0.0), 0.0)
+
+	var cart := Cart.new()
+	root.add_child(cart)
+	cart.setup("cart")
+	cart.hitch(left_m, right_m)
+	check(cart.mounts.size() == 2, "team: cart did not hitch two mounts")
+
+	var p := make_person(root, 1.0, flat_floor)
+	var rider := Rider.new(left_m, p)
+	var reins := Reins.new(left_m.body, p, cart)
+	root.add_child(reins)
+	rider.mount(-1.0)
+	for _i in 90:
+		left_m.step(dt)
+		rider.step(dt)
+		reins.update()
+	check(rider.seated() and reins.active() and reins.team_lines().size() == 4, "team: expected 4 driving straps, got %d" % reins.team_lines().size())
+	check(reins.terret_points().size() == 4, "team: expected 4 terret rings, got %d" % reins.terret_points().size())
+
+	var hide_cuts := 0
+	var board_cuts := 0
+	for tick in 180:
+		var steer := 0.7 if tick > 45 and tick < 115 else (-0.7 if tick >= 115 else 0.0)
+		left_m.drive(dt, 0.85, steer, 0.0, false)
+		rider.step(dt)
+		reins.update()
+		if tick % 20 == 0:
+			var skins := [skinned(left_m.body._meshes.hide, left_m.body.skeleton()), skinned(right_m.body._meshes.hide, right_m.body.skeleton())]
+			var invs := [left_m.body.skeleton().global_transform.affine_inverse(), right_m.body.skeleton().global_transform.affine_inverse()]
+			for pts: PackedVector3Array in reins.team_lines():
+				for k in range(1, pts.size() - 2):
+					for hi in 2:
+						if not skins[hi].intersect_segment((invs[hi] as Transform3D) * pts[k], (invs[hi] as Transform3D) * pts[k + 1]).is_empty():
+							hide_cuts += 1
+					if hits_front_board(pts[k], pts[k + 1], cart):
+						board_cuts += 1
+	check(hide_cuts == 0, "team: long reins cut through horse hide in %d segments" % hide_cuts)
+	check(board_cuts == 0, "team: long reins cut through cart front board in %d segments" % board_cuts)
+	# Verify both horses' outer bits connect to driver's palms.
+	check((reins.endpoints(-1)[0] as Vector3).distance_to(left_m.body.bit(-1)) < 0.002, "team: left bit missed")
+	check((reins.endpoints(1)[0] as Vector3).distance_to(right_m.body.bit(1)) < 0.002, "team: right bit missed")
+	check((reins.endpoints(-1)[1] as Vector3).distance_to(p.palm("left")) < 0.002, "team: left palm missed")
+	check((reins.endpoints(1)[1] as Vector3).distance_to(p.palm("right")) < 0.002, "team: right palm missed")
+
+	rider.dismount_now()
+	p.step(dt)
+	reins.update()
+	check(not reins.active(), "team: not put away when nobody drives")
+	cart.unhitch(left_m)
+	check(cart.mounts.is_empty() and left_m.cart == null and right_m.cart == null, "team: unhitch left mounts attached")
+
+	reins.free()
+	p.free()
+	cart.free()
+	left_m.free()
+	right_m.free()
