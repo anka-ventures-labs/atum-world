@@ -163,7 +163,25 @@ func _advance_clip(rig: Skeleton3D, player: AnimationPlayer, clip: String, phase
 	player.advance(dt)
 
 
+# A heel as thin as a finger counts with its whole rim, a flat shoe and a broad heel do not.
+func heels() -> void:
+	var block := func(size: Vector3, at: Vector3) -> PackedVector3Array:
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		var out := PackedVector3Array()
+		for p: Vector3 in mesh.get_faces(): out.append(p + at)
+		return out
+	var upper: PackedVector3Array = block.call(Vector3(0.07, 0.04, 0.16), Vector3(0, 0.07, 0))
+	var thin: PackedVector3Array = Feet._thin_heel(upper + block.call(Vector3(0.012, 0.06, 0.012), Vector3(0, 0.03, -0.07)))
+	check(thin.size() == 4, "A thin heel has %d points in place of 4" % thin.size())
+	for p in thin: check(absf(p.y) < 0.0001 and absf(absf(p.z + 0.07) - 0.006) < 0.0001, "A point of a thin heel is off its rim: %s" % p)
+	check(Feet._thin_heel(upper + block.call(Vector3(0.05, 0.06, 0.045), Vector3(0, 0.03, -0.055))).is_empty(), "A broad heel counts as a thin one")
+	check(Feet._thin_heel(upper).is_empty(), "A flat shoe has a thin heel")
+	check(Feet._thin_heel(PackedVector3Array()).is_empty(), "No shoe has a heel")
+
+
 func run() -> void:
+	heels()
 	for size: float in Fixture.SIZES:
 		var room := Node3D.new()
 		room.position = Vector3(2.3, 1.4, -1.7)

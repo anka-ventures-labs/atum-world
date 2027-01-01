@@ -263,8 +263,38 @@ func saddle() -> Transform3D:
 
 func stirrup(side: Variant) -> Vector3: return _bone("Body") * (_sided(_me.stirrup, side) - _rest[_id.Body])
 func rein(side: Variant) -> Vector3: return _bone("Chest") * (_sided(_me.rein, side) - _rest[_id.Chest])
+## World position of the harness terret ring on the collar/saddle pad (or yoke for an ox).
+func terret(side: Variant) -> Vector3:
+	var s := -1.0 if (side is String and side == "L") or (not side is String and float(side) < 0.0) else 1.0
+	var rx := absf(float(_me.rein[0]))
+	var ry := float(_me.rein[1])
+	var rz := float(_me.rein[2])
+	var w := float(_me.width)
+	var at: Vector3
+	if kind == "ox":
+		at = Vector3(s * maxf(rx + 0.095 * _tall, w * 0.28), maxf(ry, _tall) + 0.045 * _tall, rz)
+	else:
+		var sz := float(_me.seat[2])
+		at = Vector3(s * maxf(rx + 0.065 * _tall, w * 0.25), maxf(ry, _tall) + 0.030 * _tall, lerpf(rz, sz, 0.28))
+	return _bone("Chest") * (at - _rest[_id.Chest])
 func bit(side: Variant) -> Vector3: return _bone("Head") * (_sided(_me.bit, side) - _rest[_id.Head])
 func mouth() -> Vector3: return _bone("Head") * (_vec(_me.mouth) - _rest[_id.Head])
+## Live posed spine/neck points in world space for rein clearance checks.
+func body_clearance() -> Dictionary:
+	var pelvis := _bone("Pelvis")
+	var body := _bone("Body")
+	var chest := _bone("Chest")
+	var back_h := float(_me.back)
+	var croup_y := maxf(back_h, _tall) + 0.06 * _tall
+	return {
+		"chest": chest * (Vector3(0.0, _tall, _rest[_id.Chest].z) - _rest[_id.Chest]),
+		"body": body * (Vector3(0.0, back_h, _rest[_id.Body].z) - _rest[_id.Body]),
+		"pelvis": pelvis * (Vector3(0.0, croup_y, _rest[_id.Pelvis].z) - _rest[_id.Pelvis]),
+		"rump": pelvis * (Vector3(0.0, croup_y - 0.04 * _tall, float(_me.rump)) - _rest[_id.Pelvis]),
+		"neck": [_bone("Neck1").origin, _bone("Neck2").origin, _bone("Neck3").origin],
+		"width": float(_me.width),
+		"withers": _tall,
+	}
 ## Where a hoof is: the middle of the sole. 0 right fore, 1 left fore, 2 right hind, 3 left hind.
 func sole(foot: int) -> Vector3: return _bone(FEET[foot] + "Hoof") * (_legs[foot].sole - _rest[_id[FEET[foot] + "Hoof"]])
 func planted(foot: int) -> bool: return _legs[foot].down

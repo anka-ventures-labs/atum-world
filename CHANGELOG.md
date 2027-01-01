@@ -1,5 +1,15 @@
 # Change log
 
+## Thin heels, and a tray on both hands · 2 January 2027
+
+Compared the shared person again with *Novino* after its release seven (`8d5a8945`, `game/place/feet.gd`, `gestures.gd`, `actor.gd`). Three things had changed. The height of a table was here already as `table_at`.
+
+- `people/feet.gd`: the rim of a heel thinner than two centimetres counts as sole, so that it does not stand inside the edge of a stair. Flat shoes and broad heels stay as they were.
+- `people/controller.gd`: `serve(tray)` carries a tray with both hands, standing and walking. Novino lays it at a fixed height. Here it lies on the palms, so that it also fits a short body, and it goes back into the right hand without a jump.
+- `tests/anka_person_contacts.gd` and `tests/anka_gestures_two.gd`, both body sizes. Five faults put in by hand are caught. Nobody has looked at it in a game yet.
+
+Everything went into Atum World. Novino drops its copies when it switches.
+
 ## Shared story game host (`addons/anka_world/story/`) · 2 January 2027
 
 Moved the story-game wiring out of `starter/story/game/main.gd` (788 lines -> 89 lines keeping only `--capture`) into a new top-layer module [addons/anka_world/story/](addons/anka_world/story/README.md) (`story_game.gd`, `screens.gd`, `cast.gd`, `saves.gd`), so a story game keeps only its data, place, custom player/steps or extra UI.
@@ -14,6 +24,39 @@ Moved the story-game wiring out of `starter/story/game/main.gd` (788 lines -> 89
 - Not judged: real phone/touch hardware, real gamepad hardware, browser/Web export, GPU frame timing (only headless CPU step time and Lavapipe software renders), real-place swap in *Veil* or *Novino*, or independent review.
 
 Everything went into Atum World (`addons/anka_world/story/`, `tools/story/check.py`, small seams in `staging/cinema.gd`, `people/controller.gd`, `interface/journal.gd`, and `starter/story/`).
+## Somebody on two wheels and long driving reins · 2 January 2027
+
+Row 15 of `docs/BACKLOG.md`. Brought two-wheel riding for `people/controller.gd` and `people/actor.gd` (ported and generalised from Novino `8d5a8945`, `game/place/astride.gd`) together with a shared mount/dismount/ejection state machine, and added long driving reins for carts to `horses/reins.gd`.
+
+- **Shared boarding (`people/boarding.gd`, `horses/rider.gd`)**: extracted the reversible, interruptible two-sided mount/dismount and ejection state machine (`IDLE/MOUNTING/RIDING/DISMOUNTING`, clear-spot picking with fallback, `tree_exiting` and vehicle-freed release, `eject(at, kick)`) into `people/boarding.gd`. `horses/rider.gd` now extends `people/boarding.gd` with its API and horse tests unchanged.
+- **Somebody on two wheels (`people/astride.gd`, `people/seat.gd`, `people/controller.gd`, `person.gdshaderinc`, `performer_hair.gdshaderinc`)**:
+  - Rider poses from `sheet.rider` (`hip`, `feet`, `grips`, `bar`, `lean`, `knees`) with hands closed round the bar turning with `car.gd`'s fork, leaned back and upright head; works with whole `vehicles/car.gd`, `streets/ride.gd` (connects `fell(at, kick)` automatically to `eject`), and light street copies (`set_frame(at, speed, sheet)`). Accepts `Controller` (setup or `spawn()`) and bare `Actor` (wrapped and restored on `give_back()`).
+  - Data-driven road foot when slow (`sheet.rider.stand`: `side`, `out`, `speed`, `rate`, `lift`, or properties on `Astride`), lowering smoothly from board/peg to real `floor_at` ground height without sinking; short legs that cannot reach flat-footed from a high saddle stand on the ball of the foot (`Seat.lacks()`, `Seat.tiptoe()`, and separate ankle/foot/toe bases in `controller.gd` `_sit()`), keeping the toes within 5 mm of the road, the leg unstretched and the heel lifted.
+  - Pillion passengers from `sheet.pillion` with cupped hands (`hand_shape = "cup"`) at the rider's hips, or closed grips round a grab rail when `sheet.pillion` gives `rail` / `grab`.
+  - Reversible, interruptible step-through (scooter) and rear-of-saddle (motorcycle) mount/dismount (`Seat.climb()`), boxed-in dismount spot fallback, and clean release on ejection or freed bike/person.
+  - Optional helmet (`set_helmet()`: procedural half-shell stand-in or game `Node3D`) on `Head` with `covered` and `shell` uniforms wired to `person.gdshaderinc` and `performer_hair.gdshaderinc` to press grown/strand hair under the shell.
+- **Long driving reins (`horses/reins.gd`, `horses/horse.gd`, `horses/cart.gd`)**:
+  - Passing `cart` (or `long_reins = true`) to `Reins` routes driving reins from each bit through the harness terret rings (`horse.terret(side)` at the collar/saddle pad or ox yoke) to the driver's palms with natural sag, moving with gait and shaft steering, clearing the animal's posed neck/back/croup (`horse.body_clearance()`) and the cart's front board (`cart.front_board()`), and putting the reins and terrets away when nobody drives.
+  - `cart.gd` now supports hitching a team of two abreast (`hitch(left, right)` with central pole and `mounts` array), and `reins.gd` draws four driving straps (two outer + two inner coupling reins) through four terret rings for a pair.
+- **Proof & measurements**:
+  - `tests/anka_two_wheels.gd` (wired into `tests/run.sh` `things`): 12,125 checks across two invented vehicles (right-hand electric scooter on level ground and left-hand tall motorcycle with opposite road foot and grab rail on a slope) at 20, 60 and 144 Hz, plus light street copies, short-rider tiptoe (toes on road within 5 mm, heel up, leg unstretched), pillion hips and grab rails, reversible/interruptible boarding, boxed-in dismounts, `streets/ride.gd` `fell(at, kick)` and direct ejection, freed bike/person, helmet hair pressing, bare `Actor` borrow and stock `vinfast_evo200`. Worst measured errors: hip `0.00 mm`, palm-to-grip `5.58 mm`, sole-to-board `0.00 mm`, sole-to-ground `3.00 mm` (`0.00 mm` sink), largest per-step net jumps hip/hand/foot `79.5 / 236.2 / 283.5 mm` (at 20 Hz step-through swing).
+  - `tests/anka_horses.gd`: 4,676 checks including long reins on a pony cart and an ox carriage at 20, 60 and 144 Hz (with low-hand body-clearance and high-splashboard clearance checks) and a pair team of two ponies. Worst rein endpoint error `0.000 mm`, zero hide or front-board cuts.
+  - 13 hand-injected faults (`A1`–`A9`, `B1`–`B4`) each seen failing: fork turn ignored, foot never lowers, sole sinks into road, wrong foot side hardcoded, grab rail ignored, helmet hair not pressed, blocked dismount ignored, eject does not release, tiptoe disabled, long reins not put away, terrets skipped, body clearance disabled, front-board clearance disabled. Two (`A6` null shader parameter cast and `B3` normal-height hands clearing croup) were missed at first and caught after tightening the checks.
+  - 19 Lavapipe pictures inspected from side, front and above (riding, foot down, tiptoe, passenger, halfway on, pony cart, ox cart and pair team). First pass exposed a high swinging leg clipping the torso during scooter boarding (`Seat.climb` now splits step-through vs rear-saddle swing), floating terrets, an abrupt rump-clearance shelf, edge-on top-view ribbons and a too-close cart front board; all fixed and re-verified visually.
+  - Headless CPU cost on a shared Linux host (Godot 4.7.2, 4 alternating turns × 800 steps): `Seat.pose` baseline `217.6–288.3 µs/step`, `Astride` riding + helmet `264.8–366.8 µs/step`, `Astride` foot-down `296.0–362.2 µs/step`; `Reins` riding `104.7–157.3 µs/step`, long reins pony `284.1–391.4 µs/step`, ox `210.0–235.6 µs/step`, pair team `579.3–628.4 µs/step` (ranges include shared-host noise).
+- **Deletable once games switch**: `addons/anka_world/people/player.gd` `"astride"` branch (lines 239–248), `_point()` (lines 281–282) and `_astride()` (lines 285–336); and Novino's `game/place/astride.gd`. `people/seated.gd`, `vehicles/scooter.gd` and `streets/ride.gd` carry no duplication and stay.
+- **Unproven**: motion in a live interactive game on real hardware, Compatibility/WebGL rendering of the pressed-hair uniforms on a full skinned cast with `person.gdshaderinc`/`performer_hair.gdshaderinc`, real phone timing, and independent review.
+
+All of it went into Atum World.
+- Found while looking at it on a Mac with two real bikes, a pony cart and an ox carriage: somebody from `People.spawn()` was told to be seated on a horse or a cart and stood inside the animal, because such a figure has no rig yet. The two-wheeler gave it one, the horse did not. `people/boarding.gd` does it now for all of them (`tests/anka_horses.gd`, seen failing without it).
+- Still wrong there, and being repaired: the rings of the long reins float above the shoulder without touching the harness, the rein turns a hard corner behind the ox's ring, and a horse in a cart still wears a riding saddle.
+## Respect pursuit limits when loading · 2 January 2027
+
+Went into Atum World. A save made with a higher star count could restore a level beyond the last patrol or fine the game defines. Pursuit now applies the same optional maximum to saved peaks as to new alerts. The gameplay test failed with a four-star save under a three-star limit, then passed on Godot 4.7.2 with that limit and with no limit. The save format is unchanged.
+
+## Bring far walls and lighter bikes to the shared foundation · 2 January 2027
+
+Atum World keeps the shared window tones for both near and far rooms, together with the optional far wall details, second set of guests and advance layout of shop names. The asset checks cover horses and the same 90,000 triangle limit for every bike. No new settings are required.
 
 ## What the review of the second round changed · 2 January 2027
 
