@@ -41,7 +41,61 @@ func begins_once() -> void:
 	check(lit[0] == 1, "A step begins once, also when its stop's condition comes and goes")
 
 
+func test_queue_boundaries() -> void:
+	var line := Line.new({"stops": [
+		{"id": "first", "steps": [{"id": "leave", "done": ["ready"]}]},
+		{"id": "next", "when": ["done first"], "steps": [{"id": "arrive", "done": ["ready"]}],
+			"beats": [{"at": "start", "kind": "scene", "id": "welcome", "then": ["fact briefed"]}]},
+	]})
+	line.set_fact("ready")
+	line.tick(0.1)
+	check(line.blocked() and not line.is_stop_done("next"), "A newly current stop plays its opening before checking ready steps")
+	check(line.finish("scene:welcome") and line.has_fact("briefed"), "Opening results survive immediate progression")
+	line.tick(0.1)
+	check(line.is_stop_done("next"), "The ready step completes after the opening")
+
+	for token in ["", "wages"]:
+		var opts := {"once": false, "then": ["pay"], "token": token}
+		var pays := [0]
+		var first := Line.new()
+		first.perform = func(_words): pays[0] += 1
+		var old := first.enqueue("reward", "shift", opts)
+		check(first.finish(old) and pays[0] == 1, "First shift pays once")
+		var loaded := Line.new()
+		loaded.perform = first.perform
+		loaded.restore(JSON.parse_string(JSON.stringify(first.snapshot())))
+		var fresh := loaded.enqueue("reward", "shift", opts)
+		check(not loaded.finish(old), "An old skip cannot dismiss a new shift after loading " + token)
+		check(loaded.finish(fresh) and pays[0] == 2, "A repeatable reward pays once per shift after loading " + token)
+
+
+func test_removed_targets() -> void:
+	var host := StepHost.new()
+	var target := Node3D.new()
+	var result := []
+	host.start("visit", func(run: int) -> void:
+		result.append(await host.press(run, "bell", target, 1.0, "Ring")))
+	target.free()
+	host.tick(0.1)
+	check(result == [false] and host.spots.rows.is_empty(), "Removed prompt target wakes the waiter and clears the offer")
+	var moving := Node3D.new()
+	root.add_child(moving)
+	host.start("follow", func(run: int) -> void:
+		result.append(await host.near(run, moving, 1.0)))
+	moving.free()
+	host.tick(0.1)
+	check(result == [false, false], "Removed proximity target wakes the waiter")
+	var owner := Node.new()
+	host.spots.offer("other", Vector3.ZERO, 1.0, "Use", owner.queue_free)
+	owner.free()
+	check(host.spots.near(Vector3.ZERO).is_empty(), "A freed callback cannot take priority over live offers")
+	host.dispose()
+
+
 func _initialize() -> void:
+	await process_frame
+	test_removed_targets()
+	test_queue_boundaries()
 	test_night_watchman()
 	test_baker_week()
 	test_step_host_cancellation()

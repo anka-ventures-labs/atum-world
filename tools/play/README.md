@@ -241,7 +241,7 @@ One set of files in `tools/play/web/` serves both an open-world desktop page and
 | `pack.mjs` | `--mobile` | off | 1 MiB BOM-safe pieces, enables `lighten.mjs` (override with `--no-lighten`), Brotli q=5 on binary pieces |
 | `pack.mjs` | `--volumes FILE` | off | Splits `index.pck` using a JSON config (`keep`, `volumes`, `plans`, `meshFallback`, `volumePrefix`, `lighten`) |
 | `pack.mjs` | `--lighten` / `--no-lighten` | on with `--mobile` | Strips top ASTC 4×4 / ETC2 RG11 mips inside `.pck` |
-| `pack.mjs` | `--lean` | off | Removes uncompressed copies beside `.br` files (keeps `index.html`) |
+| `pack.mjs` | `--lean` | off | Removes uncompressed copies beside `.br` files (keeps `index.html`). Start from a fresh export before packing again. |
 | `publish.mjs` | `--shared` | off | Moves pack pieces into `p/<20-hex>(.br)` with `versions.json` reference-counted clean-up |
 | `horizon.js` | `create(src, { mobile, width, step, pad })` | `window.atumMobile`, `step: 0`, `pad: 0.05` | 256 bins + `Float32Array` on phone; 512 bins + `Float64Array` on desktop; optional rebuild deadband (`step`) and frustum padding (`pad`) |
 

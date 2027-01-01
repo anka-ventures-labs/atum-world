@@ -130,7 +130,6 @@
         }
       } else {
         const reader = answer.body.getReader()
-        let first = null
         let at = 0
         let given = resume ? resume.given : 0
         bytes = resume ? resume.buf : null
@@ -146,9 +145,9 @@
           }
           // Avoid allocating and copying when a full piece arrives in one chunk.
           if (given === 0 && at === 0 && len === size) {
-            first = value
+            bytes = value
             at = given = len
-            if (resume) { resume.given = given; resume.onProgress?.() }
+            if (resume) { resume.buf = bytes; resume.given = given; resume.onProgress?.() }
             continue
           }
           const skip = Math.max(0, Math.min(len, given - at))
@@ -157,7 +156,6 @@
           if (fresh.length) {
             if (!bytes) {
               bytes = new Uint8Array(size)
-              if (first) { bytes.set(first, 0); first = null }
               if (resume) resume.buf = bytes
             }
             bytes.set(fresh, given)
@@ -170,7 +168,7 @@
           if (resume) { resume.given = 0; resume.buf = null }
           throw new Error(`${url}: ${at} of ${size} bytes`)
         }
-        bytes = bytes ?? first ?? new Uint8Array(0)
+        bytes ??= new Uint8Array(0)
       }
 
       state.cache.misses++
@@ -200,11 +198,17 @@
       const url = joinUrl(folder, name)
       let failed = false
       let tries = 0
+      let furthest = 0
       const resume = {
         buf: null,
         given: 0,
         onProgress() {
-          tries = 0
+          // A clean short response restarts at zero. Repeating the same prefix
+          // must not reset the retry budget forever.
+          if (resume.given > furthest) {
+            furthest = resume.given
+            tries = 0
+          }
           if (failed) {
             failed = false
             retrying--

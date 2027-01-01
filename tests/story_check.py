@@ -378,6 +378,10 @@ def test_clean_settings() -> int:
     assert rep_a["ok"] and rc_a == 0, f"Alpine clean failed: {out_a}"
     assert not rep_a["errors"] and not rep_a["warnings"], f"Alpine clean had issues: {rep_a}"
     assert out_a.strip().startswith("OK:"), f"Unexpected plain output: {out_a}"
+    deadline = alpine_fixture()
+    deadline["stops.json"]["stops"][0]["steps"][1]["lost"].append("hour 5")
+    report, _, _ = run_fixture(deadline)
+    assert report["ok"], f"A step can be lost at closing time: {report['errors']}"
 
     # Setting B (Botanical, --json & directory auto-discovery)
     with tempfile.TemporaryDirectory() as tmp:
@@ -388,11 +392,16 @@ def test_clean_settings() -> int:
         rep_b = json.loads(proc.stdout)
         assert rep_b["ok"] and not rep_b["errors"] and not rep_b["warnings"], f"Botanical clean had issues: {rep_b}"
         assert rep_b["stats"]["stops"] == 2 and rep_b["stats"]["cutscenes"] == 2
-    return 2
+    return 3
 
 
 def test_faults() -> int:
     tested = 0
+
+    f = alpine_fixture()
+    f["stops.json"]["stops"][0]["steps"][0].update(when=["hour 22"], requires=["hour 1"])
+    expect_error("disjoint gates inside a midnight window", f, "open_hours_disjoint")
+    tested += 1
 
     # 1. Dangling stop id
     f = copy.deepcopy(alpine_fixture())

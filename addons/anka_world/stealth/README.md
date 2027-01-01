@@ -156,6 +156,8 @@ var intent := guard.tick(dt, {
 
 ## Guard state machine (`guard.gd`)
 
+The `caught` event fires once when the catch meter fills. Holding the same target in reach does not repeat the penalty each tick.
+
 - States (`Guard.State`): `PATROL`, `CURIOUS`, `INVESTIGATE`, `LURED`, `SEARCH`,
   `CHASE`, `RETURN`.
 - Callbacks supplied by the game:

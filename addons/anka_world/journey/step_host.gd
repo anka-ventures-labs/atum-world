@@ -172,8 +172,10 @@ func tick(dt: float) -> void:
 func point(place) -> Vector3:
 	if place is Vector3:
 		return place
+	if typeof(place) == TYPE_OBJECT and not is_instance_valid(place):
+		return Vector3.INF
 	if place is Node3D:
-		return place.global_position if is_instance_valid(place) else Vector3.INF
+		return place.global_position
 	if resolve_point.is_valid():
 		return resolve_point.call(place)
 	return Vector3.INF
@@ -211,6 +213,8 @@ func near(run: int, place, radius: float) -> bool:
 	if run != _run:
 		return false
 	while true:
+		if typeof(place) == TYPE_OBJECT and not is_instance_valid(place):
+			return false
 		var spot := point(place)
 		if spot.is_finite() and gap(spot) <= radius:
 			return true
@@ -225,6 +229,8 @@ func near(run: int, place, radius: float) -> bool:
 func press(run: int, id: String, spot, radius: float, label, vars := {}, more := {}) -> bool:
 	if run != _run or spots == null:
 		return false
+	if typeof(spot) == TYPE_OBJECT and not is_instance_valid(spot):
+		return false
 	var target = spot if (spot is Vector3 or spot is Node3D) else point(spot)
 	var did := [false]
 	var full_id := spot_prefix + id
@@ -233,6 +239,9 @@ func press(run: int, id: String, spot, radius: float, label, vars := {}, more :=
 	while not did[0]:
 		await ticked
 		if run != _run:
+			return false
+		if not did[0] and typeof(target) == TYPE_OBJECT and not is_instance_valid(target):
+			spots.drop(full_id)
 			return false
 	if run != _run:
 		return false

@@ -88,6 +88,10 @@ async function writeVolumePieces(folder, file, volume, startChunk) {
 }
 
 export async function pack(folder, options = {}) {
+  // A lean export has no originals. The stale .br cleanup below would erase the game.
+  if (existsSync(join(folder, 'pieces.js.br')) && !existsSync(join(folder, 'pieces.js')) && !existsSync(join(folder, 'index.pck'))) {
+    throw new Error('Cannot repack a lean export. Export the game again first.')
+  }
   const mobile = !!options.mobile
   const lean = !!options.lean
   const chunk = options.chunk ?? (mobile ? MOBILE_CHUNK : LARGE)
@@ -125,7 +129,8 @@ export async function pack(folder, options = {}) {
       }
       rmSync(join(folder, name))
     }
-    const cut = readdirSync(folder).filter((f) => new RegExp(`^${esc}\\.\\d+$`).test(f)).sort()
+    const cut = readdirSync(folder).filter((f) => new RegExp(`^${esc}\\.\\d+$`).test(f))
+      .sort((a, b) => Number(a.slice(name.length + 1)) - Number(b.slice(name.length + 1)))
     if (cut.length) list[name] = cut.map((f) => [f, statSync(join(folder, f)).size])
   }
 

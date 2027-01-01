@@ -579,6 +579,8 @@ func _tick_chase(dt: float, target: Dictionary) -> void:
 		_look_at = t_pos + Vector3.UP * 1.2
 		if dist <= catch_r and not is_mounted():
 			_turn_toward_point(dt, t_pos)
+			if catch_progress >= 1.0:
+				return
 			catch_progress = minf(1.0, catch_progress + dt / catch_s)
 			if catch_progress >= 1.0:
 				_caught_now = true

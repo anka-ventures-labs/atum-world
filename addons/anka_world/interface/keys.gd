@@ -892,8 +892,13 @@ func _side_has_clash_with(row: Dictionary, side: String, tok: String, ignore_ids
 	return false
 
 
-## Four keys to walk with stay four. With three, `way` would answer nothing and the player could not move at all.
-func _four(id: String) -> bool: return _defaults[id]["keys"].size() == 4
+## way() reads exactly four physical keys or four pad buttons, in order.
+func _four(id: String, side: String) -> bool:
+	return _defaults[id]["keys" if side == "key" else "pad"].size() == 4
+
+
+func _can_replace(id: String, side: String, token: String) -> bool:
+	return not _four(id, side) or token.begins_with(side + ":")
 
 
 ## Rebinds `(id, slot)` to `event` (or unbinds when `event == null`).
@@ -906,14 +911,14 @@ func rebind(id: String, slot, event: InputEvent, on_clash := "refuse") -> Dictio
 
 	if event == null:
 		var parsed_empty := _parse_slot(slot, "")
-		if parsed_empty.is_empty(): return {"ok": false, "why": "wrong_slot", "clashes": [], "swapped": []}
+		if parsed_empty.is_empty() or _four(id, parsed_empty.side): return {"ok": false, "why": "wrong_slot", "clashes": [], "swapped": []}
 		var cur_toks := _row_kbm_tokens(row) if parsed_empty.side == "key" else _row_pad_tokens(row)
 		if parsed_empty.index < 0:
 			if cur_toks.is_empty() and (parsed_empty.side == "key" or _stick_axes(row.get("stick", "")).is_empty()):
 				return {"ok": true, "clashes": [], "swapped": []}
 			_apply_side_tokens(row, parsed_empty.side, [], "")
 		else:
-			if parsed_empty.index >= cur_toks.size() or parsed_empty.side == "key" and _four(id): return {"ok": false, "why": "wrong_slot", "clashes": [], "swapped": []}
+			if parsed_empty.index >= cur_toks.size(): return {"ok": false, "why": "wrong_slot", "clashes": [], "swapped": []}
 			cur_toks.remove_at(parsed_empty.index)
 			_apply_side_tokens(row, parsed_empty.side, cur_toks, row.get("stick", "") if parsed_empty.side == "pad" else "")
 		changed.emit()
@@ -929,7 +934,7 @@ func rebind(id: String, slot, event: InputEvent, on_clash := "refuse") -> Dictio
 
 	var side: String = parsed.side
 	var idx: int = parsed.index
-	if side == "key" and idx < 0 and _four(id):
+	if _four(id, side) and (idx < 0 or idx >= 4 or not _can_replace(id, side, tok)):
 		return {"ok": false, "why": "wrong_slot", "clashes": [], "swapped": []}
 	var cur := _row_kbm_tokens(row) if side == "key" else _row_pad_tokens(row)
 	var prev_tok := ""
@@ -958,7 +963,7 @@ func rebind(id: String, slot, event: InputEvent, on_clash := "refuse") -> Dictio
 				if c.self: continue
 				var o := _find_row(c.id)
 				# Cannot swap a single axis into a stick-only binding cleanly.
-				if side == "pad" and not _row_pad_tokens(o).has(tok):
+				if not _can_replace(o.id, side, prev_tok) or (side == "pad" and not _row_pad_tokens(o).has(tok)):
 					return {"ok": false, "why": "clash", "clashes": clash_list, "swapped": []}
 				other_rows.append(o)
 			# Ensure two clashing rows don't overlap each other if both receive prev_tok.
@@ -983,7 +988,7 @@ func rebind(id: String, slot, event: InputEvent, on_clash := "refuse") -> Dictio
 					swapped.append(o.id)
 		elif on_clash == "take":
 			for c in clash_list:
-				if not c.self and side == "key" and _four(c.id):
+				if not c.self and _four(c.id, side):
 					return {"ok": false, "why": "clash", "clashes": clash_list, "swapped": []}
 			for c in clash_list:
 				if c.self:
@@ -1044,12 +1049,12 @@ func reset(id: String, slot := "") -> Dictionary:
 				if other.get("locked", false): continue
 				var real_toks := _row_kbm_tokens(other) if side == "key" else _row_pad_tokens(other)
 				var swapped_one := false
-				if prev_toks.size() == 1 and real_toks.has(tok) and not is_reserved(prev_toks[0]) and not _side_has_clash_with(other, side, prev_toks[0], [id]):
+				if prev_toks.size() == 1 and real_toks.has(tok) and _can_replace(other.id, side, prev_toks[0]) and not is_reserved(prev_toks[0]) and not _side_has_clash_with(other, side, prev_toks[0], [id]):
 					for i in real_toks.size():
 						if real_toks[i] == tok: real_toks[i] = prev_toks[0]
 					_apply_side_tokens(other, side, real_toks, other.get("stick", "") if side == "pad" else "")
 					swapped_one = true
-				if not swapped_one and side == "key" and _four(other.id):
+				if not swapped_one and _four(other.id, side):
 					_copy_defaults_side(other, side)
 				elif not swapped_one:
 					real_toks = real_toks.filter(func(t): return t != tok)
@@ -1136,8 +1141,7 @@ func restore(data: Dictionary) -> Dictionary:
 					bad = true
 					break
 				clean.append(item)
-			# Preserve 4-way key arity when the default row is a 4-way movement row.
-			if not bad and side == "key" and _defaults[id]["keys"].size() == 4 and not clean.is_empty() and clean.size() != 4:
+			if not bad and _four(id, side) and clean.filter(func(t): return t.begins_with(side + ":")).size() != 4:
 				bad = true
 			if bad:
 				dropped.append(id)
@@ -1149,7 +1153,9 @@ func restore(data: Dictionary) -> Dictionary:
 
 	# Resolve any clash introduced between saved overrides and newly added rows (or corrupted saves).
 	for side in ["key", "pad"]:
-		for row in rows:
+		var pending := rows.duplicate()
+		while not pending.is_empty():
+			var row: Dictionary = pending.pop_front()
 			if not touched.has("%s:%s" % [row.id, side]): continue
 			var toks := _row_kbm_tokens(row) if side == "key" else _row_pad_clash_tokens(row)
 			var collides := false
@@ -1166,8 +1172,12 @@ func restore(data: Dictionary) -> Dictionary:
 				if _side_has_clash_with(row, side, tok, []):
 					d_collides = true
 					break
-			if not d_collides:
+			touched.erase("%s:%s" % [row.id, side])
+			if not d_collides or _four(row.id, side):
 				_copy_defaults_side(row, side)
+				# Restoring movement can displace an earlier override. Each
+				# restart removes one saved side, so this always terminates.
+				if d_collides: pending = rows.duplicate()
 			else:
 				_apply_side_tokens(row, side, [], "")
 			if not dropped.has(row.id): dropped.append(row.id)

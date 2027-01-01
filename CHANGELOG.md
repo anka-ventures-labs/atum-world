@@ -1,5 +1,14 @@
 # Change log
 
+## Campaign, controls and web export review · 2 January 2027
+
+These fixes went into Atum World.
+
+- A repeatable reward gets a fresh token after a save, including saves from before the counter was stored. A newly current stop plays its start beat before a step that is already ready. Removing an interaction target wakes the waiting step, and a dead callback can no longer claim the nearest prompt.
+- Rebinding, resetting or loading controls keeps all four walking keys and D-pad directions usable. A guard reports a catch once per sustained hold.
+- The story walker checks the alternative that actually fired, the final blocking presentation and delayed results across saves. The checker intersects hour conditions and lets deadlines fire outside opening hours.
+- Web packs keep pieces in numerical order past 99. Repacking a lean export stops before deleting its only files. Downloads keep a complete chunk across a disconnect and stop retrying a repeated short response.
+
 ## The shader check reads `res://` · 2 January 2027
 
 - `tests/shader_names.py` and `tests/shader_pictures.py` took the `//` of `res://` for a remark. They never followed the 47 includes written that way, and with Python 3.13 they stopped with an error. Now they follow them. Eleven pictures is still the most.

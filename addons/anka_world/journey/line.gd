@@ -14,6 +14,8 @@ extends RefCounted
 ##   id, text, after?, at? (["stop/step"] or ["stop"]), when?, now?, while?, done?, secs?, priority?, action?
 
 signal step_entered(stop: Dictionary, step: Dictionary)
+## Which alternative actually matched, before results and transient actions disappear.
+signal way_matched(key: String, index: int)
 signal step_done(stop: Dictionary, step: Dictionary)
 signal step_lost(stop: Dictionary, step: Dictionary)
 signal stop_started(stop: Dictionary)
@@ -679,16 +681,18 @@ func has_finished(token: String) -> bool:
 func enqueue(kind: String, id: String, opts := {}) -> String:
 	var once := bool(opts.get("once", true))
 	var token := str(opts.get("token", ""))
-	if token == "":
-		if once:
-			token = "%s:%s" % [kind, id]
-		else:
-			token = "%s:%s#%d" % [kind, id, _queue_seq]
-			_queue_seq += 1
-	if once and _queued_tokens.has(token):
-		return ""
+	var base := token if token != "" else "%s:%s" % [kind, id]
 	if once:
-		_queued_tokens[token] = true
+		token = base
+		if _token_used(token):
+			return ""
+	else:
+		# A previous skip must never finish a new occurrence, even after loading
+		# an older save with only finished tokens and an empty queue.
+		while token == "" or _token_used(token):
+			token = "%s#%d" % [base, _queue_seq]
+			_queue_seq += 1
+	_queued_tokens[token] = true
 	var item := {
 		"kind": kind,
 		"id": id,
@@ -701,6 +705,10 @@ func enqueue(kind: String, id: String, opts := {}) -> String:
 	pending.append(item)
 	presentation_queued.emit(item.duplicate(true))
 	return token
+
+
+func _token_used(token: String) -> bool:
+	return has_queued(token) or has_finished(token) or pending.any(func(ev): return ev.token == token)
 
 
 ## Ends the front blocking presentation when `token` matches, applying its `then` results exactly once.
@@ -765,15 +773,19 @@ func _maybe_start_current() -> void:
 	stop_started.emit(cur)
 
 
-func _step_met(st: Dictionary) -> bool:
+func _matched_way(st: Dictionary) -> int:
+	var index := 0
 	if st.has("done") and st.done is Array and not st.done.is_empty():
 		if holds(st.done):
-			return true
+			return index
+		index += 1
 	if st.has("any") and st.any is Array:
 		for way in st.any:
-			if way is Array and not way.is_empty() and holds(way):
-				return true
-	return false
+			if way is Array and not way.is_empty():
+				if holds(way):
+					return index
+				index += 1
+	return -1
 
 
 func _step_lost(st: Dictionary) -> bool:
@@ -896,8 +908,10 @@ func look() -> void:
 				var st_when = st.get("when", [])
 				if st_when is Array and not st_when.is_empty() and not holds(st_when):
 					continue
-				if stop_open and _entry_open(st) and _step_met(st):
+				var way := _matched_way(st) if stop_open and _entry_open(st) else -1
+				if way >= 0:
 					done_steps[key] = true
+					way_matched.emit(key, way)
 					progressed = true
 					apply(st.get("then", []))
 					_queue_beats(s, "after", sid)
@@ -912,6 +926,9 @@ func look() -> void:
 				progressed = true
 			if blocked():
 				break
+			if is_stop_done(s.id):
+				# The next stop can already meet its last condition in this pass.
+				_maybe_start_current()
 		if blocked():
 			return
 		if run_later() > 0:
@@ -1083,6 +1100,7 @@ func snapshot() -> Dictionary:
 		"lessons_enabled": lessons_enabled,
 		"later": _later.duplicate(true),
 		"pending": pending.duplicate(true),
+		"queue_seq": _queue_seq,
 		"queued_tokens": _queued_tokens.duplicate(true),
 		"finished_tokens": _finished_tokens.duplicate(true),
 		"started_stops": _started_stops.duplicate(true),
@@ -1145,7 +1163,7 @@ func restore(from: Dictionary) -> void:
 			})
 			_later_seq = maxi(_later_seq, order + 1)
 	pending = []
-	_queue_seq = 0
+	_queue_seq = int(from.get("queue_seq", 0))
 	if from.get("pending") is Array:
 		for raw in from.pending:
 			if not raw is Dictionary or not raw.has("token"):
