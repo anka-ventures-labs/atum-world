@@ -1,5 +1,19 @@
 # Change log
 
+## Horses: getting off at a gallop, low country, big places, reins round the neck · 2 January 2027
+
+Read and looked at while merging row 15. Each was seen failing first (`tests/anka_horses.gd`, now 553 checks):
+
+- Who got off at a gallop was dragged 13 m through the air to where the horse had been. Veil reins in first, and that had been
+  left behind. Now the horse is held until the rider is down (`mount.halt`).
+- Getting off looked for walls in `ground.blocks` only. With walls of the physics world one got off inside them.
+- Below -9 m every jump ended in a reset: a height of Veil's map. Now 40 m under the last firm footing. After `put()` a
+  reset no longer goes back to the place before.
+- Every step asked every wall of the ground: 236 ms in a district of 4,000. Now only those nearby: 0.4 to 1.7 ms with the
+  horse, against 0.2 to 1.4 ms in an empty field on the same busy M2.
+- Live reins ran straight through the neck, beside the reins of the model. The test measured their two ends. Now there is one
+  pair, it follows the line of the model, and the test cuts it against the skinned hide in all gaits of four kinds.
+
 ## Signs on the line of a road · 2 January 2027
 
 Read while merging `tools/streets/furniture.py`. Each was seen failing first (`tests/street_furniture.py`):
@@ -24,6 +38,49 @@ a window that is covered or on a display that sleeps, while the game runs on. It
 waits by the clock for a screen to fade in, compares each picture with the place behind it and fails when nothing was
 added. Seen failing with the screens hidden by hand (6 of 6). All 126 drawn again on an M2 and looked at.
 Stays in the test: nothing a game runs changed.
+
+## Horses and riding · 2 January 2027
+
+Atum World gained the shared horses and riding module ([addons/anka_world/horses](addons/anka_world/horses/README.md)),
+stock CC BY 4.0 animals ([assets/horses/stock](assets/horses/stock/README.md)) and asset builder
+([tools/horses](tools/horses/README.md)) for row 15 of the backlog. A game supplies plain numbers
+(`go`, `turn`, `spur`, `walk_only`) and optional `walking/ground.gd` or 3D physics terrain; the module
+handles procedural gaits, pinned-hoof IK, coats, tack, slope grading, fence jumping and refusal, wall
+sliding, cliff/deep-water guards, optional tiring, `people/seat.gd` rider contacts with two-sided
+mount/dismount and mid-mount cancellation, live reins, hitched carts (`cart.gd`) and road companies (`troop.gd`).
+
+- Sources ported from Veil `main` commit `b904774bf96641cd735c638a4bce5ddfb75e11d7` (`animals/`,
+  `animals/make/`, `people/ride.gd`, `game/riding/`). Both Objaverse base meshes (`horse` by
+  DinoReplicas and `ox` by felipepresenza) verified `CC-BY-4.0` directly from source GLB headers and
+  recorded in `SOURCES.md` and `assets/horses/stock/CREDITS.md`.
+- Driven on the same 600-step path against Veil's original `horse.gd` across all 5 kinds (`pony`,
+  `courier`, `war`, `mule`, `ox`, 117,000 bone checks): worst horse-frame bone position difference
+  `0.000000 mm`, worst basis difference `0.000000`.
+- `tests/anka_horses.gd` (499 checks, wired into `tests/run.sh` `things`): covers all 5 kinds and `-Z`
+  facing, gait footfall orders, 3D physics ramp/wall, two unlike contexts (narrow stony pass with
+  steps, walls, 0.85 m fence, 2.2 m refusal wall and 4.25 m cliff drop; open sloping beach at gallop
+  with deep water and tiring on/off) at 20, 60 and 144 Hz, independent bone checks (worst rider
+  hip/hand/foot `0.01/0.01/0.01 mm`, worst bearing hoof slide `0.87 mm`, worst rein endpoint `0.000 mm`),
+  two-sided mount/dismount, mid-mount cancel, boxed-in dismount fallback, `audio/bank.gd` hoof hook,
+  `cart.gd` and 3-horse `troop.gd`.
+- Seven faults injected by hand and seen failing before revert: sliding bearing hooves (`23.3–177.5 mm`),
+  disabled wall collision (passed through 2.2 m wall), disabled cliff/water guard (fell off cliff),
+  6 cm rider hand offset (`60.0 mm` caught independently of `rider.pose()`), snapped mid-mount cancel
+  (`0.530 m` hip / `1.129 m` limb jump), 5 cm bit detach (`50.0 mm`), and missing `reset_feet()` after
+  teleport (`116–124 mm` rider hand error).
+- Inspected 17 rendered views in both Forward+ and Compatibility (standing, walk, trot, gallop from
+  side/front/behind, all 5 kinds, mid-mount, cart). Visual inspection caught and fixed two bugs:
+  `_process` double-stepping after `add_child` (fixed with `auto_step = false`) and sideways leg stretch
+  on small teleports (fixed with `reset_feet()` and `_last_origin` jump reset). Observed limits: stock
+  tack still includes baked resting neck reins beside live `Reins`, and stock `mule` keeps its saddle in
+  a cart.
+- Headless M2 cost (Godot 4.7.2, 8 alternating turns): close (LOD 0 + rider + reins) `0.222–0.265 ms/step`
+  quiet (`0.579–1.009 ms/step` under host load); far (LOD 2 + throttled rider) `0.119–0.157 ms/step`
+  quiet (`0.278–0.448 ms/step` under load). Added repo size: 122 KB engine, 230 KB builder, 7.13 MB stock
+  assets.
+- Stables, ownership, prices, quests, dialogue, camera and Veil-specific road/folk spawning stay in Veil.
+  Full `tools/horses/build.py` regeneration (`embreex`, `fast_simplification`), real-time motion video,
+  mobile/WebGL cost, and independent review remain unproven here.
 
 ## A person on a moving seat · 2 January 2027
 
