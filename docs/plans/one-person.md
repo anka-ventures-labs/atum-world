@@ -601,6 +601,13 @@ Godot 4.7.2, without a screen, on 2 January 2027. Small scripts outside the repo
 
 ### The made-up body
 
+Slice 1 used the library's real assembly path. `People._person` also reads `body.surfaces.body.arrays`
+and `about.textures`, so the fixture supplies a skinned mannequin and an empty texture table. Use
+`Fixture.new(size).person({"like": "guest"})` for the +Z actor, or `spawn` for the -Z root. The one
+`Part` in `book.body` supplies both body and clips. The library already uses the name `Person` for
+its material helper, so the new root is typed `People.Controller`. Its constructor takes the figure
+in slice 1. Slice 4 will also need to construct an empty root before `setup`.
+
 A's actor wants these, by name. All rest without a turn.
 
 - `Hips`, `Spine`, `Chest`, `UpperChest`, `Neck`, `NeckTwist`, `Head`.

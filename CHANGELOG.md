@@ -1,5 +1,23 @@
 # Change log
 
+## One visitor facing −Z · 2 January 2027
+
+Atum World gained `People.spawn(look)` and a two-size test mannequin with Godot humanoid bones.
+Close visitors keep the same front as their distant selves. Their +Z figure turns once under the new
+root and plays in place. `person(look)` and visitors using older libraries keep the previous behaviour.
+Sitting and boarding remain outside the new root because the actor can move itself when it leaves a seat.
+
+- Godot 4.7.2 on an M2, sizes 0.8 and 1.1, under a raised, turned parent. One visible body and one block
+  through loading, a ten-second turn and idle, hiding, eviction and return. Leaving the old turn on the
+  root gave −0.997394 for each heel-to-toe direction against forward. Allowing the figure to walk moved it
+  0.449997 m off its root. Removing knee flexion failed the walk check. The second stand-in caught
+  visitors ignoring `spawn`. All faults removed.
+- Front and side views of the mannequin at size 1.1 matched byte for byte before and after in both
+  Forward+ and Compatibility. Headless frame time for one idle visitor, 1,200 frames per run in
+  old/new/new/old order, ranged from 74–90 µs before and 82–84 µs after. No clear difference.
+- No private collection, game pin, phone measurement or in-game motion review. The game-side test
+  changes wait for the next pin as described in [the plan](docs/plans/one-person.md#slice-1-one-visitor).
+
 ## The shader check reads `res://` · 2 January 2027
 
 - `tests/shader_names.py` and `tests/shader_pictures.py` took the `//` of `res://` for a remark. They never followed the 47 includes written that way, and with Python 3.13 they stopped with an error. Now they follow them. Eleven pictures is still the most.

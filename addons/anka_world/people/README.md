@@ -85,9 +85,20 @@ Walking, sitting and vehicle mounts need their own poses.
 A skinned actor costs an extra rig, materials and animation work. Only the displayed actor plays.
 Moving away drops the group's cached textures and parts once the last detailed actor has left.
 A camera that teleports to a new group can briefly see the regular people while the new ones load.
-Standing people face −Z, close actors +Z. Check both the arrival and the return trip. The test
-`tests/anka_cast.gd` exercises missing files, cancellation, slopes, hide and show, late loads and
-removing someone during a change of outfit without the private collection.
+
+Both the standing visitor and the root returned by `book.spawn(look)` face −Z with the origin
+between the soles. Place the root directly. Its `figure` is the +Z actor under a half turn, with
+`walks` off. Set `floor_at` and call `mingle` and `snap` on that figure. The root adds one
+`Node3D` per prepared visitor. It has no clock, skeleton or collision of its own. A missing body
+or clip set gives null. Check `offers` for a complete outfit before requesting a look.
+
+Use this root for standing visitors only. Getting up or leaving a seat can move the figure
+away from its root even with `walks` off. Direct callers of `book.person(look)` still receive
+the original +Z actor. With a library that only has `person`, visitors apply the old turn.
+
+`tests/anka_cast.gd` exercises both libraries, missing files, cancellation, hide and show, late
+loads and removing someone during a change of outfit. `tests/anka_person.gd` checks facing,
+root motion and the return trip on the real actor using two invented bodies without private files.
 
 ## A place that fills and empties
 
