@@ -136,7 +136,16 @@ func bind_sand(relief, low: Color, high: Color, kind_names := []) -> void:
 
 
 ## Update sun/moon glitter path, daylight caustics, night desaturation, open-air town colour, shore sun and optional evening calm.
-func light(rig, town_tone := Vector3(0.34, 0.33, 0.30), window_glow := Vector3(0.085, 0.06, 0.04), evening_wind := 1.0, balance := Vector3.ONE, city := Vector3.ZERO, city_way := Vector2(-0.94, -0.34), dusk := Vector3.ZERO) -> void:
+## When `balance`, `city`, `city_way` or `dusk` are omitted, reads them from `rig` if present.
+func light(rig, town_tone := Vector3(0.34, 0.33, 0.30), window_glow := Vector3(0.085, 0.06, 0.04), evening_wind := 1.0, balance := Vector3.INF, city := Vector3.INF, city_way := Vector2.INF, dusk := Vector3.INF) -> void:
+	if not balance.is_finite():
+		balance = rig.balance if "balance" in rig else Vector3.ONE
+	if not city.is_finite():
+		city = rig.city_glow if "city_glow" in rig else Vector3.ZERO
+	if not city_way.is_finite():
+		city_way = rig.city_way if "city_way" in rig else Vector2(1.0, 0.0)
+	if not dusk.is_finite():
+		dusk = rig.dusk_glow if "dusk_glow" in rig else Vector3.ZERO
 	var has_moon: bool = "moon" in rig and rig.moon != null and rig.moon.visible
 	var by_moon: bool = has_moon or rig.sun_direction.y <= 0.0
 	var shines: Vector3
