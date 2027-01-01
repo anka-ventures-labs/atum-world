@@ -762,6 +762,7 @@ if part light; then
 python3 tests/store.py
 python3 tests/place.py
 python3 tests/starter.py
+python3 tests/play_tools.py
 if [ -n "$light" ]; then
   wait "$light" || { light=; cat "$work/light.log"; exit 1; }
   light=
