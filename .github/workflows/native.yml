@@ -5,8 +5,8 @@ permissions:
 jobs:
   godot:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # The parts of tests/run.sh share nothing. On one machine together they came to fourteen and a half minutes.
+    timeout-minutes: 30
+    # The parts of tests/run.sh share nothing. `things` is the longest, and brings its impact trials with it: 16 minutes on a busy MacBook Air.
     strategy:
       fail-fast: false
       matrix:
