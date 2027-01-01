@@ -128,9 +128,10 @@ with a table, and `touch.faults(true)` which words do not fit on their button in
 - **Look.** Plates, ink and accent come from `look.gd`. However much the player lets through, the words keep a contrast of 4.5 on white and on black, as `Touch.least_solid` works it out from the colours. Targets are 46 points or more, letters 12, and
   18 at 150 %. A word that is too long does without its icon, then takes two lines, then shrinks to no less than 11.
 
-**Cost.** Four nodes. Everything but the letters is one picture, so eleven buttons and a stick add 8 to 11 draw calls (OpenGL, 2D without anything else). Walking and looking draw nothing again, a press and its end draw once each. Measured
-headless on a shared laptop with twelve threads, seven rounds each, in two games: a picture in which nothing happens 2 to 12 µs, one with a thumb on the stick 9 to 102, middle 14 and 18, another state 0.24 to 2.0 ms, middle 0.3 and
-0.7, and painting for another size, colour or share of see-through 18 to 38 ms, which happens at the start, after a turn and in the settings.
+**Cost.** Four nodes. Everything but the letters is one picture, drawn in one go. In English three to five buttons and the stick add 2 or 3 draw calls. In Vietnamese, whose letters come from two font files in turn, seven buttons add 8 or 9 and a
+fight with thirteen adds 20 (OpenGL in software on Linux, 2D only). Walking and looking draw nothing again, and a press and its end draw once each. Time was measured headless on a computer with twelve threads that other builds were filling,
+in two games and four runs of seven rounds, so most of the spread is theirs: a picture in which nothing happens 2 to 86 µs, mostly 2 to 5. One with a thumb on the stick 9 to 298, mostly 11 to 18. Another state 0.2 to 3.8 ms, mostly 0.25 to
+0.9. Painting for another size, colour or share of see-through 11 to 87 ms, which happens at the start, after a turn and in the settings.
 
 **Limits.**
 
