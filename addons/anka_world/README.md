@@ -45,7 +45,7 @@ What stands, grows, moves or is met, each for itself.
 | [breaking](breaking/README.md) | Panes, crates and walls that come apart where they are hit |
 | [fighting](fighting/README.md) | Unarmed forms, freeflow strikes and counters, crowd turns and aimed throws |
 | [fronts](fronts/README.md) | Fronts and roofs for every building of a town |
-| [gestures](gestures/README.md) | What hands do beside driving, walking and sitting: a window, an arm on the sill |
+| [gestures](gestures/README.md) | What hands do beside driving, walking and sitting: a window, an arm on the sill, cup/food serving, keyed gestures and synchronized two-person gestures |
 | [handling](handling/README.md) | Doors, curtains, taps, seats and small things to pick up |
 | [horses](horses/README.md) | Procedural horses, mules and oxen, riding, rider seat contacts, reins, carts and road companions |
 | [lagoon](lagoon/README.md) | Lakes, canals and pools with sloping shores |
