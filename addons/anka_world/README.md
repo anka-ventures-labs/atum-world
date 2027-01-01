@@ -50,7 +50,7 @@ What stands, grows, moves or is met, each for itself.
 | [horses](horses/README.md) | Procedural horses, mules and oxen, riding, rider seat contacts, reins, carts and road companions |
 | [lagoon](lagoon/README.md) | Lakes, canals and pools with sloping shores |
 | [kerbside](kerbside/README.md) | Poles, wires, lamps, signs, bins and bridges beside the streets of a town, and its pavement |
-| [landscape](landscape/README.md) | Ground from a grid of heights, as far as one sees |
+| [landscape](landscape/README.md) | Ground from a grid of heights, and far fields, tree lines and villages to the horizon |
 | [outlook](outlook/README.md) | The view out of a window high up |
 | [paving](paving/README.md) | The level ground of a town: asphalt, pavers, kerbs, lawn and road paint from one table |
 | [people](people/README.md) | Skin, hair and clothes, and those who stand, sit and lie about |

@@ -155,3 +155,33 @@ Add four fields to a section in the profile index. `photo` is a simple filename 
 Set `ProfileRoad.options.photo_strength` from 0 (skip the request) to 1 (full coverage, the default). The section owns its texture and cancels any outstanding request on retirement. The existing ground sampler is reused. Account for the decoded cost, about 21.3 MiB for an RGBA8 square of 2,048 pixels with mipmaps. Only residents need textures. `look.ground.scrub` can set the existing ground shader's distance and expected scrub diameter in metres as two positive numbers. Keep both off if the mapper has no cover data.
 
 The local hairpin and streamed estuary in `tests/anka_profile_drive.gd` exercise both paths, a shift of origin, early retirement, bad data, bad metadata and the opt-out.
+
+## Fields and villages to the horizon
+
+`far_country.gd` fills the countryside beyond the mapped town or road out to the horizon in **at most 4 draw calls**: crops in warped parcels with farm tracks and water ditches (`fields.gdshader`), far villages with coloured roofs, window rows and night glow (`villages.gdshader`), far tree lines and village shelterbelts (`far_trees.gdshader`), and an eye-following horizon haze band (`horizon_rim.gdshader`). All four bind to `lighting/light_rig.gd` for shared clear and overcast aerial perspective.
+
+```gdscript
+const FarCountry := preload("res://addons/anka_world/landscape/far_country.gd")
+
+var country := FarCountry.new()
+add_child(country)
+var stats := country.setup(rig, {
+    "ground_y": 0.0,                                 # base plain elevation (metres); or pass height_fn(x, z)
+    "extent": 40000.0,                               # width of the surrounding field plane (metres)
+    "exclude": [Rect2(-1600, -1300, 3200, 2600)],    # areas kept clear of far villages and tree lines
+    "fields": {"block": [330, 250], "widths": [0.5, 6.0, 3.0]},  # border, track and water-ditch widths (0 = dry)
+    "villages": {"count": 40, "density": 0.55},      # rules and/or open-data `centres` / `records`
+    "trees": {"along_fields": 30, "spacing": 18.0},  # rules and/or open-data `lines` / `points`
+})
+# Each frame:
+country.follow(camera.global_position)
+country.set_night(1.0 - rig.day)
+```
+
+- **Open data or rules.** `villages` accepts explicit building `records` (`at`, `size`, `yaw`, `wall`, `roof_pick`), village `centres` (`at`, `radius`, `density`, `yaw`), and/or golden-angle rule clusters (`count`, `inner_radius`, `outer_radius`, `storeys`, `wall_tones`, `roof_tones`). `trees` accepts explicit `lines` (polylines for hedgerows/windbreaks), `points`, village-rim groves (`village_rim: true`) and field-border rows (`along_fields`).
+- **Sloped and elevated ground.** Pass `ground_y` for flat plains below or above sea level, or supply `height_fn: Callable(x, z) -> float` to displace the field plane (with analytic slope normals) and seat every far house and tree on rolling terrain. `follow(eye)` anchors the horizon rim from `ground_y` up to `eye.y`.
+- **Town-plan pass-through.** Set `fields.town_rect`, `fields.finish` (calls `tell_lies`), `fields.land`, `fields.drifts`, `fields.tones`, `fields.drift` and `fields.row_of` so unloaded sections of a mapped town show their real land plan while surrounding parcels begin outside `town_rect`. Leave `town_rect` unset for pure open country.
+- **Cost.** At most 4 draw calls (`fields`, `villages`, `trees`, `horizon_rim`), zero cast shadows, 4–7 samplers per shader (4 actual samplers on `fields.gdshader` and 1 on the others with `ANKA_SKY_NO_CLOUDS`), works in Forward+ and Compatibility (WebGL 2). Measured on shared Linux (Godot 4.7.2): 72 villages (18,361 houses + 3,436 trees) build in 55.7–105.3 ms one-time setup and render in 4 draw calls; `follow()` updates one node transform per frame.
+- **Limits.** Designed for views beyond ~300 m (no collision, no near doors/details, no per-tree wind sway). Villages are plain boxes with flat roofs and procedural window grids; tree crowns are 12-triangle faceted domes that read as geometric diamonds if viewed closer than ~300 m. On hilly `height_fn` terrain, set `ground_y` to the minimum hill elevation and `camera.far` to at least half `extent` (e.g. 20,000 m) so far crests do not peek above the horizon rim.
+
+Checked by `tests/anka_far_country.gd` (flat low river plain vs rolling elevated upland, exclusion rects, `height_fn` normals, outward crown winding, thousands-of-items stress, `Simple.turned()` compatibility), `tests/shader_places.py` (`anka_finite` / `anka_bounded`), and `tests/anka_far_country_views.gd` (Forward+ and Compatibility stills).

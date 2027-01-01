@@ -695,6 +695,9 @@ python3 tests/shader_pictures.py
 "${GODOT:-godot}" --headless --path . --quit-after 2400 --script tests/anka_far_land.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA FAR LAND OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_far_country.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA FAR COUNTRY OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_middle.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA MIDDLE OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi

@@ -1,5 +1,46 @@
 # Change log
 
+## Far fields, tree lines and villages to the horizon · 2 January 2027
+
+What went into Atum World (backlog row 21, second half; built from `anka-ventures-labs/novino` commit
+`6d14387a3fd987d353d53ddd926ccd06e0af8bed`, `game/place/delta.gdshader`, `village.gdshader`,
+`rim.gdshader` and `around()`/`villages()` in `ground.gd`, generalised with zero game, place or
+story names):
+
+- `addons/anka_world/landscape/far_country.gd`, `fields.gdshader`, `villages.gdshader`,
+  `far_trees.gdshader` and `horizon_rim.gdshader`: draws the far countryside beyond a mapped town
+  or road out to the horizon in **at most 4 draw calls** — warped crop parcels with configurable
+  palettes/shares, farm tracks and reflective water ditches (plus optional unloaded town-plan
+  pass-through via `paving/lies.gdshaderinc`, guarded by `anka_finite`/`anka_bounded`), far villages
+  from rules and/or open-data `centres`/`records` with configurable roof/wall palettes, facade
+  window grids and warm night glow (`set_night()`), far tree lines and village shelterbelts from
+  rules and/or open-data `lines`/`points` (`far_trees.gdshader`), and an eye-following horizon haze
+  band (`horizon_rim.gdshader`, `follow(eye)`).
+- Generalisations and fixes over the source:
+  - Replaces hardcoded `y = 0` ground/village/rim elevation with configurable `ground_y` and
+    optional `height_fn(x, z)` terrain displacement with analytic slope normals; fixes horizon rim
+    placement to span `ground_y .. eye.y` (instead of `0 .. eye.y`).
+  - Replaces hardcoded `1660 × 1300` exclusion box with arbitrary `exclude: Array[Rect2]`.
+  - Adds the missing 1-draw-call tree-line/shelterbelt layer and night window glow, and fixes
+    backwards `smoothstep` calls in `delta.gdshader` to pass `tests/shader_names.py`.
+- Verified in `tests/anka_far_country.gd` (105 checks, wired into `tests/run.sh` `country`): flat
+  low wet river plain (`ground_y = -6.5`, two exclusion rects, open-data + rule clusters/lines) vs
+  rolling elevated dry-grain upland (`ground_y = +50`, `height_fn` hills, zero water ditches),
+  outward crown mesh winding, `Simple.turned()` compatibility, 72-village stress test (18,361 houses
+  + 3,436 trees in 4 draw calls, 55.7–105.3 ms one-time build), and 4/4 hand-injected faults caught
+  before revert (`hardcoded_rim_y_zero`, `ignore_exclude_rects`, `hardcoded_house_y_zero`,
+  `flat_upland_normals`), plus `tests/circles.py`, `tests/shader_names.py`, `tests/shader_places.py`
+  and `tests/shader_pictures.py`.
+- Rendered and inspected 4 fixed countryside views (`tests/anka_far_country_views.gd`) in both
+  Forward+ (GTX 1650) and Compatibility (Mesa llvmpipe): river plain day & night (8,249 houses +
+  1,660 trees, 4 draws, 122,462 tris) and rolling upland day high & low (2,910 houses + 951 trees,
+  4 draws, 53,724 tris). Parcels, ditches, villages, night windows, tree lines and horizon haze
+  matched cleanly; at ~400 m in low view the 12-triangle tree domes read as visibly faceted low-poly
+  diamonds (documented limit for views closer than ~300 m).
+- What *Novino* can delete once switched: `game/place/delta.gdshader`, `game/place/village.gdshader`,
+  `game/place/rim.gdshader`, and `around()` / `villages()` in `game/place/ground.gd` (keeping its
+  parcel/village palette numbers in `data/surfaces.json` and town land/drift textures).
+
 ## Coastal sea mist / marine layer · 2 January 2027
 
 What went into Atum World (backlog row 21, first half; built from `minhnkn22/wanderlust` commit
