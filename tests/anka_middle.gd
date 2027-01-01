@@ -87,6 +87,13 @@ func run() -> void:
 			for off: float in [-7.2, -3.6, 0.0, 3.6, 7.2]:
 				var p := bend(k) + Vector2(-way.y, way.x) * off
 				expect(absf(absf(one.at(p.x, p.y).y) - absf(off)) < 0.15, "%s: %.1f m from the middle of four lanes at %d m is taken for %.2f" % [side, off, k, one.at(p.x, p.y).y])
+	# Streets count only where no larger road is.
+	var street := Network.new()
+	street.setup({"side": "right", "lanes": [lane(0, 0, 300, 1.5, {"kind": "unclassified"}), lane(1, 300, 0, -1.5, {"kind": "unclassified"})]})
+	expect(Middle.of(street) != null and Middle.of(street)._roads.size() == 1, "A lone street has no middle")
+	var both := Network.new()
+	both.setup({"side": "right", "lanes": [lane(0, 0, 300, 1.8, {}), lane(1, 300, 0, -1.8, {}), lane(2, 0, 300, 41.8, {"kind": "residential"})]})
+	expect(Middle.of(both)._roads.size() == 1, "A side street is taken for a through road")
 	# A yard of service lanes is no through road.
 	var yard := Network.new()
 	yard.setup({"side": "right", "lanes": [lane(0, 0, 100, 1.3, {"kind": "service"})]})

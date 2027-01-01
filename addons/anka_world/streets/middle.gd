@@ -7,6 +7,9 @@ extends RefCounted
 ## Two lanes that pass each other share one middle, half a lane to the side of both, and lanes that go the same way side by side have it in common. One of them is taken and followed from lane to lane through every junction.
 
 const AgedLook := preload("aged_road.gdshader")
+# The roads that lead through, and the streets that take their part where no such road is.
+const THROUGH := ["motorway", "trunk", "primary"]
+const STREETS := ["secondary", "tertiary", "unclassified", "residential"]
 const CELL := 24.0
 # Around a cell, what may still lie nearest to a corner in it.
 const MARGIN := 12.0
@@ -23,9 +26,10 @@ var points := PackedColorArray()
 var _roads: Array[Vector2i] = []
 
 
-static func of(net: RefCounted, kinds := ["motorway", "trunk", "primary"]) -> RefCounted:
+static func of(net: RefCounted, kinds := []) -> RefCounted:
 	var made: RefCounted = (load("res://addons/anka_world/streets/middle.gd") as GDScript).new()
-	made._read(net, kinds)
+	made._read(net, kinds if kinds else THROUGH)
+	if made.points.is_empty() and kinds.is_empty(): made._read(net, STREETS)
 	if made.points.is_empty(): return null
 	made._lay()
 	return made

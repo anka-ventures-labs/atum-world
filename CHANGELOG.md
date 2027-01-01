@@ -5,7 +5,7 @@
 Wanderlust's California drive was slow in Big Sur, its asphalt looked flat, and its towns repeated five buildings. What any place can use is here now. All of it is off until a look asks for it:
 
 - `land.farther` draws [land coarser in the distance](addons/anka_world/landscape/README.md), within a stated number of metres, twice that where large cells meet fine ones, without gaps between pieces or beside a road. An invented cliffed shore goes from 177,744 triangles to 57,909 at half a metre and 16,071 at two. `tests/anka_far_land.gd` fails when corners, rims or the height limit are left out.
-- `road_age` lays [wheel tracks, oil, repairs, cracks and worn paint](addons/anka_world/landscape/README.md#a-road-that-has-been-driven-on) on scanned asphalt, by rule. It works on a profile road and, through `streets/middle.gd`, on a road out of a network's meshes. `tests/anka_middle.gd` checks the second on a winding road, on the left and on the right.
+- `road_age` lays [wheel tracks, oil, repairs, cracks and worn paint](addons/anka_world/landscape/README.md#a-road-that-has-been-driven-on) on scanned asphalt, by rule. It works on a profile road and, through `streets/middle.gd`, on a road out of a network's meshes. A network without a main road uses its streets. `tests/anka_middle.gd` checks the second on a winding road, on the left and on the right.
 - Styles of `fronts` hold [several tones, tenants, hipped and tiled roofs, arches, boards and heights](addons/anka_world/landscape/README.md#a-town-from-a-few-styles), and `growth.yards` plants beside houses. Broken copies of the code fail `tests/anka_profile_land.gd` in nine ways.
 - `weather/wettable.gdshaderinc` is the wettable surface for shaders of one's own.
 
