@@ -253,6 +253,11 @@ func apart(styles: Dictionary, folder: String) -> void:
 		if two:
 			check(fronts._panes.shader.code.contains("#define ANKA_PANES\n") and fronts._blind.shader.code.contains("#define ANKA_BLIND\n") and not fronts._shell.shader.code.contains("#define ANKA_BLIND\n"), "panes or blind strips have the wrong program")
 			for mat in [fronts._panes, fronts._blind]: check(mat.get_shader_parameter("anka_front_lit") == 0.25, "a part of the wall is told nothing")
+		fronts.goods("res://assets/goods/shops")
+		for mat in fronts.materials():
+			var shops: bool = mat.shader.get_shader_uniform_list().any(func(one): return one.name == "anka_front_rooms")
+			check(shops == (mat == fronts._shell or mat == (fronts._panes if two else fronts._solid)), "Room textures on the wrong front")
+			check(mat.get_shader_parameter("anka_front_lit") == 0.25 and mat.get_shader_parameter("anka_front_paint") != null, "Opening shops lost the light or paint")
 		var blind := 0
 		for strip: MultiMeshInstance3D in fronts._strips:
 			for i in range(12, strip.multimesh.buffer.size(), Fronts.FIELDS):

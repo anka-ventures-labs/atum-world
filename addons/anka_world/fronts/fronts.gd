@@ -213,10 +213,12 @@ var _holes := []
 
 
 # The same shader, which leaves out what `open` was told, or for a plain front all that `carved` and `homely` ask for: a test that is never true still makes a large program slower.
-func _worded(name: String, part := "") -> Shader:
+func _worded(name: String, part := "", shops := false) -> Shader:
 	var words := "shader_type spatial;" + ("\n#define ANKA_HOLES" if breaks else "") + ("\n#define ANKA_PLAIN" if plain else "") + ("\n#define ANKA_FITTED" if fitted else "") + ("\n#define " + part if part else "")
 	var out := Shader.new()
-	out.code = FileAccess.get_file_as_string(HERE + name + ".gdshader").replace("shader_type spatial;", words).replace("#include \"", "#include \"" + HERE).replace(HERE + "res://", "res://")
+	var code := FileAccess.get_file_as_string(HERE + name + ".gdshader")
+	if shops: code = code.replace('#include "front.gdshaderinc"', '#include "rooms.gdshaderinc"\n#include "front.gdshaderinc"')
+	out.code = code.replace("shader_type spatial;", words).replace("#include \"", "#include \"" + HERE).replace(HERE + "res://", "res://")
 	return out
 
 
@@ -471,7 +473,7 @@ func goods(folder: String) -> void:
 # Whole rooms for trades that have no shelves, and what is over the heads of all. A plain look does without, and so does whoever has not brought the pictures: then somebody of the same sort stands in.
 func _rooms(folder: String) -> void:
 	var book = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("rooms.json"))) if FileAccess.file_exists(folder.path_join("rooms.json")) else null
-	if plain or book == null: return
+	if plain or OS.has_feature("web") or book == null: return
 	var paths: Array = book.layers.map(func(name): return folder.path_join(name + ".bin"))
 	var layers := Pictures.layers(paths, func(): return paths.map(func(path):
 		var image := Image.new()
@@ -492,6 +494,11 @@ func _rooms(folder: String) -> void:
 		scenes[i] = book.kinds.find(_trades[i])
 		var up: Array = UPPER.get(_trades[i], ["plain", 2])
 		uppers[i] = maxi(over.find(up[0]), 0) + 4 * int(up[1])
+	# Only the two programs that draw shop interiors need these extra samplers.
+	if _roomy.is_empty() and _solid.shader:
+		if apart: _panes.shader = _worded("cell", "ANKA_PANES", true)
+		else: _solid.shader = _worded("cell", "", true)
+		_shell.shader = _worded("shell", "", true)
 	_roomy = PackedStringArray(book.kinds)
 	tell("anka_front_rooms", layers)
 	tell("anka_front_scene", scenes)

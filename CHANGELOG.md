@@ -1,5 +1,9 @@
 # Change log
 
+## Shop windows within the browser texture limit · 1 January 2027
+
+Went into Atum World. The base front shaders stay within eleven textures. Native fronts add the room and guest arrays only to the two programs that draw shop interiors when the room pack loads. Web builds use the existing simpler trades. The shader checks passed, and `anka_fronts.gd` verified the combined and split walls, their room uniforms, light and paint on 20 houses.
+
 ## Two distant cars and the door reflection trial · 1 January 2027
 
 Went into Atum World. Repacked the two affected `plain` files with `far.rows(packed=True)` and `pack.glb`. The writer removed 29 collapsed or sub-threshold triangles on the Defender and one on the Wrangler. Every remaining triangle kept its corner positions, normals and colours. The audit passed on 110 meshes and 118 tyres. The door trial now compares nearest and fitted normals on the same reduced mesh with the original reflection, shade and face limits.
