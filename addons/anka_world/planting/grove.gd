@@ -37,6 +37,8 @@ const DEFAULTS := {
 	"rich_foliage": false,
 	# foliage_bunches: far crown clump contrast & AO (omit on low-cost tiers).
 	"foliage_bunches": false,
+	# round_crowns: volumetric depth, bunch-by-bunch angle transitions and world-space lighting on far tree panes (omit on low-cost tiers).
+	"round_crowns": false,
 	# temporal_dither: per-frame dither phase and motion-calm factor for temporal upscalers (`set_temporal()`).
 	"temporal_dither": false,
 }
@@ -133,15 +135,17 @@ func _afar() -> Shader: return _shader("far_fogged.gdshader" if profile.scene_fo
 func _shader(file: String) -> Shader:
 	var rich := bool(profile.get("rich_foliage", false))
 	var bunches := bool(profile.get("foliage_bunches", false))
+	var round_c := bool(profile.get("round_crowns", false))
 	var temporal := bool(profile.get("temporal_dither", false))
-	if not rich and not bunches and not temporal:
+	if not rich and not bunches and not round_c and not temporal:
 		return load(HERE + file)
-	var key := "%s:%s:%s:%s" % [file, rich, bunches, temporal]
+	var key := "%s:%s:%s:%s:%s" % [file, rich, bunches, round_c, temporal]
 	if _shaders.has(key):
 		return _shaders[key]
 	var defines := "shader_type spatial;" \
 		+ ("\n#define ANKA_RICH_FOLIAGE" if rich else "") \
 		+ ("\n#define ANKA_FOLIAGE_BUNCHES" if bunches else "") \
+		+ ("\n#define ANKA_ROUND_CROWNS" if round_c else "") \
 		+ ("\n#define ANKA_TEMPORAL_DITHER" if temporal else "")
 	var out := Shader.new()
 	out.code = FileAccess.get_file_as_string(HERE + file) \

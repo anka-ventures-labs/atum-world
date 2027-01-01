@@ -21,8 +21,9 @@ For plants that are known by place and kind, such as street trees. `vegetation/`
 
 Opt-in profile keys on `grove.open(folder, more)`, all `false` by default so existing shaders compile unchanged:
 
-- `"rich_foliage": true`: organic tree-to-tree green drift, night lamp leaf balance and wax specular suppression, stronger backlit leaves, close-up leaf normals/edge fade, clipped-hedge shaping and gap discard (auto-marked on kinds with `far < 0`), and weathered bark.
-- `"foliage_bunches": true`: far crown clump contrast and AO (leave `false` on low-cost tiers).
+- `"rich_foliage": true`: organic tree-to-tree green drift, night lamp leaf balance, night desaturation/backlight restraint (no neon greens under warm street lamps), wax specular suppression, stronger sunlit backlight, close-up leaf normals/edge fade, clipped-hedge shaping and gap discard (auto-marked on kinds with `far < 0`), and weathered bark.
+- `"foliage_bunches": true`: far crown clump contrast, night saturation drop and AO (leave `false` on low-cost tiers).
+- `"round_crowns": true`: volumetric depth, bunch-by-bunch transitions across the diagonal, and world-space `LIGHT_VERTEX` lighting on far tree panes (skips bunch math in `IN_SHADOW_PASS` and uses explicit `textureLod`; leave `false` on low-cost tiers).
 - `"temporal_dither": true`: per-frame dither phase and camera-speed calm factor (`grove.set_temporal(turn, Grove.calm_for_speed(speed))`) for temporal upscalers. Adds zero samplers; works in both Forward+ and Compatibility.
 
 ```gdscript

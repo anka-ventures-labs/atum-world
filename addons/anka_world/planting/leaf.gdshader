@@ -97,7 +97,7 @@ void fragment() {
 	float usual = dot(textureLod(map, vec2(0.5), 12.0).rgb, vec3(0.3, 0.6, 0.1));
 	vec3 colour = leaf.rgb * tint * mix(mix(0.72, 0.42, afar), mix(1.1, 1.08, afar), open);
 	colour *= mix(1.0, clamp(dot(leaf.rgb, vec3(0.3, 0.6, 0.1)) / max(usual, 0.004), 0.35, 1.7), 0.85 * afar);
-	colour = mix(vec3(dot(colour, vec3(0.3, 0.6, 0.1))), colour, 0.8);
+	colour = mix(vec3(dot(colour, vec3(0.3, 0.6, 0.1))), colour, 0.8 - 0.34 * min(anka_lamp_tone.r, 1.0));
 #else
 	vec3 colour = leaf.rgb * tint * mix(0.72, 1.1, open);
 #endif
@@ -150,7 +150,7 @@ void fragment() {
 		if (most > 1e-20) NORMAL = normalize(NORMAL + sign(dot(x, a)) * (across * lean.x - down * lean.y) / sqrt(most));
 	}
 #ifdef ANKA_RICH_FOLIAGE
-	BACKLIGHT = colour * through * vec3(1.1, 1.0, 0.9) * mix(2.6, 1.0, min(anka_lamp_tone.r, 1.0)) * mix(0.6, 1.5, open) * thin;
+	BACKLIGHT = colour * through * vec3(1.1, 1.0, 0.9) * mix(2.6, 0.7, min(anka_lamp_tone.r, 1.0)) * mix(0.6, 1.5, open) * thin;
 #else
 	BACKLIGHT = colour * through * mix(0.4, 1.5, open) * thin;
 #endif

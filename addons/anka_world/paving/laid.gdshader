@@ -275,7 +275,7 @@ void fragment() {
 				colour *= mix(1.0, anka_lawn_rows(scans, lay[r].x, p, l_way, mix(0.075, 0.045, l_thin), length(dFdx(p))), l_stands);
 			}
 		}
-		colour *= mix(vec3(1.0), vec3(0.62, 0.9, 1.5), anka_lamplit);
+		colour = mix(vec3(dot(colour, vec3(0.3, 0.6, 0.1))), colour, 1.0 - 0.3 * anka_lamplit) * mix(vec3(1.0), vec3(0.68, 0.9, 1.25), anka_lamplit);
 	}
 #endif
 #ifdef ANKA_PAVING_ROADS
@@ -292,7 +292,7 @@ void fragment() {
 			if (r_spill.z < 0.2) {
 				float r_size = mix(0.05, 0.34, r_spill.w * r_spill.w);
 				float r_blot = distance(fract(p / 2.3) * 2.3, 0.45 + r_spill.xy * 1.4) + (anka_patch(p, 0.19, 92u) - 0.5) * r_size * 1.3;
-				colour *= 1.0 - mix(0.25, 0.5, r_spill.x) * (1.0 - smoothstep(r_size * 0.55, r_size + max(seen, 0.02), r_blot)) * min(1.0, r_size * 2.0 / max(seen, 1.0e-4));
+				colour *= 1.0 - mix(0.15, 0.36, r_spill.x) * (1.0 - smoothstep(r_size * 0.15, r_size * 1.1 + max(seen, 0.02), r_blot)) * min(1.0, r_size * 2.0 / max(seen, 1.0e-4));
 			}
 		}
 	}

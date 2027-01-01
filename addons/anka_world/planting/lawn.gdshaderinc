@@ -122,7 +122,7 @@ void fragment() {
 	vec3 green = colour;
 #endif
 #ifdef ANKA_LAWN_LUSH
-	green *= mix(vec3(1.0), vec3(0.62, 0.9, 1.5), lamplit);
+	green = mix(vec3(dot(green, vec3(0.3, 0.6, 0.1))), green, 1.0 - 0.3 * lamplit) * mix(vec3(1.0), vec3(0.68, 0.9, 1.25), lamplit);
 	ALBEDO = green;
 	NORMAL = normalize((FRONT_FACING ? NORMAL : -NORMAL) + vec3(0.0, 1e-4, 1e-4));
 	BACKLIGHT = green * vec3(0.4, 0.45, 0.1);

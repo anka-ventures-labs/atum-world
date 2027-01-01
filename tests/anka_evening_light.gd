@@ -54,6 +54,8 @@ func _check_anchors() -> void:
 		[Novino.LAID_SHADER, "AO = anka_field(at).x;", "AO = 1.0;"],
 		[Novino.LAWN_INC, "	AO = sees;", "	AO = 1.0;"],
 		[Novino.LEAF_SHADER, "	AO_LIGHT_AFFECT = 0.15;", "	AO_LIGHT_AFFECT = 0.2;"],
+		[Novino.FAR_INC, "texture(faces, UV)", "texture(faces, spot)"],
+		[Novino.FAR_INC, "right * n.x + up * n.y + out_ * (n.z", "rc_right * n.x + up * n.y + rc_ahead * (n.z"],
 	]
 	for row in fault_cases:
 		var broken := FileAccess.get_file_as_string(row[0]).replace(row[1], row[2])
@@ -361,13 +363,17 @@ func _check_place(place_dir: String, label: String) -> void:
 	tufts.update(Vector3(0.0, 20.0, 14.0))
 	check(not tufts.visible, "%s: tufts should hide above max_eye_height" % label)
 
-	# 7. Grove rich_foliage + foliage_bunches + temporal_dither shader compilation
+	# 7. Grove rich_foliage + foliage_bunches + round_crowns + temporal_dither shader compilation
 	var grove := Grove.new()
 	root.add_child(grove)
-	grove.profile = Grove.DEFAULTS.merged({"rich_foliage": true, "foliage_bunches": true, "temporal_dither": true}, true)
-	for sh_file in ["leaf.gdshader", "far_air.gdshader", "stem.gdshader"]:
+	grove.profile = Grove.DEFAULTS.merged({"rich_foliage": true, "foliage_bunches": true, "round_crowns": true, "temporal_dither": true}, true)
+	for sh_file in ["leaf.gdshader", "far_air.gdshader", "far_fogged.gdshader", "stem.gdshader"]:
 		var s := grove._shader(sh_file)
-		check(s != null and not s.get_shader_uniform_list().is_empty(), "%s: grove %s failed to compile with rich_foliage" % [label, sh_file])
+		check(s != null and not s.get_shader_uniform_list().is_empty(), "%s: grove %s failed to compile with rich_foliage + round_crowns" % [label, sh_file])
+	# Also verify round_crowns compiles on its own (without foliage_bunches or temporal_dither)
+	grove.profile = Grove.DEFAULTS.merged({"round_crowns": true}, true)
+	var rc_only := grove._shader("far_fogged.gdshader")
+	check(rc_only != null and not rc_only.get_shader_uniform_list().is_empty() and rc_only.code.contains("#define ANKA_ROUND_CROWNS"), "%s: round_crowns standalone compile failed" % label)
 	check(Grove.calm_for_speed(0.0) == 1.0 and Grove.calm_for_speed(12.0) < 0.2, "%s: Grove.calm_for_speed out of range" % label)
 	grove.free()
 

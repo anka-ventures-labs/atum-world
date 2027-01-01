@@ -11,6 +11,7 @@ extends RefCounted
 const FRONTS_DIR := "res://addons/anka_world/fronts/"
 const PAVING_SHADER := "res://addons/anka_world/paving/laid.gdshader"
 const POOL_SHADER := "res://addons/anka_world/roadside/pool.gdshader"
+const FAR_INC := "res://addons/anka_world/planting/far.gdshaderinc"
 
 # From novino game/place/shops.gd (commit 8d5a894)
 const SHOPS_CHANGES := [
@@ -135,6 +136,17 @@ const TURF_PAVING_ANCHORS := [
 
 const POOL_ANCHOR := "MODEL_MATRIX[3].xyz, eye)); }"
 
+# Anchors checked by novino game/place/turf.gd ROUND (commit 445a1a4)
+const TURF_FAR_ROUND_ANCHORS := [
+	"varying float street;",
+	"		picture = abs(dot(own, right)) > 0.7071 ? 0.0 : 1.0;\n		if (dot(own, right) + dot(vec3(to_z.x, 0.0, to_z.z) / broad, right) < 0.0) { at.x = 1.0 - at.x; right = -right; }",
+	"		picture = 2.0;",
+	"	vec4 dice = anka_plant_dice(root);",
+	"	vec4 leaf = texture(map, UV);",
+	"texture(faces, UV)",
+	"right * n.x + up * n.y + out_ * (n.z",
+]
+
 
 static func change(code: String, pairs: Array) -> String:
 	for pair in pairs:
@@ -203,4 +215,8 @@ static func verify_anchors() -> Array[String]:
 	var pool_text := FileAccess.get_file_as_string(POOL_SHADER)
 	if not pool_text.contains(POOL_ANCHOR):
 		errors.append("pool.gdshader missing anchor: " + POOL_ANCHOR)
+	var far_text := FileAccess.get_file_as_string(FAR_INC)
+	for anchor in TURF_FAR_ROUND_ANCHORS:
+		if not far_text.contains(anchor):
+			errors.append("far.gdshaderinc missing ROUND anchor: " + anchor.left(80))
 	return errors
