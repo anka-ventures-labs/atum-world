@@ -1,0 +1,17 @@
+{
+  "meet_linh": [
+    {"who": "linh", "place": "keeper_post", "text": "dlg.meet.1", "mood": "smile", "act": "wave"},
+    {"who": "player", "place": "keeper_post", "text": "dlg.meet.2"},
+    {"who": "linh", "place": "keeper_post", "text": "dlg.meet.3", "mood": "neutral"}
+  ],
+  "wrap_lanterns": [
+    {"who": "tuan", "place": "bell_post", "text": "dlg.wrap_lanterns.1", "mood": "smile", "act": "nod"},
+    {"who": "player", "place": "bell_post", "text": "dlg.wrap_lanterns.2"},
+    {"who": "tuan", "place": "bell_post", "text": "dlg.wrap_lanterns.3", "mood": "smile"}
+  ],
+  "wrap_mooring": [
+    {"who": "tuan", "place": "bell_post", "text": "dlg.wrap_mooring.1", "mood": "smile", "act": "nod"},
+    {"who": "player", "place": "bell_post", "text": "dlg.wrap_mooring.2"},
+    {"who": "tuan", "place": "bell_post", "text": "dlg.wrap_mooring.3", "mood": "smile"}
+  ]
+}
