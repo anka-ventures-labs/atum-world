@@ -1,5 +1,17 @@
 # Change log
 
+## Walls with relief from afar, and windows that people live behind · 1 January 2027
+
+**A wall keeps its relief where its cells throw no shadow.** Past `Fronts.shade` metres, and everywhere beyond `near`, piers, ledges and balconies lay on a wall like paint. `fronts.carved(1.0)` has both shaders work out what stands out of a cell and where the sun is: the shadow under a band, a cornice, a sill or a balcony, beside a pier and in an opening, and the dark in the corner behind it. Near by only what is finer than a shadow map is drawn that way. A shadow thinner than a pixel fades and does not flicker. Worn edges are lighter, and a second word, `carved(1.0, "plaster")`, lends the waves of one scan to all walls, so that none is quite flat in a low sun.
+
+**What stands beside a strip has to be told.** A cell knows nothing of the one next door. `python3 -m tools.fronts.beside STYLES FOLDER OUT` reads the records of a town and writes how far the neighbours to the left, to the right and above stand out, six bytes for each strip that has any. Give the file to `fronts.beside` before `setup()`. It uses the fourth number of a strip's colour, which was free, and does not change the records. A file made for other records is refused with a warning.
+
+**Windows are dressed.** `fronts.homely(1.0)` hangs veils, curtains left half open, blinds with slats and shut curtains, in eight colours, and storeys above each other never have the same. If the sun reaches them, they are lit, as far as the reveal lets it. `homely(1.0, 1.0)` also has panes mirror the houses that really stand there, out of the map of heights (`environment/still.gd`), ten looks at most, and holds back the glare round the sun, which the small picture of the sky smears over whole fronts.
+
+All of this is off until a place asks, and a picture without it is as before. Both shaders have a `light()` of their own now, Lambert and GGX as the engine has them, since only there can the sun be kept out of a part of a wall without its sky.
+
+Went into Atum World: all of it. What it costs, measured in *Novino*, stands in `addons/anka_world/fronts/README.md`. `tests/beside.py` asks walls turned four ways for their neighbours, `tests/anka_fronts.gd` whether that reaches the cells and whether the wrong file is refused.
+
 ## Bars of gates, as those of fences · 1 January 2027
 
 **The leaves of a gate no longer break into dashes when the eye moves.** They have their bars twice now, as the bays of an edge do: as steel near by (`Grounds.leaf_bars()`) and as one pane (`Grounds.pane_of_leaf()`), and a bar changes from one to the other where it is 0.7 pixels wide. `Grounds.leaves()` says where the two leaves of a gate hang, each with its hinge to the left, so a gate that stands open has its bars where it had them. `bars_far.gdshader` knows a third and a fourth rail and a top that rises toward the free end (`CUSTOM1`). Posts, piers, the thick bars at both ends of a crowned leaf and the plate of its lock are steel at any distance, as are gates that slide.

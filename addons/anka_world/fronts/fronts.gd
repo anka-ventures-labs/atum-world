@@ -61,6 +61,8 @@ var _clear := ShaderMaterial.new()
 var _shell := ShaderMaterial.new()
 var _deck := ShaderMaterial.new()
 var _task := -1
+## What tools/fronts/beside.py wrote for these records, before setup(): how far the neighbours of each strip stand out before it. A wall past `shade` gets their shadow then.
+var beside := PackedByteArray()
 var _trades := PackedStringArray()
 var _more: Array[ShaderMaterial] = []
 var _loading: Dictionary
@@ -131,6 +133,7 @@ func _begin(styles: Dictionary, idx_text: String, rec_bytes: PackedByteArray, ro
 		_records = PackedFloat32Array()
 		_walls = PackedFloat32Array()
 		return false
+	_beside()
 	index.sections = index.sections.filter(func(row): return own.has_point(_middle(row)))
 	_styles = styles
 	for i in index.kinds.size():
@@ -150,6 +153,18 @@ func _begin(styles: Dictionary, idx_text: String, rec_bytes: PackedByteArray, ro
 		if defer_far: _pending_roofs = roofs
 		else: bits.add(func(): _far(roofs, bits)))
 	return true
+
+
+# The fourth number of a record's colour is free. It holds 11 bits, which is what the card keeps of it.
+func _beside() -> void:
+	if beside.is_empty(): return
+	if beside.size() < 12 or beside.slice(0, 4).get_string_from_ascii() != "ATBS" or beside.decode_u32(4) != _records.size() / FIELDS or beside.size() != 12 + beside.decode_u32(8) * 6:
+		push_warning("What stands beside the fronts was worked out for other records. Run tools/fronts/beside.py again")
+		return
+	var many := beside.decode_u32(8)
+	var at := beside.slice(12, 12 + many * 4).to_int32_array()
+	for i in many: _records[at[i] * FIELDS + 15] = beside.decode_u16(12 + many * 4 + i * 2)
+	beside = PackedByteArray()
 
 
 var _pending_roofs := PackedFloat32Array()
@@ -465,6 +480,22 @@ func weather(much: float, streaks: Texture2D, mended := -1.0) -> void:
 	tell("anka_front_weather", much)
 	tell("anka_front_mended", much if mended < 0.0 else mended)
 	tell("anka_front_streaks", streaks)
+
+
+## Relief finer than any shadow in the picture, and all relief past `shade`, where cells throw none: thin shadows under ledges and sills and beside pillars, worn edges, plaster that is not quite
+## flat. `much` 1 is a wall of good work. `uneven`: the skin in the styles whose scan lends its waves to all others.
+func carved(much: float, uneven := "") -> void:
+	tell("anka_front_carved", much)
+	var at: int = _styles.get("skins", {}).keys().find(uneven)
+	var means = _solid.get_shader_parameter("anka_front_means")
+	tell("anka_front_uneven", Vector2(means[at].w, means[at].y) if at >= 0 and means != null else Vector2(-1.0, 1.0))
+
+
+## Windows at home as people have them: veils, blinds, curtains left half open, no two storeys alike. And how far panes mirror the houses that stand there and not a street that is the same
+## everywhere, which needs the materials bound to a map of heights (environment/still.gd).
+func homely(dressed: float, mirrors := 0.0) -> void:
+	tell("anka_front_dressed", dressed)
+	tell("anka_front_mirrors", mirrors)
 
 
 ## Light on level ground outside in display units, the way to the sun, the share of rooms with a lamp on, and how far the
@@ -863,9 +894,12 @@ func cells(row: Dictionary) -> Dictionary:
 			var y := one[7]
 			var high := one[17]
 			var seed_ := one[19]
+			# What stands over the strip stands over its last storey.
+			var said := one[15]
 			for storey in int(one[14]):
 				one[7] = y + storey * high
 				one[19] = fposmod(seed_ + storey * 0.61803, 1.0)
+				one[15] = said if storey == int(one[14]) - 1 else float(int(said) & 255)
 				if one[7] > upper: tops.append_array(one)
 				else: buffer.append_array(one)
 				at += FIELDS

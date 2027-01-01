@@ -100,6 +100,20 @@ glow = Glow.new(); add_child(glow); glow.setup(fronts)   # fronts/glow.gd: lit w
 - What the years do to a wall is said once, in `architecture/wall.gdshaderinc`, for this module and for buildings of their own.
 - A `shutter` whose `room` is deeper than 7 m has a shop behind it when it is up.
 
+## Relief from afar, and homes behind glass
+
+```gdscript
+fronts.beside = FileAccess.get_file_as_bytes("res://beside.bin")   # before setup(): python3 -m tools.fronts.beside STYLES FOLDER OUT
+fronts.carved(1.0, "plaster")                                      # shadows of what stands out, worn edges, and the waves of that skin on every wall
+fronts.homely(1.0, 1.0)                                            # veils, curtains and blinds, and panes that mirror the houses that stand there
+```
+
+Both are off unless asked for. `carved` draws no shadow map: each point of a wall asks how far it lies from the edges of its own cell and how far its neighbours stand out. Shadows of things further off, of another house or a tree, come from the
+engine's shadows as ever. The mirror of houses needs the materials bound to a map of heights, and shows each house as one colour with rows of windows.
+
+Measured in *Novino* on a MacBook Air M2 by turning each off and on within one run, a window of 2560 by 1440 drawn at half its lines: relief 0.3 to 0.6 ms a picture where walls fill half of it, dressed windows and the mirror of houses
+next to nothing (0.2 ms at most, with a control of 0.3). With all lines both cost four times that.
+
 ## Walls that break
 
 `breaks = true` before `setup()` is for `streets/ruins.gd`: `open(place, size)` leaves a stretch of wall out of the picture, 64 at the most, `seen(place, size)` says what colour it had and where its windows were, and `raze(outline)` takes a whole house away. The shaders then throw
@@ -119,7 +133,8 @@ pixels away, which costs a graphics card something everywhere, so it is off. Wha
 - `Boards.fonts(folder)` wants the files as `face.part.bin`. The part named `vietnamese` is asked first, because the plain one would set letters with two marks together from pieces. Ink that would leave its row is moved or made smaller.
 - Goods, bills, mended render and the street in the panes are invented.
 - A room behind glass is one cell wide, and its lamps throw light on the street with `glow.gd` only. They have no shadow, so a wall or a hedge does not stop it. A shop behind a shutter that is up throws none. About one room in three hundred is lit without its lamp, or the other way round, as compilers round the dice differently.
-- Glass mirrors the sky, not the house across the street.
+- Glass mirrors the sky and a street that is the same everywhere, unless `homely()` is told to mirror what stands there. Trees and cars are in neither.
+- `beside` is worked out for one set of records. Made again, they want it made again too; `setup()` warns.
 - A new set of kinds or palettes needs the records made again. `setup` says so.
 
 ## Checked
@@ -127,4 +142,5 @@ pixels away, which costs a graphics card something everywhere, so it is off. Wha
 `tests/anka_boards_views.gd`, with a screen: the picture of the names made on the card and in main memory, and all of its sizes.
 `tests/fronts.py` and `tests/anka_fronts.gd`: a terrace on a slope and a turned glass block with a yard, both invented. Strips cover the walls to a thousandth, look away
 from their house, repeat byte for byte, have no window against a neighbour, every triangle of every kind shows its face at three sizes, and far sections go.
+`tests/beside.py`: piers, bands and cornices beside and over strips of walls turned four ways, and the file itself.
 `glow.gd`: `tests/anka_fronts.gd` without a screen, and `tests/anka_glow_views.gd` with one, which looks straight at 426 panes of homes, shops and houses with dark storeys, and asks whether those that are drawn lit are those with a lamp, and as bright.
