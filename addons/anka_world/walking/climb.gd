@@ -470,11 +470,19 @@ func _find_ledge(feet: Vector3, dir: Vector3, near: Dictionary, sp: PhysicsDirec
 
 	var probe_dir := -wall_normal if wall_pos.is_finite() else dir
 	var base_xz := Vector3(wall_pos.x, feet.y, wall_pos.z) if wall_pos.is_finite() else feet
-	var offsets: Array[float] = [0.22, 0.45, 0.72, 1.0] if wall_pos.is_finite() else [0.55, 0.80, 1.05, 1.30]
+	var offsets: Array = [0.22, 0.45, 0.72, 1.0] if wall_pos.is_finite() else [0.55, 0.80, 1.05, 1.30]
 	for off: float in offsets:
 		var over := base_xz + probe_dir * off
-		# Probe higher than MAX_REACH so we can distinguish "too_high" from "no_hold".
+		# Probe higher than MAX_REACH so we can distinguish "too_high" from "no_hold",
+		# AND if that hits an overhang/roof above MAX_REACH, probe again beneath it so
+		# low-headroom ledges under balconies or eaves are still found.
 		var top := Rope._ray_world(over + Vector3(0, MAX_REACH + 2.2, 0), over + Vector3(0, 0.25, 0), near, sp, wall_mask, exclude, ground)
+		if not top.is_empty() and (top.position as Vector3).y - feet.y > MAX_REACH:
+			for probe_top: float in [MAX_REACH - 0.05, REACH_UP - 0.05]:
+				var under := Rope._ray_world(over + Vector3(0, probe_top, 0), over + Vector3(0, 0.25, 0), near, sp, wall_mask, exclude, ground)
+				if not under.is_empty() and (under.normal as Vector3).y >= 0.7:
+					top = under
+					break
 		if top.is_empty(): continue
 		var tn: Vector3 = top.normal
 		if tn.y < 0.7:
@@ -552,9 +560,11 @@ func _find_climb_down(feet: Vector3, dir: Vector3, near: Dictionary, sp: Physics
 			out = Vector3((face.normal as Vector3).x, 0.0, (face.normal as Vector3).z).normalized()
 			edge_pt = Vector3((face.position as Vector3).x, feet.y, (face.position as Vector3).z)
 			if face.get("source") == "block": blk = face.block
-		# Make sure there is room to hang in front of the edge.
-		var hang_check := edge_pt + out * _standoff() - Vector3(0, _hang_drop() + 0.5, 0)
-		if not Rope._room_clear(hang_check, 1.2, near, sp, wall_mask, exclude):
+		# Make sure there is room to hang in front of the edge without probing below the floor.
+		var hang_y := maxf(floor_y + 0.06, edge_pt.y - _hang_drop())
+		var hang_h := clampf(edge_pt.y - hang_y, 0.7, 1.35)
+		var hang_check := Vector3(edge_pt.x, hang_y, edge_pt.z) + out * _standoff()
+		if not Rope._room_clear(hang_check, hang_h, near, sp, wall_mask, exclude):
 			best_reason = "no_room"
 			continue
 		var span := _measure_ledge_span(edge_pt, out, blk, near, sp)
@@ -1187,10 +1197,14 @@ func _pose_ladder(out: Vector3, right: Vector3) -> void:
 		return
 
 	# Choose integer rung offset between feet and hands that fits this body size and rung spacing.
-	var desired_span := _hip_h + _shoulder_above_hip + 0.08 * _body_scale
+	# Diagonal climbing spans (hand_rungs + 1) rungs between the lowest foot and the highest hand.
+	var standoff := _standoff()
+	var max_leg_dy := sqrt(maxf(0.04, (_leg_reach * 0.88) * (_leg_reach * 0.88) - standoff * standoff * 0.5))
+	var max_arm_dy := sqrt(maxf(0.04, (_arm_reach * 0.86) * (_arm_reach * 0.86) - standoff * standoff))
+	var max_total_span := max_leg_dy + _shoulder_above_hip + max_arm_dy - _ankle_h - 0.04
+	var desired_span := _hip_h + _shoulder_above_hip + 0.04 * _body_scale
 	var hand_rungs := maxi(2, roundi(desired_span / spacing))
-	# Ensure hand-to-foot vertical span never exceeds combined comfortable arm + torso + leg reach.
-	while hand_rungs > 2 and float(hand_rungs) * spacing > _leg_reach * 0.85 + _shoulder_above_hip + _arm_reach * 0.65:
+	while hand_rungs > 1 and float(hand_rungs + 1) * spacing > max_total_span:
 		hand_rungs -= 1
 
 	var u := high / spacing
@@ -1245,13 +1259,10 @@ func _pose_ladder(out: Vector3, right: Vector3) -> void:
 	# and highest hand inside arm reach for any rung spacing or body size.
 	var low_foot_y := minf(_pose_lf.y, _pose_rf.y)
 	var high_hand_y := maxf(_pose_lh.y, _pose_rh.y)
-	var standoff := _standoff()
-	var max_leg_dy := sqrt(maxf(0.04, (_leg_reach * 0.88) * (_leg_reach * 0.88) - standoff * standoff * 0.5))
-	var max_arm_dy := sqrt(maxf(0.04, (_arm_reach * 0.86) * (_arm_reach * 0.86) - standoff * standoff))
 	var hip_lo := high_hand_y - _shoulder_above_hip - max_arm_dy
 	var hip_hi := low_foot_y + max_leg_dy
 	var mean_foot_y := 0.5 * (_pose_lf.y + _pose_rf.y)
-	var desired_hip_y := mean_foot_y + _hip_h * 0.82
+	var desired_hip_y := mean_foot_y + _hip_h * 0.78
 	var hip_y := clampf(desired_hip_y, minf(hip_lo, hip_hi), maxf(hip_lo, hip_hi))
 	var ladder_at_hip := _vertical_point(bot, out, lean_m, clampf(hip_y - bot.y, 0.0, height_m))
 	_pose_hip = Vector3(ladder_at_hip.x, hip_y, ladder_at_hip.z) + out * standoff
@@ -1336,15 +1347,16 @@ func _pose_rope(out: Vector3, right: Vector3) -> void:
 		_pose_lean = 0.14 + 0.38 * sin(PI * u)
 		return
 
-	# Palms sit directly ON the rope curve (offset 0 along normal so bone/palm matches rope to < 2 mm).
+	# Palms sit directly ON the rope curve; leaving finger direction zero lets Wrists.place()
+	# align the hand neutrally along the forearm so Wrists.limit() keeps < 2 mm contact.
 	_pose_lh = p_l
 	_pose_rh = p_r
-	var lp := (right * 0.92 - out * 0.39).normalized()
-	var rp := (-right * 0.92 - out * 0.39).normalized()
-	_pose_l_palm = [lp, tang.cross(lp).normalized()]
-	_pose_r_palm = [rp, rp.cross(tang).normalized()]
-	var standoff := _standoff() * 0.92
-	_pose_hip = p_mid + out * standoff - tang * (_shoulder_above_hip + 0.12 * _body_scale)
+	var lp := (right * 0.70 - out * 0.71).normalized()
+	var rp := (-right * 0.70 - out * 0.71).normalized()
+	_pose_l_palm = [lp, Vector3.ZERO]
+	_pose_r_palm = [rp, Vector3.ZERO]
+	var standoff := _standoff() * 0.85
+	_pose_hip = p_mid + out * standoff - tang * (_shoulder_above_hip + 0.10 * _body_scale)
 	var foot_drop := minf(_leg_reach * 0.78, _hip_h * 0.82)
 	var foot_center := p_mid - tang * (_shoulder_above_hip + 0.12 * _body_scale + foot_drop)
 	_pose_lf = foot_center - right * 0.05 + out * 0.06

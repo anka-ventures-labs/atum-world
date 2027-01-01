@@ -652,41 +652,42 @@ func archer_pose(person: Node3D, feet_pos: Vector3, aim_dir: Vector3, weight := 
 	var aim_yaw := atan2(-flat_dir.x, -flat_dir.z)
 	var right_aim := flat_dir.cross(Vector3.UP).normalized()
 
-	# Progressive archery stance: turns sideways as draw increases so both arms stay in comfortable reach.
+	# Progressive right-handed archery stance: turns clockwise (-Y) as draw increases so the
+	# left (bow) shoulder leads toward the target and the right (draw) shoulder pulls back
+	# with shoulders aligned along the draw line (zero spine twist, clear of chest and head).
 	var d := clampf(draw, 0.0, 1.0)
-	var stance_turn := lerpf(0.38, 1.05, d) if not is_crossbow else 0.42
+	var stance_turn := -lerpf(0.45, 1.25, d) if not is_crossbow else -0.35
 	var body_basis := Basis(Vector3.UP, aim_yaw + stance_turn)
 	var hip := feet_pos + Vector3(0.0, _hip_h, 0.0)
-	# Left shoulder (bow side) leads toward target; right shoulder (draw side) is back.
+	# Left shoulder (-X in -Z body frame) leads toward target; right shoulder (+X) is back.
 	var left_sh := hip + Vector3(0.0, _shoulder_above_hip, 0.0) + body_basis * Vector3(-_shoulder_half_w, 0.0, 0.0)
 	var right_sh := hip + Vector3(0.0, _shoulder_above_hip, 0.0) + body_basis * Vector3(_shoulder_half_w, 0.0, 0.0)
 
-	# Keep the bow/string plane slightly on the chest-front side of the aim line so the string never clips the torso.
+	# Keep the bow/string plane cleanly in front of the turned chest (+right_aim side) so the string
+	# and arrow never clip the chest or head at any draw fraction.
 	var bow_ext := lerpf(_arm_reach * 0.62, _arm_reach * 0.88, d)
-	var side_clear := right_aim * (0.045 * _body_scale)
+	var side_clear := right_aim * (0.16 * _body_scale)
 	var bow_grip := left_sh + dir * bow_ext + side_clear
 
-	# Scale draw length naturally to the archer's arm span so shorter figures don't pull behind their shoulder.
+	# Scale draw length to the archer's arm span so the draw hand anchors cleanly in front of
+	# the right shoulder/cheek without collapsing the elbow or clipping the head.
 	var sh_to_grip := (bow_grip - right_sh).dot(dir)
-	var max_body_draw := maxf(float(_bow_cfg.brace_height) + 0.12, sh_to_grip - 0.14 * _body_scale)
+	var max_body_draw := maxf(float(_bow_cfg.brace_height) + 0.14, sh_to_grip - 0.24 * _body_scale)
 	_effective_draw_len = minf(float(_bow_cfg.draw_length), max_body_draw)
 
-	update_rig(bow_grip, dir, Vector3.UP, 0.0 if is_crossbow else 0.08)
+	update_rig(bow_grip, dir, Vector3.UP, 0.0 if is_crossbow else 0.06)
 
 	var draw_palm := nock_world()
 	if state == IDLE or state == LOOSING:
-		draw_palm = right_sh + dir * (0.18 * _body_scale) + right_aim * (0.08 * _body_scale) + Vector3(0, -0.10 * _body_scale, 0)
+		draw_palm = right_sh + dir * (0.24 * _body_scale) + right_aim * (0.10 * _body_scale) + Vector3(0, -0.10 * _body_scale, 0)
 	elif state == NOCKING:
-		var rest_hand := right_sh + dir * (0.16 * _body_scale) + right_aim * (0.10 * _body_scale) + Vector3(0, -0.14 * _body_scale, 0)
+		var rest_hand := right_sh + dir * (0.22 * _body_scale) + right_aim * (0.10 * _body_scale) + Vector3(0, -0.14 * _body_scale, 0)
 		draw_palm = rest_hand.lerp(nock_world(), smoothstep(0.0, 1.0, _phase))
 
-	# Palm orientations in world space:
-	# Left (bow) hand pushes forward against the riser, thumb up.
-	var l_palm := (right_aim * 0.78 + dir * 0.62).normalized()
-	var l_fingers := Vector3.UP.cross(l_palm).normalized()
-	# Right (draw) hand pulls the string with palm facing inward toward the cheek/left, fingers wrapping string.
-	var r_palm := (-right_aim * 0.92 + dir * 0.39).normalized()
-	var r_fingers := r_palm.cross(Vector3.UP).normalized()
+	# Zero-strain palm orientations: leaving finger direction zero aligns the hand along the forearm
+	# so Wrists.limit() keeps both bow grip and string nock contact within millimetres.
+	var l_palm := right_aim
+	var r_palm := -right_aim
 
 	var stance_w := 0.20 * _body_scale
 	var lf := feet_pos + flat_dir * stance_w - right_aim * (0.06 * _body_scale) + Vector3(0, _ankle_h, 0)
@@ -698,18 +699,18 @@ func archer_pose(person: Node3D, feet_pos: Vector3, aim_dir: Vector3, weight := 
 		"ahead": aim_yaw,
 		"slope": Basis.IDENTITY,
 		"turn": stance_turn,
-		"lean": 0.04,
-		"twist": -stance_turn * 0.22,
+		"lean": 0.0,
+		"twist": 0.0,
 		"nod": -pitch * 0.75,
 		"w": clampf(weight, 0.0, 1.0),
 		"L": bow_grip,
 		"R": draw_palm,
 		"grips": [bow_grip, draw_palm],
-		"palms": [[l_palm, l_fingers], [r_palm, r_fingers]],
+		"palms": [[l_palm, Vector3.ZERO], [r_palm, Vector3.ZERO]],
 		"lf": lf,
 		"rf": rf,
-		"le": Vector3(0.50, -0.60, -0.50),
-		"re": Vector3(-0.85, 0.15, -0.65),
+		"le": Vector3(0.45, -0.85, -0.25),
+		"re": Vector3(-0.92, 0.25, -0.25),
 		"lk": Vector3(0.18, 0.1, 1.0),
 		"rk": Vector3(-0.18, 0.1, 1.0),
 		"fist": 0.85,

@@ -476,7 +476,9 @@ func verify_clear(near_blocks: Dictionary = {}, space: PhysicsDirectSpaceState3D
 static func find_anchor(feet: Vector3, forward_dir: Vector3, ground: Object = null,
 		space: PhysicsDirectSpaceState3D = null, opts := {}) -> Dictionary:
 	var mask: int = int(opts.get("mask", 1))
-	var exclude: Array[RID] = opts.get("exclude", [])
+	var exclude: Array[RID] = []
+	for r in opts.get("exclude", []):
+		exclude.append(r)
 	var max_len: float = float(opts.get("max_length", MAX_LENGTH))
 	var min_h: float = float(opts.get("min_height", MIN_HEIGHT))
 	var near_blocks: Dictionary = opts.get("near_blocks", _gather_blocks(ground, feet, max_len + 6.0))
