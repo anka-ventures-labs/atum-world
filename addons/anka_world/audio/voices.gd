@@ -117,6 +117,7 @@ func _finish_acoustic(name: String, player: Node, at: Vector3, base_level: float
 
 func _start(stream: AudioStreamWAV, volume: float, at, bus: StringName, vary: float, from: float) -> Node:
 	var player := _free(_placed if at != null else _near)
+	if at != null and acoustics != null: acoustics.untrack(player) # it may still stand behind the wall of its last sound
 	player.stream = stream
 	player.volume_db = volume
 	player.pitch_scale = 1.0 + randf_range(-vary, vary)

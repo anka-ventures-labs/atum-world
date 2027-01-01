@@ -254,6 +254,7 @@ func _run() -> void:
 	cam.make_current()
 
 	_test_off_by_default(bank)
+	_test_taken_over(bank)
 	_test_setting_a_stone_lane(bank)
 	_test_setting_b_open_dock(bank)
 	await _test_offline_mixes(bank, cam)
@@ -287,6 +288,25 @@ func _test_off_by_default(bank: Bank) -> void:
 
 
 # ---------------------------- 1. Setting A: Tight stone lane, arch, far thunder
+
+# A player that is taken over by another sound must not go on with the wall of the last one.
+func _test_taken_over(bank: Bank) -> void:
+	var voices := Voices.new()
+	root.add_child(voices)
+	voices.setup(bank, 1)
+	voices.acoustics = Acoustics.new()
+	voices.acoustics.ray = func(_from: Vector3, _to: Vector3) -> bool: return false
+	voices.acoustics.sync(0.016, Vector3.ZERO)
+	var behind: AudioStreamPlayer3D = voices.play("bell", 80.0, Vector3(0, 0, -10))
+	check(voices.acoustics.occlusion_of(behind) > 0.9, "a bell behind a wall is muffled")
+	var open: AudioStreamPlayer3D = voices.play("bell", 80.0, Vector3(0, 0, -10), &"Master", 0.0, 0.0, {"occlude": false})
+	check(open == behind, "the only player is taken over")
+	var was := open.volume_db
+	for i in 30: voices.acoustics.sync(0.016, Vector3.ZERO)
+	check(open.bus == &"Master" and is_equal_approx(open.volume_db, was), "the next sound is free of the wall: bus %s, %.1f dB, was %.1f" % [open.bus, open.volume_db, was])
+	voices.acoustics.dispose()
+	voices.free()
+
 
 func _test_setting_a_stone_lane(bank: Bank) -> void:
 	var rays := [0]

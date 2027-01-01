@@ -91,6 +91,8 @@ voices.acoustics = acoustics
 acoustics.sync(dt, ear_position)
 ```
 
+A world that shifts its origin (`onward/road.gd`) calls `acoustics.carry_over(by)` once, beside `voices.carry_over(by)`. A sound still on its way then arrives from the right place.
+
 ### What it does
 
 - **Propagation delay:** One-shots farther than `delay_min_distance` (default 25 m) wait `distance / speed_of_sound(temperature_c, humidity)` before starting; closer sounds start immediately. Continuous `Bed`s and looping clips never queue a propagation delay and never adjust `pitch_scale` or seek when the listener moves, so long sounds do not drift.

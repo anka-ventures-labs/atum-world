@@ -60,6 +60,8 @@ Stays in *Veil* and *Novino*: their own relationship rule tables, localized dial
 
 Checked in `tests/anka_acoustics.gd` (102 checks, wired into `tests/run.sh`) on invented data in two unlike settings (a tight stone lane with an arch, side rooms, open field and far thunderclap; an open dock with timber sheds, courtyard quay, continuous ship's horn and moving listener) at 20, 60 and 144 Hz, with real offline mixes captured through `AudioEffectCapture` verifying RMS/peak levels and Goertzel 5400/260 Hz spectra, all 18 hand-injected faults caught, and 32-voice tick cost measured at median 0.41–0.67 ms / mean 0.43–0.94 ms / p95 0.63–2.23 ms at 60 Hz on the shared host. **Nobody has listened to it yet** — subjective tuning by ear remains to be judged. Steam Audio Godot bindings (Apache-2.0 SDK + MIT wrappers) and `spatial-audio-extended` (MIT) were evaluated and left out in `addons/anka_world/audio/README.md`.
 
+Read through at the merge, and one fault mended, seen failing first (now 105 checks): a player taken over by a sound that asks for no walls kept the muffling of the sound before it. Nobody has listened to any of it yet.
+
 Stays in *Veil*: its `cues.json` cue table, speech/barks/subtitles, watch beats, `town.gd` schedules/crowd/lamps/music moods and `world.indoors()` / `world.surface_at()` callbacks. Once switched, *Veil* can delete its duplicate delay queue (`_later`, `SPEED`), `behind_wall()` + `Blocked`/`BlockedVoices` buses, `_listen_to_walls()` + `ROOMS` + `Air` reverb loop, `stunned` tracking and `_evict_unused_streams()` from `sound/sound.gd`.
 
 ## Gamepad, mouse and rebinding in `interface/keys.gd` · 2 January 2027
