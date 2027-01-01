@@ -43,6 +43,10 @@ const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.
   // Any other path does with null what Godot does: the file is emptied, and stays.
   write('user/save', null)
   assert.equal(files['user/save'].contents.length, 0)
+  // A disk-backed shelf object (shelf.js) mounts through atumMount instead of writing bytes into MEMFS.
+  let mounted = null
+  write('index.pck', { atumMount(fsArg, p) { mounted = [fsArg === FS, p] } })
+  assert.deepEqual(mounted, [true, 'index.pck'])
   assert.equal(own(own(godot, ['a']), ['a']), own(godot, ['a']), 'turned twice')
   assert.equal(own(own(`before;${godot};after`, ['a']), ['b'], /x/), own(`before;${godot};after`, ['b'], /x/), 'other files did not count')
   assert.ok(owned(own(godot, ['a'])) && !owned(godot))
@@ -88,6 +92,46 @@ const read = (name) => readFileSync(new URL('../tools/play/web/' + name, import.
     }
   }
   assert.ok(rays > 1000)
+  // Veil visibility.test.mjs edge cases: camera crossing wall, cube seams, frustum batch visibility, and phone 256-bin mode.
+  assert.equal(town.update(0, 2, 0, true), '-1')
+  assert.equal(town.update(0, 2, 20, true), '1,-2')
+  for (const sign of [-1, 1]) {
+    const edge = [sign * 10, 0, sign * 10, 3, 6, 3]
+    const a = sign * 27, b = sign * 28
+    const corner = [Math.min(a, b), 0, Math.min(a, b), Math.max(a, b), 5, Math.max(a, b)]
+    assert.equal(create([edge], [corner]).update(0, 2, 0, true), '-1')
+    assert.equal(create([[...edge.slice(0, 5), .01]], [corner]).update(0, 2, 0, true), '')
+  }
+  const row = create([], [[-3, 0, 10, -2, 2, 11], [2, 0, 10, 3, 2, 11], [-1, 0, 10, 1, 2, 11]])
+  assert.equal(row.update(0, 2, 0, true, '[1,0,0,0]'), '-2')
+  assert.equal(row.update(0, 2, 0, true, '[-1,0,0,0]'), '-1,2')
+  assert.equal(row.update(0, 2, 0, false), '1')
+  // Desktop defaults to 512 bins; phone mode (window.atumMobile or { mobile: true }) uses 256 bins and Float32Array while staying conservative.
+  assert.equal(town.width, 512)
+  const mobWin = { atumMobile: true }
+  runInNewContext(read('horizon.js'), { window: mobWin })
+  const mobGrid = mobWin.atumHorizon.create(JSON.stringify([walls.flat(), boxes.flat()]))
+  assert.equal(mobGrid.width, 256)
+  const optGrid = window.atumHorizon.create(JSON.stringify([[wall].flat(), [house].flat()]), { mobile: true })
+  assert.equal(optGrid.width, 256)
+  assert.equal(optGrid.update(0, 2, 0, true), '-1')
+  // Check conservative oracle in 256-bin phone mode too.
+  const mobHidden = new Set()
+  let mobRays = 0
+  state = 456
+  for (let step = 0; step < 24; step++) {
+    const x = next() * 70 - 35, y = 1 + next() * 5, z = next() * 70 - 35
+    for (const id of mobGrid.update(x, y, z, true).split(',').filter(Boolean).map(Number)) id < 0 ? mobHidden.add(-id - 1) : mobHidden.delete(id - 1)
+    for (const index of mobHidden) for (let point = 0; point < 9; point++) {
+      const b = boxes[index], [dx, dy, dz] = [x, y, z].map((eye, k) => (point === 8 ? (b[k] + b[k + 3]) / 2 : b[point & 1 << k ? k + 3 : k]) - eye)
+      assert.ok(walls.some(([cx, low, cz, w, high, d]) => {
+        const t = (cx - x) / dx, u = (cz - z) / dz
+        return (t > 0 && t < 1 && Math.abs(z + dz * t - cz) < d && y + dy * t > low && y + dy * t < high) || (u > 0 && u < 1 && Math.abs(x + dx * u - cx) < w && y + dy * u > low && y + dy * u < high)
+      }), 'phone 256-bin mode hid something in plain sight')
+      mobRays++
+    }
+  }
+  assert.ok(mobRays > 500)
 }
 {
   // A card whose frames take as long as what is drawn: shapes 4 ms, bones 1, sun 2, the picture 7.

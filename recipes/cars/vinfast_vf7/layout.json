@@ -1,0 +1,18 @@
+{
+  "gear": {
+    "track": 1.604, "section_mm": 245, "aspect": 45, "rim_inches": 20, "rim_width": 0.2032,
+    "axle_height": 0.358, "arch_radius": 0.44
+  },
+  "front_overhang": 0.84, "sill": 0.23, "belt": 1.105, "steer": 0.73,
+  "sections": [
+    [-2.26, 0.80, 0.79], [-2.12, 0.88, 0.85], [-1.36, 1.08, 0.83],
+    [-1.016, 1.10, 0.79], [-0.44, 1.487, 0.64], [0.04, 1.555, 0.605],
+    [0.7, 1.563, 0.56], [1.54, 1.517, 0.51], [1.87, 1.435, 0.56],
+    [2.11, 1.15, 0.62], [2.23, 1.056, 0.65], [2.285, 0.593, 0.73]
+  ],
+  "evidence": {
+    "gear": "Published wheelbase, width and 245/45 R20 tyre. Track and loaded radius estimated from measured/points.json hubs. Rim width and arch radius estimated.",
+    "steer": "0.73 rad inside wheel for 0.62 rad of game steering input, rounded up. Covers traffic, manual driving and the Hanoi route follower.",
+    "sections": "Reduced profile estimated from g7, measured/lines3.json, the screen, roof and rear glass fits. Ends constrained to published length. Excludes the aerial and mirrors."
+  }
+}

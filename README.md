@@ -22,6 +22,15 @@ Each folder of `addons/anka_world` is a module. [Its page](addons/anka_world/REA
 - `lab/frame.gd` records camera pose, image size, display luma percentiles and clipping. Use the same camera, scale, exposure and time when comparing versions. Display codes cannot establish physical illumination or visual quality.
 - `lab/flashes.gd` finds spots that light up for one moment, from a row of pictures of an eye that stands still while wind and leaves go on.
 
+## Local queries and player actions
+
+Use [spatial](addons/anka_world/spatial/README.md) for nearby points, footprints,
+spawn checks and interaction rays. [Audio](addons/anka_world/audio/README.md)
+can defer ambient loops and evict unused takes. Feed sightings to
+[stealth](addons/anka_world/stealth/README.md), rest offers to
+[journey](addons/anka_world/journey/README.md) and personal history to
+[regard](addons/anka_world/regard/README.md). Each works independently.
+
 ## Contributing from a game
 
 1. Start with a playable case. Keep inputs, regional assets, story, tuning and game-specific adapters in the game.
@@ -105,6 +114,7 @@ diffraction or measured reverberation are modelled.
 [Streets](addons/anka_world/streets/README.md) shows a town that [tools/streets](tools/streets/README.md) made from OpenStreetMap: roads with kerbs, paint and
 crossings, buildings in their outlines, ground for a walker, and lanes with traffic that gives way, on either side of the road. The consumer supplies the box, regional
 rules, measured widths and heights, finishes and house fronts.
+With `Strollers.avoid_furniture`, people on foot turn aside for the trunks, posts and stalls placed by `Footing.furnish()`.
 
 ## Architectural openings
 

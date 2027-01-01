@@ -103,14 +103,29 @@ _gl=LineString((lambda q:q[np.cumsum(np.r_[0,np.linalg.norm(np.diff(q,axis=0),ax
 _op=lambda q:shapely.distance(shapely.union_all(_ln),shapely.points(q))<2e-4
 _bk=rect(crl[-1,0],-1,9,2)
 for _p,_c2 in((_rp.intersection(_bk),.016),(_rp.difference(_bk).intersection(_lo),.012),(_rp.difference(_bk).intersection(_hi).difference(_lo),.010),(_rp.difference(_bk).difference(_hi),.010)): add('paint.rail',tent,A,_p,gap=0,open=_op,inset=ridge,cell=_c2)
-frit=lambda p,w:p.difference(p.buffer(-w).union(rect(p.bounds[0]+w,vt-.3,p.bounds[2]-w,vt+.1)))
-for n,p,w in (('ws',ws,.045),('roof',roof,.03),('hatch',hg,.045)):
-    q=p.buffer(-.0015); inn=big(U([p,rect(p.bounds[0],vt-1e-4,p.bounds[2],vt+w*2)]).buffer(-w,join_style='round').intersection(p)); inn=rnd(inn,0); add('glass.'+n,tent,A,inn,gap=0,flange=False); add('black.frit'+n,tent,A,p.difference(inn.buffer(1e-6)),cell=.012)
-gl=U([g1,gfix,gpost,g2,g3,g4]).buffer(.0008).buffer(-.0008)
+# The narrow ceramic borders turn under the glass. Back the meeting
+# edges with black urethane. Leave the symmetry edge clear.
 from shapely import affinity as aff
+bonds = []
+for n, p, w in (('ws', ws, .045), ('roof', roof, .03), ('hatch', hg, .045)):
+    inn = big(U([p, rect(p.bounds[0], vt-1e-4, p.bounds[2], vt+w*2)]).buffer(-w).intersection(p))
+    add('glass.' + n, tent, A, inn, gap=0, flange=False)
+    add('black.frit' + n, tent, A, p.difference(inn.buffer(1e-6)), cell=.012)
+    core = U([inn, aff.scale(inn, 1, -1, origin=(0, vt))]).buffer(-.009 if n == 'ws' else -.006)
+    bonds.append(p.buffer(.006).difference(core))
+add('black.bond', tent, A, U(bonds).intersection(full(A)), gap=0, inset=.0016,
+    flange=False, cell=.02, step=.009)
+gl=U([g1,gfix,gpost,g2,g3,g4]).buffer(.0008).buffer(-.0008)
 seal=big(U([aff.translate(gl,0,k*.0035) for k in range(1,5)]).intersection(sideg.buffer(-.004)).difference(gl).buffer(-.0004).buffer(.0004))          # the dark rubber channel the glass runs up into
 add('trim.dlo',tent,A,big(sideg.buffer(0).difference(U([gl,seal]).buffer(.0006).buffer(-.0006))),inset=-.0015,radius=.0025,cell=.010,depth=.012); add('black.seal',tent,A,seal,inset=.005,gap=0,flange=False,cell=.012)
 for n,g,m in (('gfront',g1,'glass'),('gfix',gfix,'tint'),('gpost',gpost,'black'),('bpillar',g2,'black'),('grear',g3,'tint'),('gquart',g4,'tint')): add(m+'.'+n,tent,A,g.intersection(sideg),gap=.0012,inset=.004,radius=.001,depth=.008)
+# The fixed channels along the roof rail, B pillar and quarter lights.
+# Leave the sill above the moving door clear when the door opens.
+rail_edge = sideg.boundary.intersection(rect(0, .12, ut, vt))
+channels = U([rail_edge.buffer(.014), seal.buffer(.007),
+              *(p.boundary.buffer(.008) for p in (g2, g3, g4))])
+add('black.channel', tent, A, channels.intersection(full(A)), gap=0, inset=.012,
+    flange=False, cell=.025, step=.010)
 uh,vh=H.pu[-1],H.pv[-1]; add('paint.hood',hood,H,rect(0,0,uh,vh))
 # dark lining behind every gap
 add('black.linera',band,B,rect(0,.0,ub,vb).difference(U([Polygon(arf).buffer(.0),Polygon(arr).buffer(.0),bump.intersection(rect(0,0,.7,.21)),hole.buffer(.01),shrink(tail,.004,ub),lampo.buffer(-.004),plate_,rect(.40,.62,.85,1),bar.buffer(.0),head.buffer(.01)])).buffer(-.001),gap=0,inset=.024,flange=False,cell=.03)

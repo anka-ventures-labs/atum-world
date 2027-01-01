@@ -55,10 +55,37 @@ func _initialize() -> void:
 	run.call_deferred()
 
 
+func idle(bank: Bank) -> void:
+	var source := AudioStreamPlayer3D.new()
+	root.add_child(source)
+	var bed := Bed.new(bank, "bed", source, true)
+	bed.set_level(-100.0, 1.0)
+	bed.set_level(62.0, 1.0, 7.0, 1.0, true)
+	check(not bank.has_loaded("bed") and source.stream == null, "silent and muted beds stay cold")
+	bed.set_level(62.0, 1.0)
+	var live := source.stream.get_instance_id()
+	check(source.playing and bank.has_loaded("bed"), "first audible frame")
+	var bytes := bank.stream("pass").data
+	bank.stream("knock")
+	check(bank.sweep(0.5, 1.0, bytes.size()) == 0 and bank.has_loaded("pass"), "between sweeps")
+	check(bank.sweep(0.5, 1.0, bytes.size()) == 1 and not bank.has_loaded("pass"), "idle take evicted")
+	check(bank.has_loaded("knock") and bank.stream("pass").data == bytes, "small clip retained and large clip reloads exactly")
+	bank.sweep(1.0, 1.0, 0)
+	check(source.playing and bank.stream("bed").get_instance_id() == live, "live loop stays shared")
+	bed.set_level(62.0, 1.0, 7.0, 1.0, true)
+	check(not source.playing and source.stream == null, "mute releases the loop")
+	bed.set_level(62.0, 1.0)
+	check(source.playing, "unmute resumes")
+	bed.set_level(-100.0, 5.0)
+	check(source.stream == null, "faded bed lets go")
+	source.free()
+
+
 func run() -> void:
 	var folder := OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args() else OS.get_cache_dir()
 	var bank := fixture(folder)
 	check(bank != null, "bank opens")
+	idle(bank)
 	var loop: AudioStreamWAV = bank.stream("bed")
 	check(loop.format == AudioStreamWAV.FORMAT_QOA and loop.loop_begin == 5120 and loop.loop_end - loop.loop_begin == 22050, "loop length survives packing")
 	# Round and round without a step: a 220 Hz tone at this level never moves by more than 0.016 from one sample to the next.
@@ -110,6 +137,8 @@ func run() -> void:
 	for i in 9: voices.play("knock", 60.0)
 	check(voices.get_child_count() == 6, "a burst builds nothing")
 	voices.silence(true)
+	voices.release_idle()
+	check(close.stream == null and far.stream == null, "stopped pool releases its takes")
 	check(voices.play("knock", 60.0) == null and not close.playing, "silence")
 
 	# Two places: a kerb with cars crossing left to right, and a moving
@@ -149,7 +178,7 @@ func run() -> void:
 	# Names that come and go for good leave nothing behind, and a car cut off
 	# by silence on its way in is heard again.
 	for i in 300: still.update(1.0 / 60.0, Vector3.ZERO, {"car %d" % i: Vector3(-20, 0, 4)})
-	for i in 2: still.update(1.0 / 60.0, Vector3.ZERO, {})
+	for i in 6: still.update(1.0 / 60.0, Vector3.ZERO, {})
 	check(still._seen.size() == 1 and still._next.is_empty() and still._done.is_empty(), "nobody is remembered")
 	var again := 0
 	for i in 200:
@@ -261,6 +290,9 @@ func run() -> void:
 	mock_later.queue_free()
 
 	await process_frame
-	await process_frame
+	# Let the dummy mixer drain stopped playbacks after the players leave.
+	await create_timer(1.2).timeout
+	bank.sweep(0.0, 0.0, 0)
+	check(not bank.has_loaded("knock"), "released one-shots leave the bank")
 	if failed == 0: print("ANKA AUDIO OK")
 	quit(mini(failed, 1))

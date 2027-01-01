@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""A name inside a shared function must not be the name of a uniform of any shader that includes it.
+"""A local of a shared function must not have the name of a uniform of any shader that includes it.
 
-Godot 4.7 then reads the uniform in place of the local: with different types the shader does not compile,
-with the same type it draws with the wrong number and says nothing.
+Measured in 4.7.2 on 2 January 2027: in Forward+ a uniform declared after the function is read in place of the local, and nothing is said.
+Compatibility reads the local. A parameter keeps its own value in both. A uniform declared before the function is an error that Godot tells itself.
 
 And two things that GLSL leaves open, so that one card draws them and the next does not: `pow` of a number below nought, and `smoothstep` from a higher edge to a lower one.
 """
@@ -12,7 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / 'addons/anka_world'
 KIND = r'(?:float|int|uint|bool|[biu]?vec[234]|mat[234])'
-BARE = re.compile(r'//[^\n]*|/\*.*?\*/', re.S)
+# The `//` of `res://` is no remark.
+BARE = re.compile(r'(?<!:)//[^\n]*|/\*.*?\*/', re.S)
 
 
 def text_of(path):
@@ -38,15 +39,18 @@ def uniforms(text):
 
 
 def inner(text):
-    """Names of parameters and locals: whatever is declared inside brackets of either sort."""
-    names, depth, at = set(), [], 0
+    """Names of locals: whatever is declared inside the braces of a function. Parameters and the members of a struct are none."""
+    text = re.sub(r'\bstruct\s+\w+\s*\{[^}]*\}\s*;', '', text)
+    names, depth, curly, at, deep = set(), [], [], 0, 0
     for sign in text:
         at += sign in '({['
+        deep += (sign == '{') - (sign == '}')
+        curly.append(deep)
         depth.append(at)
         at -= sign in ')}]'
     for found in re.finditer(r'\b' + KIND + r'\s+(\w+)', text):
         here = depth[found.start()]
-        if here == 0:
+        if curly[found.start()] == 0:
             continue
         names.add(found.group(1))
         # Then every name after a comma on the same level, up to the end of the declaration. A parameter after it has a kind of its own.
@@ -108,9 +112,11 @@ def open_maths(text):
 def main():
     assert open_maths('a = pow((off-.80)/.30, 2.); b = smoothstep(1.05, .55, x*.6);') == ['pow((off-.80)/.30, 2.)', 'smoothstep(1.05, .55, x*.6)'][::-1]
     assert not open_maths('a = pow(abs(off-.8), 2.) + pow(1.0 - n, 4.0) + pow(off/.24, 2.); b = 1.-smoothstep(.55, 1.05, g(x, 2.));')
-    assert inner('float f(vec2 way, float b) { vec2 a = way, c = way; return a.x; }') == {'way', 'b', 'a', 'c'}
+    assert inner('float f(vec2 way, float b) { vec2 a = way, c = way; return a.x; }') == {'a', 'c'}
     assert inner('void f() { vec2 x = vec2(0.0), level = vec2(1.0); for (int i = 0, n = 3; i < n; i++) { float a[2] = {1.0, x.y}, b = g(x, level); } }') == {'x', 'level', 'i', 'n', 'a', 'b'}
-    assert inner('vec3 g(vec2 q, in float t, out vec3 way) { return vec3(q, t); }') == {'q', 't', 'way'}
+    assert inner('vec3 g(vec2 q, in float t, out vec3 way) { vec3 back = vec3(q, t); return back; }') == {'back'}
+    assert inner('struct Sun { vec3 light; }; void f() { float warm = 1.0; }') == {'warm'}
+    assert 'res://a/b.gdshaderinc' in BARE.sub('', '#include "res://a/b.gdshaderinc" // told')
     assert uniforms('uniform vec2 span = vec2(1.0); uniform sampler2D map : repeat_enable;') == {'span', 'map'}
     wrong = []
     shaders = sorted(ROOT.rglob('*.gdshader'))
