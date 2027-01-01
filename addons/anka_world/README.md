@@ -28,7 +28,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | [lab](lab/README.md) | Records of a camera, a picture, frame time and memory, missing glyphs, and automated story play-through (`walker.gd`) |
 | [lighting](lighting/README.md) | Sun, sky, air and exposure from one model |
 | [measuring](measuring/README.md) | What a finger points at, a tape between two points, and whether furniture fits |
-| [regard](regard/README.md) | Standing, visits and gestures paced by shared history |
+| [regard](regard/README.md) | Standing steps, multi-scale feelings, gifts/choices with limits and wear, delayed word-of-mouth, reasons, and hourly schedules/meetings that yield to missions |
 | [roomlight](roomlight/README.md) | Light that was baked for a room |
 | [spatial](spatial/README.md) | Neighbours in the horizontal plane, safe arrivals and reach through open space |
 | [stealth](stealth/README.md) | Senses, guards, group hunts, disguise evaluation, zones, offences and pursuit cooling |

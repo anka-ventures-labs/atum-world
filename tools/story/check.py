@@ -79,6 +79,7 @@ class StoryChecker:
         self.cutscenes: dict[str, dict[str, Any]] = {}
         self.episodes: list[dict[str, Any]] = []
         self.schedules: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        self.schedule_cycle: int = 0
         self.artifacts: dict[str, dict[str, Any]] = {}
         self.spoiler_rules: list[dict[str, Any]] = []
 
@@ -344,34 +345,99 @@ class StoryChecker:
                 elif isinstance(item, dict) and "id" in item:
                     cid = str(item["id"])
                     self.known_cast.add(cid)
-                    self._ingest_person_schedule(cid, item.get("schedule", item.get("day")), f"{where}.{cid}")
+                    self._ingest_person_schedule(
+                        cid,
+                        item.get("schedule", item.get("day")),
+                        f"{where}.{cid}",
+                        self._extract_when_list(item),
+                        int(item.get("days_per_cycle", 0)) if isinstance(item.get("days_per_cycle"), int) else 0,
+                    )
         elif isinstance(spec, dict):
             for k, v in spec.items():
                 cid = str(k)
                 self.known_cast.add(cid)
                 if isinstance(v, dict):
-                    self._ingest_person_schedule(cid, v.get("schedule", v.get("day")), f"{where}.{cid}")
+                    self._ingest_person_schedule(
+                        cid,
+                        v.get("schedule", v.get("day")),
+                        f"{where}.{cid}",
+                        self._extract_when_list(v),
+                        int(v.get("days_per_cycle", 0)) if isinstance(v.get("days_per_cycle"), int) else 0,
+                    )
         else:
             self.err("invalid_manifest", where, "cast must be a list or object")
 
-    def _ingest_person_schedule(self, who: str, slots: Any, where: str) -> None:
+    @staticmethod
+    def _extract_when_list(obj: dict[str, Any]) -> list[str]:
+        out: list[str] = []
+        raw_when = obj.get("when")
+        if isinstance(raw_when, list):
+            out.extend(str(x).strip() for x in raw_when if str(x).strip())
+        elif isinstance(raw_when, str) and raw_when.strip():
+            out.append(raw_when.strip())
+        raw_unlock = obj.get("unlock")
+        if isinstance(raw_unlock, str) and raw_unlock.strip():
+            out.append(raw_unlock.strip())
+        elif isinstance(raw_unlock, list):
+            out.extend(str(x).strip() for x in raw_unlock if str(x).strip())
+        return out
+
+    def _ingest_person_schedule(
+        self,
+        who: str,
+        slots: Any,
+        where: str,
+        person_when: list[str] | None = None,
+        person_cycle: int = 0,
+    ) -> None:
         if not isinstance(slots, list):
             return
+        base_when = list(person_when or [])
         for i, slot in enumerate(slots):
             if not isinstance(slot, dict):
                 self.err("invalid_schedule", f"{where}[{i}]", "Schedule slot must be an object")
                 continue
             place = slot.get("place")
-            if not isinstance(place, str) or not place.strip():
+            away = bool(slot.get("away", False))
+            if not away and (not isinstance(place, str) or not place.strip()):
                 self.err("invalid_schedule", f"{where}[{i}]", "Schedule slot missing place")
                 continue
             iv = self._parse_open(slot.get("open", slot), f"{where}[{i}]")
             if iv is None:
                 continue
+            days_set: set[int] | None = None
+            if "days" in slot and slot["days"] is not None:
+                raw_days = slot["days"]
+                if not isinstance(raw_days, list) or any(
+                    not isinstance(d, int) or isinstance(d, bool) or d < 1 for d in raw_days
+                ):
+                    self.err("invalid_schedule", f"{where}[{i}].days", f"Schedule slot days must be positive integers: {raw_days!r}")
+                    continue
+                if raw_days:
+                    days_set = set(raw_days)
+            raw_pri = slot.get("priority", 0)
+            pri = int(raw_pri) if isinstance(raw_pri, int) and not isinstance(raw_pri, bool) else 0
+            raw_cyc = slot.get("cycle", person_cycle or self.schedule_cycle)
+            cyc = int(raw_cyc) if isinstance(raw_cyc, int) and not isinstance(raw_cyc, bool) and raw_cyc > 0 else 0
+            slot_when = base_when + self._extract_when_list(slot)
+            raw_win = slot.get("open", slot)
+            if isinstance(raw_win, list) and len(raw_win) >= 2:
+                raw_from, raw_to = float(raw_win[0]), float(raw_win[1])
+            elif isinstance(raw_win, dict) and "from" in raw_win and "to" in raw_win:
+                raw_from, raw_to = float(raw_win["from"]), float(raw_win["to"])
+            else:
+                raw_from, raw_to = 0.0, self.hours_per_day
             self.schedules[who].append({
                 "who": who,
-                "place": place,
+                "place": str(place or ""),
                 "intervals": iv,
+                "raw_from": raw_from,
+                "raw_to": raw_to,
+                "days": days_set,
+                "cycle": cyc,
+                "when": slot_when,
+                "away": away,
+                "priority": pri,
                 "raw": slot,
                 "where": f"{where}[{i}]",
             })
@@ -502,9 +568,21 @@ class StoryChecker:
             self.episodes.append(ep)
 
     def _ingest_schedules(self, doc: Any, where: str) -> None:
+        if isinstance(doc, dict) and "people" in doc and isinstance(doc["people"], (dict, list)):
+            cyc = doc.get("days_per_cycle", 0)
+            if isinstance(cyc, int) and not isinstance(cyc, bool) and cyc > 0:
+                self.schedule_cycle = cyc
+            self._ingest_schedules(doc["people"], where)
+            return
         if isinstance(doc, dict):
-            for who, slots in doc.items():
-                self._ingest_person_schedule(str(who), slots, f"{where}.{who}")
+            for who, entry in doc.items():
+                if isinstance(entry, dict):
+                    slots = entry.get("schedule", entry.get("day", []))
+                    pwhen = self._extract_when_list(entry)
+                    pcyc = int(entry.get("days_per_cycle", 0)) if isinstance(entry.get("days_per_cycle"), int) else 0
+                    self._ingest_person_schedule(str(who), slots, f"{where}.{who}", pwhen, pcyc)
+                else:
+                    self._ingest_person_schedule(str(who), entry, f"{where}.{who}")
         elif isinstance(doc, list):
             for idx, entry in enumerate(doc):
                 if not isinstance(entry, dict):
@@ -513,7 +591,9 @@ class StoryChecker:
                 if not who:
                     self.err("invalid_schedule", f"{where}[{idx}]", "Schedule entry missing 'who'/'id'")
                     continue
-                self._ingest_person_schedule(who, entry.get("schedule", entry.get("day", [])), f"{where}.{who}")
+                pwhen = self._extract_when_list(entry)
+                pcyc = int(entry.get("days_per_cycle", 0)) if isinstance(entry.get("days_per_cycle"), int) else 0
+                self._ingest_person_schedule(who, entry.get("schedule", entry.get("day", [])), f"{where}.{who}", pwhen, pcyc)
         else:
             self.err("invalid_schedule", where, "Schedules file must be a list or object")
 
@@ -1377,7 +1457,14 @@ class StoryChecker:
         for who, slots in self.schedules.items():
             self._check_cast_ref(who, f"schedules.{who}")
             for slot in slots:
-                self._check_place_ref(slot["place"], slot["where"])
+                if slot["place"]:
+                    self._check_place_ref(slot["place"], slot["where"])
+                for cond in slot.get("when", []):
+                    self._parse_condition(cond, f"{slot['where']}.when", context="when")
+                for act in slot["raw"].get("do", []) if isinstance(slot["raw"].get("do"), list) else []:
+                    if isinstance(act, dict):
+                        for cond in self._extract_when_list(act):
+                            self._parse_condition(cond, f"{slot['where']}.do", context="when")
 
     # -- Fact read/write consistency --
 
@@ -2168,6 +2255,53 @@ class StoryChecker:
             out.extend(st.get("requires", []))
         return out
 
+    def _schedule_day_pieces(self, slot: dict[str, Any]) -> list[tuple[int, float, float]]:
+        p = self.hours_per_day
+        s = float(slot["raw_from"]) % p
+        e = float(slot["raw_to"]) % p
+        if abs((float(slot["raw_to"]) - float(slot["raw_from"])) % p) < 1e-9:
+            return [(0, 0.0, p)]
+        if s < e:
+            return [(0, s, e)]
+        pieces: list[tuple[int, float, float]] = []
+        if s < p:
+            pieces.append((0, s, p))
+        if e > 0.0:
+            pieces.append((1, 0.0, e))
+        return pieces
+
+    def _schedules_overlap(self, a: dict[str, Any], b: dict[str, Any]) -> bool:
+        if a.get("away") or b.get("away"):
+            return False
+        if self._mutually_exclusive(a.get("when", []), b.get("when", [])):
+            return False
+        # A higher-priority conditional override (gated by `when` or `days`) intentionally replaces a lower-priority slot.
+        pa, pb = int(a.get("priority", 0)), int(b.get("priority", 0))
+        if pa > pb and (a.get("when") or a.get("days")):
+            return False
+        if pb > pa and (b.get("when") or b.get("days")):
+            return False
+        days_a: set[int] | None = a.get("days")
+        days_b: set[int] | None = b.get("days")
+        if days_a is None and days_b is None:
+            return self._overlaps(a["intervals"], b["intervals"])
+        cyc = int(a.get("cycle") or b.get("cycle") or self.schedule_cycle or 0)
+        for da, a0, a1 in self._schedule_day_pieces(a):
+            for db, b0, b1 in self._schedule_day_pieces(b):
+                if min(a1, b1) - max(a0, b0) <= 1e-9:
+                    continue
+                if days_a is None or days_b is None:
+                    return True
+                if cyc > 0:
+                    sa = {((d - 1 + da) % cyc) + 1 for d in days_a}
+                    sb = {((d - 1 + db) % cyc) + 1 for d in days_b}
+                else:
+                    sa = {d + da for d in days_a}
+                    sb = {d + db for d in days_b}
+                if not sa.isdisjoint(sb):
+                    return True
+        return False
+
     def _check_bilocation(self) -> None:
         reported: set[tuple[str, str, str, str]] = set()
 
@@ -2187,7 +2321,7 @@ class StoryChecker:
             for i in range(len(slots)):
                 for j in range(i + 1, len(slots)):
                     a, b = slots[i], slots[j]
-                    if a["place"] != b["place"] and self._overlaps(a["intervals"], b["intervals"]):
+                    if a["place"] != b["place"] and self._schedules_overlap(a, b):
                         emit_bilo(who, a["where"], a["place"], b["where"], b["place"], "in overlapping schedule hours")
 
         # 2. Placements grouped by person
@@ -2240,7 +2374,12 @@ class StoryChecker:
                 for p in plist:
                     if p["override_schedule"] or p["intervals"] is None:
                         continue
+                    p_conds = self._conds_for_placement(p)
                     for slot in sched_slots:
+                        if slot.get("away"):
+                            continue
+                        if self._mutually_exclusive(p_conds, slot.get("when", [])):
+                            continue
                         if p["place"] != slot["place"] and self._overlaps(p["intervals"], slot["intervals"]):
                             emit_bilo(
                                 who, p["where"], p["place"], slot["where"], slot["place"],
