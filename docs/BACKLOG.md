@@ -66,7 +66,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Size | State |
 | --- | --- | --- | --- |
-| 27 | `place.json` and `tools/play/place.py`: a place has its own small repository, heavy files in `store.py`, and is mounted read-only under `res://places/` | | open |
+| 27 | `place.json` and `tools/play/place.py`: a place has its own small repository, heavy files in `store.py`, and is mounted read-only under `res://places/` | | building |
 | 28 | Ocean Park, Hanoi | 189 MB | open, after 27. First, since two games use it. Novino pins a branch of Wanderlust for it, which must not be deleted |
 | 29 | California | 1.25 GB | open, after 28. Its geography is mixed with Wanderlust's story files |
 | 30 | Veil's three cities | 447 MB | open, after 31 |
