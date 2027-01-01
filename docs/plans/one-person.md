@@ -201,6 +201,10 @@ before. Novino's `shore_people.gd` passes with and without the library.
 **Files.** New: `people/feet.gd`, `people/wrists.gd`, `tests/anka_person_contacts.gd`, one entry in `tests/run.sh`.
 In Novino: `feet.gd`, `wrists.gd`.
 
+**Said by Novino on 2 January 2027.** Take both files from Novino's `main` after its release seven, not from `6d14387a`.
+Nobody changes them there until then. Novino next gives women near the camera heels. No such height exists in
+`feet.gd`: it reads the sole from the drawn shoe. The agreed name is `heel`, a field in metres, 0 unless set, set once for a body.
+
 **Steps.**
 
 1. Copy both files. Change only comments that name Novino's files. They load nothing else, and both ran
@@ -242,6 +246,11 @@ fight, and compare every bone. They must be equal. Then N `tests/test_actor.gd` 
 In Novino: `people/words.gd`, `people/life.gd`, `gestures.gd`.
 
 Three small moves, in any order. The gestures wait for `wrists.gd` from slice 2, the other two for nothing.
+
+**Said by Novino on 2 January 2027.** Take the text from Novino's `main` after its release seven. By then `gestures.gd` also has a tray
+that is carried while walking (`TRAY`, and a key `carries` that keeps a gesture when its person starts to walk), and hands
+raised at a low table (`HIGHER`, from `meal.gd`). `meal.gd` stays in Novino: the shared file gets the height of the table from
+its caller and loads nothing of a game.
 
 1. **Words.** N `people/words.gd:47–193` turns sounds into a mouth at a moment: move it. Lines 195–491 read two
    languages and also hold names of the cast: they stay in Novino. Between them goes one callable that turns a
