@@ -27,7 +27,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
-| 4 | Missions as data | `journey/line.gd` | Opening hours, delayed events and lost branches from Veil `story.gd`. The queue that pays once from Novino `story.gd`. A step host from Novino `missions.gd` | Novino | open, after 2 |
+| 4 | Missions as data | `journey/line.gd` | Opening hours, delayed events and lost branches from Veil `story.gd`. The queue that pays once from Novino `story.gd`. A step host from Novino `missions.gd` | Novino | here |
 | 5 | Scenes | `staging/cinema.gd` | Two-shot talks and reading time from Novino `scenes.gd`. Hurry, wall check and drift from Veil `cinema.gd` | Novino, then Veil | open |
 | 6 | Choices, mission cards, papers, menu, settings | Novino `game/ui`. Veil `settings.gd` | One theme: Novino's `kit.gd` goes into `look.gd` | Novino | open, after 2 |
 | 7 | Gamepad and changing keys in `interface/keys.gd` | Veil `controls.gd` | | Veil | open |

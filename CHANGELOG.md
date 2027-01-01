@@ -1,5 +1,22 @@
 # Change log
 
+## Missions as data and coded step host · 1 January 2027
+
+The shared campaign machinery built by hand in *Novino* and *Veil* now lives in `addons/anka_world/journey/`, leaving games with data, assets and domain verbs:
+
+- `journey/trip.gd`: adds `total_hours()` and `advance_hours()` so a campaign shares the existing clock without creating a second one.
+- `journey/line.gd`:
+  - Opening hours on stops and steps (`open: [from, to]`, wrapping cleanly over midnight), `open_window()`/`is_open()`/`opens_in()`/`is_shut()` and built-in `hour` conditions over the bound host or `Trip` clock (from *Veil* `game/missions.gd` and `game/state.gd`, without hardcoded English strings).
+  - Delayed consequences (`in <h> [unless <cond>:] <res>`, `drop <target>`, `schedule_later()`, `run_later()`, `time_left()`) persisted across saves and dropped immediately when a condition holds (from *Veil* `game/story.gd`).
+  - Steps that can be lost with another way on (`lost`, `else`, `step_lost`, `is_step_lost()`, `is_step_over()`, `lost`/`past` conditions; from *Veil* `game/missions.gd`).
+  - Declarative `beats` on stops (`at: "start"|"end"`, `after`, `after_lost`) and one token-gated blocking presentation queue (`enqueue()`, `presentation()`, `blocked()`, `finish(token)`) so scenes, cards, papers and rewards run in order and pay exactly once across skips and mid-queue saves, removing hardcoded override tables (from *Novino* `game/place/story.gd`).
+  - Old saves and old data without the new fields load and behave unchanged; `tests/anka_line.gd` stays green untouched.
+- `journey/step_host.gd`: generic runner for steps written in code — one active run at a time, `clear()` cancels all waiting coroutines and spots, waiting words `near`, `press` (through `interface/spots.gd`), `talk`, `barks`, `rest` and `later` returning `false` if the step ended meanwhile, `dispose()` for clean teardown (from *Novino* `game/place/missions.gd`), and `resume()`/`standing_lines()` to put standing world setup back after a load (from *Veil* `game/missions.gd`).
+
+Checked in `tests/anka_campaign.gd` on invented data across two unlike settings (a harbour night watchman on a custom host clock and a bilingual French/English baker's week on `journey/trip.gd` and `interface/loc.gd`) and 22 hand-injected faults (each caught).
+
+Stays in *Novino* and *Veil*: their own stories, dialogue, cast, places, legacy save migrations, combat/pursuit/activity rules and custom `ask`/`perform` domain verbs.
+
 ## Story shell parts and Vietnamese/Latin-extended type · 1 January 2027
 
 Four small parts moved out of *Novino* and *Wanderlust* into `addons/anka_world/interface/`, generalised as data, together with matching Vietnamese and Latin-extended font cuts:
