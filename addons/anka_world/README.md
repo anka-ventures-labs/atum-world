@@ -18,7 +18,7 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | Module | Is |
 | --- | --- |
 | [audio](audio/README.md) | Recordings played where and when the thing happens |
-| [camera](camera/README.md) | An eye that follows somebody through rooms |
+| [camera](camera/README.md) | Follow boom, analytic sight, data-driven multi-mode camera (`view.gd`) and opt-in night face light (`face_light.gd`) |
 | [display](display/README.md) | A sharp picture on dense screens |
 | [dressing](dressing/README.md) | Finishes put on a model by the names of its parts |
 | [environment](environment/README.md) | How much sky each spot sees, bounced light and lamps in rooms and under roofs, an eye that adapts, scanned surfaces |

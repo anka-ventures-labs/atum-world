@@ -1,5 +1,13 @@
 # Change log
 
+## The camera after a scene and after a slow picture · 2 January 2027
+
+Read while merging `camera/view.gd`, each seen failing before it was mended (`tests/anka_camera.gd`, 111 checks):
+
+- A game that opens with a scene had no camera place in the picture after it, and no smoothing of height from then on.
+- A player whom a scene put more than 4 m away got a cut of 5 m and not the smooth way back.
+- One slow picture at 137 km/h counted as a jump to another place: the lens went from 72.5 to 66 degrees in one picture.
+
 ## Pictures of screens that show the screen · 2 January 2027
 
 `tests/anka_screens.gd -- --pictures` saved black, empty and half faded pictures without a word: macOS does not draw
@@ -80,6 +88,24 @@ The gesture table moved beside wrists, with the previous path inheriting it. The
 - The game still owns its wardrobe, clips, shoe shadows, words and caller migration. Compare again
   after release seven for the tray and table changes. No game build, private assets, actual crowd swap,
   phone/WebGL timing or independent review here.
+## One multi-mode camera and opt-in night face light · 2 January 2027
+
+`addons/anka_world/camera/` now holds a single data-driven camera rig (`view.gd`) and an opt-in night face light (`face_light.gd`), adapted from *Veil* (`b904774bf96641cd735c638a4bce5ddfb75e11d7`, `game/player/view.gd` and `people/v25/camera.gd`) and *Novino* (`6d14387a3fd987d353d53ddd926ccd06e0af8bed`, `game/place/shoulder.gd` and `game/place/faces.gd`), with zero game names, places or people, zero dependencies outside `camera/` (`tests/circles.py`: `camera needs nobody`), and all existing `boom.gd`, `shoulder.gd` and `sight.gd` callers untouched:
+
+- `addons/anka_world/camera/view.gd`:
+  - **Modes as data:** built-in `"walk"`, `"fight"`, `"ride"`, `"drive"`, `"aim"` and `"talk"` specs plus `add_mode()` / `mode_spec()` / `set_mode()`. Critically damped mode parameters (`distance`, `height`, `side`, `fov`, `down`, `eye_lift`, `tilt` and `arm_tilt` limits) transition smoothly without cuts, pitch snaps or FOV jumps, including when interrupted halfway.
+  - **Fighting (`"fight"`):** weighted focus between player and 1 or several opponents, oblique yaw scoring for silhouette separation, wall clearance and keeping all nearby foes in front of the lens, plus projected-point distance/FOV adaptation so player and multiple opponents stay framed even in narrow streets.
+  - **Riding and driving (`"ride"`, `"drive"`):** trails behind moving mounts/vehicles with heading-rate feedforward plus `turn_lead` so the camera looks into the turn rather than lagging behind it, widens distance/FOV gently with speed, and filters slope.
+  - **Aiming (`"aim"`):** over either shoulder (`set_shoulder()` / `swap_shoulder()`), probing shoulder offset inward via `_aim_shoulder_clearance()` so the aim ray (`aim_origin`, `aim_direction`, `aim_distance`) clears near corner walls instead of crossing them.
+  - **Talking (`"talk"`):** smooth handover into `staging/cinema.gd` (`Cinema.talk()` and scripted scenes, preserving internal shot cuts) and seamless take-back via wall-clamped cylindrical orbit interpolation (`_orbit_lerp`) so front-to-back returns arc around the player instead of passing through them; also supports standalone speaker framing without `cinema`.
+  - **Walls, ground, crowds, stairs and moving decks:** uses existing `camera/boom.gd` through a zero-allocation `_Clearance` adapter combining `sight.gd`/callables, ground height, bystander body/head exclusion and opponent eye exclusion, with hard non-penetration, bounded `wall_grace` (`0.08 s`) and gentle `boom.let_out`. Critically damped vertical focus smooths discrete stair risers; horizontal anchoring and `platform_velocity.y * dt` vertical advance eliminate lag and jitter on moving decks.
+  - **Input, `interface/keys.gd` and comfort:** per-device rates/multipliers for mouse, stick (`turn_from_keys()` reading `keys.way()` and `keys.stick_deadzone` via duck-typing) and touch, FOV turn scaling, `invert_x`/`invert_y`, and `manual_hold` so the player's hand always wins over auto-turns. `shake_scale`, `sway_scale` and `fov_scale` (`0..1`) scale shake/jolt/knock (including optional `fighting/eye.gd` `eye_fx` and `weapons/jolt.gd` `jolt_xform`), walk bob/turn roll, and FOV changes down to zero. Closed-form springs plus `MAX_SUBSTEP = 1/60 s` keep 20, 60 and 144 Hz aligned. Reads `subject.eyes()` and `-Z` facing (`docs/plans/one-person.md`).
+- `addons/anka_world/camera/face_light.gd`: opt-in `Node3D` (`enabled := false` by default) placing one weak shadowless short-throw `OmniLight3D` (`throw_range := 3.2 m`, `max_energy := 0.48`) on an isolated light layer (`1 << 21`) with `mark(node, on)` so only marked speaker faces take the light at night and walls/streets take none.
+- Considered and left out (documented in `addons/anka_world/camera/README.md`): Godot `SpringArm3D`, `Tween`, `CameraAttributes`, and MIT **Phantom Camera** (`ramokz/phantom-camera`).
+
+Checked headlessly in `tests/anka_camera.gd` (96 checks, wired into `tests/run.sh`) across two unlike invented settings — a narrow walled street with 1v1/1v3 swordfights, corner aiming, stairs, bystanders and a `Cinema.talk` conversation; and an open coast with hills, rider, car, moving ferry deck and custom `"lookout"` mode — alongside `tests/anka_craft.gd`, `tests/anka_staging.gd`, `tests/anka_scenes.gd`, `tests/anka_keys.gd` and `tests/circles.py`. All 14 hand-injected faults failed (straight-line cinema return, hard pitch clamp, instant distance cut, disabled aim near-wall clearance, disabled fight framing, inverted turn lead, auto-turn overriding manual input, ignored `fov_scale`, ignored `sway_scale`, disabled wall-grace pull-in, disabled bystander exclusion, disabled moving-deck compensation, Euler lerp frame-rate drift, and face light enabled by default). Headless cost on the shared Linux host (4 alternating turns × 600 steps at 60 Hz): baseline `shoulder.eye()` `135–197 µs/frame` vs `view.step()` walk `274–595 µs/frame` and 1v3 crowded fight `515–1,058 µs/frame`. **Unproven:** nobody has watched it in rendered motion or tested mouse/stick/touch feel on real hardware.
+
+Stays in *Veil* and *Novino*: *Veil*'s rifle/scope/first-person arms glue, screen-space shockwave shader pass, takedown closeup, title overlook and `veil_part` prop parting; *Novino*'s player wardrobe/actor dressing and shadow-only mesh wiring. Once switched, *Veil* can delete the third-person follow, brawl framing, riding pullback, shoulder aiming, standalone talk, input turn/invert/comfort plumbing and `_night_fill` from `game/player/view.gd` and `people/v25/camera.gd`; *Novino* can delete `game/place/faces.gd` and replace its `Shoulder` camera plumbing in `game/place/shoulder.gd` with `camera/view.gd`.
 
 ## Somebody who is hit may face -Z · 2 January 2027
 

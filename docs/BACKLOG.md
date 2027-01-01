@@ -17,7 +17,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
-| 1 | One engine again: `integrate/ocean-park` into `main` | both | Its later commits in small merges | all | building, waits for Novino's test fixes |
+| 1 | One engine again: `integrate/ocean-park` into `main` | both | Its later commits in small merges | all | here, [pull request 144](https://github.com/anka-ventures-labs/atum-world/pull/144). Done when Novino pins `main` |
 | 2 | Story shell, small parts: what can be done here, marks at the edge of the screen, languages, lesson card | Novino `game/place/spots.gd`, `marks.gd`, `loc.gd`. Wanderlust `story/lesson.gd` | A font with Vietnamese and other letters in `look.gd` | Novino | here |
 | 2a | The arrow for a goal behind the player stays on one side | Novino `marks.gd`, six lines | | Novino | here |
 | 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | here |
@@ -33,7 +33,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 7 | Gamepad and changing keys in `interface/keys.gd` | Veil `controls.gd` | | Veil | here |
 | 8 | A journal with map, missions, people, papers, lessons | nobody has a clean one. Veil `ui/book.gd` shows what belongs in it | | Novino | open, after 6 |
 | 9 | The game plays itself in a test, and a checker reads the story | Veil `game_ways.gd`, `game_hours.gd`. Novino `play_missions.gd`, `check_story.py` | Spoilers and people in two places at once, which nobody checks yet | Novino, Veil | here |
-| 10 | `starter/new.py --story` with two sample missions | nobody | 2 to 9 | the next game | open, after 6 and 9 |
+| 10 | `starter/new.py --story` with two sample missions | nobody | 2 to 9 | the next game | building |
 | 11 | `GAME_PLAYBOOK.md`, [pull request 133](https://github.com/anka-ventures-labs/atum-world/pull/133) | | Corrected to what 10 really does | | open |
 
 ## People
@@ -47,7 +47,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | building: seats on anything that moves are here (slice 5 of row 12), horses are being brought over |
 | 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | open |
 | 17 | How people feel about the player | `regard/regard.gd` | Veil's next step, Novino's meetings by the hour | Novino, Veil: both ignore the shared one | here. The games have not switched |
-| 18 | Camera that changes between walking, fighting, riding, aiming, talking | `camera/` with Veil `view.gd` | Novino's light on faces at night | Veil | building |
+| 18 | Camera that changes between walking, fighting, riding, aiming, talking | `camera/` with Veil `view.gd` | Novino's light on faces at night, `camera/face_light.gd` | Veil | here, `camera/view.gd`. Nobody has watched it move, no game has switched |
 
 ## World
 
@@ -79,7 +79,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open, after 1 |
 | 32 | Mirasa, 526 behind | open, after 1 |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
-| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Left: touch controls. Veil's `ui/touch.gd` is the best and reads Veil's game directly, so it needs a small seam | building: the ladder is here, touch is open |
+| 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Left: touch controls. Veil's `ui/touch.gd` is the best and reads Veil's game directly, so it needs a small seam | building: the ladder is here, touch is being brought over |
 | 35 | Linting, drawing without a screen, `engine.py` with a light check, offline `store.py` | open |
 
 ## Last: does the foundation cover it?
