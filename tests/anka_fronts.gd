@@ -206,6 +206,7 @@ func neighbours(styles: Dictionary, folder: String) -> void:
 		fronts.carved(1.0, "a skin that is not there")
 		check(fronts._solid.get_shader_parameter("anka_front_uneven").x == -1.0, "a skin that is not there lends its waves")
 		fronts.free()
+	apart(styles, folder)
 	# A plain front has no relief in its programs at all, and every shader that tests for it knows the word.
 	var bare := Fronts.new()
 	root.add_child(bare)
@@ -214,6 +215,53 @@ func neighbours(styles: Dictionary, folder: String) -> void:
 	for mat in [bare._solid, bare._clear, bare._shell]: check(mat.shader.code.contains("#define ANKA_PLAIN\n") and not mat.shader.code.contains("ANKA_HOLES\n#define"), "a plain front carries relief")
 	check(not bare._solid.shader.get_shader_uniform_list().any(func(one): return one.name == "anka_front_carved"), "relief is asked for at run time")
 	bare.free()
+
+
+# The triangles of a mesh by slot, whichever surface they are in.
+func count(mesh: ArrayMesh) -> Dictionary:
+	var out := {}
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		for i in a[Mesh.ARRAY_INDEX]:
+			var slot := int(a[Mesh.ARRAY_CUSTOM0][i * 4 + 3] + 0.5) % 32
+			out[slot] = out.get(slot, 0) + 1
+	return out
+
+
+# With `apart` panes and walls are other surfaces and blind strips other draws, each with a program of its own, and nothing is lost or drawn twice.
+func apart(styles: Dictionary, folder: String) -> void:
+	for name in styles.kinds:
+		var whole := Cells.mesh(styles.kinds[name])
+		var parted := Cells.mesh(styles.kinds[name], true)
+		faces(name + " apart", parted)
+		check(count(whole) == count(parted), "%s is not whole: %s and %s" % [name, count(whole), count(parted)])
+		for s in parted.get_surface_count():
+			var how: PackedFloat32Array = parted.surface_get_arrays(s)[Mesh.ARRAY_CUSTOM0]
+			for i in range(3, how.size(), 4):
+				if parted.surface_get_name(s) != "clear": check((int(how[i] + 0.5) % 32 in Cells.PANES) == (parted.surface_get_name(s) == "panes"), "%s has slot %d among its %s" % [name, int(how[i]) % 32, parted.surface_get_name(s)])
+	var far := []
+	for two in [false, true]:
+		var fronts := Fronts.new()
+		root.add_child(fronts)
+		fronts.apart = two
+		fronts.fitted = two
+		check(fronts.setup(styles, folder), "no records for walls apart")
+		fronts.light(Vector3.ONE, Vector3(0.1, 0.8, 0.2), 0.25)
+		far.append(fronts.counted.far_triangles)
+		check(fronts.materials().size() == (4 if two else 2), "%d materials" % fronts.materials().size())
+		check(fronts._solid.shader.code.contains("#define ANKA_WALLS\n") == two and fronts._solid.shader.code.contains("#define ANKA_FITTED\n") == two, "walls have the wrong program")
+		if two:
+			check(fronts._panes.shader.code.contains("#define ANKA_PANES\n") and fronts._blind.shader.code.contains("#define ANKA_BLIND\n") and not fronts._shell.shader.code.contains("#define ANKA_BLIND\n"), "panes or blind strips have the wrong program")
+			for mat in [fronts._panes, fronts._blind]: check(mat.get_shader_parameter("anka_front_lit") == 0.25, "a part of the wall is told nothing")
+		var blind := 0
+		for strip: MultiMeshInstance3D in fronts._strips:
+			for i in range(12, strip.multimesh.buffer.size(), Fronts.FIELDS):
+				var closed: bool = styles.kinds[fronts.index.kinds[int(strip.multimesh.buffer[i])]].get("back", "") == "blind"
+				blind += int(closed)
+				if two: check(closed == (strip.material_override == fronts._blind), "a strip has the program of the others")
+		check(blind > 0, "no blind strips")
+		fronts.free()
+	check(far[0] == far[1], "far strips: %s" % [far])
 
 
 func _initialize():

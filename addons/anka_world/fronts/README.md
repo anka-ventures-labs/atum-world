@@ -114,6 +114,17 @@ engine's shadows as ever. The mirror of houses needs the materials bound to a ma
 Measured in *Novino* on a MacBook Air M2 by turning each off and on within one run, a window of 2560 by 1440 drawn at half its lines: relief 0.3 to 0.6 ms a picture where walls fill half of it, dressed windows and the mirror of houses
 next to nothing (0.2 ms at most, with a control of 0.3). With all lines both cost four times that.
 
+## Programs of their own for walls and panes, and fittings
+
+```gdscript
+fronts.apart = true      # both before setup()
+fronts.fitted = true
+```
+
+`apart` changes no picture. Panes and shutters become a surface of their own, blind strips a draw of their own, and plain wall runs a program without rooms. A card keeps room in each pixel for the longest way through a program, so this counts wherever walls fill much of the picture: 7 ms of 74 in a street of villas at all lines (MacBook Air M2, walls alone), about a quarter of that at half the lines, for five draws more and ten in the shadows. A place that puts shaders of its own into `_solid` or `_shell` has to do so for `_panes` and `_blind` too; `materials()` names all four.
+
+`fitted` draws rain pipes and the caps of kitchen fans on walls without windows, in cells from 1.7 m wide and storeys from 2.3 m high (caps up to 3.7 m, so not on schools and halls). Where they are is drawn by lot from the place of the column, so all storeys agree. They need `carved`. They are paint and light, without an outline against the sky.
+
 ## Walls that break
 
 `breaks = true` before `setup()` is for `streets/ruins.gd`: `open(place, size)` leaves a stretch of wall out of the picture, 64 at the most, `seen(place, size)` says what colour it had and where its windows were, and `raze(outline)` takes a whole house away. The shaders then throw

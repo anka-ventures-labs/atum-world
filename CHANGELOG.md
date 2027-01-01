@@ -1,5 +1,15 @@
 # Change log
 
+## Walls and panes with a program each, and what hangs on blind walls · 1 January 2027
+
+**A plain wall no longer pays for the rooms behind its windows.** One shader drew all of a cell, paint and glass, and one drew all strips far off. A graphics card keeps room in every pixel for the longest way through a program, whichever way that pixel takes. Curtains, mirrored houses and relief had made the longest way longer, so every pixel of bare wall got dearer, and turning these things off by their uniforms won nothing back. With `fronts.apart = true` before `setup()` panes and shutters are a surface of their own in each mesh (`Cells.mesh(kind, true)`, surfaces called "solid", "panes" and "clear"), strips without an opening are a draw of their own, and each program leaves out what the other draws (`ANKA_WALLS`, `ANKA_PANES`, `ANKA_BLIND`). The picture is the same.
+
+Measured in *Novino* on an M2 in a street of villas, walls alone, 2560 by 1440 at all lines: 73.8 ms a picture with one program, 67.0 with two, and 67.0 with the programs from before relief and curtains. Draws: 253 in place of 248, and 99 for shadows in place of 89.
+
+**Blind walls have rain pipes and the caps of kitchen fans.** `fronts.fitted = true` before `setup()`, and with `carved`: some columns of wall without windows get a pipe on its collars, others a cap in each storey with the run it leaves. Both are drawn in the wall's shader with the shadow the sun gives them, and cost no mesh. Without it, no word of them is in any program (`ANKA_FITTED`).
+
+Went into Atum World: all of it, off until a place asks. `tests/anka_fronts.gd` counts the triangles of each slot with and without, asks every strip for its program, and every part whether it hears what the walls are told.
+
 ## Walking around fixed objects · 1 January 2027
 
 Atum World gained `Strollers.avoid_furniture` and `Footing.furniture_near()`. Walkers use the same circles and turned boxes as the town's feet and wheels. They choose a side before reaching a post, slow for a companion and walk back out of a blocked aisle. The option defaults to off. See the streets README and `tests/anka_pavement.gd`.
