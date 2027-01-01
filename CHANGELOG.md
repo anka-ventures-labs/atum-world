@@ -6,6 +6,7 @@
 
 - Trees and scrub read pictures again that a build has packed for the graphics card. That had been lost in a merge, and Wanderlust stood without plants.
 - `ride.restore()` opens the car anew since it can carry more than one. The [streets README](addons/anka_world/streets/README.md) says what that takes away. Wanderlust crashed on its dash.
+- A ride that begins without models can dress its fleet later again. Its fleet did not know the traffic then, so no car was drawn on Wanderlust's highway. In `tests/anka_ride.gd`.
 - No head comes with the engine, and none may be added here. `tools/people/made_up.gd` writes people of balls, and `tests/anka_performer.gd` checks everything on them.
 - On an M2 at 1080p in the browser's renderer one person costs 1.8 ms at 1.5 m and 0.3 ms at 12 m. From three metres on `standing.gd` and `seated.gd` remain the cheaper choice.
 
