@@ -412,7 +412,7 @@ inside_ = wheels.inside_by(S5)
 rise_ = lambda q: np.interp(np.hypot(*q.T), [.02, .038, .055, .10, .150, .168], [.0310, .0300, .0215, .0190, .0175, .0170]) - .0045 * np.exp(-np.maximum(inside_(q), 0) / .0030)
 for flip in (False, True):
     H.put("wheel-f", "rim", wheel_at(wheels.relief(S5, rise_, cell=.009, step=.006, wall=.016, draft=.05), 0, flip))
-H.put("wheel-f", "rim", wheel_at(ring_(rim_profile(FLANGE, WELL, .0260), 96)), wheel_at(ring_([(.0400, .030), (.0405, -.030)], 40, False)))
+H.put("wheel-f", "rim", wheel_at(ring_(rim_profile(FLANGE, WELL, .0260), 72)), wheel_at(ring_([(.0400, .030), (.0405, -.030)], 40, False)))
 H.put("wheel-f", "metal", wheel_at(ring_([(.0260, .033), (.0190, .036), (.0120, .060), (.0110, .060)], 28, False)), wheel_at(ring_([(.0260, .033), (.0190, .036), (.0120, .052), (.0110, .052)], 28, False), 0, True))
 H.put("wheel-f", "rubber", wheel_at(tyre(90, 90, 14, .052, OD=2 * RF, around=112)))
 # A curved cut on each side in every 13 degrees, as the drawing has them at the shoulder and a photograph from the front on the crown.
