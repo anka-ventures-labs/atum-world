@@ -11,6 +11,7 @@ import { brotliDecompressSync } from 'node:zlib'
 import { publish } from '../tools/play/web/publish.mjs'
 import { handler, takes } from '../tools/play/web/serve.mjs'
 import { OLD_HEAP_STEP, patchHeap } from '../tools/play/web/heap.mjs'
+import { chooseChunk, connectAudio, hasBom, trackFailures } from '../tools/play/web/pack.mjs'
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '../tools/play/web')
 {
@@ -1227,6 +1228,68 @@ for (const parallel of [true, false]) {
   assert.equal(f6Env.ctx.atumAhead.pipesWarmed, 12)
   assert.ok(f6gl.paramQueries < 120, `too many getParameter calls for 12 batched pipelines: ${f6gl.paramQueries}`)
   assert.ok(f6gl.errorChecks < 15, `too many synchronous getError calls for 12 batched pipelines: ${f6gl.errorChecks}`)
+}
+
+// pack.mjs: Godot 4.7.2 trackFailures, connectAudio, heap growth patch, BOM-safe piece cutting, and incremental rebuild.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'pack-mends-'))
+  try {
+    const sample = `// GodotFS
+GodotAudio.ctx=ctx;
+var _emscripten_resize_heap=requestedSize=>{var oldSize=HEAPU8.length;for(var cutDown=1;cutDown<=4;cutDown*=2){${OLD_HEAP_STEP};return Math.max(requestedSize,overGrownHeapSize)}};
+function writeFile(path, buffer) { FS.writeFile(path,new Uint8Array(buffer)) }
+new ReadableStream({
+  start(controller) {
+\t\t\t\tonloadprogress(reader, controller).then(() => controller.close())
+  }
+})`
+    writeFileSync(join(dir, 'index.js'), sample)
+    writeFileSync(join(dir, 'index.html'), '<html><head></head></html>')
+    // A pack whose 16 MiB boundary lands on a UTF-16LE BOM (0xff 0xfe): pack.mjs must cut shorter so no piece begins with a BOM.
+    const odd = Buffer.alloc((16 << 20) + 17, 12)
+    odd[0] = 0x47; odd[1] = 0x44; odd[2] = 0x50; odd[3] = 0x43 // GDPC
+    odd.set([0xff, 0xfe], 16 << 20)
+    odd[odd.length - 1] = 45
+    writeFileSync(join(dir, 'index.pck'), odd)
+    execFileSync('node', [join(web, 'pack.mjs'), dir])
+    const patched = readFileSync(join(dir, 'index.js'), 'utf8')
+    assert.ok(patched.includes('return onloadprogress(reader, controller).then('), 'pack.mjs did not apply trackFailures')
+    assert.ok(patched.includes('GodotAudio.ctx=ctx;window.atumAudio?.(ctx);'), 'pack.mjs did not apply connectAudio')
+    assert.ok(!patched.includes(OLD_HEAP_STEP), 'pack.mjs did not apply heap.mjs')
+    // Verify trackFailures actually propagates rejection and connectAudio hands ctx to window.atumAudio.
+    const ctx = {}, GodotAudio = {}
+    let linked
+    const stream = vm.runInNewContext(patched, {
+      ctx, GodotAudio, HEAPU8: { length: 64 * 1048576 }, Math,
+      window: { atumAudio(audio) { linked = audio } },
+      ReadableStream, reader: {}, async onloadprogress() { throw new Error('interrupted') },
+    })
+    assert.equal(linked, ctx, 'connectAudio did not pass AudioContext to window.atumAudio')
+    assert.equal(GodotAudio.ctx, ctx)
+    await assert.rejects(stream.getReader().read(), /interrupted/, 'trackFailures did not propagate stream failure')
+    // Verify BOM-safe piece sizes and exact byte reconstruction.
+    const pieceBox = { window: {} }
+    vm.runInNewContext(readFileSync(join(dir, 'pieces.js'), 'utf8'), pieceBox)
+    const cut = JSON.parse(JSON.stringify(pieceBox.window.atumPieces['index.pck']))
+    assert.deepEqual(cut, [['index.pck.00', (16 << 20) - 4096], ['index.pck.01', 4096 + 17]])
+    assert.ok(Buffer.concat(cut.map(([name]) => readFileSync(join(dir, name)))).equals(odd))
+    // Incremental rebuild: re-running pack.mjs leaves index.js and its .br mtime untouched (idempotent patches).
+    const brBefore = statSync(join(dir, 'index.js.br')).mtimeMs
+    execFileSync('node', [join(web, 'pack.mjs'), dir])
+    assert.equal(readFileSync(join(dir, 'index.js'), 'utf8'), patched, 'pack.mjs is not idempotent on index.js')
+    assert.equal(statSync(join(dir, 'index.js.br')).mtimeMs, brBefore, 'incremental rebuild re-compressed unchanged index.js')
+    // Unit checks on template-mismatch errors and all three BOM signatures (UTF-16LE, UTF-16BE, UTF-8).
+    assert.throws(() => trackFailures('unknown template'), /progress wrapper/)
+    assert.throws(() => trackFailures(patched), /progress wrapper/)
+    assert.throws(() => connectAudio('unknown template'), /AudioContext/)
+    for (const bom of [[0xff, 0xfe], [0xfe, 0xff], [0xef, 0xbb, 0xbf]]) {
+      assert.equal(hasBom(Buffer.from(bom)), true)
+      const buf = Buffer.alloc(20480, 7)
+      buf.set(bom, 16384)
+      assert.equal(chooseChunk(buf, 16384), 12288)
+    }
+    assert.equal(hasBom(Buffer.from('GDPC')), false)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 console.log('PASS page')
 process.exit()
