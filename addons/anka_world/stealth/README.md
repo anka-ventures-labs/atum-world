@@ -18,7 +18,8 @@ var decision := search.evaluate(outfit, signs, blend)
 Call `alert(stars, seconds, outfit="", chapter=0)` on an incident. Re-alerting
 keeps at least the current stars and time. A sighting renews the search.
 Otherwise `tick` spends seconds at the cover multiplier (default 1).
-`level()` drops a star at each equal division of the timer. `wanted(outfit)`
+`level()` drops a star at each equal division of the timer and is never above
+the stars given. `recognised(outfit)` says whether an outfit is still remembered. `wanted(outfit)`
 applies only to the latest marked outfit, above the chapter and star gates
 (inclusive). Seeing that outfit refreshes its active timer. Descriptions of
 earlier outfits can survive a search. `capture()` clears both kinds of memory.

@@ -30,6 +30,7 @@ func pursuit() -> void:
 	check(is_equal_approx(report.score, 0.6) and report.reason == "recognised", "independent reasons, counted once")
 	search.tick(1, false, "grey", "sheltered")
 	check(search.level() == 2 and search.evaluate("red", []).score == 0.0, "descriptions expire")
+	check(not search.recognised("red") and not search.recognised("grey"), "nobody is remembered")
 	search.tick(5, false, "grey")
 	check(search.level() == 1, "last star")
 	search.tick(3, false, "grey")
@@ -52,12 +53,24 @@ func pursuit() -> void:
 		check(copy.state() == search.state() and copy.level() == search.level(), "matching countdown %s" % i)
 		check(copy.wanted("red") == (i == 0), "warrant expired on schedule")
 		check((copy.evaluate("blue", []).score > 0) == (i < 5), "old outfit expiry")
+		check(copy.recognised("blue") == (i < 5), "the same memory, asked directly")
 	check(copy.level() == 0 and saved.described.red == 7, "clear, no snapshot alias")
 	copy.restore(saved)
 	copy.tick(1, false)
 	check(saved.described.red == 7, "restore does not share timers")
 	copy.restore({"left": 3, "peak": 2})
 	check(copy.level() == 0 and not copy.wanted("red"), "missing duration safe")
+	# 3 * t / t can come out a hair above 3. Every tenth of a second up to five minutes.
+	var over := 0
+	var crept := 0
+	for tenths in range(1, 3001):
+		var hunt := Pursuit.new(rules)
+		hunt.alert(3, tenths / 10.0)
+		if hunt.level() != 3: over += 1
+		hunt.alert(1, tenths / 10.0)
+		if hunt.state().peak != 3: crept += 1
+	check(over == 0, "%s of 3000 searches show a star nobody gave" % over)
+	check(crept == 0, "%s of 3000 searches keep that star after a second alert" % crept)
 	copy.restore({})
 	check(copy.state() == Pursuit.new(rules).state(), "empty save clears previous search")
 	# A sensor scores overlapping equipment faults without a disguise or story.

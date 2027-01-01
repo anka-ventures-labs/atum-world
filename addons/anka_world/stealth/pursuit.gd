@@ -13,8 +13,14 @@ func _init(rules: Dictionary) -> void:
 	_rules = rules
 
 
+## Never above the stars given: 3 * t / t can come out a hair above 3 and round up.
 func level() -> int:
-	return ceili(_peak * _left / _duration) if _left > 0.0 else 0
+	return mini(_peak, ceili(_peak * _left / _duration)) if _left > 0.0 else 0
+
+
+## Whether this outfit is still remembered from an earlier sighting.
+func recognised(outfit: String) -> bool:
+	return _described.get(outfit, 0) > 0
 
 
 func alert(stars: int, seconds: float, outfit := "", chapter := 0) -> void:
@@ -61,7 +67,7 @@ func tick(dt: float, seen: bool, outfit := "", cover := "") -> void:
 func evaluate(outfit: String, signs: Array, blend := 0.0) -> Dictionary:
 	var active := {}
 	for id: String in signs: active[id] = true
-	if _described.get(outfit, 0) > 0: active["recognised"] = true
+	if recognised(outfit): active["recognised"] = true
 	if wanted(outfit): active["wanted"] = true
 	var clear := 1.0
 	var worst := 0.0
