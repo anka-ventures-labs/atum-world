@@ -8,6 +8,8 @@ Wanderlust's players asked to set a cruising speed, to be shown the way on foot,
 - `walking/footpath.gd` [finds a way on foot](addons/anka_world/walking/README.md#without-a-grid) over any ground, without a grid made beforehand, and `walking/arrows.gd` lays arrowheads along it. Checked up a stair to a second storey and round a slanted wall in a yard 700 m from the origin, in `tests/anka_footpath.gd`.
 - `interface/tuck.gd` puts any panel away to a tab on the edge of the screen. `chart.show_route()` changes the way on the small map and leaves its ground, and `pace.gd` marks the speed that the car holds. In `tests/anka_tuck.gd`.
 
+- `tools/play/web/serve.mjs` names films, styles and fonts as what they are, and hands out [a part of a file](tools/play/README.md) when a browser asks for one. Without that Safari plays no film at all, and others cannot jump in one. In `tests/page.mjs`.
+
 Veil has arrows of its own, over a grid that is baked for its city. They stay there. Stays in Wanderlust: the keys, what is the next thing to do, and who walks by themselves.
 
 ## A long coast road, drawn for less and worn by use · 1 January 2027
