@@ -1,5 +1,9 @@
 # Change log
 
+## Suspension after a hit · 1 January 2027
+
+Went into Atum World. The springs still compressed after a hit but the body ignored that motion. It now rises and falls within the same axle travel as pitch and roll. `anka_repair.gd` checks the travel at each wheel as well as the rebound. The rear impact trial now identifies its car as a four-wheeler, as a real ride does.
+
 ## Collision bodies after rapid jumps · 1 January 2027
 
 Went into Atum World. `streets/solid.gd` now retires completed jobs for departed blocks before attaching one live body per frame. Each job still waits for its worker before releasing the body. Replacing eight blocks per frame for 32 frames left 224 jobs queued before the fix and seven after it on the MacBook. Twelve scene changes left no orphan nodes. `tests/anka_solid_jumps.gd` failed before the fix and passed after it.
