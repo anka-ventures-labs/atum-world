@@ -401,7 +401,17 @@ func _play_run(mode: String, way_plan: Dictionary, opts: Dictionary) -> Dictiona
 			"spoken": {},
 			"end_state": {},
 		}
+	var matched := {}
+	var record := func(key: String, index: int): matched[key] = index
+	world.line.way_matched.connect(record)
 	var res := _drive_world(world, mode, way_plan, opts)
+	world.line.way_matched.disconnect(record)
+	for key in matched:
+		var actual: int = matched[key]
+		res.reached_ways["%s#way%d" % [key, actual]] = true
+		if way_plan.has(key) and int(way_plan[key]) != actual:
+			res.errors.append({"mode": mode, "where": key,
+				"message": "Requested way %d but completed way %d" % [int(way_plan[key]), actual]})
 	_dispose_world(world)
 	return res
 
@@ -635,7 +645,7 @@ func _drive_world(world: Dictionary, mode: String, way_plan: Dictionary, opts: D
 		# Record outcome if step completed or was lost
 		if losing and line.is_step_lost(sid, stid):
 			out.lost_tested[key] = true
-		elif not losing and line.is_step_done(sid, stid):
+		elif not losing and line.is_step_done(sid, stid) and ways.is_empty():
 			out.reached_ways["%s#way%d" % [key, way_idx]] = true
 		elif losing and line.is_step_done(sid, stid):
 			out.errors.append({"mode": mode, "where": key, "message": "Step '%s' succeeded when attempting to lose it" % key})
@@ -648,7 +658,7 @@ func _drive_world(world: Dictionary, mode: String, way_plan: Dictionary, opts: D
 			if not out.errors.is_empty():
 				return out
 
-	if turns >= max_turns and not _all_playable_done(line):
+	if turns >= max_turns and (line.blocked() or not _all_playable_done(line)):
 		out.errors.append({"mode": mode, "where": line.current_step_key(), "message": "Exceeded max_turns (%d): %s" % [max_turns, diagnose_stuck(line, line.current_stop(), line.current_step())]})
 		return out
 
@@ -1004,6 +1014,7 @@ func _end_signature(world: Dictionary) -> Dictionary:
 		"facts": snap.get("facts", {}),
 		"finished_tokens": snap.get("finished_tokens", {}),
 		"pending": snap.get("pending", []),
+		"later": snap.get("later", []),
 	}
 	var ledger_fn = config.get("ledger", Callable())
 	if ledger_fn is Callable and ledger_fn.is_valid():

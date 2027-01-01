@@ -1204,6 +1204,19 @@ class StoryChecker:
                 self._parse_result(str(res), f"{at}.gives")
 
     def _check_stops_and_steps(self) -> None:
+        def gated_hours(hours, conditions, where, context):
+            for cond in conditions:
+                parsed = self._parse_condition(str(cond), where, context=context)
+                if not parsed or "hour_intervals" not in parsed:
+                    continue
+                allowed = parsed["hour_intervals"]
+                if parsed["negated"]:
+                    for a, b in allowed:
+                        hours = self._intersect(hours, [(0.0, a), (b, self.hours_per_day)])
+                else:
+                    hours = self._intersect(hours, allowed)
+            return hours
+
         for stop in self.stops:
             sid = str(stop["id"])
             sat = f"stop/{sid}"
@@ -1215,11 +1228,9 @@ class StoryChecker:
             stop_open = self._parse_open(stop.get("open"), f"{sat}.open")
             stop_override = bool(stop.get("override_schedule", False))
 
-            for cond in stop.get("when", []):
-                parsed = self._parse_condition(str(cond), f"{sat}.when", context="when")
-                if parsed and "hour_intervals" in parsed and not parsed["negated"] and stop_open is not None:
-                    if not self._overlaps(stop_open, parsed["hour_intervals"]):
-                        self.err("open_hours_disjoint", f"{sat}.when", f"Stop {sid!r} hour condition {cond!r} can never meet its open window")
+            stop_hours = gated_hours([(0.0, self.hours_per_day)], stop.get("when", []), f"{sat}.when", "when")
+            if not stop_hours or (stop_open and not self._overlaps(stop_hours, stop_open)):
+                self.err("open_hours_disjoint", f"{sat}.when", f"Stop {sid!r} hour conditions cannot meet its open window")
 
             for res in stop.get("then", []):
                 self._parse_result(str(res), f"{sat}.then", stop_id=sid)
@@ -1290,27 +1301,21 @@ class StoryChecker:
 
                 step_override = bool(step.get("override_schedule", stop_override))
 
-                for field, ctx in (("requires", "requires"), ("when", "when"), ("done", "done"), ("lost", "lost")):
-                    for cond in step.get(field, []):
-                        parsed = self._parse_condition(str(cond), f"{tat}.{field}", context=ctx)
-                        if parsed and "hour_intervals" in parsed and not parsed["negated"] and combined_open:
-                            if not self._overlaps(combined_open, parsed["hour_intervals"]):
-                                self.err(
-                                    "open_hours_disjoint",
-                                    f"{tat}.{field}",
-                                    f"Hour condition {cond!r} on step {tat!r} can never meet its open hours",
-                                )
+                # Line.look checks both gates together, including while closed.
+                # Only success needs the opening window. A deadline can lose a closed step.
+                gates = gated_hours(stop_hours, step.get("requires", []), f"{tat}.requires", "requires")
+                gates = gated_hours(gates, step.get("when", []), f"{tat}.when", "when")
+                success = self._intersect(gates, combined_open) if combined_open is not None else gates
+                if not gates or (not success and not step.get("lost")):
+                    self.err("open_hours_disjoint", tat, f"Step {tat!r} has no time satisfying its gates and opening hours")
+                for field, hours in (("done", success), ("lost", gates)):
+                    if not gated_hours(hours, step.get(field, []), f"{tat}.{field}", field) and hours:
+                        self.err("open_hours_disjoint", f"{tat}.{field}", f"No time satisfies {field!r} for step {tat!r}")
                 for widx, way in enumerate(step.get("any", [])):
                     if isinstance(way, list):
-                        for cond in way:
-                            parsed = self._parse_condition(str(cond), f"{tat}.any[{widx}]", context="done")
-                            if parsed and "hour_intervals" in parsed and not parsed["negated"] and combined_open:
-                                if not self._overlaps(combined_open, parsed["hour_intervals"]):
-                                    self.err(
-                                        "open_hours_disjoint",
-                                        f"{tat}.any[{widx}]",
-                                        f"Hour condition {cond!r} on step {tat!r} can never meet its open hours",
-                                    )
+                        where = f"{tat}.any[{widx}]"
+                        if not gated_hours(success, way, where, "done") and success:
+                            self.err("open_hours_disjoint", where, f"No time satisfies this way of completing {tat!r}")
 
                 for field in ("on", "then", "else"):
                     for res in step.get(field, []):

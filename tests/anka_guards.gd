@@ -317,6 +317,9 @@ func test_sunny_campus() -> void:
 			caught_at = float(step_i + 1) * dt
 			break
 	check(caught_at >= 1.1 and caught_at <= 1.35, "sustained catch takes ~1.2s (%.2fs)" % caught_at)
+	var held := sentry.tick(1.0 / 60.0, target)
+	check(not held.caught and not held.events.any(func(ev): return ev.kind == "caught"),
+		"holding the same player does not fire another capture every frame")
 
 	# Patrol vehicle approaches no-vehicle service passage, dismounts cleanly before entering,
 	# then gives up on foot after foot_give_up_seconds.

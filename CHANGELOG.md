@@ -102,6 +102,14 @@ Places can now live in their own lightweight Git repositories (text data in Git,
 Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py` and `starter.py`) across two unlike invented places (one with `store.py` packs + scene/texture/data, one text-only) in two unlike invented games at two different commits, plus real Godot 4.7.2 `--import`, `place.gd` overlays, real Mac `.app` export (`package_mac.py`), real Web export (`tools/play/web/{pack,publish}.mjs`), and four hand-injected faults (changed file, broken download, path with `..`, wrong engine) each confirmed failing.
 
 Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
+## Campaign, controls and web export review · 2 January 2027
+
+These fixes went into Atum World.
+
+- A repeatable reward gets a fresh token after a save, including saves from before the counter was stored. A newly current stop plays its start beat before a step that is already ready. Removing an interaction target wakes the waiting step, and a dead callback can no longer claim the nearest prompt.
+- Rebinding, resetting or loading controls keeps all four walking keys and D-pad directions usable. A guard reports a catch once per sustained hold.
+- The story walker checks the alternative that actually fired, the final blocking presentation and delayed results across saves. The checker intersects hour conditions and lets deadlines fire outside opening hours.
+- Web packs keep pieces in numerical order past 99. Repacking a lean export stops before deleting its only files. Downloads keep a complete chunk across a disconnect and stop retrying a repeated short response.
 
 ## The shader check reads `res://` · 2 January 2027
 

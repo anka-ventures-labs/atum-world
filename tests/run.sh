@@ -195,6 +195,7 @@ if grep -q "ERROR:" "$log"; then exit 1; fi
 if command -v node >/dev/null; then
   node tests/stream.mjs
   node tests/page.mjs
+  node tests/web_integrity.mjs
   node tests/web_speed.mjs
   node tests/web_phone.mjs
   node tests/web_phone_speed.mjs

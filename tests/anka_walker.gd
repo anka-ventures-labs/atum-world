@@ -528,3 +528,32 @@ func test_fault_detection() -> void:
 	var r7b := noclock_w.run_hours()
 	check(r7b.ok and r7b.skip_count == 1 and str(r7b.skips[0].reason).contains("clock"),
 		"Fault 7b counted missing-clock hours skip without hiding it: " + str(r7b.skips))
+
+	var wrong_way := Walker.new({
+		"make_world": func():
+			return {"line": Line.new({"stops": [{"id": "s", "steps": [{"id": "a", "any": [["left"], ["right"]]}]}]})},
+		"do_step": func(ctx): ctx.line.did("left"),
+	}).run_ways()
+	check(not wrong_way.ok and "s/a#way0" in wrong_way.reached_ways and "s/a#way1" not in wrong_way.reached_ways,
+		"Taking the first exit twice cannot prove the second exit works")
+
+	var stuck_end := Walker.new({
+		"max_turns": 10,
+		"make_world": func():
+			return {"line": Line.new({"stops": [{"id": "s", "steps": [{"id": "a", "done": ["ready"]}],
+				"beats": [{"at": "end", "kind": "reward", "id": "wages"}]}]})},
+		"do_step": func(ctx): ctx.line.did("ready"),
+		"present": func(_item, _ctx): return false,
+	}).run_straight()
+	check(not stuck_end.ok and str(stuck_end.errors).contains("reward:wages"), "The final reward must drain within max_turns")
+
+	var lost_timer := Walker.new({
+		"make_world": func():
+			var line := Line.new({"stops": [{"id": "s", "steps": [{"id": "a", "done": ["ready"], "then": ["in 1 fact paid"]}]}]})
+			line.clock = func(): return 0.0
+			return {"line": line, "restore": func(data):
+				line.restore(data.line)
+				line.drop_later("fact paid")},
+		"do_step": func(ctx): ctx.line.did("ready"),
+	}).run_save_restore()
+	check(not lost_timer.ok, "Losing a scheduled reward on load changes the end state")

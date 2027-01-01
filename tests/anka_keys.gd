@@ -549,3 +549,26 @@ func four_stay_four() -> void:
 	k.rebind("net", "mouse", null)
 	k.reset("net")
 	check(k.rows[0]["keys"].size() == 4, "boat: reset of another row leaves four keys")
+	k.reset_all()
+	check(not k.rebind("row", "key:0", mouse_btn(MOUSE_BUTTON_LEFT)).ok, "boat: mouse cannot replace a direction")
+	k.reset_all()
+	check(not k.rebind("row", "key:4", key_ev(KEY_U)).ok, "boat: a fifth direction would disable movement")
+	k.reset_all()
+	k.rebind("net", "key", mouse_btn(MOUSE_BUTTON_LEFT))
+	check(not k.rebind("net", "key", key_ev(KEY_W), "swap").ok, "boat: a mouse swap cannot disable movement")
+	k.restore({"row": {"key": ["mouse:1", "key:65", "key:83", "key:68"]}})
+	check(k.rows[0]["keys"].size() == 4, "boat: a saved mouse direction falls back to four keys")
+	k.reset_all()
+	k.rebind("net", "key", key_ev(KEY_W), "swap")
+	k.rebind("net", "key", mouse_btn(MOUSE_BUTTON_LEFT))
+	k.reset("net")
+	check(k.rows[0]["keys"].size() == 4 and k.clashes().is_empty(), "boat: reset cannot swap in a mouse direction")
+	var pad := Keys.new([{"id": "walk", "says": "Walk", "pad": [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT]},
+		{"id": "jump", "says": "Jump", "pad": [JOY_BUTTON_A]}])
+	check(not pad.rebind("jump", "pad", pad_btn(0, JOY_BUTTON_DPAD_UP), "take").ok, "boat: taking one D-pad button would disable all four")
+	var updated := Keys.new([
+		{"id": "net", "keys": [KEY_N], "says": "Cast"},
+		{"id": "row", "keys": [KEY_W, KEY_A, KEY_S, KEY_D], "says": "Row"},
+		{"id": "new", "keys": [KEY_U], "says": "New action"}])
+	updated.restore({"row": {"key": ["key:85", "key:65", "key:83", "key:68"]}, "net": {"key": ["key:87"]}})
+	check(updated.rows[1]["keys"].size() == 4 and updated.clashes().is_empty(), "boat: new default conflicting with saved controls preserves movement")
