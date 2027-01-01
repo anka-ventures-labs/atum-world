@@ -30,9 +30,9 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 4 | Missions as data | `journey/line.gd` | Opening hours, delayed events and lost branches from Veil `story.gd`. The queue that pays once from Novino `story.gd`. A step host from Novino `missions.gd` | Novino | here |
 | 5 | Scenes | `staging/cinema.gd` | Two-shot talks and reading time from Novino `scenes.gd`. Hurry, wall check and drift from Veil `cinema.gd` | Novino, then Veil | here |
 | 6 | Choices, mission cards, papers, menu, settings | Novino `game/ui`. Veil `settings.gd` | One theme: Novino's `kit.gd` goes into `look.gd` | Novino | open, after 2 |
-| 7 | Gamepad and changing keys in `interface/keys.gd` | Veil `controls.gd` | | Veil | open |
+| 7 | Gamepad and changing keys in `interface/keys.gd` | Veil `controls.gd` | | Veil | building |
 | 8 | A journal with map, missions, people, papers, lessons | nobody has a clean one. Veil `ui/book.gd` shows what belongs in it | | Novino | open, after 6 |
-| 9 | The game plays itself in a test, and a checker reads the story | Veil `game_ways.gd`, `game_hours.gd`. Novino `play_missions.gd`, `check_story.py` | Spoilers and people in two places at once, which nobody checks yet | Novino, Veil | open, after 4 |
+| 9 | The game plays itself in a test, and a checker reads the story | Veil `game_ways.gd`, `game_hours.gd`. Novino `play_missions.gd`, `check_story.py` | Spoilers and people in two places at once, which nobody checks yet | Novino, Veil | building |
 | 10 | `starter/new.py --story` with two sample missions | nobody | 2 to 9 | the next game | open, after 6 and 9 |
 | 11 | `GAME_PLAYBOOK.md`, [pull request 133](https://github.com/anka-ventures-labs/atum-world/pull/133) | | Corrected to what 10 really does | | open |
 
@@ -41,7 +41,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
 | 12 | One person for all games. There are four today, and they do not face the same way | `people/actor.gd`, turned to face -Z | Novino's feet, wrists, gestures, moods and words. Veil's hooks for seats and scenes | Novino | open, needs a plan first |
-| 13 | Guards who see, hear, search and can be fooled | Veil `senses.gd`, `hunt.gd`, `disguise.gd` on `stealth/pursuit.gd` | Novino's tables of offences, zones and lures | Novino | open |
+| 13 | Guards who see, hear, search and can be fooled | Veil `senses.gd`, `hunt.gd`, `disguise.gd` on `stealth/pursuit.gd` | Novino's tables of offences, zones and lures | Novino | building |
 | 14 | Fights | `fighting/` | Novino's host, Wing Chun and props. Veil's grab and disarm | Novino, then Veil | open, after 12 |
 | 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | open, after 12 |
 | 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | open |
