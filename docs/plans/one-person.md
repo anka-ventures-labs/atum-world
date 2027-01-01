@@ -367,6 +367,8 @@ No horse, no reins and no getting on: that is row 15. Car doors stay with `peopl
 
 **Goal.** Novino's fighters and its people who are knocked over face -Z. Row 14 can start from one facing.
 
+**State.** The engine half, steps 1 and 2, is built. Use `Body.new(who, skeleton, clips, {}, Vector3.FORWARD)`. Step 3 waits for Novino's next pin.
+
 **Files.** `reacting/body.gd`, `tests/anka_reacting.gd`. In Novino: `fighter_host.gd`, `knocks.gd`, `street.gd`, `arena.gd`,
 `sandbox.gd`, and the tests in the [appendix](#novino).
 

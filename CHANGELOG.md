@@ -1,5 +1,10 @@
 # Change log
 
+## Somebody who is hit may face -Z · 2 January 2027
+
+- `reacting/body.gd` takes the front of its character as a last argument, `Vector3.BACK` unless said. It decides two things: which way a walker turns, and whether the clip plays forwards. Old callers change nothing.
+- `tests/anka_reacting.gd` walks, pushes over and gets up both of its bodies with either front, and reads the drawn toes. Three faults seen failing: the turn left out (toes at -1.00), the direction of the clip left out (clip at -1.00), the model not turned under the character (toes at -0.99). Headless only. Novino's fighters turn with its next pin.
+
 ## One visitor facing −Z · 2 January 2027
 
 Atum World gained `People.spawn(look)` and a two-size test mannequin with Godot humanoid bones.
