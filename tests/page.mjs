@@ -287,6 +287,134 @@ try {
   } finally { rmSync(page, { recursive: true, force: true }) }
 }
 
+// steady.js: sliding-window concurrency (6 desktop / 2 phone), out-of-order reassembly, readPack single buffer, clean-EOF retry, abort on failure, and Cache Storage piece cache.
+{
+  const steadySrc = readFileSync(join(web, 'steady.js'), 'utf8')
+  const baseURI = 'http://127.0.0.1:1/v-0123456789ab/'
+  const synthCount = 12, synthSize = 64
+  const synthPieces = Array.from({ length: synthCount }, (_, i) => [`index.pck.${String(i).padStart(2, '0')}`, synthSize])
+  const synthBuffers = synthPieces.map(([, sz], i) => Buffer.alloc(sz, i + 1))
+  let active = 0, maxActive = 0, midFailed = false
+  const makePipe = (mobile) => {
+    const ctx = {
+      document: { baseURI }, URL, Response, ReadableStream, AbortController, Uint8Array, Map, Promise, Math, Object, Error, clearTimeout, setTimeout,
+      atumMobile: mobile,
+      atumPieces: { 'index.pck': synthPieces },
+      async fetch(name) {
+        const idx = Number(name.split('.').at(-1))
+        active++
+        maxActive = Math.max(maxActive, active)
+        try {
+          // Earlier pieces finish slower than later ones to force out-of-order completion.
+          await new Promise((resolve) => setTimeout(resolve, (synthCount - idx) * 3))
+          if (idx === 7 && !midFailed) {
+            midFailed = true
+            return new Response(Buffer.alloc(10))
+          }
+          return new Response(synthBuffers[idx])
+        } finally { active-- }
+      },
+    }
+    ctx.window = ctx
+    vm.runInNewContext(steadySrc, ctx)
+    ctx.atumSteady.pause = 5
+    return ctx
+  }
+  const desk = makePipe(false)
+  const piped = await desk.fetch('index.pck')
+  assert.equal(piped.headers.get('content-length'), String(synthCount * synthSize))
+  assert.deepEqual(Buffer.from(await piped.arrayBuffer()), Buffer.concat(synthBuffers))
+  assert.equal(maxActive, 6, `Expected 6-way desktop sliding window, got ${maxActive}`)
+  assert.equal(desk.atumSteady.concurrency, 6)
+  assert.equal(desk.atumSteady.broken, 1)
+  assert.equal(desk.atumSteady.waits, false)
+  // Phone concurrency = 2, plus readPack single pre-sized buffer + oversized/truncated guards.
+  maxActive = 0
+  const mob = makePipe(true)
+  assert.equal(mob.atumSteady.concurrency, 2)
+  const progress = [], totalBytes = synthCount * synthSize
+  const read = (n) => mob.atumSteady.readPack('index.pck', n, (f) => progress.push(f))
+  assert.deepEqual(Buffer.from(await read(totalBytes)), Buffer.concat(synthBuffers))
+  assert.equal(maxActive, 2, `Expected 2-way mobile sliding window, got ${maxActive}`)
+  assert.equal(progress.at(-1), 1)
+  await assert.rejects(read(totalBytes + 1), /Truncated/)
+  await assert.rejects(read(totalBytes - 1), /Oversized/)
+  await assert.rejects(read(0), /Missing game pack size/)
+  // Permanent mid-stream failure aborts in-flight siblings cleanly.
+  let abortedSiblings = 0
+  const failCtx = {
+    document: { baseURI }, URL, Response, ReadableStream, AbortController, Uint8Array, Map, Promise, Math, Object, Error, clearTimeout, setTimeout,
+    atumPieces: { 'index.pck': [['index.pck.00', 8], ['index.pck.01', 8], ['index.pck.02', 8]] },
+    fetch(name, opts) {
+      if (name === 'index.pck.01') return Promise.resolve(new Response(null, { status: 503 }))
+      if (name === 'index.pck.02') return new Promise((_, rej) => { opts?.signal?.addEventListener('abort', () => { abortedSiblings++; rej(new Error('aborted')) }) })
+      return Promise.resolve(new Response(Buffer.alloc(8, 7)))
+    },
+  }
+  failCtx.window = failCtx
+  vm.runInNewContext(steadySrc, failCtx)
+  failCtx.atumSteady.tries = 3
+  failCtx.atumSteady.pause = 0
+  const failedRes = await failCtx.fetch('index.pck')
+  await assert.rejects(failedRes.arrayBuffer(), /503/)
+  assert.equal(failCtx.atumSteady.broken, 4)
+  assert.ok(abortedSiblings >= 1, 'permanent piece failure must abort in-flight siblings')
+  // Cache Storage fast path in atumSteady.piece: hit on warm reload, stale-version pruning, corrupt eviction, oversized guard, storage-blocked fallback, and shelf bypass.
+  const store = new Map([['atum-pck-v-000000000000', new Map()]])
+  const mockCaches = {
+    async open(name) {
+      if (!store.has(name)) store.set(name, new Map())
+      const bucket = store.get(name)
+      return {
+        async match(key) { const buf = bucket.get(key); return buf ? new Response(buf) : undefined },
+        async put(key, response) { bucket.set(key, Buffer.from(await response.arrayBuffer())) },
+        async delete(key) { return bucket.delete(key) },
+      }
+    },
+    async keys() { return Array.from(store.keys()) },
+    async delete(name) { return store.delete(name) },
+  }
+  let netCalls = 0
+  const cacheCtx = {
+    document: { baseURI }, URL, Response, ReadableStream, AbortController, Uint8Array, Map, Promise, Math, Object, Error, clearTimeout, setTimeout,
+    caches: mockCaches,
+    fetch(name) {
+      netCalls++
+      if (name === 'oversized') return Promise.resolve(new Response(Buffer.alloc(12, 3)))
+      return Promise.resolve(new Response(Buffer.alloc(16, 9)))
+    },
+  }
+  cacheCtx.window = cacheCtx
+  vm.runInNewContext(steadySrc, cacheCtx)
+  const cold = await cacheCtx.atumSteady.piece('index.pck.00', 16, false)
+  assert.deepEqual(Buffer.from(cold), Buffer.alloc(16, 9))
+  assert.equal(netCalls, 1)
+  assert.equal(cacheCtx.atumSteady.cache.misses, 1)
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(store.has('atum-pck-v-000000000000'), false, 'stale version cache must be pruned')
+  const warm = await cacheCtx.atumSteady.piece('index.pck.00', 16, false)
+  assert.deepEqual(Buffer.from(warm), Buffer.alloc(16, 9))
+  assert.equal(netCalls, 1, 'warm reload must hit Cache Storage')
+  assert.equal(cacheCtx.atumSteady.cache.hits, 1)
+  const activeBucket = store.get('atum-pck-v-0123456789ab')
+  activeBucket.set(new URL('index.pck.00', baseURI).href, Buffer.alloc(4))
+  const healed = await cacheCtx.atumSteady.piece('index.pck.00', 16, false)
+  assert.deepEqual(Buffer.from(healed), Buffer.alloc(16, 9))
+  assert.equal(netCalls, 2, 'corrupt cached entry must be evicted and re-fetched')
+  await assert.rejects(cacheCtx.atumSteady.piece('oversized', 8, false), /oversized piece/)
+  const denied = { ...cacheCtx, get caches() { throw new Error('Storage blocked') } }
+  denied.window = denied
+  vm.runInNewContext(steadySrc, denied)
+  assert.deepEqual(Buffer.from(await denied.atumSteady.piece('index.pck.00', 16, false)), Buffer.alloc(16, 9))
+  // When atumShelf is active, Cache Storage is bypassed and old atum-pck-* caches are cleared.
+  const shelfCtx = { ...cacheCtx, atumShelf: {} }
+  shelfCtx.window = shelfCtx
+  vm.runInNewContext(steadySrc, shelfCtx)
+  await shelfCtx.atumSteady.piece('index.pck.00', 16, false)
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(store.size, 0, 'active atumShelf must clear atum-pck-* Cache Storage')
+}
+
 // A graphics card that keeps count. A shader with BAD in it does not compile.
 // The courier, with its worker in a room of its own: whole files, an answer that is not 200, a line that breaks and one that is given up.
 {
