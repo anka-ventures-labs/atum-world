@@ -17,7 +17,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
-| 1 | One engine again: `integrate/ocean-park` into `main` | both | Its later commits in small merges | all | here, [pull request 144](https://github.com/anka-ventures-labs/atum-world/pull/144). Done when Novino pins `main` |
+| 1 | One engine again: `integrate/ocean-park` into `main` | both | Its later commits in small merges | all | here, [pull request 144](https://github.com/anka-ventures-labs/atum-world/pull/144). Novino runs on `main` (5766681f) with `integrate/ocean-park` at 577f2ebb on its branch since 2 January 2027, and uses our `pursuit`, `spots`, `loc` and `marks`. Done when that branch is merged there |
 | 2 | Story shell, small parts: what can be done here, marks at the edge of the screen, languages, lesson card | Novino `game/place/spots.gd`, `marks.gd`, `loc.gd`. Wanderlust `story/lesson.gd` | A font with Vietnamese and other letters in `look.gd` | Novino | here |
 | 2a | The arrow for a goal behind the player stays on one side | Novino `marks.gd`, six lines | | Novino | here |
 | 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | here |
@@ -30,6 +30,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 4 | Missions as data | `journey/line.gd` | Opening hours, delayed events and lost branches from Veil `story.gd`. The queue that pays once from Novino `story.gd`. A step host from Novino `missions.gd` | Novino | here |
 | 5 | Scenes | `staging/cinema.gd` | Two-shot talks and reading time from Novino `scenes.gd`. Hurry, wall check and drift from Veil `cinema.gd` | Novino, then Veil | here |
 | 6 | Choices, mission cards, papers, menu, settings | Novino `game/ui`. Veil `settings.gd` | One theme: Novino's `kit.gd` goes into `look.gd` | Novino | here. The games have not switched |
+| 6a | What keeps Novino on its own screens, read from the code on 2 January 2027 (`docs/ENGINE_MAIN.md` there) | Novino `game/ui` | Choice: five or six answers beside a way out, no forced Leave, and the result says whether somebody cancelled or ran out of time. Cards: a full card that passes by itself, with rewards and a picture, and an act queued after a mission. Papers: live ones such as a chat with bubbles, stamps, fields, tables and a badge. Menu: a live figure, a checked name, clothes, a choice of practice. `presenting.gd`: a story that keeps its own queue, and waits for an orbit, a film or a second card. Journal: papers and moves from a game's own lists | Novino | open, as soon as the phone layout (10a) is in, since it touches the same files |
 | 7 | Gamepad and changing keys in `interface/keys.gd` | Veil `controls.gd` | | Veil | here |
 | 8 | A journal with map, missions, people, papers, lessons | nobody has a clean one. Veil `ui/book.gd` shows what belongs in it | | Novino | here: `interface/journal.gd` |
 | 9 | The game plays itself in a test, and a checker reads the story | Veil `game_ways.gd`, `game_hours.gd`. Novino `play_missions.gd`, `check_story.py` | Spoilers and people in two places at once, which nobody checks yet | Novino, Veil | here |
@@ -49,6 +50,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | here: `walking/climb.gd`, `walking/rope.gd`, `weapons/bow.gd`. Veil switches. Left: from one rope to another in the air, left-handed archers, round corners |
 | 17 | How people feel about the player | `regard/regard.gd` | Veil's next step, Novino's meetings by the hour | Novino, Veil: both ignore the shared one | here. The games have not switched |
 | 18 | Camera that changes between walking, fighting, riding, aiming, talking | `camera/` with Veil `view.gd` | Novino's light on faces at night, `camera/face_light.gd` | Veil | here, `camera/view.gd`. Nobody has watched it move, no game has switched |
+| 18a | Light on faces at night for a whole street: a warm key and a cool rim that reach 60 m, on people and crowds, and follow the lamps nearby | Novino `faces.gd`. `camera/face_light.gd` has one close light | Goes into `face_light.gd` as settings | Novino | open, with 20 |
 
 ## World
 
@@ -58,6 +60,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 20 | Evening light of a city, shade in narrow streets, lamp halos, beams, spray, lawns | Novino `rig`, `air`, `shade`, `halo`, `beams`, `spray`, `turf` | Same | Novino | open, same |
 | 20a | Shop windows and walls seen from afar | Novino `shops.gd`, `walls.gd`, which extends `fronts.gd` | Settings of `fronts/` instead of changed shader text | Novino | building, with 19 |
 | 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | here: `weather/sea_mist.gd`, `landscape/far_country.gd` |
+| 21a | Country to the horizon that keeps a place's own roads, water, land and surface tones where its town is not loaded | Novino `ground.gd`, `delta.gdshader`, `village.gdshader` | Settings of `landscape/far_country.gd`, and silhouettes of villages | Novino | open, after 19 |
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | here, off until a game asks. Nobody has listened to it |
 | 23 | Far blocks of an authored city as one mesh | Veil `city/kit/plain.py` | | Veil | here: `tools/houses/far_blocks.py`, `architecture/blocks.gd` |
 | 24 | Turning round in a narrow road, parking in a lot | Wanderlust `godot/malibu/motor.gd` | | Wanderlust | here (`vehicles/manoeuvre.gd`, `driver.turn_round()`). Nobody has watched it in a real street. Done when Wanderlust switches |

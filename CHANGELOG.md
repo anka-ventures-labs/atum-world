@@ -50,6 +50,13 @@ Row 15 of `docs/BACKLOG.md`. Brought two-wheel riding for `people/controller.gd`
 All of it went into Atum World.
 - Found while looking at it on a Mac with two real bikes, a pony cart and an ox carriage: somebody from `People.spawn()` was told to be seated on a horse or a cart and stood inside the animal, because such a figure has no rig yet. The two-wheeler gave it one, the horse did not. `people/boarding.gd` does it now for all of them (`tests/anka_horses.gd`, seen failing without it).
 - Still wrong there, and being repaired: the rings of the long reins float above the shoulder without touching the harness, the rein turns a hard corner behind the ox's ring, and a horse in a cart still wears a riding saddle.
+## Respect pursuit limits when loading · 2 January 2027
+
+Went into Atum World. A save made with a higher star count could restore a level beyond the last patrol or fine the game defines. Pursuit now applies the same optional maximum to saved peaks as to new alerts. The gameplay test failed with a four-star save under a three-star limit, then passed on Godot 4.7.2 with that limit and with no limit. The save format is unchanged.
+
+## Bring far walls and lighter bikes to the shared foundation · 2 January 2027
+
+Atum World keeps the shared window tones for both near and far rooms, together with the optional far wall details, second set of guests and advance layout of shop names. The asset checks cover horses and the same 90,000 triangle limit for every bike. No new settings are required.
 
 ## What the review of the second round changed · 2 January 2027
 

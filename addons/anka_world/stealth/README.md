@@ -188,6 +188,7 @@ The `caught` event fires once when the catch meter fills. Holding the same targe
 `Pursuit`, `Hunt`, and `Guard` each expose plain JSON-safe `state() -> Dictionary`
 and `restore(data: Dictionary)` (including `Hunt.rng` state, pending delayed
 messages, oddities, shot-line sectors, vehicle mount state, and mid-chase timers).
+A positive `max_stars` limits a restored pursuit peak as well as new alerts. Omit it for no limit.
 Runtime callables (callbacks and oddity `undo` hooks) are re-attached by the host.
 
 ## What was considered and why not used
