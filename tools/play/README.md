@@ -129,10 +129,10 @@ views can still differ because of those conditions.
 | `display/simple_files.gd` | Every shader file of a copy of the game, turned for the simple renderer |
 | `web/shell.html` | The page: desktop loading and shader warm-up by default; with `window.atumWeb = { phone: true }` adds DPR cap, safe areas, landscape lock, audio unlock, CSS progress bar, watchdog and chapter volume loading |
 | `web/ahead.js` | Shaders made while the files travel, from a list that a run of the game wrote |
-| `web/renderer.js` | Five faults of the simple renderer (4.7), mended with non-WebGL2 and shader-structure guards |
+| `web/renderer.js` | Five faults of the simple renderer (4.7) with non-WebGL2 and shader-structure guards, plus opt-in zero-allocation WebGL 2 state/IPC cache (`glCache`) and honest `KHR_parallel_shader_compile` deferred verification (`parallelShaders`, strict switch `strictShaders`) |
 | `web/heap.mjs` | Narrows Emscripten's `_emscripten_resize_heap` growth step in `index.js` (~4%, 8–16 MiB) instead of +20% / +96 MiB |
 | `web/own.mjs` | Packs are owned once without a copy, evicted with `ArrayBuffer.transfer(0)` on `null`, or mounted on disk via `shelf.js` (`atumMount`). Applied by `pack.mjs` |
-| `web/horizon.js` | What stands behind the houses, for a game in streets (512 bins on desktop, 256 bins + `Float32Array` on phones via `window.atumMobile` or `{ mobile: true }`) |
+| `web/horizon.js` | What stands behind the houses, for a game in streets (512 bins on desktop, 256 bins + `Float32Array` on phones via `window.atumMobile` or `{ mobile: true }`; opt-in rebuild movement deadband via `horizonStep` / `horizonPad`) |
 | `web/probe.js` | For measuring: what each kind of drawing costs, by leaving it out while the game runs |
 | `web/pack.mjs`, `web/serve.mjs` | Cuts BOM-safe pieces, patches Godot 4.7.2 (`own`, `heap`, `trackFailures`, `connectAudio`), prepends `bridge.js`, optionally splits volumes (`--volumes`) and strips mobile mips (`--mobile`/`--lighten`), writes incremental Brotli copies, and serves them |
 | `web/publish.mjs` | A page laid out by version (`v-<hash>/`, `part-<hash>/`) with `versions.json` clean-up; `--lean` keeps only `.br` copies; `--shared` moves pack pieces to a shared `p/<20-hex>` pool and removes unused pieces only once no kept version references them |
@@ -232,15 +232,22 @@ One set of files in `tools/play/web/` serves both an open-world desktop page and
 | `window.atumWeb` | `title`, `subtitle` | `$GODOT_PROJECT_NAME` | Overrides heading and optional `<small>` subtitle |
 | `window.atumWeb` | `text` | plain English | Overrides any player-facing string (`loading`, `retrying`, `preparing`, `starting`, `retry`, `reload`, `slow`, `loadFailed`, `soundDesktop`, `soundTouch`, `turnPhone`, `missingEngine`, `missingLoader`, `unsupported`, `startFailed`) |
 | `window.atumWeb` | `packs` | `desktop.pck`, `mobile.pck`, `index.pck` | Filenames or pack definitions for `pack-select.js` |
+| `window.atumWeb` | `glCache` | `false` | Opt-in (`true` or `'mobile'`, also `?glCache=1`/`0`): zero-allocation WebGL 2 state deduplicator and sync IPC query cache (`getParameter`, `checkFramebufferStatus`) in `renderer.js`; resets cleanly on `webglcontextlost`/`webglcontextrestored` |
+| `window.atumWeb` | `parallelShaders` | `false` | Opt-in (`true` or `'mobile'`, also `?parallelShaders=1`/`0`): avoids serial `COMPILE_STATUS`/`LINK_STATUS` stalls when `KHR_parallel_shader_compile` is present, then polls `COMPLETION_STATUS_KHR` asynchronously, checks the real status (deferring `deleteShader`/`deleteProgram` until checked), and reports broken shaders loudly in `console.error`, `window.atumRenderer.shaderErrors`, `atum-shader-error` event and a `#atum-shader-error` page alert |
+| `window.atumWeb` | `strictShaders` | `false` | Forces the old synchronous `COMPILE_STATUS`/`LINK_STATUS` behaviour even when `parallelShaders` is enabled (also `?strictShaders=1`). Synchronous strict checking is already the default when `parallelShaders` is off |
+| `window.atumWeb` | `onShaderError` | unset | Optional callback `({ kind, log, time })` invoked when `parallelShaders` detects a failed compile or link |
+| `window.atumWeb` | `horizonStep` | `0` | Opt-in wall-horizon rebuild deadband in metres (e.g. `0.35`): rebuilds `horizon.js` only after the camera moves farther than `horizonStep` from the last rebuild |
+| `window.atumWeb` | `horizonPad` | `0.05` (`max(0.05, step + 0.1)` if `horizonStep > 0`) | Outward frustum clip padding in metres for `horizon.js` |
 | `pack.mjs` | `--mobile` | off | 1 MiB BOM-safe pieces, enables `lighten.mjs` (override with `--no-lighten`), Brotli q=5 on binary pieces |
 | `pack.mjs` | `--volumes FILE` | off | Splits `index.pck` using a JSON config (`keep`, `volumes`, `plans`, `meshFallback`, `volumePrefix`, `lighten`) |
 | `pack.mjs` | `--lighten` / `--no-lighten` | on with `--mobile` | Strips top ASTC 4×4 / ETC2 RG11 mips inside `.pck` |
 | `pack.mjs` | `--lean` | off | Removes uncompressed copies beside `.br` files (keeps `index.html`) |
 | `publish.mjs` | `--shared` | off | Moves pack pieces into `p/<20-hex>(.br)` with `versions.json` reference-counted clean-up |
-| `horizon.js` | `create(src, { mobile, width })` | `window.atumMobile` | 256 bins + `Float32Array` on phone; 512 bins + `Float64Array` on desktop |
+| `horizon.js` | `create(src, { mobile, width, step, pad })` | `window.atumMobile`, `step: 0`, `pad: 0.05` | 256 bins + `Float32Array` on phone; 512 bins + `Float64Array` on desktop; optional rebuild deadband (`step`) and frustum padding (`pad`) |
 
 **Costs and limits:**
 
+- **Phone speedups are opt-in and unmeasured on a real iPhone:** `glCache`, `parallelShaders` and `horizonStep` all stay OFF unless a game enables them because they have only been measured in a slowed Chrome (on *Veil* and on an invented 400-mesh Godot 4.7.2 Web export in Chrome 159 at 4× CPU throttle: 4,104–4,106 redundant GL calls skipped/frame, 228 shader status stalls skipped at boot, uncapped frame mean 8.17–14.96 ms OFF vs 6.65–13.74 ms ON across 3 alternating turns with host noise), not yet on a real iPhone. `horizonStep > 0` trades strict per-frame conservativeness for fewer horizon rebuilds (objects may briefly stay culled across up to `step` m when peeking round a corner).
 - **Godot 4.7.2 template coupling:** `own.mjs`, `heap.mjs`, `trackFailures`, `connectAudio`, `renderer.js`, `regions.mjs` and `lighten.mjs` match exact Godot 4.7.2 JS/GLSL/PCK/CTEX formats. Each fails loudly if a future Godot patch changes them; re-check after any template upgrade.
 - **Phone memory ceiling:** iOS WebKit enforces ~2 GiB across **page + GPU processes combined**. `shelf.js` caps open pieces at 80 MiB (sync blob-URL XHR ~2 ms each); `thin.gd` halves mesh VRAM by compressing vertex attributes and dropping `shadow_mesh`; `lighten.mjs` strips only 16-byte 4×4 blocks (`ETC2_RG11` format 28 and `ASTC_4x4` format 35) whose dimensions halve cleanly on 8-pixel boundaries.
 - **Real hardware limits:** Automated Node and headless Godot tests verify every contract on invented data, but cannot confirm iOS Jetsam thresholds, Safari `audioSession` under the hardware mute switch, IndexedDB connection drops during app switching, real touch/fullscreen orientation locks, or GPU compressed-block drivers — test those on a real phone before release.
