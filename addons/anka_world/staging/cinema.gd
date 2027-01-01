@@ -4,6 +4,7 @@ extends Node3D
 const Light := preload("light.gd")
 const Curtain := preload("../interface/curtain.gd")
 const Boom := preload("../camera/boom.gd")
+const Talk := preload("talk.gd")
 const BAR := 0.115
 signal finished(skipped: bool)
 signal placed(left: Dictionary)
@@ -225,6 +226,11 @@ func _cut() -> void:
 
 
 static func reading(text: String) -> float: return 1.3 + text.length() * 0.056
+
+
+## Build a self-filmed conversation scene from cast positions/eye heights and lines.
+static func talk(cast_spec: Dictionary, lines: Array, options: Dictionary = {}) -> Dictionary:
+	return Talk.scene(cast_spec, lines, options)
 
 
 ## Resolve again after a language change without disturbing the shot clock.
