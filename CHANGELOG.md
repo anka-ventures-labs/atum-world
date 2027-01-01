@@ -11,6 +11,39 @@ Added row 10 of the foundation backlog: `python3 starter/new.py my-game --story`
   - `addons/anka_world/interface/marks.gd`: optional `font` property matching `legend.gd` so marks draw Vietnamese and other scripts via `Look.PLAIN` (`tests/anka_story_shell.gd`).
 - **Proof:** `tests/starter.py` and `starter/story/tests/story.gd` verify clean headless boot with zero error or leak lines, `tools/story/check.py --strict` (0 errors, 0 warnings), `lab/walker.gd` across both choice branches, opening hours and mid-run save/restore, EN/VI parity, glyph coverage and live switching, synthetic keyboard and gamepad input plus key rebinding, and five hand-injected faults (missing word, impossible step, unreachable spot, forgotten choice on save, mission opening outside hours).
 - **Views:** 8 screenshots drawn on Mesa llvmpipe (`gl_compatibility` via `xvfb-run`) and inspected visually; caught and fixed back-to-back cinema speakers (switched `_cinema_actor` to `People.spawn()`), 1-character collapsed subtitle panel, lingering HUD hint under modal screens, and notice overlap under the short mission banner. Kept out of Git.
+## Turning round and parking: asked for at speed, broken down, and at each stop · 2 January 2027
+
+Read while merging rows 24 and 26. Each was seen failing first (`tests/anka_manoeuvre.gd`, now 90 checks):
+
+- A car asked at 54 km/h to turn round or to park stood still in one picture. Now it brakes as by hand and begins when it stands.
+  A key pressed meanwhile ends it, and `manoeuvre_finished` is said once.
+- A car that had broken down went on with its manoeuvre.
+- At the end of each move the car came in at 2 to 4 km/h and stood at once, the harder the fewer pictures a second. It now
+  brakes for where the step ends, and the turn takes 9.5 to 9.7 s at 20, 60 and 144 Hz (8.9 to 9.3 before).
+
+## Horses: getting off at a gallop, low country, big places, reins round the neck · 2 January 2027
+
+Read and looked at while merging row 15. Each was seen failing first (`tests/anka_horses.gd`, now 553 checks):
+
+- Who got off at a gallop was dragged 13 m through the air to where the horse had been. Veil reins in first, and that had been
+  left behind. Now the horse is held until the rider is down (`mount.halt`).
+- Getting off looked for walls in `ground.blocks` only. With walls of the physics world one got off inside them.
+- Below -9 m every jump ended in a reset: a height of Veil's map. Now 40 m under the last firm footing. After `put()` a
+  reset no longer goes back to the place before.
+- Every step asked every wall of the ground: 236 ms in a district of 4,000. Now only those nearby: 0.4 to 1.7 ms with the
+  horse, against 0.2 to 1.4 ms in an empty field on the same busy M2.
+- Live reins ran straight through the neck, beside the reins of the model. The test measured their two ends. Now there is one
+  pair, it follows the line of the model, and the test cuts it against the skinned hide in all gaits of four kinds.
+## Narrow-road turnarounds, bay parking and ground under shoes from any mesh · 2 January 2027
+
+What went into Atum World (built from `minhnkn22/wanderlust` commit `84ced6236f32e9b784f48015bc184134d1222f51`, generalised with no game, place or car names, and old callers unchanged):
+
+- `addons/anka_world/vehicles/manoeuvre.gd` (with an opt-in seam in `streets/driver.gd`: `turn_round()`, `park_in_bay()`, `leave_bay()`, `manoeuvring()` and `corridor()` reporting in `driver.seen()`): low-speed turnarounds in as many moves as road width, wheelbase, axle places, overhangs and steering angle require, plus perpendicular, angled and parallel bay entry/exit. Integrates circular chords about the caller's `rear_axle` with zero rear-wheel lateral scrub (`< 0.5 mm`/step) and Ackermann front wheel angles, combines fast analytic connectors with time-budgeted binary-heap Hybrid A* (adaptive bisected arc steps up to walls), works on both driving sides and on slopes (4-wheel surface projection plus downhill speed/braking adjustment), yields to dynamic blockers with replanning, exposes swept corridor poses so approaching traffic yields, cancels immediately on manual player input, and gives up cleanly (`no_room` / `blocked` / `timeout`) when there is no room.
+- `addons/anka_world/walking/surface.gd`, joined into `walking/ground.gd` (`add_mesh()`, `add_faces()`, `add_node()`, `move_mesh()`, `remove_mesh()`, `clear_meshes()`, `surface_at()`, `sole_at()`, `normal_at()`, `kind_at()`) and inherited by `streets/footing.gd`: returns height, outward normal and surface kind from one or many meshes alongside legacy rectangle `floors` as one unified ground definition. Uses Godot's C++ BVH `TriangleMesh` (benchmarked against chunked `TriangleMesh`, XZ-bucketed `Geometry3D.ray_intersects_triangle` and GDScript 2D barycentric on 20,000 triangles) with a 16 m XZ coarse AABB grid for > 4 meshes, slope filtering (`min_up`), transparent-surface skipping, multi-storey vertical windowing, shoe-length joint bridging (`sole_at`), and O(1) `move_mesh()`. Documents when physics rays are the better choice in `walking/README.md`.
+
+Verified post-merge in `tests/anka_manoeuvre.gd` (61 checks, `skipped=0`, 8/8 hand-injected faults caught), `tests/anka_parking.gd` (83 checks), `tests/anka_footing.gd` (273 checks, `skipped=0`, 8/8 hand-injected faults caught), `tests/walking.py` + `tests/anka_walking.gd` and `tests/circles.py`. Measured on this shared Linux host (Godot 4.7.2 headless): narrow 5 m turnaround planning 1.95–11.96 ms (median 2.55–5.16 ms), execution 10.7–58.3 µs/step (median 12.9–22.2 µs); 200 foot queries/frame (100 people × 2 feet) on 20,000 triangles + 20 slab meshes 1.13–6.64 ms (median 1.60–1.82 ms, 8.0–9.1 µs/foot under shared load; raw `TriangleMesh` 0.42–0.45 ms quiet), with zero allocation/regression for rectangle-only `Ground`.
+
+Stays in *Wanderlust* (and any game): vehicle spec sheets, parking-lot stall layouts and scene wiring, material-to-kind tables, and route-specific build-time baked footing if still desired for web startup before meshes load; *Wanderlust* can delete its bespoke turnaround/bay logic in `godot/malibu/motor.gd` / `recovery.gd` and its custom mesh-ray footing builders in `godot/footing.gd` and `godot/malibu/soil.gd` once switched.
 
 ## Signs on the line of a road · 2 January 2027
 
@@ -36,6 +69,49 @@ a window that is covered or on a display that sleeps, while the game runs on. It
 waits by the clock for a screen to fade in, compares each picture with the place behind it and fails when nothing was
 added. Seen failing with the screens hidden by hand (6 of 6). All 126 drawn again on an M2 and looked at.
 Stays in the test: nothing a game runs changed.
+
+## Horses and riding · 2 January 2027
+
+Atum World gained the shared horses and riding module ([addons/anka_world/horses](addons/anka_world/horses/README.md)),
+stock CC BY 4.0 animals ([assets/horses/stock](assets/horses/stock/README.md)) and asset builder
+([tools/horses](tools/horses/README.md)) for row 15 of the backlog. A game supplies plain numbers
+(`go`, `turn`, `spur`, `walk_only`) and optional `walking/ground.gd` or 3D physics terrain; the module
+handles procedural gaits, pinned-hoof IK, coats, tack, slope grading, fence jumping and refusal, wall
+sliding, cliff/deep-water guards, optional tiring, `people/seat.gd` rider contacts with two-sided
+mount/dismount and mid-mount cancellation, live reins, hitched carts (`cart.gd`) and road companies (`troop.gd`).
+
+- Sources ported from Veil `main` commit `b904774bf96641cd735c638a4bce5ddfb75e11d7` (`animals/`,
+  `animals/make/`, `people/ride.gd`, `game/riding/`). Both Objaverse base meshes (`horse` by
+  DinoReplicas and `ox` by felipepresenza) verified `CC-BY-4.0` directly from source GLB headers and
+  recorded in `SOURCES.md` and `assets/horses/stock/CREDITS.md`.
+- Driven on the same 600-step path against Veil's original `horse.gd` across all 5 kinds (`pony`,
+  `courier`, `war`, `mule`, `ox`, 117,000 bone checks): worst horse-frame bone position difference
+  `0.000000 mm`, worst basis difference `0.000000`.
+- `tests/anka_horses.gd` (499 checks, wired into `tests/run.sh` `things`): covers all 5 kinds and `-Z`
+  facing, gait footfall orders, 3D physics ramp/wall, two unlike contexts (narrow stony pass with
+  steps, walls, 0.85 m fence, 2.2 m refusal wall and 4.25 m cliff drop; open sloping beach at gallop
+  with deep water and tiring on/off) at 20, 60 and 144 Hz, independent bone checks (worst rider
+  hip/hand/foot `0.01/0.01/0.01 mm`, worst bearing hoof slide `0.87 mm`, worst rein endpoint `0.000 mm`),
+  two-sided mount/dismount, mid-mount cancel, boxed-in dismount fallback, `audio/bank.gd` hoof hook,
+  `cart.gd` and 3-horse `troop.gd`.
+- Seven faults injected by hand and seen failing before revert: sliding bearing hooves (`23.3–177.5 mm`),
+  disabled wall collision (passed through 2.2 m wall), disabled cliff/water guard (fell off cliff),
+  6 cm rider hand offset (`60.0 mm` caught independently of `rider.pose()`), snapped mid-mount cancel
+  (`0.530 m` hip / `1.129 m` limb jump), 5 cm bit detach (`50.0 mm`), and missing `reset_feet()` after
+  teleport (`116–124 mm` rider hand error).
+- Inspected 17 rendered views in both Forward+ and Compatibility (standing, walk, trot, gallop from
+  side/front/behind, all 5 kinds, mid-mount, cart). Visual inspection caught and fixed two bugs:
+  `_process` double-stepping after `add_child` (fixed with `auto_step = false`) and sideways leg stretch
+  on small teleports (fixed with `reset_feet()` and `_last_origin` jump reset). Observed limits: stock
+  tack still includes baked resting neck reins beside live `Reins`, and stock `mule` keeps its saddle in
+  a cart.
+- Headless M2 cost (Godot 4.7.2, 8 alternating turns): close (LOD 0 + rider + reins) `0.222–0.265 ms/step`
+  quiet (`0.579–1.009 ms/step` under host load); far (LOD 2 + throttled rider) `0.119–0.157 ms/step`
+  quiet (`0.278–0.448 ms/step` under load). Added repo size: 122 KB engine, 230 KB builder, 7.13 MB stock
+  assets.
+- Stables, ownership, prices, quests, dialogue, camera and Veil-specific road/folk spawning stay in Veil.
+  Full `tools/horses/build.py` regeneration (`embreex`, `fast_simplification`), real-time motion video,
+  mobile/WebGL cost, and independent review remain unproven here.
 
 ## A person on a moving seat · 2 January 2027
 

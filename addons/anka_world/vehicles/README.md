@@ -129,7 +129,27 @@ By night a cabin gets the town's light from the rig, and the street lamps' if th
 | `chassis.gd`, `../surroundings.gd`, `lens.gd` | Springs, what the paint mirrors, the sight through lamp lenses |
 | `wreck.gd`, `crumbs.gd` | What blows have done to a car, and the crumbs of its windows. See below |
 | `free_chassis.gd`, `released.gd`, `fascia.gd` | Jolt body, front doors, wing mirrors and a tethered bumper cover for nearby wrecks |
-| `drive.gd`, `contact.gd`, `way_back.gd` | How it moves, what a knock does, how it gets back to a lane |
+| `drive.gd`, `contact.gd`, `way_back.gd`, `manoeuvre.gd` | How it moves, what a knock does, how it gets back to a lane, and low-speed turnarounds and bay parking |
+
+## Low-speed manoeuvres (`manoeuvre.gd`)
+
+`manoeuvre.gd` plans and executes low-speed turnarounds in narrow roads and parking into or out of bays for any vehicle geometry supplied by the caller (`length`, `width`, `front_axle` / `rear_axle` or `wheelbase`, `ends` overhangs, `max_steer` / `turn`, `track`). No car, place or game names live inside it.
+
+```gdscript
+const Manoeuvre := preload("res://addons/anka_world/vehicles/manoeuvre.gd")
+
+var m := Manoeuvre.new({"length": 3.5, "width": 1.5, "front_axle": -1.15, "rear_axle": 1.15, "max_steer": 0.62})
+m.turn_round(car_pose, {"side": "right", "lane_shift": 2.5, "free": is_free, "blocked": is_blocked, "height_at": height_fn})
+# or m.park_in(car_pose, bay_pose, opts) / m.leave_bay(car_pose, exit_pose, opts)
+while m.active():
+	var out := m.step(dt, 2500) # incremental search + rear-axle zero-scrub execution
+	car_pose = out.pose
+```
+
+- **Kinematics:** integrates circular chords about the caller's `rear_axle` (`Manoeuvre.arc()`), producing zero rear-wheel lateral scrub (`< 0.5 mm`/step) and true Ackermann inner/outer front wheel angles (`Manoeuvre.wheels()`). Works on either driving side (`side: "right" | "left"`) and on slopes (`stand` or `height_at` callback tilts all four wheels onto the surface and reduces downhill speed / braking demand so the vehicle does not overshoot).
+- **Planning:** tries fast analytic connectors first (single-move U-turn, multi-point alternating lock turnarounds, straight/arc/CSC and parallel S-curve entries) and falls back to time-budgeted binary-heap Hybrid A* with adaptive bisected steps up to static walls (`free`). Handles 1-move U-turns on wide roads, 3/5/7+-move turnarounds on tight roads, perpendicular/angled/parallel bay entries and exits, and reports `reason = "no_room"` cleanly when physically impossible (e.g., an 8 m van in a 7 m walled road).
+- **Upper hand and yielding:** `corridor()` and `intent()` expose the swept path ahead so traffic (`streets/driver.gd`) waits or gives way. If a dynamic blocker (`blocked`) enters the path, the car holds at zero speed (`State.WAITING`), resumes when clear, replans up to `max_replans` times, and gives up cleanly on `blocked` / `no_room` / `timeout`. Calling `cancel()` (or supplying manual driver input) aborts immediately.
+- **Cost & checks:** verified in `tests/anka_manoeuvre.gd` (61 checks, `skipped=0`, 8/8 hand-injected faults caught) on two contrasting vehicles (a 1.5 m city car in a 5 m lane / 12% sloped lot and an 8 m van with asymmetric axles/overhangs in a 7 m road, bay mouth and 9.5 m left-hand sloped road) at 30/60/120 Hz. On this shared Linux host across alternating runs, planning took 2.08–11.00 ms (median 2.45–3.56 ms) for a 10 m U-turn and 1.95–11.96 ms (median 2.55–5.16 ms) for a 5 m narrow multi-point turnaround, and execution took 10.7–58.3 µs/step (median 12.9–22.2 µs), compared with `way_back.gd` at 0.72–3.35 ms planning / 4.1–21.8 µs/step (which only recovers to an open lane with a fixed turning radius). Limits: planar 2D search projected onto 3D slopes (does not model overhang ground-clearance scraping on sharp crest transitions or dynamic tyre slip at high speed).
 
 ## Low beams in a browser
 

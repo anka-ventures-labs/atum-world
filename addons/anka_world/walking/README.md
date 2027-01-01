@@ -53,7 +53,8 @@ get there from `start`, which must be a point where somebody can stand. `setup()
 | --- | --- |
 | `walker.gd` | The body. `place()`, `step()`, `go()`, `stop()`, `face()`, `eye()` |
 | `wayfinder.gd` | The way to a point, for a host that moves its own body |
-| `ground.gd` | Floors and blocks. Both may be the host's own arrays and dictionaries. Any other ground may stand in for it that answers to `FEET` in [underfoot.gd](../underfoot.gd), and to `WAY` for walking to a point |
+| `ground.gd` | Floors, blocks and optional triangle meshes (`add_mesh`, `add_node`, `surface_at`, `sole_at`). Both `floors` and `blocks` may be the host's own arrays and dictionaries. Any other ground may stand in for it that answers to `FEET` in [underfoot.gd](../underfoot.gd), and to `WAY` for walking to a point |
+| `surface.gd` | Triangle-mesh footing (`TriangleMesh` C++ BVH) backing `ground.gd`: height, normal and surface kind under a point from one or many meshes |
 | `stride.gd` | Momentum, gait, turning and the jump, from Wanderlust. `walker.jump()` starts one, `lift` and `vertical` are its height and rate |
 | `plant.gd` | Shoes of an animated body on uneven ground, by bending the knees |
 | `vault.gd` | A throw from one place to stand to another: over a rail, onto a roof and down |
@@ -70,6 +71,36 @@ get there from `start`, which must be a point where somebody can stand. `setup()
 - No crack in the floor and no kerb is too thin to count, at any frame rate.
 - Someone who stands inside a block, because it was put there, can leave it on their side but neither go deeper nor through it.
 - An edge up to `step` high is taken at once by the feet and in several frames by the eye. A higher one is a wall, also downward.
+
+## Ground from meshes (`surface.gd` via `ground.gd`)
+
+To walk on stairs, ramps, beaches, rocks or any rendered scenery without maintaining a second ground definition, add meshes or `Node3D` subtrees directly to `Ground`:
+
+```gdscript
+var ground := Ground.new()
+ground.floors = [{"min_x": 0.0, "max_x": 4.0, "min_z": 0.0, "max_z": 4.0, "y": 0.0, "kind": "tile"}]
+ground.add_node(building, func(_mi, _surf, mat): return mat.resource_name if mat else "")
+ground.add_mesh(beach_mesh, Transform3D.IDENTITY, "sand")
+
+var hit := ground.surface_at(feet)   # {ok, y, normal, kind, id} from BOTH floors and meshes
+var sole := ground.sole_at(feet, forward, 0.10)  # bridges narrow expansion joints & stair nosings
+```
+
+- `floor_height_at(p)`, `level(from, to, step)`, `walker.gd` and `plant.gd` automatically query the unified ground (rectangle `floors` plus registered meshes). When no meshes are added, `ground.meshes` stays `null` and existing rectangle-only callers take the unchanged fast path.
+- `add_mesh` / `add_node` filters faces by outward world normal (`min_up := 0.55`, ~56.6° max slope; skips vertical risers, walls and undersides unless `double_sided = true`), skips transparent surfaces by default (`skip_transparent = true`, e.g. glass canopies), and tags each face with a `kind` string via `kind_of`.
+- `sample(p, climb, drop)` searches downward from `p.y + climb` to `p.y - drop` so multi-storey stairs, landings and bridges disambiguate cleanly by `p.y`. `move_mesh(id, xform)` updates moving platforms in O(1) without rebuilding `TriangleMesh`.
+- **Why `TriangleMesh`:** benchmarked on this host in Godot 4.7.2 on 20,000 triangles (200 foot queries/frame = 100 people × 2 feet):
+  - Raw `TriangleMesh.intersect_segment` / `intersect_ray` (C++ BVH, quiet host): **0.42–0.45 ms** median (2.10–2.23 µs/query), 14.1 ms build.
+  - Chunked 16 m `TriangleMesh` tiles: 0.51 ms median, 46.5 ms build.
+  - XZ-bucketed `Geometry3D.ray_intersects_triangle` (2 m cells, height only): 1.00 ms quiet / 1.47–1.63 ms under shared-host load (5.0–8.1 µs/query), 28–52 ms build.
+  - XZ-bucketed GDScript 2D barycentric: 2.31 ms median (11.55 µs/query).
+  - Final `Ground` + `Surface` (`TriangleMesh` with `_Entry`, returning height + normal + per-face kind + multi-storey + 20 overlapping slab meshes): **1.60–1.82 ms** median (min **1.13 ms**, 8.0–9.1 µs/foot) under shared-host load, 26–32 ms build; legacy rectangle-only `Ground` stays unchanged at 0.71–1.05 ms median with zero `Surface` allocation.
+  `surface.gd` builds one Godot `TriangleMesh` per registered mesh (storing per-face `kind` indices only when a mesh has multiple kinds) and adds a 16 m XZ coarse grid over mesh AABBs when more than four meshes are registered. Verified by `tests/anka_footing.gd` (273 checks, `skipped=0`, 8/8 hand-injected faults caught).
+- **When physics rays (`PhysicsDirectSpaceState3D.intersect_ray`) are the better choice:**
+  - When walkers stand on dynamic `RigidBody3D` / `CharacterBody3D` / articulated props or destructible debris that move or change shape every physics tick inside `PhysicsServer3D`.
+  - When collision layers/masks must dynamically include or exclude transient bodies, triggers, or gameplay volumes already managed by the physics engine.
+  - For a single player character inside an already-active physics tick where colliders already match rendered geometry.
+  Use `ground.gd` + `surface.gd` when querying two feet of dozens or hundreds of walkers per frame, when running in `_process` or headless tests without a physics world, or when soles must match rendered meshes (slabs, kerbs, stairs, beaches) directly without duplicating them as static physics shapes.
 
 ## Costs and limits
 
