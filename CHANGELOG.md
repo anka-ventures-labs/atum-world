@@ -1,5 +1,9 @@
 # Change log
 
+## Respect pursuit limits when loading · 2 January 2027
+
+Went into Atum World. A save made with a higher star count could restore a level beyond the last patrol or fine the game defines. Pursuit now applies the same optional maximum to saved peaks as to new alerts. The gameplay test failed with a four-star save under a three-star limit, then passed on Godot 4.7.2 with that limit and with no limit. The save format is unchanged.
+
 ## Bring far walls and lighter bikes to the shared foundation · 2 January 2027
 
 Atum World keeps the shared window tones for both near and far rooms, together with the optional far wall details, second set of guests and advance layout of shop names. The asset checks cover horses and the same 90,000 triangle limit for every bike. No new settings are required.
