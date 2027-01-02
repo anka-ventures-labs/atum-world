@@ -62,7 +62,13 @@ static var icons := {
 	"close": "M6 6l12 12 M18 6L6 18",
 	"check": "M5 12.5l4.5 4.5L19 7.5",
 	"lock": "M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+	"chat": "M4 5h16v11H11l-5 4v-4H4z M8 9h8 M8 12h5",
 	"text": "M5 6h14 M5 10.5h14 M5 15h14 M5 19.5h8",
+	"star": "M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z",
+	"coin": "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0 M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+	"dice": "M4 4h16v16H4z M8.5 8.5h.01 M15.5 8.5h.01 M12 12h.01 M8.5 15.5h.01 M15.5 15.5h.01",
+	"warn": "M12 3.5L22 20H2z M12 10v4.5 M12 17h.01",
+	"turn": "M20 12a8 8 0 1 1-2.4-5.7 M20 3v4h-4",
 	"undo": "M9 5L4 10l5 5 M4 10h10a5.5 5.5 0 0 1 0 11h-3",
 	"dot": "M12 12h.01",
 }
@@ -295,6 +301,13 @@ static func padded_as(like: StyleBoxFlat, y: float) -> StyleBoxFlat:
 static func points(size: float, unit: float) -> int: return maxi(1, roundi(size * unit * text_scale))
 
 
+## The size at which the longest word of `said` fits into `width` pixels, from `size` down to `least`, so that no word is broken.
+static func whole(said: String, face: Font, size: int, width: float, least: int) -> int:
+	for word in said.replace("-", "- ").replace("\n", " ").split(" ", false):
+		while size > least and face.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width: size -= 1
+	return size
+
+
 static func _knob(side: int, colour: Color) -> Texture2D:
 	var image := Image.new()
 	image.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><circle cx='12' cy='12' r='11' fill='#%s'/></svg>" % colour.to_html(false), side / 24.0)
@@ -310,6 +323,24 @@ static func label(words_: String, kind := "", wrap := true) -> Label:
 	if wrap:
 		made.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return made
+
+
+## A picture that is `room` pixels large: a texture, which is cut to that shape or with `whole` shown as a whole, or a Callable that makes a Control of the game's own, anew each time. It gets the room.
+static func picture(what, room: Vector2, whole := false) -> Control:
+	var made: Control = null
+	if what is Callable: what = what.call(room) if what.get_argument_count() > 0 else what.call()
+	if what is Control: made = what
+	elif what is Texture2D:
+		made = TextureRect.new()
+		made.texture = what
+		made.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		made.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if whole else TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		made.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	else: made = Control.new()
+	made.custom_minimum_size = room
+	made.clip_contents = true
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return made
 
 

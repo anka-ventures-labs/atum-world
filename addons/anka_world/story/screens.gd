@@ -150,11 +150,12 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 	journal.people = cfg.get("journal_people", [])
 	journal.papers = cfg.get("journal_papers", func() -> Array: return Journal.found(line))
 	journal.lessons = cfg.get("journal_lessons", func() -> Array: return Journal.learnt(line))
+	journal.moves = cfg.get("journal_moves", [])
 	journal.card_prepare = cfg.get("card_prepare", Callable())
 	var map_cfg: Dictionary = cfg.get("map", {})
 	if not map_cfg.is_empty(): journal.map = map_cfg
 
-	presenting = Presenting.new(line, cfg.get("present_ways", {}))
+	presenting = Presenting.new(cfg.get("queue", line), cfg.get("present_ways", {}), cfg.get("present_more", {}))
 	_build_menu(manifest, keep, cfg)
 
 
@@ -304,7 +305,8 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 		rows.append([[keys.cap("journal"), say("ui.journal"), 0.65], [keys.cap("pause"), say("key.pause"), 0.65]])
 	hint.show_rows(rows)
 	var lrow: Dictionary = ctx.get("lesson", {})
-	var ltext := say(lrow.get("text", ""), {}, keys.cap) if not lrow.is_empty() else ""
+	# A tip may say it in other words to somebody who plays with their fingers, for a sentence about a key reads oddly with the name of a stick in it.
+	var ltext := say(lrow.get("fingers", lrow.get("text", "")) if keys.device == "touch" else lrow.get("text", ""), {}, keys.cap) if not lrow.is_empty() else ""
 	lesson_card.present(lrow, ltext, _tip_cap, keys.cap("use"), say("hud.hide_tips"))
 	# One thing at a time at the upper edge: the strip of a new mission goes first, and the tip waits.
 	if strip.has_area(): lesson_card.visible = false
@@ -443,8 +445,7 @@ func eval_card_rows(raw_rows: Array, line, regard) -> Array:
 func dispose() -> void:
 	clear_screens()
 	if presenting:
-		presenting._ways.clear()
-		presenting.cancel()
+		presenting.dispose()
 	presenting = null
 	settings = null
 

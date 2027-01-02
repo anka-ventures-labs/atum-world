@@ -1,11 +1,153 @@
 # Change log
 
+## Fourth round review · 2 January 2027
+
+- Place updates verify a changed engine requirement again. A stale mount in the lock cannot redirect an update or removal into game data.
+- Another fight on the same host accepts input. A rejected figure stays with its owner, borrowed animation settings and libraries come back, and hit stop restores the game's clock. Lessons recognise the documented forms and drills and count the player's actions.
+- Deferred scale changes reach the bound viewport. Removing an open cutaway restores the camera, shared materials and rendering scale.
+- Resumed checks verify the command script, row, log and output hashes. A command using `{project}` still gets an isolated copy when the Godot rows are already cached.
+- The shared fighting and landscape notes keep game names outside the addon. Source commits remain in the credits.
+
+Regression cases failed before the repairs in `tests/place.py`, `tests/anka_fights.gd`, `tests/anka_phone_display.gd`, `tests/anka_cutaway.gd` and `tests/play_tools.py`.
+
+Everything went into Atum World.
+
+## Going back to an engine without the game playbook · 2 January 2027
+
+`tools/play/engine.py` takes `GAME_PLAYBOOK.md` along since this round, and refused every commit from before it. A game can pin those again. `tests/play_tools.py` failed on it.
+
+Everything went into Atum World.
+
+## The list of single files on a Mac · 2 January 2027
+
+`tools/play/files.py` took the class `Piece` for a file `Piece.py` on a Mac, whose disk does not tell capital letters apart, and refused a correct list. It compares names exactly now. Seen failing on a Mac before, and passing there and in `tests/play_tools.py` after.
+
+## Game playbook verified against the code, and a second story game · 2 January 2027
+
+Rewrote `GAME_PLAYBOOK.md` (after merging pull request 133 to preserve its history) to describe only what exists in Atum World today, and proved it end to end by building a second unlike story game (*Salt Watch* / *Veille du Sel*) outside the repository from the document alone.
+
+- `GAME_PLAYBOOK.md` (282 lines): 14 steps from a one-page idea to export and measurement, a 21-row mechanic switchboard ("I want / Use / Switched on by / Example that runs / Not proven yet") with honest limits from the change log and backlog, a 7-point ownership and give-back guide, and a short "Not here yet" list for unbuilt ideas from PR 133 (Playable Show / `film.gd` / Jump-In links, shared minigames, voice-over runner). Updated one-line links in `README.md`, `PLAYBOOK.md`, `AGENTS.md`, `starter/place/AGENTS.md` and `starter/story/AGENTS.md`.
+- `addons/anka_world/story/story_game.gd`: repaired `build_place()` so `place.json` `blocks` preserve `low`, `high`, `rotation` and `kind` (and `floors`/`blocks` apply `rotation.y` to boxes), enabling stacked storeys (`Ground.STOREYS`) in data-driven story places. Regression test `_test_stacked_storey_blocks` in `tests/anka_story_host.gd` was seen failing on the old code (3 failures) and passes after the repair (`22,553` checks).
+- `starter/examples/salt_watch/` (69.4 KiB, text and JSON data only) and `tests/example_salt_watch.py` (wired into `tests/run.sh light`): second story game unlike `starter/story/` (north-sea stone pier, EN/FR, maritime slate/brass palette, 3 NPCs with schedule shift, 2 missions, choice with consequence, opening hours `08:00–13:00`, structured tide-ledger paper with table and stamp, 3 scenes with moods/gestures, and real iron-ladder climbing onto a stacked 3.2 m deck via `walking/climb.gd`, 141 lines of game code + 100 lines of `--capture`). Visual captures at desktop (`1280×720`), lying phone (`1688×780`, 2×) and standing phone (`780×1688`, 2×, French) published as 12 JPGs on orphan branch `pictures/second-game` (never merged).
+- `tests/game_playbook.py` (wired into `tests/run.sh light`): fails when `GAME_PLAYBOOK.md` names a missing file, folder, link target, tool `--flag` or `name.gd` function; verified against 5 hand-injected faults.
+- Checks: `tests/game_playbook.py`, `tests/circles.py`, `tests/story_check.py` (84 faults), `tools/play/lint.py --include-addons .` (732 scripts), `tests/example_salt_watch.py`, `tests/anka_story_host.gd` (22,553 checks, 42 window shapes), and `tests/starter.py` all passed with 0 errors and 0 skips.
+- Not proven: real phone/gamepad hardware in hand, real GPU frame timing (all pictures drawn on software Vulkan `llvmpipe`), and browser/Mac binary export of *Salt Watch*.
+## Shared screen words and sample story lessons in English and Vietnamese · 2 January 2027
+
+Copy edit of the shared screen strings (`addons/anka_world/interface/words.gd`, mirrored into `starter/story/game/data/words/en.json`, `vi.json` and `tests/anka_screens_words.json`) and the sample story's lessons and touch/HUD labels, with no layout or behaviour changes.
+
+- Tightened buttons, help lines and errors across menus, save slots, settings, cards, journal, touch controls and key rebinding so errors explain how to go on without blame, phrasing stays consistent in second person, and Vietnamese reads naturally for both northern and southern players under one glossary (`stick` / `cần`, `button` / `nút`, `card` / `thẻ`, `journal` / `sổ tay`, `mark` / `điểm đánh dấu`).
+- Unified the sample story's keyboard and touch lessons (`lesson.move`, `lesson.use`, `lesson.wait` and `.fingers`) into one voice and aligned `key.journal`, `key.wait`, `key.skip.short` and `hud.cant_save`.
+- Visual check of the sample story on upright (`390 × 844` pt @ 2x) and lying (`844 × 390` pt @ 2x) phones in English and Vietnamese caught `"Text and language"` wrapping onto two lines in the landscape settings sidebar (shortened with `"Keys and buttons"` to `"Text & language"` and `"Keys & buttons"`) and `"Bỏ"` reading ambiguously on the Vietnamese skip pill (changed to `"Bỏ qua"`). Twelve curated JPGs (`449.7 KiB`) are on the orphan branch `pictures/shared-words` (never merged).
+- Checked with `tests/anka_screens.gd` (144,372 checks), `tests/anka_journal.gd` (430,888 checks), `tests/anka_story_shell.gd`, `tests/anka_story_host.gd` (22,603 checks), `tests/anka_touch.gd` (2,606 checks), `starter/story/tests/story.gd` (77 checks), `tests/story_check.py`, `tools/play/lint.py --include-addons .` and `tests/circles.py`. Updated the two test assertions that quoted changed labels (`tests/anka_screens.gd` and `tests/anka_touch.gd`).
+
+Everything went into Atum World.
+
+## Far vehicles one by one in the picture that paint mirrors · 2 January 2027
+
+Found by *Novino* on its ride (`feat/living-town-7`, 22cdcff): every new picture for paint cost 18 to 24 ms more than the frame before. Godot 4.7 draws all six sides of such a picture in one frame, and a batch of far vehicles had a box as large as the world, so each side drew all of them.
+
+- `vehicles/distant.gd`: `picture` takes the place of `for_paint`. It is the shared `surroundings.gd` itself. Everybody within its sight stands there alone, in a box of its own, and is written only while a picture is due. `model.low` is gone. `fleet.gd` sets it, a game changes nothing.
+- The batches for the eye and for mirrors have boxes as large as the street they are in, so a street behind the camera is left out as a whole.
+- The far batches moved from layer 1 to `OTHERS`, where the richer ones are already. The camera that looks back in `streets/dash.gd` leaves out `LAYER`, and would have lost them otherwise.
+- Cost on an M2 at 2560 × 1500, 340 vehicles of all folders, five turns of old and new on a machine that others used too: a frame with a new picture 26 to 49 ms before and 13 to 31 ms now, 12 to 35 ms less in each pair. Other frames show no difference beyond the noise. `finish()` takes 0.13 to 0.45 ms more while a picture is due and up to 0.15 ms more otherwise.
+- The chrome ball of `tests/anka_far_vehicles.gd -- picture` mirrors the same street before and after to the last pixel. The test cannot pass on the old code, which has no `picture`.
+- *Novino* deletes `_reflect()` in `game/place/life.gd` when it moves here: it reaches for `model.low`.
+- Not done: vehicles of one batch that are behind the eye while others are before it are still sent to the card, 1.2 to 1.4 ms in Novino's fullest streets. Batches by stretch of street would do it.
+## Opt-in far country continuity, data-driven village silhouettes, dykes, canals and graded horizon · 2 January 2027
+
+Backlog row 21a: upgraded `landscape/far_country.gd` and its shaders so *Novino* can delete `game/place/ground.gd` `around()`/`villages()`/`_rim`, `delta.gdshader`, `village.gdshader` and `rim.gdshader`, and any place can configure its own far country from data — all opt-in and off by default.
+
+- `landscape/` (`far_country.gd`, `fields.gdshader`, `villages.gdshader`, `far_trees.gdshader`, `horizon_rim.gdshader`, `far_band.gdshader`, `far_air.gdshaderinc`) and `lighting/sky.gdshaderinc` (`anka_graded_haze`, `anka_graded_distance`):
+  - **One map frame & town continuity**: `FarCountry.map_frame()` / `still_frame()`, `"town"` config (`finish` or explicit `lies`, `land`, `drifts`, `rows`, `row_of`, `water: "discard"|"draw"`, `blend`), dynamic `set_loaded_rect()` / `set_loaded_circle()` cutouts, `bind_field()` (`environment/still.gd` sky visibility), `bind_canyon()` (`environment/canyon.gd` narrow-street shade & bounce), and `set_wet()` / `adopt_wet()` rain darkening/roughness.
+  - **Data-driven village silhouettes**: `villages.kinds` (up to 16 kinds, 16 roof tones, 4 night lamp hues) renders `flat`, `gable`, `hip`, `shed` and `parapet`/`stairhead` roofs in **1 MultiMesh draw call** (24-triangle deformable mesh with `use_colors` + `use_custom_data`), `cluster`/`ribbon`/`scattered` layouts, spacing grid, and exact CPU `is_water()` / `is_on_dyke()` avoidance matching `fields.gdshader`.
+  - **Fields, dykes, canals, trees & depth-safe horizon**: `fields.detail` (anti-aliased furrows, soil patches, procedural arterial canals), optional 1-draw 3D `dykes` and `canals` (`far_band.gdshader`), `trees.varied` (49-triangle crown mesh with 6 cm root skirt below `y = 0`, clumped copses and clearings), and `depth_safe` / `graded_air` (`sync_light(rig)` matching `LightRig` evening grading, city/dusk glow and `FOG_MODE_DEPTH`, `depth_draw_never` horizon rim, outer horizon melt and flat-plane grid follow for flicker-free 10–40 km rendering in Forward+ and Compatibility).
+  - **Compatibility**: every shader stays within 11 samplers (`fields.gdshader` = 9 counted / 6 runtime; others = 4 counted / 1 runtime); `anka_canyon_map` stays gated off in Compatibility as in `fronts/` and `paving/`; runtime `#define` variants adapt via `Simple.adapt()`.
+- Verification (`tests/far_country_data.py`, `tests/anka_far_country.gd` wired into `tests/run.sh`, `tests/anka_far_country_suite.gd`, `tests/shader_places.py`):
+  - Off-by-default vs `99e56f38`: **0.000/255 (`max = 0`)** across all 4 views in both Forward+ and Compatibility.
+  - Two unlike invented places (`delta_plain` river delta with villages/dykes/canals and `dry_upland` rolling hills with scattered farms) inspected from ground, roof and air across day, dusk, night, dry and wet in Forward+ and Compatibility; 16 curated JPGs (`960×540`, `350.9 KiB < 2.5 MB`) pushed on orphan branch `pictures/far-country` (`27af0066`, never merged). Visual review caught and fixed houses in ditches, uniform tree rows, glowing dusk ditches (double-counted sky IBL + emission), Compatibility rim height/linear adaptation and town map resolution.
+  - Faults caught: 8 visual faults (`town_maps_off` 17.81, `field_canyon_off` 3.61, `wet_off` 3.28, `silhouettes_off` 0.43, `dykes_canals_off` 0.25, `graded_air_off` 54.79, `rich_trees_off` 0.18, `horizon_rim_off` 1.07 / 255), 4 headless faults (`water_avoid_broken`, `map_frame_broken`, `rim_follow_broken`, `house_sink_broken`), missing-data rejection, `circles.py`, `shader_names.py`, `shader_places.py`, `shader_pictures.py`, `lint.py --include-addons .` and `anka_scripts.gd`.
+  - Alternating-turn Forward+ Lavapipe cost (`delta_plain`, `480×270`, 3 pairs): `4 -> 6` draws (`162,470 -> 235,005` tris, `30.8–38.2 ms` -> `50.1–70.4 ms` air dry) and `5 -> 7` draws (`162,982 -> 235,517` tris, `29.1–41.2 ms` -> `47.4–55.1 ms` roof night wet); `dry_upland` without dykes/canals stays at 4 far-country draws. Software Lavapipe CPU time only; real GPU timing, live *Novino* switch, interactive motion and independent review remain unproven. See [docs/plans/novino-far-country.md](docs/plans/novino-far-country.md).
+
+Everything went into Atum World.
+
+Timed afterwards on an M2 at 1600 × 900, three turns of off and on: 1.7 to 2.9 ms off and 2.3 to 3.5 ms on for a whole picture. Setting up takes 49 to 55 ms off and 308 to 469 ms on, in one piece, so a game does it behind a loading screen.
+
+## Screens that a story game no longer has to draw itself · 2 January 2027
+
+Backlog row 6a, read from *Novino* `feat/living-town-7` (`402b32f`). Everything is off until a game sets it. What Novino deletes and sets is in [docs/plans/novino-screens.md](docs/plans/novino-screens.md).
+
+- `interface/choice.gd`: any number of answers in a list that scrolls, `way_out` as a row that is none of them, a limit after which nobody has answered (`otherwise: ""`), the seconds seen and read out, and `ask_for`, which tells an answer, leaving, too late and closed by the game apart.
+- `interface/story_card.gd`: `passes` lets a full card go by itself, never sooner than it can be read and longer by the setting `patience`. A button, an arrow, the wheel or a tap keeps it. Also `picture`, `gains`, `least` and `then`, the card that follows. A card without anything on it no longer holds the game behind a dark screen.
+- `interface/leaf.gd` (new): a sheet drawn from data, with fields, a stamp, a table, a chat and a badge. `paper.gd` holds it up, and a game can lay it into its world. A chat comes line by line. The plain text has all of it.
+- `interface/menu.gd`: a figure beside a page, a name that is checked and says what is wrong, clothes and haircuts, `lit` for what has the light, and a title that the game composes.
+- `interface/presenting.gd`: any queue with `presentation()` and `finish()`, with or without a signal, and ways to show something that only say whether they still go on.
+- `interface/journal.gd`: moves, and rows from a game's own lists and conditions without a `line.gd`.
+- `story/`: a question that was left or ran out of time waits where it was asked. Tips have a form for fingers: "Drag the stick to walk around the yard", where a phone said "Use Stick to walk". `tools/story/check.py` knows both.
+- Found on the way: a button that stays down was taken for one that is being pressed, so a screen never followed a change of size while it had the focus. A line for a name opened with the keyboard of a phone over the page.
+- Checks: `tests/anka_screens.gd` and `anka_journal.gd` with two unlike invented games each, `anka_story_host.gd` and `story_check.py`. 43 faults put in by hand were all seen, five of them only after the check had been made sharper. Pictures of both games at six sizes are on the branch `pictures/game-screens`.
+
+Everything went into Atum World. Not proven: Novino has not been switched, and no real phone, gamepad or screen reader has shown these screens.
+## Architectural cutaway, browser pack tools, single-file guide and resumable checks · 2 January 2027
+
+Rows **18b**, **3b** and **35a** of `docs/BACKLOG.md`: brought *Mirasa*'s architectural cutaway plan, browser pack shrinking / plain-script Brotli optimization / WebGL 2 texture-unit clash check, single-file consumer dependency documentation & checker, and resumable acceptance runs into Atum World (see [docs/plans/mirasa-parts.md](docs/plans/mirasa-parts.md)).
+
+- **Architectural cutaway (`addons/anka_world/camera/cutaway.gd`)** (Row 18b):
+  - Standalone `Node3D` in `camera/` (zero dependencies outside `camera/`): smooth continuous path from eye level to an angled or top-down section cut and back, orbit/tilt/zoom/pan and tap-to-room across mouse, touch, keyboard and gamepad (`interface/keys.gd`, duck-typed).
+  - Works on authored `Node3D` buildings, `tools/interior` / `interior/furnished.gd` buildings (`Cutaway.spec_from_furnished()`), and multi-storey buildings with one active cut at a time (`set_storey()`, `step_storey()`).
+  - Costs nothing while closed (`0.16–0.20 µs/step` closed vs `16.32–20.11 µs/step` open across 4 alternating turns × 400 steps on `house_2f`), creates its table/cap/fill/sliced shaders lazily, adds 0 texture samplers to existing shaders (`BaseMaterial3D` stand-ins use at most 4 samplers, well within Compatibility's 11-sampler cap), dissolves ceiling-hung fixtures, caps cut walls for solid thickness, gently illuminates unbaked rooms from above without a jump of light, and restores camera, lights, shadows and materials bit-for-bit on close or mid-way cancel (`0.00000` rendered pixel diff across all 8 Forward+/Compatibility upright/lying sequences).
+  - Verified in `tests/anka_cutaway.gd` (**70 checks**, Forward+ & Compatibility, 4 hand-injected faults caught: `extra_sampler`, `midway_jump`, `leak_shader`, `no_storey_switch`; wired into `tests/run.sh` `things`) and `tests/anka_cutaway_views.gd` (60 pictures rendered across `flat_4` and `house_2f`, 4 visual defects caught and repaired; 12 curated JPGs, `649.0 KiB`, published on orphan branch `pictures/from-mirasa` `88b94783`).
+- **Browser packs (`tools/play/web/{lighten,pack,publish,renderer}.*`)** (Row 3b):
+  - All opt-in options of the existing pipeline, unchanged output when omitted:
+  - `pack.mjs --plain-scripts` + `lighten.mjs` `plainScripts()`: unpacks Zstd-compressed `.gdc` scripts (`script_export_mode=2` -> `1`), measures Brotli `.br` before vs after, and keeps whichever is smaller (measured on 11 real Godot 4.7.2 addon scripts: `101,660 B -> 85,694 B`, saving `15.6 KiB` / `15.7%`, verified executing with `Godot --headless --main-pack`).
+  - `pack.mjs --budget` / `--vram-budget` / `--coverage` + `lighten.mjs` `inspectPack()` / `stripTopMips()` / `fitPackBudget()`: shrinks mip-chained `.ctex` textures least-coverage-first across S3TC/RGTC/BPTC/ETC2/ASTC/pixel formats until the pack fits its budget, refusing with a plain error when it cannot fit. `publish.mjs --budget` refuses an over-budget first visit before updating `index.html`.
+  - `renderer.js` `checkUnits` / `maxTextureUnits`: opt-in WebGL 2 sampler-unit clash and texture-unit ceiling checker (`window.atumRenderer.checkUnits()`).
+  - Verified in `tests/web_packs.mjs` (**43 checks**, 4 hand-injected faults caught: `ignore_plain_savings`, `wrong_coverage_order`, `swallow_impossible_budget`, `miss_unit_clash`; wired into `tests/run.sh` `things`).
+- **Single-file consumers, palette roles and resumable acceptance (`docs/SINGLE_FILES.md`, `tools/play/files.py`, `tools/play/check.py`)** (Row 35a):
+  - Added [docs/SINGLE_FILES.md](docs/SINGLE_FILES.md) listing 12 self-contained file bundles and folder-layout rules, checked against real GDScript `preload`/`load`/`extends`, shader `#include` and Python imports by `tools/play/files.py` (`--needs`, `--check-set`, `--doc`).
+  - Named the 13 café and hotel palette roles added to `tools/interior/finishes.py` (`accent.soil`, `accent.concrete`, `accent.grout`, `accent.bake`, `accent.crust`, `accent.board`, `accent.shade`, `accent.tag`, `accent.marble`, `accent.soot`, `accent.log`, `accent.fire`, `accent.wicker`, alongside `textile.voile` from zebra blinds) and recorded the standing rule in `tools/interior/README.md` to name future new roles here.
+  - Added opt-in `--resume DIR` and `--again` (plus `"cmd"`, `"promises"`, `"leaves"` and `"watch"` rows) to `tools/play/check.py`, skipping unchanged passing steps by SHA-256 input digest while always retrying failures. Verified with faults in `tests/play_tools.py`.
+
+Everything went into Atum World.
+
+## Pixel-budget rendering scale in `display/panel.gd` and `display/ladder.gd` · 2 January 2027
+
+Part of row 18b of `docs/BACKLOG.md`: brought pixel-budgeted 3D sharpness (from *Mirasa* `sharp.gd`) into `addons/anka_world/display/panel.gd` and `addons/anka_world/display/ladder.gd` so one owner drives `scaling_3d_scale` with no second ladder.
+
+- `display/panel.gd`: added `PIXEL_BUDGETS` (`native` 1.0 M, `web` 2.6 M, `touch` 1.6 M), `budget_for()`, `share()` (bounded below by `1 / density` and above by `top`), and `plan_budget()` (spatial upscaling only for `0.5 <= scale < 1.0`, bilinear for supersampling).
+- `display/ladder.gd`: added opt-in `pixel_budget`, `finest`, `density_floor`, `Ladder.pixel_rungs()`, `bind_viewport()` / `unbind_viewport()`, `effective_viewport_scale()`, `apply_viewport()`, and `refine(to)` (snapshots walking adaptive state while refined and restores it cleanly on `refine(1.0)`). Off by default (`pixel_budget = 0.0`); existing callers unchanged.
+- Verified in `tests/anka_display.gd` (21 checks) and `tests/anka_phone_display.gd` (45 checks), with 3 hand-injected faults caught (`no_density_floor`, `overshoot_phone_budget`, `no_refine_restore`).
+
+Everything went into Atum World.
+
 ## Story, carts and changing places · 2 January 2027
 
 - A missing or mistyped player position now refuses the slot before defaults can replace it and disturb a live trip. The story checker rejects choices the game cannot open, including a timed choice without an open fallback. Closing the touch layout editor frees its screen.
 - Moving a horse to another cart or removing a team member or cart releases the previous team and its harness.
 - Wet paving can join a running mirror. The mirror stops when its camera goes away. Reopening the mirror, skyline, street lamps or grass rings clears the last place. Lamps and mirrors let unloaded materials go, and face lights discard dead crowd references and resume watching on re-entry.
 - Regression cases failed on the previous code in the story, touch, horse, evening light and water tests. Removing the stock bike sheet from the test path now fails the two-wheel check instead of silently dropping it.
+## Complete shared fights: unified host, forms, footwork, props, grab, disarm and lessons · 2 January 2027
+
+Row 14 of `docs/BACKLOG.md`. Brought the full combat host, Wing Chun & non-lethal prop forms, height-matched footwork, data-driven props, sparring lessons (generalized from *Novino* `feat/living-town-7`, `402b32f`), and sustained grab, human shield, disarm, mid-air weapon catch, and camera-aware encirclement (generalized from *Veil* `main`, `b904774`) into `addons/anka_world/fighting/`, so a game gets a complete fight from data and a few calls while keeping only its cast, places, story, rewards and tuning. Zero game names, places, languages or story appear in `addons/anka_world/`.
+
+- **Extended existing modules (backwards-compatible)**:
+  - `fighting/book.gd`: added `add_file()`, `add_data()`, `style_rules`, `prop_rules`, `use_style()`, `rules_for()`, `steps`, `props`, `sources`, `ensure_shuffles()`, and static `tip()`; added opt-in forms with provenance ([wing_chun.json](addons/anka_world/fighting/forms/wing_chun.json), [props_nonlethal.json](addons/anka_world/fighting/forms/props_nonlethal.json), [grappling.json](addons/anka_world/fighting/forms/grappling.json)).
+  - `fighting/motions.gd`: added `collars()`, `grip()`, `thumbs()`, `scale_hips()`, `fist()`, cached `library_for()`, and opt-in `opts` on `teach()`.
+  - `fighting/freeflow.gd`: added `reset()`, `cancel_threat()`, `clinched()`, `caught()`, `reply_active()`, `threat_active()`, `aim_dir()`, `launch()`, `travelling()`, and `settle` spacing.
+  - `fighting/turns.gd`: added optional `camera_pos` camera-lane avoidance, post-attack `peel_until`, unreachable-attacker `give_up_s` yield, and corner escape relief.
+  - `reacting/body.gd`: added `settle_puppet(dt)` and `detach()` for clean fight exit.
+- **New shared combat modules**:
+  - `fighting/host.gd`: unified `-Z` fight host putting shared `People.Controller` (`People.spawn()`, `Controller.setup()`, `StandIn`) or plain humanoid `Node3D` figures into a fight and cleanly out again, reusing `Flow`, `Turns`, `Body(..., Vector3.FORWARD)`, `Feet`, and `Wrists`. Non-lethal `SurrenderBears` by default, fighter separation, corner escape, `screen_open` invulnerability, ragdoll wall/floor containment, Jolt hit-stop pause, `Host.knock_over()`, and full pose/prop/physics cleanup on `end_fight()`.
+  - `fighting/footwork.gd`: synchronous height-matched knee/spine leaning, grounded `people/feet.gd` stepping, and `people/wrists.gd` prop `regrip()`/`limit()`.
+  - `fighting/props.gd` + [props.json](addons/anka_world/fighting/props.json): data-driven prop catalog (`bat`, `stick`, `brick` with source/stand-in provenance, extensible via `Props.register()`), hand-hollow alignment, ground `RigidBody3D`, and ballistic throwing.
+  - `fighting/grab.gd`: front/rear sustained grab with resistance, live two-hand contact IK, optional human shield interception, bounded break-free & player escape, throw, release, non-lethal subdue (`allow_lethal = false` by default), and disarm + atomic mid-air catch with double-tap grace; every capability independently toggleable.
+  - `fighting/lesson.gd`: safe sparring and move-teaching drill driver.
+- **Verification, faults, cost & visual review**:
+  - `tests/anka_fights.gd` (wired into `tests/run.sh` `things`): **59 checks, 0 failed, 0 skipped** across two unlike invented settings (1v4 unarmed alley of varied heights using `People.spawn()`/`Controller.setup()`, and open-yard duel with props, grab, shield & disarm on plain Rocketbox figures), plus missing-data checks.
+  - **8 hand-injected faults** each seen failing (`bad_facing`, `no_height_match`, `screen_hits`, `overlap_fighters`, `no_disarm_remove`, `no_shield`, `lethal_default`, `infinite_hold`).
+  - Alternating-turn CPU cost (headless Linux, Godot 4.7.2, 4 turns × 400 steps): bare `freeflow` + `turns` **12.5–14.3 µs/fighter/step**; full `Host` 1v4 alley **147.1–171.7 µs/fighter/step**; full `Host` 1v1 yard duel + prop + live `Grab` IK **312.6–321.7 µs/fighter/step** (includes shared-host noise).
+  - Visual inspection of 12 four-frame strips (`blow`, `block`, `fall`, `grab`, `disarm`, `end`, side & player cameras, Lavapipe Forward+; published as 254.4 KiB of 1100 px JPGs on orphan branch `pictures/fights` `6f931ced`, never merged) caught and fixed 4 defects: caught bat staying in `disarm_snatch` instead of entering `bat_guard`, held prop staying attached on grab start, `end_fight()` leaving `Actor` frozen in boxing guard instead of restoring idle, and tight rear-hold foot clearance / shoulder camera framing.
+  - Unproven: real GPU/M2/phone timing, live *Novino* and *Veil* switches, interactive motion playtest, and independent review. See [docs/plans/fights.md](docs/plans/fights.md).
 
 Everything went into Atum World.
 
@@ -54,6 +196,28 @@ A story game on a Mac with a Retina screen showed its tips, clock and subtitles 
 - Not judged: a real phone, a real gamepad and a real Retina screen. A touch on glass was sent as an event, and all pictures come from Lavapipe.
 
 Everything went into Atum World. `starter/story` keeps only its words and its capture, which takes `--scale`, `--notch`, `--pad`, `--lang` and `--only`.
+## Harder place-package mounts, updates, mirrors and Godot helpers · 2 January 2027
+
+Hardened `tools/play/place.py`, `tools/play/store.py`, `tools/play/engine.py` and `addons/anka_world/place.gd` for large multi-pack place packages (80–190 MB across thousands of files).
+
+- **`tools/play/place.py`:**
+  - Reuses verified unchanged packs on update via hard links (`os.link`) instead of re-fetching, decompressing and copying every pack, and fixes `_rmtree_ro()` so removing the backup tree on POSIX does not strip `0444` read-only permissions from reused files.
+  - Deletes each downloaded `archive.tar.xz` immediately after `store.unpack()` and moves unpacked files into staging with `os.replace` instead of `shutil.copyfile`, cutting peak temporary disk usage during a first mount from ~2.5× to ~1.15× final size and during a single-pack update from ~3.5× to ~1.15× final size.
+  - Preserves Godot `.import` and `.uid` sidecars across place updates for files whose path and SHA-256 did not change, while dropping stale sidecars for changed or removed files.
+  - Adds `--mirror`, `--cache` and `--offline` options to `place.py take`, forwarding them to `store.bring()` and allowing mirror/cache/offline mounts without `--store`.
+- **`tools/play/store.py` & `tools/play/engine.py`:**
+  - `store.unpack()` hashes extracted files on the fly in 1 MiB chunks instead of re-reading every extracted file from disk.
+  - `engine.scan_files()` streams SHA-256 via `digest_file()` instead of reading entire files into RAM with `read_bytes()`.
+- **`addons/anka_world/place.gd`:**
+  - `read_json()` now reports malformed JSON via `push_error()` with path, line and parser error instead of silently returning `null`.
+  - Added `has(id)`, `exists(id, rel)`, `resolve(id, rel, overlay_path = "")` and `load_layers(id, rel, overlays = [])` for multi-layer game overrides over read-only place packages.
+- **Measured cost (3 alternating/repeated turns on shared Linux SSD):**
+  - 190 MB invented 4-pack fixture (95 MB packed): first mount peak disk `446.99–470.91 MB` -> `217.80–219.89 MB` (`1.16–3.27 s` -> `1.74–2.97 s`, shared-host noise); check peak RSS `53.9–54.4 MiB` -> `28.1–28.2 MiB`; 1-of-4 pack update (20/190 MB) peak disk `645.58–660.98 MB` -> `217.11–220.01 MB`, peak RSS `54.2–54.5 MiB` -> `39.3–39.5 MiB`.
+  - Real 79.45 MB / 2,155-file 4-pack place (41.55 MB packed): first mount peak disk `196.86–199.66 MB` -> `91.94–93.99 MB` (`3.20–4.86 s` -> `2.81–3.52 s`); check peak RSS `48.8–49.2 MiB` -> `31.3–31.8 MiB`; 1-of-4 pack update `4.91–5.44 s` -> `1.53–1.62 s` and peak disk `274.14–277.44 MB` -> `85.88–87.71 MB`.
+- **Tests (`tests/place.py`, `tests/store.py`, `tests/circles.py`):** added invented-data tests seen failing before the changes for unchanged-pack reuse (with unchanged archive removed from shelf), `.import` sidecar preservation/invalidation, `--mirror`/`--cache`/`--offline` without `--store`, `place.gd` helpers, v1->v2 overlay survival and malformed-JSON error reporting. All pass; Web/Mac Godot binary exports remain `SKIP` on Linux without export templates.
+
+Everything went into Atum World (`tools/play/{place,store,engine}.py`, `addons/anka_world/place.gd`, `tools/play/README.md`, `tests/place.py`).
+
 ## The cart harness and the mirrors drawn on a Mac · 2 January 2027
 
 Merged the harness of driven animals, and Novino's walls, shops and mirrors as settings. Both were drawn again on an Apple M2 with Forward+.
@@ -1260,6 +1424,10 @@ The original Model Y and right-hand-drive van failed the layer isolation test. B
 
 - A survey can now specify a strip across several street finishes. The builder cuts the running surface once and keeps its height. A crossing over a raised island still needs the existing flush correction to lower the bed. An optional list of finish names keeps the texture slots steady between partial rebuilds.
 - Two test towns check the exported triangles, including a line across a change of level, overlapping strips and a sloping street. They also compare walking levels, walls and lanes with the same towns built without strips. The added work is at build time. There is no new texture or shader.
+## Game and playable-show generation playbook · 29 December 2026
+
+- Added `GAME_PLAYBOOK.md` beside `PLAYBOOK.md` to document the 7-stage story-to-game and parallel mini-series workflow (Hero's Journey source story, dual screenplay and mission-graph adaptation with continuity/spoiler ledger and mechanic-intro pacing, visual bible and shared `Camera3D` profiles, asset reuse audit, swappable Slice-1 venue shells and automated mission walker, photoreal upgrade and parallel show production, independent audits and give-back).
+- Linked `GAME_PLAYBOOK.md` from `README.md`, `AGENTS.md`, `PLAYBOOK.md` and `starter/place/AGENTS.md`, and added it to `TREES` in `tools/play/engine.py` so every newly scaffolded place pins `atum/GAME_PLAYBOOK.md` automatically without disturbing existing `atum.lock.json` pins.
 
 ## A steady view through row-house windows · 29 December 2026
 

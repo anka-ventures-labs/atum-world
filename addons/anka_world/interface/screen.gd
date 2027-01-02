@@ -200,6 +200,8 @@ func press(id: String, what, does: Callable, kind := "", icon := "") -> Button:
 	made.mouse_filter = MOUSE_FILTER_PASS
 	if icon: made.icon = Look.icon(icon, u(20) * Look.text_scale)
 	if icon: made.add_theme_constant_override("icon_max_width", roundi(u(20) * Look.text_scale))
+	made.button_down.connect(made.set_meta.bind("held", true))
+	made.button_up.connect(made.remove_meta.bind("held"))
 	made.pressed.connect(func() -> void: if _age >= guard: does.call())
 	return attend(made)
 
@@ -231,20 +233,26 @@ func roll(inside: Control) -> ScrollContainer:
 	return made
 
 
-## Lets these windows, which stand beside each other in `plate`, be as high as what is in them, and the plate never higher than `most` pixels.
+## Lets these windows, which stand beside each other in `plate`, be as high as what is in them, and the plate never higher than `most` pixels. A window with the meta "under" has that control below
+## it in the same column.
 func fit(plate: Control, rolls: Array, most: float) -> void:
 	# A label knows how high it is only once it knows how wide, so this comes again until all agree. That happens before the picture is drawn.
 	var again := func() -> void:
 		if not is_instance_valid(plate) or not plate.is_inside_tree(): return
 		var highest := 0.0
-		for one in rolls: highest = maxf(highest, one.custom_minimum_size.y)
+		for one in rolls: highest = maxf(highest, one.custom_minimum_size.y + _under(one))
 		var rest := plate.get_combined_minimum_size().y - highest
-		for one in rolls: one.custom_minimum_size.y = clampf(one.get_child(0).get_combined_minimum_size().y, 0.0, maxf(u(40), most - rest))
+		for one in rolls: one.custom_minimum_size.y = clampf(one.get_child(0).get_combined_minimum_size().y, 0.0, maxf(u(40), most - rest - _under(one)))
 	plate.minimum_size_changed.connect(again)
 	for one in rolls:
 		one.get_child(0).minimum_size_changed.connect(again)
 		one.get_child(0).resized.connect(again)
 	again.call()
+
+
+static func _under(one: Control) -> float:
+	if not one.has_meta("under"): return 0.0
+	return one.get_meta("under").get_combined_minimum_size().y + one.get_parent().get_theme_constant("separation")
 
 
 ## A row that can be pressed: a name, a quiet line under it, maybe a picture or the cap of a key before it. `barred` is how it looks when it can only be read, and why is for `under` to say.
@@ -325,9 +333,7 @@ func whole_words(title: Label, width: float) -> void:
 	var kind := title.theme_type_variation if title.theme_type_variation else &"Label"
 	var size_ := title.get_theme_font_size("font_size") if title.has_theme_font_size_override("font_size") else theme.get_font_size("font_size", kind)
 	var face := title.get_theme_font("font") if title.has_theme_font_override("font") else theme.get_font("font", kind)
-	for word in title.text.replace("-", "- ").split(" ", false):
-		while size_ > ceili(SMALLEST * point(self, _room())) and face.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > width: size_ -= 1
-	title.add_theme_font_size_override("font_size", size_)
+	title.add_theme_font_size_override("font_size", Look.whole(title.text, face, size_, width, ceili(SMALLEST * point(self, _room()))))
 
 
 ## What the keys of the moment do, in a quiet line: [["ui_accept", "ui.choose"], ["ui_cancel", "ui.back"]]. Nothing under a finger.
@@ -349,6 +355,29 @@ func hints(rows: Array) -> Control:
 func name_of(action: String) -> String:
 	if keys.using_pad(): return keys.label_of({"ui_accept": "pad:%d" % JOY_BUTTON_A, "ui_cancel": "pad:%d" % JOY_BUTTON_B, "ui_page_down": "pad:%d" % JOY_BUTTON_RIGHT_SHOULDER}[action])
 	return {"ui_accept": "Enter", "ui_cancel": "Esc", "ui_page_down": "Page Down"}[action]
+
+
+## A small plate with an icon of look.gd or a picture and a few words: something that one got, or that is so. Never wider than `most` pixels, where its words break.
+func chip(says: String, icon := "", picture = null, most := INF) -> PanelContainer:
+	var made := PanelContainer.new()
+	made.mouse_filter = MOUSE_FILTER_IGNORE
+	made.add_theme_stylebox_override("panel", Look.padded(Look.lift(), u(Look.corner * 0.6), u(8 if tight() else 12), u(6)))
+	var across := Look.stack(u(8), true)
+	made.add_child(across)
+	var side := u(20) * minf(Look.text_scale, 1.3)
+	if picture: across.add_child(Look.picture(picture, Vector2.ONE * side * 1.4, true))
+	elif icon: across.add_child(Look.sign_of(icon, side, Look.legible(Look.accent, Look.lift(), 3.0)))
+	for one in across.get_children(): one.size_flags_vertical = SIZE_SHRINK_CENTER
+	var words := Look.label(says, "Strong")
+	words.size_flags_vertical = SIZE_SHRINK_CENTER
+	var taken := made.get_theme_stylebox("panel").get_minimum_size().x + (side * 1.4 + u(8) if across.get_child_count() else 0.0)
+	words.custom_minimum_size.x = minf(ceilf(Look.wide(says, Look.inter(650), Look.points(18, unit()))) + 2.0, most - taken)
+	across.add_child(words)
+	return made
+
+
+## Somebody can see it: the window has the focus. What runs by itself waits for that.
+func looked_at() -> bool: return not (get_viewport() is Window) or get_viewport().has_focus() or DisplayServer.get_name() == "headless"
 
 
 func cap(words: String) -> PanelContainer:
@@ -479,10 +508,10 @@ func _notification(what: int) -> void:
 func refresh() -> void: _stale = true
 
 
-# A button acts when it is let go. The first press of a gamepad changes the caps, and would be lost if that built the button anew.
+# A button acts when it is let go. One that stays down when it is chosen says so by `is_pressed` all the time, so that alone does not tell. The first press of a gamepad changes the caps, and would be lost if that built the button anew.
 func _in_hand() -> bool:
 	var on := get_viewport().gui_get_focus_owner()
-	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or on is BaseButton and is_ancestor_of(on) and on.is_pressed()
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or on is BaseButton and is_ancestor_of(on) and (on.has_meta("held") or not on.toggle_mode and on.is_pressed())
 
 
 func _clear() -> void:
@@ -497,10 +526,16 @@ func _renew() -> void:
 	_stale = false
 	var down := {}
 	for roll_ in find_children("*", "ScrollContainer", true, false): down[str(roll_.get_meta("id", ""))] = Vector2i(roll_.scroll_horizontal, roll_.scroll_vertical)
+	var on_line := get_viewport().gui_get_focus_owner() as LineEdit
+	var caret := on_line.caret_column if on_line and is_ancestor_of(on_line) and on_line.is_editing() else -1
 	_clear()
 	theme = Look.theme(unit(), tight())
 	_build()
 	_focus_again()
+	on_line = get_viewport().gui_get_focus_owner() as LineEdit
+	if caret >= 0 and on_line and is_ancestor_of(on_line):
+		on_line.edit()
+		on_line.caret_column = caret
 	# Where it stood can be said only once it is as long as it was. The focus came before anything had its place, and may have pushed a new list away from its beginning.
 	# Lines that break make rows higher a picture later, so it is said twice.
 	_times += 1
@@ -564,10 +599,13 @@ func _focus_again() -> void:
 		var there := part(id) if id else null
 		if there and there.focus_mode != FOCUS_NONE and there.is_visible_in_tree():
 			there.grab_focus()
+			# A line is not written in before somebody begins to: a phone would put its keyboard over the page.
+			if there is LineEdit: there.unedit()
 			return
 	for node in find_children("*", "Control", true, false):
 		if node.focus_mode == FOCUS_ALL and node.is_visible_in_tree():
 			node.grab_focus()
+			if node is LineEdit: node.unedit()
 			return
 
 

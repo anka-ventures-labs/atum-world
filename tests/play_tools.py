@@ -218,6 +218,8 @@ def test_engine_and_export(work, eng_repo, c1, c2):
         )
         # First pin uses automatic root vs game/ detection in engine.py.
         run(sys.executable, repo / "engine.py", "update", eng_repo, c1)
+        # The invented engine is one from before GAME_PLAYBOOK.md: a game can still pin it, and go back to it.
+        assert not (eng_repo / "GAME_PLAYBOOK.md").exists() and not list(repo.rglob("GAME_PLAYBOOK.md"))
         lock = json.loads((repo / "atum.lock.json").read_text())
         expected_addon = "addons/anka_world" if layout == "root" else "game/addons/anka_world"
         assert lock["trees"]["addons/anka_world"] == expected_addon, lock["trees"]
@@ -568,13 +570,118 @@ def test_store_layouts(work):
     print("PASS store layouts: offline mirror works in root and game/ layouts")
 
 
+def test_files_and_resume(work):
+    """Verify tools/play/files.py (SINGLE_FILES.md + faults) and check.py --resume."""
+    # 1. Real docs/SINGLE_FILES.md passes against real loads/includes/imports.
+    out = run(sys.executable, ROOT / "tools/play/files.py")
+    assert "FILES OK:" in out, out
+    # Fault: omitting surface.gd from walking/ground.gd fails.
+    run(sys.executable, ROOT / "tools/play/files.py", "--check-set", "addons/anka_world/walking/ground.gd",
+        bad="addons/anka_world/walking/surface.gd")
+    # Fault: omitting ../underfoot.gd from walking/walker.gd fails.
+    run(sys.executable, ROOT / "tools/play/files.py", "--check-set", "addons/anka_world/walking/walker.gd",
+        bad="addons/anka_world/underfoot.gd")
+    # Fault: omitting cloth.gdshaderinc from handling/drape.gdshader fails.
+    run(sys.executable, ROOT / "tools/play/files.py", "--check-set", "addons/anka_world/handling/drape.gdshader",
+        bad="cloth.gdshaderinc")
+    # Fault: invented doc missing a companion file fails.
+    bad_doc = work / "bad_single_files.md"
+    bad_doc.write_text(
+        "# Test\n\n| Bundle | Layout | Files |\n| --- | --- | --- |\n"
+        "| `broken` | flat | `addons/anka_world/walking/walker.gd` |\n"
+    )
+    run(sys.executable, ROOT / "tools/play/files.py", "--doc", bad_doc, bad="underfoot.gd")
+    # --needs prints full transitive closure including underfoot.gd.
+    needs = run(sys.executable, ROOT / "tools/play/files.py", "--needs", "addons/anka_world/walking/walker.gd")
+    assert "addons/anka_world/underfoot.gd" in needs and "addons/anka_world/walking/walker.gd" in needs, needs
+    print("PASS files.py: docs/SINGLE_FILES.md verified and missing companion faults caught")
+
+    # 2. check.py --resume: skips unchanged passing steps, retries failed steps, re-runs on input change & --again.
+    repo = work / "resume_repo"
+    proj = repo / "game"
+    tests_dir = repo / "tests"
+    ev_dir = repo / "evidence"
+    proj.mkdir(parents=True)
+    tests_dir.mkdir(parents=True)
+    data_file = proj / "data.txt"
+    data_file.write_text("v1")
+    counter = repo / "runs.txt"
+    flag = repo / "fail_second"
+    flag.write_text("1")
+    helper = tests_dir / "step_cmd.py"
+    helper.write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "name, counter, flag, leaf = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])\n"
+        "with counter.open('a') as f: f.write(name + '\\n')\n"
+        "if name == 'second' and flag.exists():\n"
+        "    print('STEP FAILED')\n"
+        "    sys.exit(1)\n"
+        "leaf.write_text(name)\n"
+        "print(f'STEP {name} OK')\n"
+    )
+    leaf1 = repo / "leaf1.txt"
+    leaf2 = repo / "leaf2.txt"
+    checks_json = tests_dir / "checks.json"
+    checks_json.write_text(json.dumps({
+        "project": "../game",
+        "tests": [
+            {"name": "first", "cmd": [sys.executable, str(helper), "first", str(counter), str(flag), str(leaf1)],
+             "promises": ["^STEP first OK$"], "leaves": [str(leaf1)]},
+            {"name": "second", "cmd": [sys.executable, str(helper), "second", str(counter), str(flag), str(leaf2)],
+             "promises": ["^STEP second OK$"], "leaves": [str(leaf2)]},
+        ],
+    }))
+    # Run 1: first passes, second fails.
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, bad="Failed: second")
+    assert counter.read_text().splitlines() == ["first", "second"]
+    # Run 2 (second now fixed): first is kept (skipped!), second is retried and passes.
+    flag.unlink()
+    out2 = run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
+    assert "kept first" in out2 and "1 kept" in out2, out2
+    assert counter.read_text().splitlines() == ["first", "second", "second"]
+    # Run 3 (nothing changed): both kept, neither executed.
+    out3 = run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
+    assert "2 kept" in out3, out3
+    assert counter.read_text().splitlines() == ["first", "second", "second"]
+    # Run 4 (missing leaf invalidates cache for first).
+    leaf1.unlink()
+    out4 = run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
+    assert "kept second" in out4 and leaf1.is_file(), out4
+    assert counter.read_text().splitlines() == ["first", "second", "second", "first"]
+    # Run 5 (input file changed): both re-run!
+    data_file.write_text("v2")
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
+    assert counter.read_text().splitlines() == ["first", "second", "second", "first", "first", "second"]
+    # Run 6 (--again): forces full re-run even when unchanged.
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, "--again")
+    assert len(counter.read_text().splitlines()) == 8
+    leaf1.write_text("damaged")
+    (ev_dir / "second.log").unlink()
+    result = run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
+    assert "kept" not in result and leaf1.read_text() == "first" and (ev_dir / "second.log").is_file(), result
+    helper.write_text("raise SystemExit(1)\n")
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, bad="Failed: first, second")
+    # When only the command is left to run, {project} must still denote a disposable copy.
+    (proj / "project.godot").write_text('config_version=5\n[application]\nconfig/name="Original"\n')
+    helper.write_text("import sys\nfrom pathlib import Path\n"
+                      "p = Path(sys.argv[1])\n(p / 'data.txt').write_text('test')\n"
+                      "assert 'Original' not in (p / 'project.godot').read_text()\n")
+    checks_json.write_text(json.dumps({"project": "../game", "tests": [
+        {"name": "isolated", "cmd": [sys.executable, str(helper), "{project}"]}]}))
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
+    assert data_file.read_text() == "v2"
+    print("PASS check.py --resume: skips unchanged passes, retries failures, invalidates on missing leaf/input edit/--again")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--save-picture", type=Path, help="save a rendered Lavapipe PNG for visual inspection")
-    parser.add_argument("--only", choices=("store", "lint", "engine", "draw"), help="run only one section")
+    parser.add_argument("--only", choices=("store", "lint", "engine", "draw", "files"), help="run only one section")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="play-tools-test-") as tmp:
         work = Path(tmp).resolve()
+        if args.only in (None, "files"):
+            test_files_and_resume(work)
         if args.only in (None, "store"):
             test_store_layouts(work)
         if args.only in (None, "lint"):
@@ -585,7 +692,7 @@ def main():
             test_engine_and_export(work, eng_repo, c1, c2)
         if args.only in (None, "draw"):
             test_draw(work, save_picture=args.save_picture)
-    print("PASS play tools: lint, draw, engine check/export-list and store in both layouts")
+    print("PASS play tools: files, resume, lint, draw, engine check/export-list and store in both layouts")
 
 
 if __name__ == "__main__":

@@ -856,6 +856,7 @@ def test_faults() -> int:
         ({"leave": "sol"}, ("sol",)),
         ({}, ("sol", "wnd")),
         ({"seconds": "5", "otherwise": "sol"}, ()),
+        ({"way_out": "hud.ready", "leave": "sol"}, ()),
     ]:
         bad = copy.deepcopy(f)
         pick = bad["choices.json"]["power_pick"]
@@ -865,6 +866,39 @@ def test_faults() -> int:
                 option["shut"] = True
         expect_error(f"unplayable choice {fields} {closed}", bad, "invalid_choice")
         tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["choices.json"]["power_pick"]["options"][0]["id"] = "way_out"
+    expect_error("an answer with the id of the way out", bad, "invalid_choice")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["choices.json"]["power_pick"]["way_out"] = "no.such.words"
+    expect_error("a way out without words", bad, "missing_text_key")
+    tested += 1
+
+    for fields in [{"way_out": {"text": "hud.ready", "then": ["nonsense"]}}, {"late": ["nonsense"]}]:
+        bad = copy.deepcopy(f)
+        bad["choices.json"]["power_pick"].update(fields)
+        expect_error(f"results that nobody knows {fields}", bad, "unknown_result")
+        tested += 1
+
+    # Six answers and a row that is none of them, a limit that gives no answer, and nothing open but the way out.
+    for fields in [{"way_out": {"text": "hud.ready", "then": []}}, {"way_out": "hud.ready", "seconds": 5, "otherwise": "", "late": []}, {"seconds": 5, "otherwise": ""}]:
+        good = copy.deepcopy(f)
+        pick = good["choices.json"]["power_pick"]
+        pick.update(fields)
+        pick["options"] += [{"id": f"more{i}", "text": "hud.ready"} for i in range(4)]
+        report, _, _ = run_fixture(good)
+        assert report["ok"], report
+        tested += 1
+    alone = copy.deepcopy(f)
+    pick = alone["choices.json"]["power_pick"]
+    pick.update(way_out="hud.ready", options=pick["options"][:1])
+    pick["options"][0]["shut"] = True
+    report, _, _ = run_fixture(alone)
+    assert not [e for e in report["errors"] if "invalid_choice" in str(e)], report
+    tested += 1
 
     timed = copy.deepcopy(f)
     pick = timed["choices.json"]["power_pick"]

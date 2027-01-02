@@ -1,0 +1,31 @@
+{
+  "duty_pick": {
+    "over": "cast.claire",
+    "ask": "choice.duty.ask",
+    "note": "choice.duty.note",
+    "options": [
+      {
+        "id": "tower",
+        "text": "choice.duty.tower",
+        "note": "choice.duty.tower_note",
+        "then": [
+          "fact chose.tower",
+          "bond claire 2 picked_tower",
+          "feeling claire trust 1 picked_tower",
+          "remember claire duty tower"
+        ]
+      },
+      {
+        "id": "sluice",
+        "text": "choice.duty.sluice",
+        "note": "choice.duty.sluice_note",
+        "then": [
+          "fact chose.sluice",
+          "bond claire 1 picked_sluice",
+          "feeling claire warmth 2 picked_sluice",
+          "remember claire duty sluice"
+        ]
+      }
+    ]
+  }
+}

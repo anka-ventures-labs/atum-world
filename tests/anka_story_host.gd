@@ -616,9 +616,16 @@ func run() -> void:
 		print("ANKA STORY HOST SHAPES %s, %d checks" % ["OK" if ok else "FAILED", checks])
 		quit(0 if ok else 1)
 		return
+	if args.has("--storeys"):
+		await _test_stacked_storey_blocks(tmp.path_join("storey_test"))
+		print("ANKA STORY HOST STOREYS %s, %d checks" % ["OK" if ok else "FAILED", checks])
+		quit(0 if ok else 1)
+		return
+	await _test_stacked_storey_blocks(tmp.path_join("storey_test"))
 	await _test_walker_every_branch(data_dir, tmp)
 	await _test_mood_act_and_cinema_lifecycle(data_dir, tmp.path_join("cinema_saves"))
 	await _test_rover_extensions_journal_and_touch(data_dir, tmp.path_join("ext_saves"))
+	await _test_question_left_and_late(data_dir, tmp.path_join("left_saves"))
 	await _test_saves_versioning_junk_and_safe_transitions(data_dir, tmp.path_join("save_tests"))
 	await _test_every_shape(data_dir, tmp.path_join("shape_saves"))
 
@@ -917,6 +924,67 @@ func _test_rover_extensions_journal_and_touch(data_dir: String, saves_path: Stri
 		scene.journal.shut()
 		await process_frame
 
+	await _close_scene(scene)
+
+
+# A question that somebody may leave, and one whose time runs out without an answer: the mission goes on waiting where it was asked, and nobody is trapped in it.
+func _test_question_left_and_late(data_dir: String, saves_path: String) -> void:
+	var scene := _open_station(data_dir, saves_path, true)
+	await process_frame
+	scene.card.dismiss()
+	await process_frame
+	# A tip speaks of the stick only to somebody who has one under the thumb.
+	scene.missions.lessons[0].fingers = "tip.ping"
+	for one in scene.line.lessons: if one.id == "drive_rover": one.fingers = "tip.ping"
+	scene.step_world(0.05)
+	var keyed: String = scene.lesson_card.text
+	root.push_input(_touch_ev(0, Vector2(100, 100), true))
+	root.push_input(_touch_ev(0, Vector2(100, 100), false))
+	await process_frame
+	scene.step_world(0.05)
+	check(keyed.begins_with("Conduis") and scene.lesson_card.text.begins_with("Appuie"), "A tip for fingers: “%s” and “%s”" % [keyed, scene.lesson_card.text])
+	scene._unhandled_input(_key(KEY_E, true))
+	scene.choices["freq_pick"].merge({"way_out": {"text": "pick.freq.low", "then": ["drain 1"]}, "seconds": 30.0, "otherwise": "", "late": ["drain 7"]})
+	scene.line.set_fact("astrid.briefed")
+	scene.line.tick(0.0)
+	await process_frame
+	scene.cinema.skip()
+	await process_frame
+	scene.step_world(0.05)
+	await process_frame
+	var full: float = scene.battery
+	check(scene.choice.is_open(), "The question is asked")
+	scene.choice.guard = 0.0
+	check(scene.choice.go_away(), "It can be left")
+	await process_frame
+	check(not scene.choice.is_open() and is_equal_approx(scene.battery, full - 1.0), "Left, with what that does (%.1f of %.1f)" % [scene.battery, full])
+	check(not scene.line.has_fact("freq.low") and not scene.line.has_fact("freq.high") and not paused, "No answer was given by leaving")
+	for i in 4:
+		scene.step_world(0.05)
+		await process_frame
+	check(not scene.choice.is_open(), "It does not open again by itself")
+	var again := func() -> void:
+		scene._unhandled_input(_key(KEY_E, true))
+		scene.step_world(0.05)
+		await process_frame
+		scene._unhandled_input(_key(KEY_E, false))
+		scene.step_world(0.05)
+		await process_frame
+	await again.call()
+	check(scene.choice.is_open(), "It is found again where it was asked")
+	scene.choice._tick(31.0)
+	await process_frame
+	check(not scene.choice.is_open() and is_equal_approx(scene.battery, full - 8.0), "Too late is told from leaving (%.1f of %.1f)" % [scene.battery, full])
+	scene.step_world(0.05)
+	await process_frame
+	await again.call()
+	check(scene.choice.is_open() and scene.choice.answer("low"), "And it can still be answered")
+	await process_frame
+	check(scene.line.has_fact("freq.low"), "The answer counts")
+	# The cards behind a card have their rows filled like the first.
+	var rows := [["tag.band", {"first": [[["fact freq.low"], "val.low"]], "else": "val.none"}]]
+	var made: Dictionary = scene._prepare_card_data({"title": "op1.name", "rows": rows, "then": [{"title": "op2.name", "rows": rows, "then": {"title": "op3.name", "rows": rows}}]})
+	check(made.then[0].rows[0][1] is Callable and made.then[0].then.rows[0][1] is Callable, "Rows of the cards that follow are filled")
 	await _close_scene(scene)
 
 
@@ -1312,6 +1380,37 @@ func _screen_fine(top: Control, what: String, unit: float, safe: Rect2) -> void:
 			_fault(node.get_line_count() <= many, "words are broken inside a word", "%s: “%s” in %d lines" % [what, node.text.left(24), node.get_line_count()])
 	for i in pressed.size():
 		for k in i: _fault(not pressed[i][1].grow(-1.0).intersects(pressed[k][1].grow(-1.0)), "a button lies over another", "%s: %s %s" % [what, pressed[i][0], pressed[k][0]])
+
+
+func _test_stacked_storey_blocks(base: String) -> void:
+	var data_dir := base.path_join("data")
+	_build_fixture_data(data_dir)
+	var place_path := data_dir.path_join("place.json")
+	var place_doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(place_path))
+	place_doc["floors"] = [
+		{"min_x": -10.0, "max_x": 10.0, "min_z": -10.0, "max_z": 10.0, "y": 0.0, "low": -1.0, "high": 1.8, "ceiling": 100.0},
+		{"min_x": -3.0, "max_x": 3.0, "min_z": -3.0, "max_z": 3.0, "y": 3.2, "low": 2.0, "high": 6.0, "ceiling": 100.0},
+	]
+	place_doc["blocks"] = {
+		"lower_base": {"at": [0.0, 1.55, 0.0], "size": [6.0, 3.1, 6.0], "low": -1.0, "high": 2.6, "rotation": 0.25, "kind": "wall"},
+	}
+	_write_json(place_path, place_doc)
+	var scene := StoryGame.new()
+	scene.data_dir = data_dir
+	scene.saves = base.path_join("saves")
+	scene.auto_start = true
+	root.add_child(scene)
+	await process_frame
+	var blk: Dictionary = scene.ground.blocks.get("lower_base", {})
+	check(blk.has("low") and blk.has("high") and is_equal_approx(float(blk.get("low", 0.0)), -1.0) and is_equal_approx(float(blk.get("high", 0.0)), 2.6),
+		"StoryGame preserves low/high on place.json blocks: %s" % [blk])
+	check(is_equal_approx(float(blk.get("rotation", 0.0)), 0.25) and str(blk.get("kind", "")) == "wall",
+		"StoryGame preserves rotation and kind on place.json blocks: %s" % [blk])
+	check(scene.ground.opens(Vector3(-1.5, 3.2, 0.0), Vector3(1.5, 3.2, 0.0), 0.28, 0.2),
+		"Walker can cross upper deck above a lower-storey block")
+	check(not scene.ground.opens(Vector3(-4.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0), 0.28, 0.2),
+		"Lower-storey block still blocks walking at ground level")
+	await _close_scene(scene)
 
 
 func _scrolled(node: Node, top: Node) -> ScrollContainer:

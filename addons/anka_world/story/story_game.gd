@@ -222,13 +222,21 @@ func build_place() -> void:
 	ground.floors = place.get("floors", [])
 	for f in ground.floors:
 		if not f is Dictionary: continue
-		make_box(Vector3((float(f.min_x) + float(f.max_x)) * 0.5, float(f.y) - 0.1, (float(f.min_z) + float(f.max_z)) * 0.5),
+		var fbox := make_box(Vector3((float(f.min_x) + float(f.max_x)) * 0.5, float(f.y) - 0.1, (float(f.min_z) + float(f.max_z)) * 0.5),
 			Vector3(float(f.max_x) - float(f.min_x), 0.2, float(f.max_z) - float(f.min_z)), Color(str(f.get("color", "#8b8579"))))
+		if f.has("rotation"): fbox.rotation.y = float(f.rotation)
 	var blocks: Dictionary = place.get("blocks", {})
 	for id in blocks:
 		var b: Dictionary = blocks[id]
-		ground.blocks[id] = {"at": vec3(b.at), "size": vec3(b.size)}
-		make_box(vec3(b.at), vec3(b.size), Color(str(b.get("color", "#b8a890"))))
+		var entry := {"at": vec3(b.at), "size": vec3(b.size)}
+		if b.has("low") and b.has("high"):
+			entry["low"] = float(b.low)
+			entry["high"] = float(b.high)
+		if b.has("rotation"): entry["rotation"] = float(b.rotation)
+		if b.has("kind"): entry["kind"] = str(b.kind)
+		ground.blocks[id] = entry
+		var bbox := make_box(entry.at, entry.size, Color(str(b.get("color", "#b8a890"))))
+		if entry.has("rotation"): bbox.rotation.y = float(entry.rotation)
 	sync_light(true)
 
 
@@ -647,16 +655,28 @@ func _run_choice(run: int) -> void:
 	var step := host.current_step()
 	var cid := str(step.get("choice", ""))
 	if cid == "" or not choices.has(cid): return
-	_active_choice = cid
-	choice.ask(choices[cid])
-	while host.is_live(run) and _active_choice == cid:
-		if not await host.later(run): return
+	var mark: Dictionary = step.get("mark", {})
+	var more := {"car": str(step.get("car", "also"))}
+	while host.is_live(run):
+		_active_choice = cid
+		if not choice.ask(choices[cid]): return
+		while host.is_live(run) and _active_choice == cid:
+			if not await host.later(run): return
+		# Somebody who went away without an answer finds the question again where it was asked.
+		if not host.is_live(run) or not await host.later(run): return
+		var target: Variant = cast_nodes[mark.who] if mark.has("who") and cast_nodes.has(mark.who) else place_point(mark.place) if mark.has("place") else player_position()
+		if not await host.press(run, str(step.id), target, float(step.get("radius", 2.5)), str(step.get("label", "key.use")), {}, more): return
 
 
-func _on_choice_picked(id: String, _by: String) -> void:
+func _on_choice_picked(id: String, by: String) -> void:
 	var cid := _active_choice
 	_active_choice = ""
 	if cid == "" or not choices.has(cid): return
+	if id == "":
+		var out: Variant = choices[cid].get("way_out")
+		line.apply(choices[cid].get("late", []) if by == "time" else out.get("then", []) if out is Dictionary else [])
+		line.tick(0.0)
+		return
 	for opt in choices[cid].options:
 		if str(opt.id) == id:
 			line.apply(opt.get("then", []))
@@ -690,6 +710,9 @@ func _prepare_card_data(raw: Dictionary) -> Dictionary:
 	var data := raw.duplicate(true)
 	if data.has("rows"):
 		data.rows = ui.eval_card_rows(data.rows, line, regard)
+	# The cards that follow it have rows of the same kind.
+	if data.get("then") is Dictionary: data.then = _prepare_card_data(data.then)
+	elif data.get("then") is Array: data.then = data.then.map(_prepare_card_data)
 	return data
 
 

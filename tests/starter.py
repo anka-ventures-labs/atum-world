@@ -73,6 +73,7 @@ with tempfile.TemporaryDirectory() as work:
     assert "world.atum.doi-gio-2" in (place / "game/export_presets.cfg").read_text()
     left = [p for p in place.rglob("*") if p.is_file() and "atum" not in p.parts and b"__NAME__" in p.read_bytes()]
     assert not left, left
+    assert (place / "atum/GAME_PLAYBOOK.md").is_file()
     assert first in run(sys.executable, place / "engine.py")
     run(sys.executable, place / "engine.py", "landed", engine)
 

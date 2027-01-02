@@ -8,6 +8,7 @@ Shared cameras for walking, fighting, riding, driving, aiming and talking, with 
 | `shoulder.gd` | Original foot camera over `boom.gd` and `walking/walker.gd`, nearer indoors, rising toward eyes when backed against a wall. Existing callers keep working unchanged |
 | `sight.gd` | Analytic wall, box, ground and ceiling clearance cache for `boom.gd`, `view.gd`, `staging/cinema.gd` and `streets/ride.gd` (`fits()`, `reach()`) |
 | `view.gd` | One data-driven camera rig that changes smoothly between walking, fighting, riding, driving, aiming and talking — or game-registered modes — without cuts, swings through the person or FOV jumps |
+| `cutaway.gd` | Architectural cutaway plan (`Node3D`): lifts smoothly from eye level to an angled or top-down section cut of any single- or multi-storey building (authored meshes or `tools/interior` data), supports mouse, touch, keyboard and gamepad (`interface/keys.gd`), costs nothing while closed, and restores camera, lights, shadows and materials identically on close |
 | `face_light.gd` | Optional shadowless night fill light (`Node3D`, off by default) on an isolated render layer (`1 << 21`) that reaches only marked faces and never walls or streets |
 
 ## Using `view.gd`
@@ -53,6 +54,40 @@ Built-in modes: `"walk"`, `"fight"`, `"ride"`, `"drive"`, `"aim"`, `"talk"`. Cal
 - **Stairs and moving decks**: vertical focus is critically damped to absorb discrete stair risers without jitter, while horizontal focus anchors directly to the subject and vertical focus advances by `platform_velocity.y * dt` so standing on a moving ferry or lift has no lag or jitter.
 - **Input, `interface/keys.gd` and comfort**: separate rates and sensitivity multipliers for mouse (`turn_mouse`), stick (`turn_stick` / `turn_from_keys`, honouring `keys.stick_deadzone` via duck-typing with no module preload) and touch (`turn_touch`), optional FOV-scaled turn gain, `invert_y`/`invert_x`, and `manual_hold` (`0.85 s`) so the player's hand always wins over automatic turns. `shake_scale`, `sway_scale` and `fov_scale` (`0.0..1.0`) turn shake/jolt/knock (including optional `fighting/eye.gd` `eye_fx` and `weapons/jolt.gd` `jolt_xform`), walk bob/turn roll, and all FOV changes down to nothing.
 - **Frame-rate independence**: closed-form critically damped/exponential updates plus sub-stepping at `MAX_SUBSTEP := 1/60 s` (interpolating subject position, eyes and heading per substep) keep 20, 60 and 144 Hz aligned.
+
+## Architectural cutaway plan (`cutaway.gd`)
+
+Lifts the camera smoothly from eye level to an architectural cutaway above any single- or multi-storey building (authored `Node3D` meshes, `tools/interior` / `interior/furnished.gd` buildings, or custom `ShaderMaterial` rooms), and returns cleanly to eye level or to any tapped/selected room.
+
+```gdscript
+const Cutaway := preload("res://addons/anka_world/camera/cutaway.gd")
+
+var cutaway := Cutaway.new()
+add_child(cutaway)
+cutaway.setup({
+    "camera": camera,
+    "building": house_root,
+    "environment": env,
+    "sun": sun,
+    "storeys": [ground_storey, upper_storey],  # or flat floors/walls/ceiling_height for 1 floor
+    "keys": keys,                              # optional duck-typed interface/keys.gd
+    "keys_state": "cutaway",
+    "on_refine": ladder.refine,                # optional supersampling via display/ladder.gd
+})
+cutaway.room_selected.connect(func(id, pos, yaw, storey): move_player(pos, yaw, storey))
+
+func _input(event: InputEvent) -> void:
+    if cutaway.handle_input(event): get_viewport().set_input_as_handled()
+
+func _process(dt: float) -> void:
+    if cutaway.step(dt): return                # returns false immediately when closed
+```
+
+- **Zero cost while closed**: `step(dt)` exits on its first check; table, section cap, fill light and sliced shaders are created lazily on first `lift()` and restored bit-for-bit on `lower()` / `cut_short()` (including mid-transition cancellation).
+- **Multi-storey**: `set_storey(index)` / `step_storey(delta)` moves the single active cut plane, wall section cap, room picking and hanging-fixture culling cleanly between floors.
+- **Shaders & Compatibility**: `Cutaway.sliced_code()` adds **0 texture samplers** to existing shaders; `BaseMaterial3D` stand-ins use at most **4 samplers** (albedo, normal, roughness, AO), staying well within Compatibility's 11-sampler cap. Solid cut walls get both backface section ink (`cull_disabled`) and an optional crisp wall-cap ribbon (`cut_cap_walls = true`), auto-detected or explicit ceiling-hung fixtures dissolve cleanly so nothing floats, and an optional smoothly ramped shadowless `overhead_fill` keeps unbaked rooms readable from above without a jump of light.
+- **Input**: mouse drag/wheel/click, 1-finger touch orbit, 2-finger pinch zoom & slide, tap-to-room, and keyboard/gamepad actions via duck-typed `interface/keys.gd` (`toggle`, `close`, `orbit`, `pan`, `zoom_in`, `zoom_out`, `select`, `next_room`, `prev_room`, `storey_up`, `storey_down`).
+- **Helpers**: `Cutaway.spec_from_furnished(place, camera)` builds a spec from `interior/furnished.gd`; `show_still(t, plan_view, storey)` places deterministic still frames for capture/tests.
 
 ## Night face light (`face_light.gd`)
 

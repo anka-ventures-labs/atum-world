@@ -1258,9 +1258,24 @@ class StoryChecker:
                     self._check_localized(entry[field], f"{at}.{field}")
                     self._check_text_key(entry[field], f"{at}.{field}")
             options = entry.get("options")
-            if not isinstance(options, list) or len(options) < 2 or len(options) > 4:
-                self.err("invalid_choice", f"{at}.options", f"Choice {cid!r} must have 2 to 4 options")
+            way_out = entry.get("way_out")
+            least = 1 if way_out else 2
+            if not isinstance(options, list) or len(options) < least:
+                self.err("invalid_choice", f"{at}.options", f"Choice {cid!r} must have at least {least} option{'s' if least > 1 else ''}")
                 continue
+            if way_out:
+                # Words, or {"text", "note", "then"}.
+                whole = way_out if isinstance(way_out, dict) and "text" in way_out else {"text": way_out}
+                for field in ("text", "note"):
+                    if whole.get(field):
+                        self._check_localized(whole[field], f"{at}.way_out.{field}")
+                        self._check_text_key(whole[field], f"{at}.way_out.{field}")
+                for res in whole.get("then", []):
+                    self._parse_result(str(res), f"{at}.way_out.then")
+                if "leave" in entry:
+                    self.err("invalid_choice", f"{at}.leave", f"Choice {cid!r} has both 'leave' and 'way_out'")
+            for res in entry.get("late", []):
+                self._parse_result(str(res), f"{at}.late")
             opt_ids: set[str] = set()
             open_ids: set[str] = set()
             for idx, opt in enumerate(options):
@@ -1271,6 +1286,8 @@ class StoryChecker:
                 oid = opt.get("id")
                 if not isinstance(oid, str) or not oid.strip():
                     self.err("invalid_choice", oat, "Choice option missing non-empty 'id'")
+                elif oid == "way_out":
+                    self.err("invalid_choice", oat, "The option id 'way_out' stands for the row that leads out")
                 elif oid in opt_ids:
                     self.err("duplicate_id", oat, f"Duplicate option id {oid!r} in choice {cid!r}")
                 else:
@@ -1290,16 +1307,19 @@ class StoryChecker:
                 for res in opt.get("then", []):
                     self._parse_result(str(res), f"{oat}.then")
             # Match Choice.fault so a checked story can always open the prompt.
-            if not open_ids:
+            if not open_ids and not way_out:
                 self.err("invalid_choice", at, "Every answer is shut")
             seconds = entry.get("seconds", 0)
             if type(seconds) not in (int, float) or not math.isfinite(seconds):
                 self.err("invalid_choice", f"{at}.seconds", "Time limit must be a finite number")
                 seconds = 0
             if seconds > 0 and "otherwise" not in entry:
-                self.err("invalid_choice", at, "Timed choice needs an open 'otherwise' answer")
+                self.err("invalid_choice", at, "Timed choice needs an open 'otherwise' answer, or \"\" for none")
             for key in ("otherwise", "leave", "first"):
                 if key not in entry:
+                    continue
+                # Nobody answers, and whoever asked is told that time is over.
+                if key == "otherwise" and entry[key] == "":
                     continue
                 if not isinstance(entry[key], str) or entry[key] not in opt_ids:
                     self.err("invalid_choice", f"{at}.{key}", f"Choice {cid!r} {key!r} references unknown option {entry[key]!r}")
@@ -1760,8 +1780,9 @@ class StoryChecker:
         for lesson in self.lessons:
             lid = str(lesson["id"])
             lat = f"lesson/{lid}"
-            if "text" in lesson:
-                self._check_localized(lesson["text"], f"{lat}.text")
+            for field in ("text", "fingers"):
+                if field in lesson:
+                    self._check_localized(lesson[field], f"{lat}.{field}")
             after = lesson.get("after")
             if isinstance(after, str) and after and after not in self.lesson_by_id:
                 self.err("dangling_lesson", f"{lat}.after", f"Lesson {lid!r} references unknown 'after' lesson {after!r}")
@@ -2052,7 +2073,8 @@ class StoryChecker:
                                 changed = True
                         cid = str(step.get("choice", ""))
                         if cid and cid in self.choices:
-                            for opt in self.choices[cid].get("options", []):
+                            out = self.choices[cid].get("way_out")
+                            for opt in self.choices[cid].get("options", []) + [out, {"then": self.choices[cid].get("late", [])}]:
                                 if isinstance(opt, dict):
                                     cf, cs = self._collect_result_effects(opt.get("then", []))
                                     if not cf <= reach_facts:

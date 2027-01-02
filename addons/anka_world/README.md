@@ -18,8 +18,8 @@ Light, weather, sound, picture, finish, measure, keys and feet, for whatever sta
 | Module | Is |
 | --- | --- |
 | [audio](audio/README.md) | Recordings played where and when the thing happens |
-| [camera](camera/README.md) | Follow boom, analytic sight, data-driven multi-mode camera (`view.gd`) and opt-in night face light (`face_light.gd`) |
-| [display](display/README.md) | A sharp picture on dense screens |
+| [camera](camera/README.md) | Follow boom, analytic sight, data-driven multi-mode camera (`view.gd`), architectural cutaway plan (`cutaway.gd`) and opt-in night face light (`face_light.gd`) |
+| [display](display/README.md) | Sharp pictures on dense screens, pixel-budget rendering scale and opt-in adaptive quality ladder |
 | [dressing](dressing/README.md) | Finishes put on a model by the names of its parts |
 | [environment](environment/README.md) | How much sky each spot sees, narrow-street canyon shade and wall bounce (`canyon.gd`), bounced light and lamps in rooms and under roofs, planar mirrors and skyline rings, an eye that adapts, scanned surfaces |
 | [interface](interface/README.md) | Keys and their hints, standing spots, marks, languages, lesson cards, saves, photographs, and the screens of a story: choices, cards, papers, menu, settings, and the controls for fingers |

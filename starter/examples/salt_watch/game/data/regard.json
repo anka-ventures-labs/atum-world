@@ -1,0 +1,39 @@
+{
+  "claire": {
+    "min": -5,
+    "max": 10,
+    "caps": [4, 10],
+    "scales": {
+      "trust": {"min": -2, "max": 5, "start": 0},
+      "warmth": {"min": 0, "max": 5, "start": 1}
+    },
+    "steps": [
+      {"id": "wary", "from": -5},
+      {"id": "stranger", "from": 0},
+      {"id": "steady", "from": 1},
+      {"id": "trusted", "from": 2}
+    ]
+  },
+  "henri": {
+    "min": -5,
+    "max": 10,
+    "caps": [4, 10],
+    "scales": {
+      "trust": {"min": -2, "max": 5, "start": 0}
+    },
+    "steps": [
+      {"id": "stranger", "from": 0},
+      {"id": "steady", "from": 1},
+      {"id": "trusted", "from": 2}
+    ]
+  },
+  "nadia": {
+    "min": -5,
+    "max": 10,
+    "caps": [4, 10],
+    "steps": [
+      {"id": "stranger", "from": 0},
+      {"id": "steady", "from": 1}
+    ]
+  }
+}
