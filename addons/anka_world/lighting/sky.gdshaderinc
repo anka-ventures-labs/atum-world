@@ -17,8 +17,12 @@ vec3 anka_sky_code(vec3 c) {
 vec3 anka_sky_out(vec3 c, bool probe) {
 	c = max(c, vec3(0.0));
 	if (probe) {
+		// The inverse of the clipped power below gives even black some light. Fade it out below one sRGB byte step
+		// so the unfiltered cubemap, which skips the second round, stays black too.
+		vec3 probe_weight = smoothstep(vec3(0.0), vec3(1.0 / (255.0 * 12.92)), c);
 		c = pow((anka_sky_code(c) + 0.055) / 1.055, vec3(2.4));
 		c = pow((anka_sky_code(c) + 0.055) / 1.055, vec3(2.4));
+		c *= probe_weight;
 	}
 	return anka_sky_code(c);
 }

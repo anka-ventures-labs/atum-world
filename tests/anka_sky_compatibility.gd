@@ -126,19 +126,34 @@ func _off(seen: Vector3, want: Vector3) -> float:
 	return maxf(d.x, maxf(d.y, d.z))
 
 
+func _even(body: String) -> Image:
+	var shader := Shader.new()
+	shader.code = "shader_type sky;\nrender_mode disable_fog;\n#include \"%s\"\nvoid sky() { %s }" % [SHARED, body]
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	var air := Environment.new()
+	air.background_mode = Environment.BG_SKY
+	air.sky = Sky.new()
+	air.sky.sky_material = material
+	world.environment = air
+	return await _shot()
+
+
 # An even sky of a known light comes out as that light, and so does a white ball under it. From a night to a bright cloud.
 func curve() -> void:
+	# Read the unfiltered cubemap itself. The extra conversion for matt surfaces can hide a floor in the black channels.
+	# Magnify those two channels so the final screen conversion cannot hide them either. Blue proves the cubemap was read.
+	var mirror := await _even("""
+		if (AT_CUBEMAP_PASS) {
+			COLOR = SKY_OUT(vec3(0.0, 0.000001, 0.2));
+		} else {
+			COLOR = textureLod(RADIANCE, EYEDIR, 0.0).rgb * vec3(8.0, 8.0, 1.0);
+		}
+	""")
+	var reflected := _seen(mirror, Vector2(40, 30))
+	expect(_off(reflected, _screen(Vector3(0.0, 0.000008, 0.2))) <= 2.0, "Black in the sky reflection came out as %s of 255" % reflected.round())
 	for light: float in [0.0015, 0.004, 0.02, 0.2, 0.85]:
-		var shader := Shader.new()
-		shader.code = "shader_type sky;\nrender_mode disable_fog;\n#include \"%s\"\nvoid sky() { COLOR = SKY_OUT(vec3(%f)); }" % [SHARED, light]
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		var air := Environment.new()
-		air.background_mode = Environment.BG_SKY
-		air.sky = Sky.new()
-		air.sky.sky_material = material
-		world.environment = air
-		var image: Image = await _shot()
+		var image := await _even("COLOR = SKY_OUT(vec3(%f));" % light)
 		var want := _screen(Vector3.ONE * light)
 		for row in [["sky", Vector2(40, 30)], ["ball", camera.unproject_position(Vector3(0, 1, 1))]]:
 			var seen := _seen(image, row[1])
