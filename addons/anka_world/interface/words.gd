@@ -179,6 +179,13 @@ const WORDS := {
 	"spot.enter_vehicle": "Get in",
 	"spot.ride_scooter": "Ride scooter",
 	"hud.cannot_exit": "Stop before getting out",
+	"key.mount": "Mount / dismount",
+	"key.mount.short": "Mount",
+	"key.dismount": "Dismount",
+	"key.horse_jump": "Jump",
+	"key.horse_jump.short": "Jump",
+	"spot.mount_horse": "Mount horse",
+	"hud.cannot_dismount": "Slow down before dismounting",
 }
 
 

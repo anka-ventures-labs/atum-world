@@ -402,6 +402,13 @@ def test_engine_and_export(work, eng_repo, c1, c2):
         assert "vehicles" in drive_info["used_modules"] and "streets" in drive_info["used_modules"], drive_info["used_modules"]
         assert "addons/anka_world/story/mechanics/climb.gd" in drive_info["exclude_entries"], drive_info["exclude_entries"]
         assert "addons/anka_world/story/mechanics/drive.gd" not in drive_info["exclude_entries"], drive_info["exclude_entries"]
+        # 4) Story naming {"horse": true} keeps horse.gd + horses module and excludes drive.gd.
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"], "mechanics": {"horse": True}}))
+        horse_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story/mechanics/horse.gd" in horse_info["used_files"], horse_info["used_files"]
+        assert "horses" in horse_info["used_modules"] and "vehicles" not in horse_info["used_modules"], horse_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/drive.gd" in horse_info["exclude_entries"], horse_info["exclude_entries"]
+        assert "addons/anka_world/story/mechanics/horse.gd" not in horse_info["exclude_entries"], horse_info["exclude_entries"]
         print(f"PASS engine story mechanics ({layout}): data-declared mechanics included, unused adapters excluded", flush=True)
 
 

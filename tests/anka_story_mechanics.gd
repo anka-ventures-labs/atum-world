@@ -192,6 +192,7 @@ func run() -> void:
 	await _test_no_mechanics_zero_load(tmp.path_join("none"))
 	await _test_climb_data_only(tmp.path_join("climb"))
 	await _test_drive_and_scooter_data_only(tmp.path_join("drive"))
+	await _test_horse_data_only(tmp.path_join("horse"))
 	await _test_custom_mechanic(tmp.path_join("custom"))
 	await create_timer(0.05).timeout
 	if ok and checks > 0:
@@ -678,4 +679,223 @@ func _test_drive_and_scooter_data_only(base: String) -> void:
 	game.step_world(0.016)
 	check(not dm.has_player() and game.active_mechanic() == null and game.player_position().is_finite(),
 		"Freed vehicle mid-ride releases player safely to walking on the very next frame")
+	await _close_scene(game)
+
+
+func _build_ridge_horse_story(dir: String) -> void:
+	_write_json(dir.path_join("manifest.json"), {
+		"languages": ["en", "vi"],
+		"language_names": {"en": "English", "vi": "Tiếng Việt"},
+		"mechanics": {"horse": true},
+		"cast": ["player", "an"],
+		"places": ["camp", "corral", "pass_gate"],
+		"conditions": ["moved", "closed"],
+		"results": [],
+		"external_facts": ["pass.reached"],
+		"files": {
+			"stops": "missions.json",
+			"dialogues": ["dialogues.json"],
+			"choices": "choices.json",
+			"place": "place.json",
+			"people": "people.json",
+			"regard": "regard.json",
+			"schedules": "schedules.json",
+			"texts": {"en": "words/en.json", "vi": "words/vi.json"},
+		},
+	})
+	_write_json(dir.path_join("place.json"), {
+		"latitude": {"value": 22.3, "from": "stand-in"},
+		"hour": 8.0,
+		"start": {"at": [0.0, 0.0, 12.0], "yaw": 0.0},
+		"floors": [
+			{"min_x": -24.0, "max_x": 24.0, "min_z": -32.0, "max_z": 20.0, "y": 0.0, "color": "#7b8268"},
+		],
+		"blocks": {
+			"low_fence": {"at": [0.0, 0.4, 2.0], "size": [6.0, 0.8, 0.3], "color": "#7c5b3b"},
+		},
+		"horses": [
+			{"id": "bay", "kind": "courier", "at": [0.0, 0.0, 9.0], "yaw": 0.0, "seed": 7, "tires": false},
+		],
+		"places": {
+			"camp": {"at": [0.0, 0.0, 12.0], "yaw": 0.0},
+			"corral": {"at": [0.0, 0.0, 9.0], "yaw": 0.0},
+			"pass_gate": {"at": [0.0, 0.0, -8.0], "yaw": 0.0},
+		},
+	})
+	_write_json(dir.path_join("people.json"), {
+		"library": "",
+		"player": {"id": "player", "name": "cast.player", "height": 1.72, "eye": 1.60},
+		"cast": {"an": {"name": "cast.an", "height": 1.68, "eye": 1.56, "known_at_start": true}},
+	})
+	_write_json(dir.path_join("regard.json"), {})
+	_write_json(dir.path_join("schedules.json"), {"an": [{"place": "camp", "open": [0, 24]}]})
+	_write_json(dir.path_join("choices.json"), {})
+	_write_json(dir.path_join("dialogues.json"), {
+		"ridge_call": [{"who": "an", "text": "dlg.call", "place": "camp", "time": 1.0}],
+	})
+	_write_json(dir.path_join("missions.json"), {
+		"stops": [{
+			"id": "ridge_ride",
+			"name": "m1.name",
+			"steps": [{
+				"id": "ride_pass", "kind": "ride_horse", "horse": "bay", "ride_to": "pass_gate",
+				"text": "step.ride", "label": "spot.pass", "radius": 4.5,
+				"fact": "pass.reached", "done": ["fact pass.reached"],
+			}],
+		}],
+		"lessons": [],
+	})
+	_write_json(dir.path_join("words/en.json"), {
+		"game.title": "Ridge Courier", "game.sub": "Mountain trail", "game.end": "Done",
+		"cast.player": "Rider", "cast.an": "An", "m1.name": "High pass",
+		"step.ride": "Ride the courier horse to the pass", "spot.pass": "Pass gate",
+		"dlg.call": "Hold the reins a moment.",
+	})
+	_write_json(dir.path_join("words/vi.json"), {
+		"game.title": "Sứ Giả Đèo Cao", "game.sub": "Đường mòn núi", "game.end": "Xong",
+		"cast.player": "Người cưỡi", "cast.an": "An", "m1.name": "Đèo cao",
+		"step.ride": "Cưỡi ngựa tới cổng đèo", "spot.pass": "Cổng đèo",
+		"dlg.call": "Giữ dây cương một lát nhé.",
+	})
+
+
+func _test_horse_data_only(base: String) -> void:
+	var data_dir := base.path_join("data")
+	_build_ridge_horse_story(data_dir)
+
+	# 1. Self-playing Walker test (straight, ways, save_restore).
+	var seq := [0]
+	var to_free := []
+	var make_world := func() -> Dictionary:
+		seq[0] += 1
+		var s := StoryGame.new()
+		s.data_dir = data_dir
+		s.saves = base.path_join("walk_%d" % seq[0])
+		s.auto_start = true
+		root.add_child(s)
+		return {
+			"scene": s, "line": s.line, "step_host": s.host, "spoken": {},
+			"snapshot": func() -> Dictionary: return s.snapshot(),
+			"restore": func(d: Dictionary) -> void: s.restore(d),
+			"dispose": func() -> void:
+				if is_instance_valid(s):
+					s.set_process(false)
+					s.visible = false
+					to_free.append(s),
+		}
+	var ride_step := func(ctx: Dictionary) -> bool:
+		var s = ctx.world.scene
+		var hm = s.mechanic("horse")
+		var hid := str(ctx.step.get("horse", "bay"))
+		var target: Vector3 = s.place_point(str(ctx.step.get("ride_to", "pass_gate")))
+		var h: Dictionary = hm._horses[hid]
+		s.walker.place(h.mount.global_position + Vector3(-1.1, 0, 0))
+		s.player.position = s.walker.body
+		s.step_world(0.05)
+		if not hm.mount_horse(hid): return false
+		for _m in 85: s.step_world(1.0 / 60.0)
+		Input.parse_input_event(_key(KEY_W, true))
+		Input.parse_input_event(_key(KEY_SHIFT, true))
+		Input.flush_buffered_events()
+		for i in 180:
+			if i == 30:
+				s._unhandled_input(_key(KEY_SPACE, true))
+				s._unhandled_input(_key(KEY_SPACE, false))
+			s.step_world(1.0 / 30.0)
+			if Vector2(hm.player_position().x - target.x, hm.player_position().z - target.z).length() <= 3.5:
+				break
+		Input.parse_input_event(_key(KEY_W, false))
+		Input.parse_input_event(_key(KEY_SHIFT, false))
+		Input.flush_buffered_events()
+		s.step_world(0.05)
+		return true
+	var walker := Walker.new({
+		"make_world": make_world,
+		"handlers": {"ride_horse": ride_step, "horse": ride_step},
+		"present": func(_item, _ctx): return true,
+		"ledger": func(w): return {"pass": w.line.has_fact("pass.reached")},
+	})
+	var rep := walker.run_all(["straight", "ways", "save_restore"])
+	check(rep.ok and rep.skip_count == 0, "Data-only horse story passes Walker: %s" % Walker.format_report(rep))
+	for i in 3: await process_frame
+	for s in to_free:
+		if is_instance_valid(s): s.free()
+	await process_frame
+
+	# 2. Live keys, gamepad, touch, mid-mount & gallop save refusal, scene, reset, reload, freed horse!
+	var game := StoryGame.new()
+	game.data_dir = data_dir
+	game.saves = base.path_join("live_saves")
+	game.auto_start = true
+	root.add_child(game)
+	await process_frame
+	game.step_world(0.05)
+	var hm = game.mechanic("horse")
+	check(hm != null and hm._horses.has("bay"), "Horse spawned from place.json")
+	check(Touch.faults_in(game.keys.rows).is_empty(), "Horse touch layout has zero faults: %s" % [Touch.faults_in(game.keys.rows)])
+	check(game.keys.clashes().is_empty(), "Horse keys have zero clashes")
+
+	# Touch: mount button hidden far from horse, visible beside horse!
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.pressed = true
+	ev.position = Vector2(20, 20)
+	game.touch._input(ev)
+	ev.pressed = false
+	game.touch._input(ev)
+	game.walker.place(Vector3(0, 0, 18.0))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	check(game.touch.buttons.filter(func(b): return b.id == "mount").is_empty(),
+		"Touch mount button hidden far from horse")
+
+	# Walk beside horse -> touch mount button visible, press gamepad RS to mount!
+	game.walker.place(Vector3(-1.2, 0, 9.0))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	check(game.touch.buttons.filter(func(b): return b.id == "mount").size() == 1,
+		"Touch mount button visible near horse")
+	game._unhandled_input(_pad(JOY_BUTTON_RIGHT_STICK, true))
+	game._unhandled_input(_pad(JOY_BUTTON_RIGHT_STICK, false))
+	check(hm.has_player() and game.line.holds(["riding_horse", "on_horse bay"]), "Gamepad RS mounts horse")
+	check(game.view.mode == "ride", "Horse uses ride camera mode")
+	check(not game.save_slot("1"), "Save refused mid-mount on horse")
+
+	# Finish mounting -> save succeeds while stopped -> gallop -> save refused at gallop!
+	for _m in 85: game.step_world(1.0 / 60.0)
+	check(game.save_slot("1"), "Save succeeds when seated and stopped on horse")
+	Input.parse_input_event(_key(KEY_W, true))
+	Input.parse_input_event(_key(KEY_SHIFT, true))
+	Input.flush_buffered_events()
+	for _g in 40: game.step_world(1.0 / 30.0)
+	Input.parse_input_event(_key(KEY_W, false))
+	Input.parse_input_event(_key(KEY_SHIFT, false))
+	Input.flush_buffered_events()
+	check(not game.save_slot("1"), "Save refused while galloping on horse")
+	check(not hm.dismount_horse(false), "Dismount refused while galloping on horse")
+
+	# Scene beginning mid-ride releases cleanly!
+	var scene_done := [false]
+	game._present_scene({"id": "ridge_call"}, func() -> void: scene_done[0] = true)
+	check(not hm.has_player() and game.active_mechanic() == null, "Scene mid-ride dismounts cleanly")
+	game.cinema.skip()
+	await process_frame
+	game.step_world(0.05)
+
+	# Reload slot 1 restores player seated on horse!
+	check(game.load_slot("1") and hm.has_player() and game.line.holds(["riding_horse", "on_horse bay"]),
+		"Load restores player seated on horse")
+	# Reset mid-ride releases cleanly!
+	game.reset_player(game.place_point("camp"), 0.0)
+	check(not hm.has_player() and game.active_mechanic() == null, "Reset mid-ride releases horse cleanly")
+	# Remount via key R, then free horse mid-ride -> safe recovery on next frame!
+	game.walker.place(Vector3(-1.2, 0, 9.0))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	game._unhandled_input(_key(KEY_R, true))
+	check(hm.has_player(), "Key R mounts horse")
+	hm._horses["bay"].mount.free()
+	game.step_world(0.016)
+	check(not hm.has_player() and game.active_mechanic() == null and game.player_position().is_finite(),
+		"Freed horse mid-ride releases player safely to walking")
 	await _close_scene(game)
