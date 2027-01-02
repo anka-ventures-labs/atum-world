@@ -131,10 +131,10 @@ func _capture_pair(cam: Camera3D, side_eye: Vector3, side_look: Vector3, player_
 
 
 func _player_cam_for(hero: Host.Fighter, foe: Host.Fighter) -> Array:
-	var mid := hero.global_position.lerp(foe.global_position, 0.35) + Vector3.UP * 1.2
+	var mid := hero.global_position.lerp(foe.global_position, 0.55) + Vector3.UP * 1.12
 	var fwd := hero.heading()
 	var right := fwd.cross(Vector3.UP).normalized()
-	var eye := hero.global_position - fwd * 2.45 + right * 0.85 + Vector3.UP * 1.65
+	var eye := hero.global_position - fwd * 2.55 + right * 1.18 + Vector3.UP * 1.72
 	return [eye, mid]
 
 
@@ -281,13 +281,14 @@ func _strip_fall_and_end() -> void:
 			var pc := _player_cam_for(hero, foe)
 			await _capture_pair(cam, Vector3(-1.95, 1.45, 0.2), Vector3(0.55, 0.85, -0.3), pc[0], pc[1], end_side, end_play)
 
-	# Frame 4 of `end`: after host.end_fight(), borrowed hero_person stands upright & free!
+	# Frame 4 of `end`: after host.end_fight(), borrowed hero_person stands upright, hands lowered & free!
 	var final_pos := hero.global_position
 	host.end_fight()
 	await process_frame
+	await process_frame
 	hero_person.global_position = final_pos
 	await _capture_pair(cam, Vector3(2.15, 1.25, final_pos.z), final_pos + Vector3.UP * 0.95,
-		final_pos + Vector3(0.8, 1.55, 2.3), final_pos + Vector3.UP * 1.0, end_side, end_play)
+		final_pos + Vector3(1.0, 1.55, 2.35), final_pos + Vector3.UP * 1.0, end_side, end_play)
 
 	_save_strip("fall_side", fall_side)
 	_save_strip("fall_player", fall_play)
@@ -345,8 +346,13 @@ func _strip_grab_and_disarm() -> void:
 	_save_strip("disarm_player", dis_play)
 
 	# --- GRAB strip (4 frames: rear approach, sustained shield hold with hand contact, flanker attack blocked by shield, throw forward)
-	host.drop_prop(hero, Vector3.RIGHT * 2.5)
-	for _k in 18: host.step(DT, {})
+	host.equip("", hero)
+	for b in host.loose:
+		if is_instance_valid(b): b.queue_free()
+	host.loose.clear()
+	for _k in 12:
+		host.step(DT, {})
+		await physics_frame
 	hero.global_position = Vector3(0.0, 0.0, 0.90)
 	rival.global_position = Vector3(0.0, 0.0, 0.25)
 	hero.rotation.y = 0.0
@@ -360,7 +366,9 @@ func _strip_grab_and_disarm() -> void:
 	pc = _player_cam_for(hero, rival)
 	await _capture_pair(cam, side_eye, side_look, pc[0], pc[1], grab_side, grab_play)
 	host.grab.begin_grab(host, hero, rival, true, true, 0.0)
-	for _k in 10: host.step(DT, {})
+	for _k in 10:
+		host.step(DT, {})
+		await physics_frame
 	pc = _player_cam_for(hero, rival)
 	await _capture_pair(cam, side_eye, side_look, pc[0], pc[1], grab_side, grab_play)
 	# Flanker steps in and strikes the human shield!

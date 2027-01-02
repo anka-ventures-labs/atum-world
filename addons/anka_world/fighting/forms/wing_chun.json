@@ -1,7 +1,7 @@
 {
   "style": "wing_chun",
   "sources": {
-    "provenance": "Studio-authorized Wing Chun close-range forms generalized from Novino feat/living-town-7 (402b32f) game/data/novino/forms/wing_chun.json",
+    "provenance": "Studio-authorized Wing Chun close-range forms (see fighting/README.md for source commit)",
     "poses": "stand-in: hand-authored 1.8 m reference humanoid key poses in +Z model space",
     "timings_and_energy": "stand-in: gameplay estimates for contact times, recovery windows, spacing and blunt energy (J)"
   },

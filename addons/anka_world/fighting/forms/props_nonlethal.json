@@ -1,7 +1,7 @@
 {
   "opt_in": true,
   "sources": {
-    "provenance": "Studio-authorized non-lethal club and pole forms generalized from Novino feat/living-town-7 (402b32f) game/data/novino/forms/props_nonlethal.json",
+    "provenance": "Studio-authorized non-lethal club and pole forms (see fighting/README.md for source commit)",
     "poses": "stand-in: hand-authored 1.8 m reference humanoid key poses and prop tip directions in +Z model space",
     "timings_and_energy": "stand-in: gameplay estimates for contact times, recovery windows, spacing and blunt energy (J)"
   },

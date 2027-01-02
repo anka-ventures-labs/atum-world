@@ -328,14 +328,21 @@ func _test_setting_alley_1v4_heights() -> void:
 	check(fled[0] or f_run.state == Host.Fighter.FLEE or f_run.state == Host.Fighter.OUT,
 		"Beaten rival with outcome='flee' gets up and flees (state=%d, fled=%s)" % [f_run.state, str(fled[0])])
 
-	# End fight cleanly: verify borrowed People.Controller returns to stage upright and can walk!
+	# End fight cleanly: verify borrowed People.Controller returns to stage upright, drops combat guard, and can walk!
 	var summary := host.end_fight()
+	await process_frame
 	check(summary.tally.blows > 0, "end_fight() returns fight tally")
 	check(Engine.time_scale == 1.0, "end_fight() restores Engine.time_scale to 1.0")
 	check(hero_person.get_parent() == stage and tall_ctrl.get_parent() == stage,
 		"end_fight() returns borrowed People.Controller nodes to original parent")
 	check(is_equal_approx(hero_person.figure.rotation.y, PI) and is_equal_approx(tall_ctrl.figure.rotation.y, PI),
 		"end_fight() restores +Z figure under H = PI")
+	var hero_rig := hero_person.figure.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var rh_i := hero_rig.find_bone("RightHand")
+	var head_i := hero_rig.find_bone("Head")
+	var hand_y := (hero_rig.global_transform * hero_rig.get_bone_global_pose(rh_i).origin).y
+	var head_y := (hero_rig.global_transform * hero_rig.get_bone_global_pose(head_i).origin).y
+	check(head_y - hand_y > 0.35, "end_fight() lowers hands out of boxing guard (head-hand=%.3f m)" % (head_y - hand_y))
 	# Walk tall_ctrl normally with Controller.step() after fight end!
 	var before_walk := tall_ctrl.global_position
 	for _k in 15:
@@ -399,7 +406,9 @@ func _test_setting_yard_duel_props_grab_disarm() -> void:
 	check(not host.grab.catch_disarmed(host, p_f) and host.grab.in_grace(),
 		"Double-tap catch cannot duplicate prop and activates finisher grace")
 	var bat_hand_dist := _bone_world(p_f, "RightHand").distance_to(p_f.prop.global_position) if is_instance_valid(p_f.prop) else 9.9
-	check(bat_hand_dist < 0.14, "Player's hand touches caught bat grip (%.3f m)" % bat_hand_dist)
+	var bat_up_y := (p_f.prop.global_basis.y).y if is_instance_valid(p_f.prop) else -1.0
+	check(bat_hand_dist < 0.14 and bat_up_y > 0.55 and p_f.player.current_animation == "fight/bat_guard",
+		"Caught bat enters bat_guard cleanly upright in hand (grip=%.3f m, up_y=%.2f, anim=%s)" % [bat_hand_dist, bat_up_y, str(p_f.player.current_animation)])
 
 	# Swing caught bat at rival!
 	host.step(DT, {"pressed": {"strike": true}})

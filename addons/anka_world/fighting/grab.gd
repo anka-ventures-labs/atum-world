@@ -1,7 +1,6 @@
 extends RefCounted
 ## Sustained grappling (front/rear grab, optional human shield, bounded break-free,
 ## throw, release, non-lethal subdue) and weapon disarm + mid-air weapon catch.
-## Generalized from Veil main (b904774) game/player/grab.gd and weapon_catch.gd.
 ## Non-lethal by default; every capability can be switched off independently.
 
 const Wrists := preload("../people/wrists.gd")
@@ -11,7 +10,7 @@ const FLAT := Vector3(1, 0, 1)
 const REAR_HOLD_S := 10.0
 const FRONT_HOLD_S := 6.0
 const PLAYER_HELD_MAX_S := 2.4
-const HOLD_GAP := 0.44
+const HOLD_GAP := 0.46
 const MIN_WALL_GAP := 0.30
 const GRAB_REACH := 1.75
 const DISARM_REACH := 1.85
@@ -230,8 +229,8 @@ func apply_contacts(holder_rig: Skeleton3D, holder_wrists: Wrists, held_rig: Ske
 	var palm_r: Vector3
 	if from_behind or shield_active:
 		# Left arm around left collar/shoulder, right arm gripping upper chest / right shoulder.
-		target_l = held_l_sh.lerp(held_chest, 0.32) + held_fwd * 0.08 + held_up * 0.03
-		target_r = held_r_sh.lerp(held_chest, 0.35) + held_fwd * 0.09 - held_up * 0.02
+		target_l = held_l_sh.lerp(held_chest, 0.28) + held_fwd * 0.04 + held_up * 0.03
+		target_r = held_r_sh.lerp(held_chest, 0.28) + held_fwd * 0.05 - held_up * 0.01
 		palm_l = -held_fwd
 		palm_r = -held_fwd
 	else:

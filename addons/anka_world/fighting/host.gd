@@ -62,7 +62,6 @@ const DEFAULT_REPERTOIRE := {
 }
 
 ## Non-lethal surrender judgement compatible with reacting/body.gd `bears` contract.
-## Generalized from Novino feat/living-town-7 (402b32f) game/place/bears.gd.
 class SurrenderBears extends RefCounted:
 	signal surrendered
 
@@ -319,7 +318,15 @@ class Fighter extends CharacterBody3D:
 		var how: Dictionary = host.book.props.get(prop_kind, {}) if prop_kind != "" else {}
 		guard = str(how.get("guard", STYLE_GUARDS.get(host.style_of(self), "fists")))
 		shell = str(how.get("block", "block"))
-		pose("fists")
+		if what != null and state == FIGHTS and is_instance_valid(player) and player.has_animation("fight/" + guard):
+			busy_until = minf(busy_until, host.now())
+			stance = guard
+			_play("fight/" + guard, 0.06, false)
+			if is_instance_valid(skeleton):
+				skeleton.reset_bone_poses()
+				player.advance(0.001)
+		else:
+			pose("fists")
 		if what and is_instance_valid(skeleton) and is_instance_valid(player):
 			var clip := String(player.current_animation).trim_prefix("fight/")
 			var hand_side := "Left" if host.book.mirrored else "Right"
@@ -628,12 +635,14 @@ func _bind_body(f: Fighter, spec: Dictionary) -> bool:
 		var prev_parent := ctrl.get_parent()
 		var prev_xform := ctrl.global_transform if ctrl.is_inside_tree() else ctrl.transform
 		var was_fig_proc := false
+		var was_fig_anim := ""
 		var was_contacts := false
 		var had_setup := is_instance_valid(ctrl.player)
 		if is_instance_valid(ctrl.figure):
 			was_fig_proc = ctrl.figure.is_processing()
 			ctrl.figure.set_process(false)
 			if "player" in ctrl.figure and is_instance_valid(ctrl.figure.player):
+				was_fig_anim = String(ctrl.figure.player.current_animation)
 				ctrl.figure.player.stop()
 			var rig_node: Skeleton3D = ctrl.skeleton if is_instance_valid(ctrl.skeleton) else (ctrl.figure.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D if not ctrl.figure.find_children("*", "Skeleton3D", true, false).is_empty() else null)
 			if rig_node != null:
@@ -666,6 +675,7 @@ func _bind_body(f: Fighter, spec: Dictionary) -> bool:
 			"xform": prev_xform,
 			"had_setup": had_setup,
 			"was_fig_proc": was_fig_proc,
+			"was_fig_anim": was_fig_anim,
 			"was_contacts": was_contacts,
 			"own_player": not had_setup,
 		}
@@ -739,7 +749,7 @@ func _teach_fighter(f: Fighter) -> void:
 	f.footwork.prewarm(f.player)
 
 
-## Helper for games (such as Novino knocks.gd) to knock over a -Z person cleanly via reacting/body.gd.
+## Helper for games to knock over a -Z person cleanly via reacting/body.gd.
 static func knock_over(parent: Node, figure: Node3D, at: Vector3, yaw := 0.0, push := Vector3.ZERO, clips: AnimationLibrary = null, custom_bears: Object = null) -> Dictionary:
 	var who := CharacterBody3D.new()
 	var cap := CollisionShape3D.new()
@@ -839,6 +849,8 @@ func _release_fighter(f: Fighter) -> void:
 		f.player.stop()
 		if f.player.has_animation_library("fight"):
 			f.player.remove_animation_library("fight")
+	if is_instance_valid(f.skeleton):
+		f.skeleton.reset_bone_poses()
 	var final_xform := f.global_transform
 	var rec := f._restore
 	if rec.get("kind") == "person" and is_instance_valid(rec.node):
@@ -850,6 +862,15 @@ func _release_fighter(f: Fighter) -> void:
 			if is_instance_valid(ctrl.figure):
 				ctrl.figure.rotation.y = PI
 				ctrl.figure.set_process(bool(rec.was_fig_proc))
+				if "player" in ctrl.figure and is_instance_valid(ctrl.figure.player):
+					var fig_ap: AnimationPlayer = ctrl.figure.player
+					var back_anim := str(rec.get("was_fig_anim", ""))
+					if back_anim != "" and fig_ap.has_animation(back_anim):
+						fig_ap.play(back_anim, 0.0)
+						fig_ap.advance(0.0)
+					elif fig_ap.has_animation("Idle"):
+						fig_ap.play("Idle", 0.0)
+						fig_ap.advance(0.0)
 				var rigs := ctrl.figure.find_children("*", "Skeleton3D", true, false)
 				if not rigs.is_empty():
 					var c_mod := (rigs[0] as Skeleton3D).get_node_or_null("Contacts")
@@ -1393,6 +1414,9 @@ func on_grab_resisted(who: Node3D, target: Node3D, push_dir: Vector3) -> void:
 func on_grab_started(who: Node3D, target: Node3D, _rear: bool, _shield: bool) -> void:
 	var t := target as Fighter
 	var h := who as Fighter
+	if h != null and is_instance_valid(h.prop):
+		# Two-handed hold frees any carried prop cleanly so both hands grip the target.
+		drop_prop(h, -h.heading() * 0.6 + Vector3.UP * 0.4)
 	if t != null:
 		t.state = Fighter.HELD
 		t.next_blow.clear()

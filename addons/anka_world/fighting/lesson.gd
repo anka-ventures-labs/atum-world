@@ -1,6 +1,5 @@
 extends RefCounted
 ## Data-driven sparring & move-teaching drill over Host.
-## Generalized from Novino feat/living-town-7 (402b32f) game/place/lesson.gd.
 ## Drives one sparring partner without dealing damage and tracks timed slips,
 ## deflections, blocks, grabs, disarms, or specific target forms.
 

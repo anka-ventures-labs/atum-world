@@ -1,7 +1,7 @@
 {
   "opt_in": true,
   "sources": {
-    "provenance": "Utility combat poses (pick_up, throw, sit_down, floor_sit, kerb_sit) generalized from Novino feat/living-town-7 (402b32f) game/place/taught.gd, plus sustained hold, throw and disarm poses authored for fighting/grab.gd",
+    "provenance": "Studio-authorized utility combat poses (pick_up, throw, sit_down, floor_sit, kerb_sit) plus sustained hold, throw and disarm poses for fighting/grab.gd",
     "poses": "stand-in: hand-authored 1.8 m reference humanoid key poses in +Z model space; live hand-to-body contact in grab_hold/grab_held is refined per tick by Wrists.place()"
   },
   "blend_s": {"grab_hold": 0.08, "grab_held": 0.08, "grab_throw": 0.06, "disarm_snatch": 0.05, "disarm_lost": 0.05},

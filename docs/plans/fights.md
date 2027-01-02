@@ -43,7 +43,7 @@ Written before implementation, with source file and line citations.
 - **`fighting/freeflow.gd`** — Extended (backwards-compatible): adds `reset()`, `cancel_threat()`, `clinched()`, `caught()`, `reply_active()`, `threat_active()`, `aim_dir()`, `settle` beat positioning, and optional shield/screen-open hooks.
 - **`fighting/turns.gd`** — Extended (backwards-compatible): adds optional `camera_pos` view-lane avoidance in `lane()`, `peel_until` peeling after attacks, unreachable-attacker timeout/give-way, and corner escape space opening.
 - **`fighting/footwork.gd`** — New (`RefCounted`, synchronous — no `SkeletonModifier3D`, obeying `one-person.md` Rule 4): height-matched knee/spine leaning (`Chest`/`UpperChest`), grounded `people/feet.gd` stepping in stances/shuffles/walks/runs, `people/wrists.gd` prop `regrip()` and final `limit()`.
-- **`fighting/props.gd`** — New (`RefCounted` + data in `forms/props_catalog.json`): generic data-driven prop registry (`bat`, `stick`, `brick` stand-ins with documented sources, extensible via `register()`), hand alignment (`far()`, `carry()`), ground `RigidBody3D` (`loose()`), and thrown-prop flight/impact.
+- **`fighting/props.gd`** — New (`RefCounted` + data in `fighting/props.json`): generic data-driven prop registry (`bat`, `stick`, `brick` stand-ins with documented sources, extensible via `register()`), hand alignment (`far()`, `carry()`), ground `RigidBody3D` (`loose()`), and thrown-prop flight/impact.
 - **`fighting/grab.gd`** — New (`RefCounted`): sustained grab (front with resistance or rear), live two-hand contact IK onto held body, optional human shield interception, bounded hold & player escape so nobody is held forever, release, aimed throw (`Knockback`), non-lethal subdue (lethal off by default), and disarm + mid-air weapon catch with atomic equip and double-tap grace. Each capability (`allow_grab`, `allow_shield`, `allow_throw`, `allow_disarm`, `allow_catch`, `allow_lethal`) can be switched off independently.
 - **`fighting/lesson.gd`** — New (`RefCounted`): data-driven sparring/teaching driver for target forms and defensive drills (slip, counter, block, grab, disarm) without dealing damage.
 - **`fighting/host.gd`** — New (`Node3D`): unified `-Z` fight host putting a shared `People.Controller` (from `People.spawn()`, `Controller.setup()`, or `StandIn`) or a plain humanoid figure into a fight and cleanly out of it again; reuses `fighting/freeflow.gd`, `fighting/turns.gd`, `reacting/body.gd` (`Vector3.FORWARD`), `people/feet.gd`, and `people/wrists.gd`. Includes non-lethal `SurrenderBears` (default), fighter separation (nobody stands inside another), corner escape, screen-open invulnerability, ragdoll wall/floor containment, double-fall recovery guard, hit-stop Jolt pause, and full cleanup on `end_fight()`.
@@ -64,7 +64,7 @@ Written before implementation, with source file and line citations.
 | `game/place/bears.gd` | **Delete** | Replaced by `Host.SurrenderBears` (default non-lethal bears in `fighting/host.gd`). |
 | `game/place/forms.gd` | **Delete** | Replaced by `fighting/book.gd` (`style_rules`, `prop_rules`, `steps`, `props`, `tip`) and `fighting/motions.gd` (`collars`, `grip`, `thumbs`). |
 | `game/place/taught.gd` | **Delete** (or 10-line preload wrapper for `Stock` rigs) | Replaced by `fighting/motions.gd` (`library_for`, `scale_hips`) and `fighting/forms/*.json`. Novino keeps only its optional title-screen background prewarm of `Stock` moulds if desired. |
-| `game/place/prop.gd` | **Delete** | Replaced by `fighting/props.gd` + `fighting/forms/props_catalog.json` (Novino can register custom meshes/sounds via `Props.register()`). |
+| `game/place/prop.gd` | **Delete** | Replaced by `fighting/props.gd` + `fighting/props.json` (Novino can register custom meshes/sounds via `Props.register()`). |
 | `game/place/lesson.gd` | **Delete** | Replaced by `fighting/lesson.gd` driven with Novino's `story/moves.json` targets and localized cue strings. |
 | `game/data/novino/forms/wing_chun.json`, `props_nonlethal.json` | **Delete** | Shipped in `addons/anka_world/fighting/forms/`. |
 | `game/place/knocks.gd` | **Shrink** | Drop `+ PI` / `- PI` facing hacks and `fallen()` boilerplate; use `Host.knock_over()` / `Body.new(..., Vector3.FORWARD)`. Keep Novino vehicle/buggy heat & crowd re-insertion logic. |
@@ -83,4 +83,47 @@ Written before implementation, with source file and line citations.
 
 ## 4. Verification, cost & visual review
 
-*(Populated after running tests, alternating benchmarks, fault injection, and visual strip inspection.)*
+### Automated tests (`tests/anka_fights.gd`, wired into `tests/run.sh` `things`)
+- **59 checks, 0 failed, 0 skipped** across two unlike invented settings:
+  1. **Alley 1v4 (`People.spawn()` + `Controller.setup()` via `StandIn`)**: 4.4 m walled alley, hero 1.72 m vs four unarmed rivals of different heights (`1.52 m`, `1.70 m`, `1.76 m`, `1.94 m`), `-Z` outer facing / `+Z` inner figure under `H = PI`, height-matched punches (tall vs short fist contact `Y` difference > `0.15 m`), Wing Chun style switch, held guard blocking, `screen_open` invulnerability, corner escape & fighter separation (`>= 0.45 m`), unreachable attacker give-way, real Jolt physical fall staying inside alley walls & above floor, non-lethal surrender (`deaths == 0`) with `flee` outcome, and clean `end_fight()` releasing borrowed `People.Controller` upright with lowered hands and normal `Controller.step()` walking.
+  2. **Open-yard duel with props (`walkers/rocketbox/m01` & `f01` plain humanoids + `StandIn` flanker)**: armed bat hand-to-grip contact (`< 0.14 m`), disarm & atomic mid-air catch (zero duplication on double-tap + finisher grace + immediate transition into upright `bat_guard`), armed bat rules, ballistic brick throw hitting rival, front grab resistance, rear sustained grab with live two-hand contact IK (`< 0.34 m`), human shield intercepting flanker's attack, bounded break-free on player hold (`<= player_held_max_s`), player escape via `dodge`, aimed throw, non-lethal subdue (lethal refused by default, allowed when `allow_lethal = true`), per-feature toggles (`allow_grab`, `allow_shield`, `allow_throw`, `allow_disarm`, `allow_catch`), `Lesson` sparring/teaching drill, standalone `Host.knock_over()`, and missing-data error handling.
+
+### Hand-injected faults seen failing (`tests/anka_fights.gd -- --fault <id>`)
+1. `bad_facing`: breaks `H = PI` inner figure alignment (`toe_dir dot heading = -0.560`).
+2. `no_height_match`: disables `Footwork` height matching (`tall 1.436 m vs short 1.436 m`).
+3. `screen_hits`: lets rival hit while `screen_open == true` (`115.0 vs 140.0`).
+4. `overlap_fighters`: disables fighter separation (`min sep = 0.071 m`).
+5. `no_disarm_remove`: leaves prop in target's hand after disarm.
+6. `no_shield`: lets flanker damage holder instead of held shield (`player 120.0->108.0, shield 100.0->100.0`).
+7. `lethal_default`: allows lethal subdue with default `allow_lethal = false`.
+8. `infinite_hold`: prevents bounded hold timer from expiring.
+
+### Alternating-turn CPU cost (`tests/anka_fights.gd -- --bench`, headless Linux, Godot 4.7.2, 4 turns × 400 steps)
+| Case | Cost per fighter per step (µs) | Notes |
+| --- | --- | --- |
+| Before: bare `freeflow` + `turns` (5 bare fighters) | **12.5–14.3 µs** | Existing low-level controller baseline |
+| After: full `Host` 1v4 alley (5 `StandIn` fighters) | **147.1–171.7 µs** | Includes `AnimationPlayer`, `Footwork`, `Feet`, `Wrists`, `CharacterBody3D` collision & separation |
+| After: full `Host` 1v1 yard duel + prop + live `Grab` IK (2 Rocketbox fighters) | **312.6–321.7 µs** | Includes Rocketbox skeleton + prop carry + two-hand `Wrists` IK on both fighters |
+
+*(Ranges include shared-host CPU load noise; GPU frame timing is unproven.)*
+
+### Visual review & repairs (`pictures/fights` @ `6f931ced`, orphan branch, never merged)
+12 four-frame strips rendered via `tools/play/draw.py` (`tests/anka_fights_views.gd`, Forward+ Lavapipe): `blow`, `block`, `fall`, `grab`, `disarm`, and `end`, each from both side and player cameras (`1100 × 170`, 254.4 KiB total JPGs).
+
+Reference material consulted for silhouette, weight distribution, guard height, rear control holds, and weapon disarms (reference only, nothing copied):
+- Boxing jab side sequence: `https://commons.wikimedia.org/wiki/File:Jab2.jpg`, `File:Jab4.jpg`, `File:Jab7.jpg`
+- Boxing guard & stances: `https://commons.wikimedia.org/wiki/Category:Boxing_technique`
+- Rear grappling holds: `https://commons.wikimedia.org/wiki/Category:Rear_naked_chokes`
+- Disarm & close-quarters self-defense: `https://commons.wikimedia.org/wiki/Category:Self-defense`, `https://commons.wikimedia.org/wiki/Category:Military_hand-to-hand_combat`, `https://commons.wikimedia.org/wiki/Category:Judo_techniques`
+
+Four defects caught visually and repaired (re-rendered and re-inspected):
+1. **Caught bat passing through head (`disarm_side` frame 4)**: catching a prop during `disarm_snatch` left `busy_until > now()`, blocking the transition to `bat_guard`. Fixed `Fighter.hold_prop()` to immediately enter the prop's guard (`bat_guard`), added regression check in `tests/anka_fights.gd`.
+2. **Held prop during grab (`grab_side` frames 1–3)**: initiating a two-handed grab while holding a prop left the prop attached; `Host.on_grab_started()` now drops any carried prop so both hands are free, and `tests/anka_fights_views.gd` steps physics frames cleanly between strips.
+3. **Frozen boxing guard after `end_fight()` (`end_side` & `end_player` frame 4)**: `_bind_body()` stopped `Actor.player` without restarting it on release. Fixed `_release_fighter()` to reset bone poses and restore `Actor.player` (`Idle` / previous clip), added regression check in `tests/anka_fights.gd`.
+4. **Tight rear-hold foot clearance & over-the-shoulder framing (`grab_side`, `block_player`, `disarm_player`)**: adjusted `Grab.HOLD_GAP` to `0.46 m` with shoulder-collar grip offsets (`held_fwd * 0.04`) and widened the player camera shoulder offset so both fighters and hand contacts read clearly.
+
+### Unproven
+- Real GPU / Apple M2 / mobile frame timing (all pictures rendered on software Lavapipe; benchmarks are headless CPU).
+- Live switch of *Novino* and *Veil* to `fighting/host.gd` and `fighting/grab.gd`.
+- Interactive human playtest of motion feel and camera shake at live frame rates.
+- Independent review by someone who did not build it.
