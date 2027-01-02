@@ -324,9 +324,11 @@ Games never edit files under `res://places/<id>/`. Keep game-specific overrides 
 ```gdscript
 const Place := preload("res://addons/anka_world/place.gd")
 var doors := Place.load_data("salt_bay", "data/doors.json", "res://data/overlays/salt_bay/doors.json")
+var layered := Place.load_layers("salt_bay", "data/doors.json", ["res://data/overlays/salt_bay/doors.json", "res://data/overlays/salt_bay/night.json"])
+var shader_path := Place.resolve("salt_bay", "assets/sky.gdshader", "res://shaders/sky.gdshader")
 ```
 
-`Place.merge(base, over)` implements RFC 7396 JSON Merge Patch without mutating inputs: dictionaries merge recursively, `null` removes a key, and lists or scalars replace wholesale.
+`Place.merge(base, over)` implements RFC 7396 JSON Merge Patch without mutating inputs: dictionaries merge recursively, `null` removes a key, and lists or scalars replace wholesale. `Place.has(id)` checks whether a place is mounted, `Place.exists(id, rel)` checks a mounted file, `Place.resolve(id, rel, overlay)` prefers an existing game-side file over the mounted one, and `Place.read_json()` logs a parse error via `push_error()` instead of silently returning `null` on malformed JSON.
 
 ### How to take a place in a game
 
@@ -337,7 +339,7 @@ var doors := Place.load_data("salt_bay", "data/doors.json", "res://data/overlays
    python3 atum/tools/play/place.py take ../place-repo FULL_40_HEX_SHA \
      --branch main --store /path/to/store --engine ../atum-world
    ```
-   Omit `--store` for text-only places; omit `--engine` when `atum.lock.json` is at the exact commit named in `place.package.json`. Add `--project .` if `project.godot` sits at the repository root instead of `game/`.
+   Pass `--mirror WHERE`, `--cache DIR` or `--offline` (or set `ATUM_STORE_MIRROR`, `ATUM_STORE_CACHE`, `ATUM_OFFLINE=1`) to use a local mirror folder, HTTPS mirror, or local pack cache without `--store`. Omit `--store` for text-only places; omit `--engine` when `atum.lock.json` is at the exact commit named in `place.package.json`. Add `--project .` if `project.godot` sits at the repository root instead of `game/`.
 4. Import assets in Godot and check integrity:
    ```sh
    "$GODOT" --headless --path game --import
@@ -346,7 +348,7 @@ var doors := Place.load_data("salt_bay", "data/doors.json", "res://data/overlays
 5. Make sure `game/export_presets.cfg` includes `places/*.bin,places/*.txt,*CREDITS.md` (already in `starter/place/game/export_presets.cfg`) and any other non-imported extensions the place carries.
    - **Mac export:** `GODOT="$GODOT" python3 atum/tools/play/package_mac.py game build/app --version 0.1.0` checks left-out files and writes every mounted place's `CREDITS.md` into `NOTICES.txt`.
    - **Web export:** run `python3 atum/tools/play/package_mac.py game --check Web --notices build/web/NOTICES.txt` before `node atum/tools/play/web/pack.mjs build/web` and `publish.mjs`.
-6. To update later, run `place.py take` with the new commit SHA (taking the same commit again does nothing when nothing changed; a broken download or interruption leaves the old mount whole). To remove a place cleanly: `python3 atum/tools/play/place.py drop ID`.
+6. To update later, run `place.py take` with the new commit SHA. Taking the same commit again does nothing when nothing changed; updating to a new commit reuses verified unchanged packs via hard links (`os.link`) without re-fetching or decompressing them, preserves Godot `.import`/`.uid` sidecars for unchanged files (dropping stale sidecars for changed or removed files), and rolls back cleanly on any broken download or interruption. To remove a place cleanly: `python3 atum/tools/play/place.py drop ID`.
 
 ### How to make a place package from an existing game
 
@@ -366,7 +368,7 @@ Use this sequence when splitting a built place (for example a ~190 MB town) out 
 
 ### Costs and limits
 
-- **Cost:** `place.py check` hashes every mounted file with SHA-256 (milliseconds for small places; ~1–2 s for ~190 MB on SSD). Re-running `place.py take` on the same commit skips staging and pack downloads completely. `engine.read_tree()` batches Git blob reads via `git cat-file --batch`.
+- **Cost:** `place.py check` hashes every mounted file with streaming 1 MiB SHA-256 chunks (`~28–32 MiB` peak RSS on 80–190 MB mounts; ~0.4–1.8 s on SSD). `place.py take` deletes each compressed `.tar.xz` immediately after unpacking, moves unpacked files into staging with `os.replace`, and reuses unchanged packs on update via `os.link` (~1.15× final size peak disk on a 190 MB 4-pack first mount or single-pack update, down from 2.4–3.5× before). Re-running `place.py take` on the same commit skips staging and pack downloads completely. `engine.read_tree()` batches Git blob reads via `git cat-file --batch`.
 - **Limits:** `place.py` does not clone or `git fetch` repositories over the network (fetch the place and engine clones first, or use a store `https://` URL for packs). It does not unpack partial subsets of packs from one `store.json` (split optional packs into separate places or wait until a second multi-stretch place needs `--pack`). Files inside `res://places/<id>/` are `0444`, so editing them in the Godot editor is blocked by the OS; change the place repository and take a new commit instead.
 
 ## Linting GDScript (`lint.py`)

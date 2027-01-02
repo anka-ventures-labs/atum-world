@@ -50,6 +50,14 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def digest_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def normalize_repo(url):
     return url.strip().removesuffix(".git").replace("git@github.com:", "https://github.com/")
 
@@ -86,7 +94,7 @@ def scan_files(root, places, *, ignore_suffixes=(".uid", ".pyc", ".import"),
                     continue
             elif path.suffix in ignore_suffixes:
                 continue
-            found[rel] = digest(path.read_bytes())
+            found[rel] = digest_file(path)
     return found
 
 
