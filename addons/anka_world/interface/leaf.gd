@@ -16,6 +16,7 @@ extends PanelContainer
 ##   table     {"columns": [...], "rows": [[...] or {"cells", "mark"}], "right": [1]}. Where the columns have no room each row becomes a few lines
 ##   chat      [{"who", "when", "text", "own", "mark"}]. `own` stands at the right
 ##   text      and `sign`, in the type `face`
+## Under all of it lies `under`, a texture or a Callable that makes a Control: a margin, a stain, a watermark. `sign_face` is another type for the signature.
 ## Its looks: `ground`, `ink`, `accent`, `edge` (a line around it), `bar` (a strip of the accent above), `round`, `ruled` (lines under the writing), `middle` (words in the middle), `wide` in points.
 
 const Look := preload("look.gd")
@@ -92,6 +93,10 @@ func write(page: Dictionary, vars := {}) -> void:
 		box.border_width_top = maxi(2, roundi(u(6)))
 	add_theme_stylebox_override("panel", box)
 	_inner = wide - box.get_minimum_size().x
+	if page.get("under") != null:
+		var under := Look.picture(page.under, Vector2.ZERO)
+		under.clip_contents = false
+		add_child(under)
 	var rows := Look.stack(u(12) * sqrt(near))
 	add_child(rows)
 	if page.get("hole", false): rows.add_child(_hole())
@@ -118,7 +123,7 @@ func write(page: Dictionary, vars := {}) -> void:
 			lines.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 			words.resized.connect(lines.queue_redraw)
 	if page.get("sign"):
-		var signed := line(page.sign, 20, face)
+		var signed := line(page.sign, 20, page.get("sign_face", face))
 		signed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if page.get("middle", false) else HORIZONTAL_ALIGNMENT_RIGHT
 		rows.add_child(signed)
 

@@ -1114,6 +1114,12 @@ func sheets(game) -> void:
 	await frames()
 	var written := leaf.find_children("*", "Label", true, false).map(func(label): return label.text)
 	check(game.loc.t("f1.v") in written and game.loc.t("form.stamp") in written and absf(leaf.size.x - 600.0) < 1.0, of + ": the sheet alone, %s" % leaf.size)
+	# A stain or a margin of the game's own lies under the writing, as large as the sheet has room for it.
+	var stain := ColorRect.new()
+	leaf.write({"text": "form", "sign": "form.sign", "sign_face": Look.STORY, "under": func() -> Control: return stain})
+	await frames()
+	var signed := leaf.find_children("*", "Label", true, false).filter(func(label): return label.text == game.loc.t("form.sign"))
+	check(stain.get_parent() == leaf and stain.get_index() == 0 and stain.size.x > 400.0 and stain.mouse_filter == Control.MOUSE_FILTER_IGNORE and signed.size() == 1 and signed[0].get_theme_font("font") == Look.STORY, of + ": what lies under the writing, %s" % stain.size)
 	# However narrow the sheet is, an amount stays in one line, and everything is on it.
 	var right_ones: Array = given.pages[2].table.rows.map(func(row): return game.loc.t((row.cells if row is Dictionary else row)[1]))
 	for across in range(160, 760, 30):

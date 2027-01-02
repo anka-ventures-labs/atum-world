@@ -1,5 +1,21 @@
 # Change log
 
+## Screens that a story game no longer has to draw itself · 2 January 2027
+
+Backlog row 6a, read from *Novino* `feat/living-town-7` (`402b32f`). Everything is off until a game sets it. What Novino deletes and sets is in [docs/plans/novino-screens.md](docs/plans/novino-screens.md).
+
+- `interface/choice.gd`: any number of answers in a list that scrolls, `way_out` as a row that is none of them, a limit after which nobody has answered (`otherwise: ""`), the seconds seen and read out, and `ask_for`, which tells an answer, leaving, too late and closed by the game apart.
+- `interface/story_card.gd`: `passes` lets a full card go by itself, never sooner than it can be read and longer by the setting `patience`. A button, an arrow, the wheel or a tap keeps it. Also `picture`, `gains`, `least` and `then`, the card that follows. A card without anything on it no longer holds the game behind a dark screen.
+- `interface/leaf.gd` (new): a sheet drawn from data, with fields, a stamp, a table, a chat and a badge. `paper.gd` holds it up, and a game can lay it into its world. A chat comes line by line. The plain text has all of it.
+- `interface/menu.gd`: a figure beside a page, a name that is checked and says what is wrong, clothes and haircuts, `lit` for what has the light, and a title that the game composes.
+- `interface/presenting.gd`: any queue with `presentation()` and `finish()`, with or without a signal, and ways to show something that only say whether they still go on.
+- `interface/journal.gd`: moves, and rows from a game's own lists and conditions without a `line.gd`.
+- `story/`: a question that was left or ran out of time waits where it was asked. Tips have a form for fingers: "Drag the stick to walk around the yard", where a phone said "Use Stick to walk". `tools/story/check.py` knows both.
+- Found on the way: a button that stays down was taken for one that is being pressed, so a screen never followed a change of size while it had the focus. A line for a name opened with the keyboard of a phone over the page.
+- Checks: `tests/anka_screens.gd` and `anka_journal.gd` with two unlike invented games each, `anka_story_host.gd` and `story_check.py`. 43 faults put in by hand were all seen, five of them only after the check had been made sharper. Pictures of both games at six sizes are on the branch `pictures/game-screens`.
+
+Everything went into Atum World. Not proven: Novino has not been switched, and no real phone, gamepad or screen reader has shown these screens.
+
 ## Story, carts and changing places · 2 January 2027
 
 - A missing or mistyped player position now refuses the slot before defaults can replace it and disturb a live trip. The story checker rejects choices the game cannot open, including a timed choice without an open fallback. Closing the touch layout editor frees its screen.

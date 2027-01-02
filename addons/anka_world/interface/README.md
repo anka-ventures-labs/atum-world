@@ -187,11 +187,12 @@ Questions in a talk, cards, papers, the menu and the settings: one family on one
 
 | File | Is handed |
 | --- | --- |
-| `choice.gd` | `ask({"over", "ask", "note", "options": [{"id", "text", "note", "shut"}], "seconds", "otherwise", "leave", "first", "vars"})`. Two to four answers. Tells `chosen(id, by)`, where `by` is `player`, `time` or `left`, and `refused(id)` for one that is shut. `Choice.fault(question)` says what is wrong with one, for a check that reads a whole story. Numbers for the keys are left out after a finger (`fingers()`, which also asks `keys.device`) |
-| `story_card.gd` | `show_card({"kicker", "title", "note", "accent", "rows": [[name, value]], "go_on", "vars", "short", "seconds", "grand"})`. Tells `dismissed(card)`. Held, it stops the world and waits. `short` is a strip at the top that takes neither keys nor time, and goes below whatever of `keep_clear` (Rect2 in pixels, such as the buttons of `touch.gd`) lies in its way. `strip()` is where it lies. `grand` fills the screen |
-| `paper.gd` | `hold({"id", "title", "vars", "pages": [{"picture", "text", "heading", "rows", "sign", "face", "ground", "ink"}]})`. Tells `turned(page)` and `put_away(id)`. A page with a `picture` shows it, one without is typed on paper. Zoom up to fourfold, and always the same words in plain type |
-| `presenting.gd` | `Presenting.new(line, {"card": card.present, "paper": paper.present, "scene": func(entry, done): ...})` shows the queue of [`journey/line.gd`](../journey/README.md) one after the other, and finishes each token once. Call `cancel()` before shutting the old screens and `go_on(true)` after restoring the queue. |
-| `menu.gd` | `menu.pages.pause = {"rows": ["resume", "save", "load", "settings", {"id": "to_title", "loses": unsaved}]}` and `menu.open("pause")`. Pages are rows, save slots of a `keep.gd`, credits, a `make` of the game's own or another `screen`. Tells `picked(page, id)`. It neither loads nor saves |
+| `choice.gd` | `ask({"over", "ask", "note", "options": [{"id", "text", "note", "shut", "picture"}], "way_out", "seconds", "otherwise", "leave", "first", "vars"})`. As many answers as it needs, in a list that scrolls under the question. `way_out` is a row that is none of them, always in sight below the list, which Escape and B take. Without it and without `leave` there is no leaving. `otherwise` is the answer that time gives, or `""` for none. Tells `chosen(id, by)`, where `by` is `player`, `time` or `left` and `id` is `""` for no answer, `second_left(n)`, and `refused(id)` for one that is shut. Or wait for it: `var told = await choice.ask_for(question)` gives `{"id", "i", "by", "left"}`, with `by` `shut` when the game closed it and `fault` when it could not be asked. `Choice.fault(question)` says what is wrong with one, for a check that reads a whole story. Numbers for the keys are left out after a finger (`fingers()`, which also asks `keys.device`), and from the tenth answer on |
+| `story_card.gd` | `show_card({"kicker", "title", "note", "accent", "rows": [[name, value]], "picture", "gains": [{"says", "icon", "vars"}], "go_on", "vars", "short", "seconds", "grand", "passes", "least", "then"})`. Tells `entered(card)` and `dismissed(card)`. Held, it stops the world and waits. `passes`, true or seconds, lets a full card go by itself, never sooner than it can be read, and [held](#time-that-runs) by a button, an arrow, the wheel or a tap. `least` are the first seconds, up to ten, in which it cannot be pressed away. `then` is the card that follows it before anybody else's, an Array of them or a Callable. `busy()` is true until the last has gone. `short` is a strip at the top that takes neither keys nor time, and goes below whatever of `keep_clear` (Rect2 in pixels, such as the buttons of `touch.gd`) lies in its way. `strip()` is where it lies. `grand` fills the screen |
+| `paper.gd` | `hold({"id", "title", "about", "thought", "vars", "at_once", "pages": [{"picture", "text", ...}]})`. Tells `opened(id)`, `turned(page)`, `arrived(n)` and `put_away(id)`. A page with a `picture` shows it, one without is a sheet of `leaf.gd`. The lines of a chat come one after another, and `add(line)` brings one that is written meanwhile. Zoom up to fourfold, and always the same words in plain type |
+| `leaf.gd` | One sheet drawn from data: `heading`, `stamp`, `badge`, `image`, `rows`, `fields`, `table`, `chat`, `text`, `sign`, and how it looks. `leaf.write(page, vars)`. A `Control` of its own, so the sheet that is held up can also lie on a desk of the world in a `SubViewport` |
+| `presenting.gd` | `Presenting.new(line, {"card": card.present, "paper": paper.present, "scene": func(entry, done): ...})` shows the queue of [`journey/line.gd`](../journey/README.md) one after the other, and finishes each token once. Or any queue with `presentation()` and `finish(token)`, or two functions. A way to show something may be `{"show", "while", "after"}`: it is over when `while` says false. `{"waits": ..., "told": [signals]}` comes third. Call `cancel()` before shutting the old screens and `go_on(true)` after restoring the queue. Let go of it with `dispose()` |
+| `menu.gd` | `menu.pages.pause = {"rows": ["resume", "save", "load", "settings", {"id": "to_title", "loses": unsaved}]}` and `menu.open("pause")`. Pages are rows, save slots of a `keep.gd`, credits, a `make` of the game's own or another `screen`. A row may hold a value: `write` a name that is checked, `pick` one of several with colours or pictures. A page may have a `figure` beside it, and the first page a `compose`. Tells `picked(page, id)`, `changed(id, value)`, `lit(page, id)` and `turned(by)`. It neither loads nor saves |
 | `journal.gd` | The book of a story: missions, people, papers, a map and lessons. See [below](#the-journal) |
 | `long_list.gd` | Any number of rows in a `roll` of `screen.gd`, of which only those near what is seen exist |
 | `settings.gd` | Rows as data. `Settings.standard({"window", "loc", "names", "buses", "touch"})` has those that every game needs. `of`, `put`, `reset`, `snapshot`, `restore`, `try_out` and `settle`. Tells `changed(id, value)`. A row of kind `data` holds a plain value that no control shows, checked by its `fits`, such as where the touch buttons stand. A `do` whose `does` takes an argument gets the settings |
@@ -233,6 +234,30 @@ menu.pages.settings = {"screen": settings_page}
 - **Motion.** A short fade when something opens, and none with `Look.calm`. The bar of a time limit still moves.
 - **A key too many.** A question, a card and a paper take no answer in their first 0.3 s (`guard`), so that the key that ended a line does not choose.
 
+### Time that runs
+
+- A question with `seconds` shows a bar and the seconds. The last five are in the colour of danger and heavier. The time is read out as it begins, at ten and at five, and not every second.
+- A card with `passes` stays at least two seconds and one more for each 18 letters, however few seconds the game gives it. Its bar, and Keep open beside Continue, show that it will go.
+- Both take longer by the setting `patience`: twice, or without an end. Neither runs under another screen or while another window has the focus. `strict` of a question is for a clock that the story itself needs.
+
+### Somebody to dress, and the first page
+
+```gdscript
+menu.pages.new = {"figure": viewport_container, "figure_says": func(): return menu.values.get("name", ""), "turns": true, "rows": [
+	{"id": "name", "write": true, "says": "hero.name", "value": "Ada", "most": 12, "check": func(text): return "" if free(text) else "hero.taken", "offers": ["Ada", "Ben"]},
+	{"id": "coat", "says": "hero.coat", "value": "red", "pick": [{"id": "red", "says": "coat.red", "colours": [Color.RED]}, {"id": "rain", "says": "coat.rain", "shut": "coat.later"}]},
+	{"id": "start", "main": true, "needs": ["name"]}]}
+menu.changed.connect(func(id, value): dress(menu.values))
+menu.pages.title.compose = {"side": "right", "stand": "bottom", "size": 76, "over": "game.studio", "note": "game.subtitle", "ground": 0.6, "plates": true}
+```
+
+- **The figure** is a `Control` of the game's own, such as a `SubViewportContainer` with its actor. It is made once and lives through every rebuilding, and is freed with the menu. `true` means somebody in the world behind the menu: nothing is darkened then, and `figure_room()` says
+  where to stand. It is beside the page, or above it where the window is upright.
+- **A name** is counted in letters as a reader sees them, and what is wrong is said in words under the line. `needs` of the main row leads back to it. The line opens without a caret, so that a phone keeps its keyboard until somebody taps. A gamepad cannot type: give `offers`, names that a button goes through.
+- **`lit`** tells what has the light, for a camera that looks at the arena that one might choose.
+- **`compose`** has `side` (left, middle, right), `stand` (top, middle, bottom), `size`, `wide`, `over`, `note`, `ground`, `shade`, `plates` and `head` (a Callable for a title of your own). Where there is little height the quiet words go first and then the name gets smaller, for the rows are what the page is for.
+- The `main` row stays below a list that scrolls, except on a lying phone and in the smallest window, where it is the last of the list.
+
 ### One theme
 
 `Look.theme(unit)` makes one Godot `Theme` from the colours and faces of `look.gd`, and nothing else. Set those before the first screen opens, as for the panels: `Look.ink`, `quiet`, `plate`, `edge`, `accent`, `danger`, `shade`, `paper`, `paper_ink`, `corner`, and `Look.set_type(title, plain)` for a game's own fonts, which keep the letters of ours behind them. A light plate with dark ink works as well as the other way round. `Screen.refresh_all()` shows a change at once.
@@ -249,14 +274,17 @@ An accent may be too pale to be read. `Look.legible(colour, ground, least)` move
 ### Cost and limits
 
 - A screen is built again after a change of size, language, device or setting, and otherwise only draws. Measured on a laptop with twelve threads that other builds were using (Godot 4.7.2, headless, nine times each): a card of 30 controls 4 to 75 ms, middle 9, a question of 54 14 to 38 ms, middle 25, and the page of keys with 121 controls 25 to 94 ms, middle 37. That is a frame or two when it opens and nothing while it stands. Closed, it costs nothing. On a phone nobody has measured it.
+- Opening one of the newer kinds, in the same way in a quiet minute, twelve times each in both games: a question with six or ten answers and a way out 5 to 8 ms, a card that passes 3 to 4, a chat 3 to 5, a table 8 to 14, a page with a figure and a name 9 to 13. A `presenting.gd` without a signal asks its queue once a picture.
+- A name cannot be typed with a gamepad or read by the keyboard of a phone in any test: no real phone has shown whether its keyboard covers the line. That a clock stands still while another window has the focus needs a display and is not tested.
 - Save slots read every save in full, since a `keep.gd` has no headline. Keep them to a handful or the page opens late.
 - No deleting of saves: `keep.gd` has none.
 - A stick that walks can be seen on the keys page and not changed there. Key names (`Enter`, `Shift`) come from Godot and are not translated.
 - Right-to-left scripts follow Godot's own mirroring and nobody has looked at them. No real gamepad, phone or screen reader has been tried, only their events.
 - A browser may refuse to catch the mouse again after Escape. That is its rule, and the next click does it.
+- Considered for chats, badges and forms: Dialogic 2 and Dialogue Manager (both MIT). Not used: both are editor plugins with an autoload and a format of their own for the story, and what was missing here was only how a sheet looks. Godot's `RichTextLabel` has tables, without a fallback for a narrow screen.
 - Considered: [Maaack's Menus Template](https://github.com/Maaack/Godot-Menus-Template) (MIT). Not used: it is scenes, autoloads and an editor plugin around `InputMap` and one global settings file, which this addon does without. Its cases were taken as a list to check against: the focus after a closed window, a first press that is swallowed while listening for a key, no Quit in a browser, and a question before leaving.
 
-`tests/anka_screens.gd -- FOLDER` drives two invented games by synthetic keys, mouse, fingers and gamepad. `-- --pictures FOLDER` with a display draws every screen of both at three sizes. Look at them after a change.
+`tests/anka_screens.gd -- FOLDER` drives two invented games by synthetic keys, mouse, fingers and gamepad. `-- --pictures FOLDER` with a display draws every screen of both at six sizes, and `--only choice,paper-chat --at 1280x720` some of them. Look at them after a change.
 
 ## The journal
 
@@ -285,7 +313,11 @@ journal.closed.connect(func(): save.journal = journal.snapshot())
 | People | `name`, `note`, `picture` (a texture, or a Callable that makes one when its row is seen) or the initials, `stands` if the game wants it said, `knows` |
 | Papers | What `paper.gd` takes. It opens there, and comes back to the same row |
 | Map | `ground` and `at` as `chart.gd` takes them, north up. `pins`: `{"id", "at", "letter", "says", "colour"}`. A pin with the id of a mission or a person gets a button there that leads to it |
-| Lessons | `title`, `text`, and `action` for the cap of its key |
+| Moves | `title`, `text`, `note`, `group`, `picture`, `actions` (ids of `keys.gd` or words, drawn as caps one after another), and `shut` for one that is not learnt yet, which says why |
+| Lessons | `title`, `text`, and `action` for the cap of its key. `fingers` is the text for somebody who plays with them |
+
+**A game that keeps its own lists** needs no `line`. `Journal.taken(all, have, {"title": "name", "group": "school"}, "not.yet")` makes rows out of everything there is and a Dictionary or Array of what the player has, in the order in which it was got.
+`asks` answers the conditions in `when`. `new` of a row is the game's own memory of what was looked at, and the signal `seen(section, id)` tells it what was. A `group` puts a line over the first of its rows.
 
 - **A section with nothing in it has no tab**, whether the game left it out or nothing is known yet. A book with nothing at all says so once. The tabs are renamed by the keys `ui.journal.*` in the game's tables.
 - **No spoilers.** A mission is there once the line has started it, and a step once it was the current one or is over. `line.gd` counts every step of an ended stop as done, also a way that nobody went, and again after each `restore`. So the
