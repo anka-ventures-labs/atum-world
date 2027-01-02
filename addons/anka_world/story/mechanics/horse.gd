@@ -170,12 +170,14 @@ func perform(w: PackedStringArray) -> bool:
 	if w.size() >= 3 and w[0] == "summon_horse" and _horses.has(w[1]):
 		var h: Dictionary = _horses[w[1]]
 		if not is_instance_valid(h.mount): return true
-		var f: Dictionary = game.place_frame(w[2])
-		var at: Vector3 = f.get("at", Vector3.INF)
+		var at: Vector3 = game.place_point(w[2])
 		if at.is_finite():
 			if _active_id == w[1]:
 				dismount_horse(true)
-			h.mount.put(at, float(f.get("yaw", h.mount.yaw)))
+			var yaw: float = float(h.mount.yaw)
+			var prow: Variant = game.place.get("places", {}).get(w[2])
+			if prow is Dictionary and prow.has("yaw"): yaw = float(prow.yaw)
+			h.mount.put(at, yaw)
 		return true
 	return false
 
@@ -267,6 +269,7 @@ func action_available(action: String) -> bool:
 
 
 func action_calls() -> Array:
+	if game == null: return []
 	if _active_id == "" and _nearest_horse_id(game.player_position()) != "":
 		return ["mount"]
 	return []

@@ -410,6 +410,7 @@ func on_action(action: String) -> bool:
 
 
 func action_available(action: String) -> bool:
+	if game == null: return false
 	if action == "enter":
 		if game.cinema.playing(): return false
 		if _active_id != "": return true
@@ -421,6 +422,7 @@ func action_available(action: String) -> bool:
 
 
 func action_calls() -> Array:
+	if game == null: return []
 	if _active_id == "" and not game.cinema.playing() and _nearest_vehicle_id(game.player_position()) != "":
 		return ["enter"]
 	return []

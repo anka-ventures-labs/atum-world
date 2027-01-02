@@ -194,6 +194,8 @@ func run() -> void:
 	await _test_drive_and_scooter_data_only(tmp.path_join("drive"))
 	await _test_horse_data_only(tmp.path_join("horse"))
 	await _test_fight_and_lesson_data_only(tmp.path_join("fight"))
+	await _test_stealth_data_only(tmp.path_join("stealth"))
+	await _test_all_five_mechanics_no_clashes(tmp.path_join("all5"))
 	await _test_custom_mechanic(tmp.path_join("custom"))
 	await create_timer(0.05).timeout
 	if ok and checks > 0:
@@ -1159,4 +1161,297 @@ func _test_fight_and_lesson_data_only(base: String) -> void:
 	game.reset_player(game.place_point("yard"), 0.0)
 	check(not fm.has_player() and game.active_mechanic() == null and game.player.get_parent() == game,
 		"Reset mid-fight ends fight cleanly and returns player to yard")
+	await _close_scene(game)
+
+
+func _build_mountain_stealth_story(dir: String) -> void:
+	_write_json(dir.path_join("manifest.json"), {
+		"languages": ["en", "vi"],
+		"language_names": {"en": "English", "vi": "Tiếng Việt"},
+		"mechanics": {"stealth": true},
+		"cast": ["player", "lin"],
+		"places": ["gate", "crate_nook", "rack_spot", "vault_door"],
+		"conditions": ["moved", "closed"],
+		"results": [],
+		"external_facts": ["vault.reached"],
+		"files": {
+			"stops": "missions.json",
+			"dialogues": ["dialogues.json"],
+			"choices": "choices.json",
+			"place": "place.json",
+			"people": "people.json",
+			"regard": "regard.json",
+			"schedules": "schedules.json",
+			"texts": {"en": "words/en.json", "vi": "words/vi.json"},
+		},
+	})
+	_write_json(dir.path_join("place.json"), {
+		"latitude": {"value": 22.3, "from": "stand-in"},
+		"hour": 21.0,
+		"start": {"at": [0.0, 0.0, 12.0], "yaw": 0.0},
+		"floors": [
+			{"min_x": -18.0, "max_x": 18.0, "min_z": -18.0, "max_z": 18.0, "y": 0.0, "color": "#555a60"},
+		],
+		"blocks": {
+			"cover_wall": {"at": [4.0, 1.4, 2.0], "size": [1.0, 2.8, 8.0], "color": "#6a645d"},
+		},
+		"stealth": {
+			"default_outfit": "plain",
+			"rules": {
+				"zones": {
+					"compound": {
+						"box": [-12.0, -14.0, 12.0, 8.0],
+						"allowed_outfits": ["worker"],
+						"weight": 0.85,
+						"why": "restricted",
+					},
+				},
+			},
+			"guards": [
+				{
+					"id": "watch_1",
+					"at": [0.0, 0.0, 0.0],
+					"yaw": 3.14159,
+					"duty": {"kind": "post", "at": [0.0, 0.0, 0.0], "yaw": 3.14159},
+					"config": {"catch_distance": 2.2, "catch_seconds": 0.4, "hostile_threshold": 0.4},
+				},
+			],
+			"hides": [
+				{"id": "crate_1", "place": "crate_nook", "yaw": 0.0, "radius": 2.4},
+			],
+			"outfits": [
+				{"id": "worker_coat", "outfit": "worker", "place": "rack_spot", "radius": 2.4},
+			],
+		},
+		"places": {
+			"gate": {"at": [0.0, 0.0, 12.0], "yaw": 0.0},
+			"crate_nook": {"at": [6.5, 0.0, 3.0], "yaw": 0.0},
+			"rack_spot": {"at": [-5.0, 0.0, 11.0], "yaw": 0.0},
+			"vault_door": {"at": [0.0, 0.0, -10.0], "yaw": 0.0},
+		},
+	})
+	_write_json(dir.path_join("people.json"), {
+		"library": "",
+		"player": {"id": "player", "name": "cast.player", "height": 1.72, "eye": 1.60},
+		"cast": {"lin": {"name": "cast.lin", "height": 1.68, "eye": 1.56, "known_at_start": true}},
+	})
+	_write_json(dir.path_join("regard.json"), {})
+	_write_json(dir.path_join("schedules.json"), {"lin": [{"place": "gate", "open": [0, 24]}]})
+	_write_json(dir.path_join("choices.json"), {})
+	_write_json(dir.path_join("dialogues.json"), {
+		"radio_ping": [{"who": "lin", "text": "dlg.ping", "place": "gate", "time": 1.0}],
+	})
+	_write_json(dir.path_join("missions.json"), {
+		"stops": [{
+			"id": "vault_sneak",
+			"name": "m1.name",
+			"steps": [{
+				"id": "reach_vault", "kind": "stealth", "place": "vault_door",
+				"retry_at": "gate", "radius": 3.0,
+				"text": "step.sneak", "label": "spot.vault",
+				"fact": "vault.reached", "done": ["fact vault.reached"],
+			}],
+		}],
+		"lessons": [],
+	})
+	_write_json(dir.path_join("words/en.json"), {
+		"game.title": "Night Depot", "game.sub": "Stealth trial", "game.end": "Done",
+		"cast.player": "Scout", "cast.lin": "Lin", "m1.name": "Quiet entry",
+		"step.sneak": "Reach the vault door unseen", "spot.vault": "Vault door",
+		"dlg.ping": "Keep low.",
+	})
+	_write_json(dir.path_join("words/vi.json"), {
+		"game.title": "Kho Đêm", "game.sub": "Thử thách ẩn nấp", "game.end": "Xong",
+		"cast.player": "Trinh sát", "cast.lin": "Linh", "m1.name": "Vào kho lặng lẽ",
+		"step.sneak": "Tới cửa hầm không bị phát hiện", "spot.vault": "Cửa hầm",
+		"dlg.ping": "Đi thấp thôi.",
+	})
+
+
+func _test_stealth_data_only(base: String) -> void:
+	var data_dir := base.path_join("data")
+	_build_mountain_stealth_story(data_dir)
+
+	# 1. Self-playing Walker test (straight, ways, save_restore).
+	var seq := [0]
+	var to_free := []
+	var make_world := func() -> Dictionary:
+		seq[0] += 1
+		var s := StoryGame.new()
+		s.data_dir = data_dir
+		s.saves = base.path_join("walk_%d" % seq[0])
+		s.auto_start = true
+		root.add_child(s)
+		return {
+			"scene": s, "line": s.line, "step_host": s.host, "spoken": {},
+			"snapshot": func() -> Dictionary: return s.snapshot(),
+			"restore": func(d: Dictionary) -> void: s.restore(d),
+			"dispose": func() -> void:
+				if is_instance_valid(s):
+					s.set_process(false)
+					s.visible = false
+					to_free.append(s),
+		}
+	var sneak_handler := func(ctx: Dictionary) -> bool:
+		var s = ctx.world.scene
+		var sm = s.mechanic("stealth")
+		# Put on worker disguise at rack_spot, then walk to vault_door behind cover!
+		s.walker.place(s.place_point("rack_spot"))
+		s.player.position = s.walker.body
+		s.step_world(0.05)
+		s._unhandled_input(_key(KEY_X, true))
+		s.step_world(0.05)
+		if not s.line.holds(["disguised", "outfit worker"]): return false
+		s.walker.place(s.place_point("vault_door"))
+		s.player.position = s.walker.body
+		s.step_world(0.05)
+		s.step_world(0.05)
+		return true
+	var walker := Walker.new({
+		"make_world": make_world,
+		"handlers": {"stealth": sneak_handler, "sneak": sneak_handler},
+		"present": func(_item, _ctx): return true,
+		"ledger": func(w): return {"vault": w.line.has_fact("vault.reached")},
+	})
+	var rep := walker.run_all(["straight", "ways", "save_restore"])
+	check(rep.ok and rep.skip_count == 0, "Data-only stealth story passes Walker: %s" % Walker.format_report(rep))
+	for i in 3: await process_frame
+	for s in to_free:
+		if is_instance_valid(s): s.free()
+	await process_frame
+
+	# 2. Live keys, gamepad, touch, cover wall, crouch, hide, disguise, caught & retry WITHOUT reload, save/load, scene & reset!
+	var game := StoryGame.new()
+	game.data_dir = data_dir
+	game.saves = base.path_join("live_saves")
+	game.auto_start = true
+	root.add_child(game)
+	await process_frame
+	game.step_world(0.05)
+	var sm = game.mechanic("stealth")
+	check(sm != null and sm.guards.has("watch_1"), "Guard spawned from place.json stealth block")
+	check(Touch.faults_in(game.keys.rows).is_empty(), "Stealth touch layout has zero faults: %s" % [Touch.faults_in(game.keys.rows)])
+	check(game.keys.clashes().is_empty(), "Stealth keys have zero clashes")
+
+	# Touch: hide & disguise buttons hidden at gate, shown near crate/rack!
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.pressed = true
+	ev.position = Vector2(20, 20)
+	game.touch._input(ev)
+	ev.pressed = false
+	game.touch._input(ev)
+	game.step_world(0.05)
+	check(game.touch.buttons.filter(func(b): return b.id == "hide").is_empty(),
+		"Touch hide button hidden far from crate")
+	check(game.touch.buttons.filter(func(b): return b.id == "disguise").is_empty(),
+		"Touch disguise button hidden far from outfit rack")
+
+	# Gamepad LS toggles crouch!
+	game._unhandled_input(_pad(JOY_BUTTON_LEFT_STICK, true))
+	game._unhandled_input(_pad(JOY_BUTTON_LEFT_STICK, false))
+	check(game.line.holds(["crouched"]), "Gamepad LS toggles crouch")
+	game._unhandled_input(_key(KEY_CTRL, true))
+	check(not game.line.holds(["crouched"]), "Key Ctrl uncrouches")
+
+	# Behind cover wall at crate_nook: guard cannot see player, touch hide button appears, Q hides, save refused while hidden!
+	game.walker.place(game.place_point("crate_nook"))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	check(not game.line.holds(["spotted"]), "Cover wall blocks guard sight")
+	check(game.touch.buttons.filter(func(b): return b.id == "hide").size() == 1,
+		"Touch hide button visible at crate")
+	game._unhandled_input(_key(KEY_Q, true))
+	game.step_world(0.05)
+	check(sm.has_player() and game.line.holds(["hidden"]) and not game.player.visible, "Key Q enters hiding spot")
+	check(not game.save_slot("1"), "Save refused while hidden")
+	# Scene beginning mid-hide releases cleanly!
+	var scene_done := [false]
+	game._present_scene({"id": "radio_ping"}, func() -> void: scene_done[0] = true)
+	check(not sm.has_player() and game.active_mechanic() == null and game.player.visible,
+		"Scene mid-hide steps out cleanly")
+	game.cinema.skip()
+	await process_frame
+	game.step_world(0.05)
+
+	# Stand right in front of guard in plain outfit inside restricted zone -> spotted -> chased -> caught -> retries WITHOUT reload!
+	game.walker.place(Vector3(0.0, 0.0, 3.0))
+	game.player.position = game.walker.body
+	for _s in 90:
+		game.step_world(0.05)
+		if sm._retries >= 1: break
+	check(sm._retries >= 1 and game.player_position().distance_to(game.place_point("gate")) < 1.0 and not game.line.holds(["spotted", "alert"]),
+		"Getting caught retries stealth step in place at gate without reload (retries=%d)" % sm._retries)
+
+	# Now put on worker outfit at rack_spot -> enter restricted zone -> save & load preserves outfit -> reach vault!
+	game.walker.place(game.place_point("rack_spot"))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	check(game.touch.buttons.filter(func(b): return b.id == "disguise").size() == 1,
+		"Touch disguise button visible at outfit rack")
+	game._unhandled_input(_key(KEY_X, true))
+	game.step_world(0.05)
+	check(game.line.holds(["disguised", "outfit worker"]), "Key X equips worker disguise")
+	check(game.save_slot("1"), "Save succeeds while disguised and not chased")
+	game.walker.place(Vector3(0.0, 0.0, 4.0))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	check(game.line.holds(["in_zone compound"]) and not bool(sm._report.get("trespassing", true)),
+		"Worker disguise clears trespassing inside restricted compound zone")
+	sm.set_outfit("plain")
+	check(game.load_slot("1") and game.line.holds(["outfit worker"]), "Load restores equipped disguise")
+	# Reach vault_door unseen -> completes stealth step after retry!
+	game.walker.place(game.place_point("vault_door"))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	game.step_world(0.05)
+	check(game.line.has_fact("vault.reached"), "Stealth step completes cleanly after retry without reload")
+	await _close_scene(game)
+
+
+func _test_all_five_mechanics_no_clashes(base: String) -> void:
+	var dir := base.path_join("data")
+	_write_json(dir.path_join("manifest.json"), {
+		"languages": ["en"],
+		"language_names": {"en": "English"},
+		"mechanics": {"climb": {"rope": true}, "drive": true, "horse": true, "fight": true, "stealth": true},
+		"cast": ["player"],
+		"places": ["start"],
+		"conditions": ["moved", "closed"],
+		"results": [],
+		"external_facts": [],
+		"files": {
+			"stops": "missions.json", "dialogues": [], "choices": "choices.json",
+			"place": "place.json", "people": "people.json", "regard": "regard.json",
+			"schedules": "schedules.json", "texts": {"en": "words/en.json"},
+		},
+	})
+	_write_json(dir.path_join("place.json"), {
+		"hour": 10.0, "start": {"at": [0.0, 0.0, 0.0], "yaw": 0.0},
+		"floors": [{"min_x": -12.0, "max_x": 12.0, "min_z": -12.0, "max_z": 12.0, "y": 0.0, "color": "#6c7278"}],
+		"blocks": {},
+		"climbs": [{"id": "l1", "kind": "ladder", "at": [3.0, 0.0, -4.0], "height": 3.0, "yaw": 0.0}],
+		"vehicles": [{"id": "c1", "kind": "car", "at": [-4.0, 0.0, -4.0], "yaw": 0.0}],
+		"horses": [{"id": "h1", "kind": "pony", "at": [6.0, 0.0, 0.0], "yaw": 0.0}],
+		"fights": {"b1": {"rivals": [{"id": "r1", "at": [0.0, 0.0, -3.0]}]}},
+		"stealth": {"guards": [{"id": "g1", "at": [-6.0, 0.0, 4.0], "yaw": 0.0}]},
+		"places": {"start": {"at": [0.0, 0.0, 0.0], "yaw": 0.0}},
+	})
+	_write_json(dir.path_join("people.json"), {"library": "", "player": {"id": "player", "name": "p"}, "cast": {}})
+	_write_json(dir.path_join("regard.json"), {})
+	_write_json(dir.path_join("schedules.json"), {})
+	_write_json(dir.path_join("choices.json"), {})
+	_write_json(dir.path_join("missions.json"), {"stops": [], "lessons": []})
+	_write_json(dir.path_join("words/en.json"), {"game.title": "All Five", "game.sub": "S", "game.end": "E", "p": "P"})
+
+	var game := StoryGame.new()
+	game.data_dir = dir
+	game.saves = base.path_join("saves")
+	game.auto_start = true
+	root.add_child(game)
+	await process_frame
+	game.step_world(0.05)
+	check(game._mechanics.size() == 5, "All 5 built-in mechanics loaded together from data")
+	check(game.keys.clashes().is_empty(), "All 5 mechanics together have zero key/pad clashes: %s" % [game.keys.clashes()])
+	check(Touch.faults_in(game.keys.rows).is_empty(), "All 5 mechanics together have zero touch faults: %s" % [Touch.faults_in(game.keys.rows)])
 	await _close_scene(game)

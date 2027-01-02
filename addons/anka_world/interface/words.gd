@@ -203,6 +203,20 @@ const WORDS := {
 	"hud.fight_won": "Bout won",
 	"hud.fight_lost": "Beaten",
 	"hud.lesson_done": "Drill mastered",
+	"key.crouch": "Crouch",
+	"key.crouch.short": "Crouch",
+	"key.hide": "Hide",
+	"key.hide.short": "Hide",
+	"key.unhide": "Step out",
+	"key.disguise": "Change outfit",
+	"key.disguise.short": "Outfit",
+	"spot.hide": "Hide",
+	"spot.leave_hide": "Step out",
+	"spot.disguise": "Change outfit",
+	"hud.spotted": "Spotted!",
+	"hud.hidden": "Hidden",
+	"hud.disguised": "Outfit changed",
+	"hud.caught_retry": "Caught — try again",
 }
 
 
