@@ -1,5 +1,11 @@
 # Change log
 
+## Going back to an engine without the game playbook · 2 January 2027
+
+`tools/play/engine.py` takes `GAME_PLAYBOOK.md` along since this round, and refused every commit from before it. A game can pin those again. `tests/play_tools.py` failed on it.
+
+Everything went into Atum World.
+
 ## The list of single files on a Mac · 2 January 2027
 
 `tools/play/files.py` took the class `Piece` for a file `Piece.py` on a Mac, whose disk does not tell capital letters apart, and refused a correct list. It compares names exactly now. Seen failing on a Mac before, and passing there and in `tests/play_tools.py` after.

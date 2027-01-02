@@ -41,6 +41,8 @@ TREES = {
     "SOURCES.md": "atum/SOURCES.md",
     "LICENSE": "atum/LICENSE",
 }
+# Not in every commit that a game may pin or go back to.
+LATER = {"GAME_PLAYBOOK.md"}
 
 
 class Pin(Exception):
@@ -177,6 +179,8 @@ def check_ancestor(repo, older, newer):
 def read_tree(git, commit, source):
     """Read plain blobs from `source` in `commit`. Returns [(path, mode, bytes)]. Refuses links and unsafe paths."""
     rows = [r for r in git("ls-tree", "-rz", commit, "--", source).decode().split("\0") if r]
+    if not rows and source in LATER:
+        return []
     if not rows:
         raise Pin(f"{commit[:7]} has no {source}")
     entries = []

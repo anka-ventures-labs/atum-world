@@ -218,6 +218,8 @@ def test_engine_and_export(work, eng_repo, c1, c2):
         )
         # First pin uses automatic root vs game/ detection in engine.py.
         run(sys.executable, repo / "engine.py", "update", eng_repo, c1)
+        # The invented engine is one from before GAME_PLAYBOOK.md: a game can still pin it, and go back to it.
+        assert not (eng_repo / "GAME_PLAYBOOK.md").exists() and not list(repo.rglob("GAME_PLAYBOOK.md"))
         lock = json.loads((repo / "atum.lock.json").read_text())
         expected_addon = "addons/anka_world" if layout == "root" else "game/addons/anka_world"
         assert lock["trees"]["addons/anka_world"] == expected_addon, lock["trees"]
