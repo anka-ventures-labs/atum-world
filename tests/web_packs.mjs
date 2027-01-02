@@ -337,6 +337,22 @@ function statSyncSize(p) { return readFileSync(p).length }
   })
   const overRes = overEnv.renderer.checkUnits()
   ok(!overRes.ok && overRes.overLimit.length === 1, `detects unit >= 16 over limit: ${overRes.overLimit[0]}`)
+
+  // Opt-out of renderer repairs while counting units (mend: false) + fullest program names reported.
+  const rawShader = 'void main() { instance_color.zw = unpackHalf2x16(instance_color_custom_data_input.y); }'
+  const withMend = makeUnitEnv({ checkUnits: true, maxTextureUnits: 16 })
+  withMend.gl.shaderSource({}, rawShader)
+  withMend.gl.vertexAttribPointer(6, 2, 5121, false, 0, 0)
+  ok(withMend.renderer.colour === 1 && withMend.renderer.corners === 1, 'mend defaults to true and applies repairs')
+  const noMend = makeUnitEnv({ checkUnits: true, maxTextureUnits: 16, mend: false })
+  noMend.gl.shaderSource({}, rawShader)
+  noMend.gl.vertexAttribPointer(6, 2, 5121, false, 0, 0)
+  ok(noMend.renderer.colour === 0 && noMend.renderer.corners === 0,
+    'mend: false skips shader and vertex attribute repairs')
+  noMend.gl.useProgram(cleanProg)
+  const noMendRes = noMend.renderer.checkUnits()
+  ok(noMendRes.ok && noMendRes.fragment === 3 && noMendRes.program === 'albedo:0 sky:1 sun_shadow:2',
+    `mend: false still counts units and reports fullest program names: ${noMendRes.program}`)
 }
 
 console.log(`WEB PACKS OK (${checks} checks)`)
