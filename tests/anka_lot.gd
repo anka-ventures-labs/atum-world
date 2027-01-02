@@ -184,8 +184,8 @@ func standing(rows: Array) -> void:
 	# The light ones, both the richer copy a few steps away and the lightest beyond. Or their shadows.
 	for i in cars.cars.size(): cars.cars[i].paint = "#%02x3040" % (i * 20)
 	var drawn := func(shades := false) -> int:
-		var nodes := ["shade", "plain"] if shades else ["node", "mid"]
-		return cars.distant.models.values().reduce(func(sum, model): return sum + nodes.reduce(func(n, name): return n + (model[name].multimesh.visible_instance_count if model[name] else 0), 0), 0)
+		var lists := ["thrown", "hulls"] if shades else ["rows", "mids"]
+		return cars.distant.models.keys().reduce(func(sum, folder): return sum + lists.reduce(func(n, list): return n + cars.distant.drawn_of(folder, list), 0), 0)
 	# Where each stands that is drawn, whole or light: as many places as cars, so none is there twice while another is missing.
 	var places := func() -> int:
 		var out := {}
@@ -303,7 +303,7 @@ func highway() -> void:
 				return away > low and away <= high).size()
 		check(drawn.call(false) == far.call(-1.0, 90.0) and drawn.call(true) == far.call(90.0, 200.0), "%d near and %d far at %.0f" % [drawn.call(false), drawn.call(true), x])
 		# Nobody floats, however far off: past some steps with the shadow of a hull.
-		var shadows: int = cars.distant.models.values().reduce(func(sum, model): return sum + model.shade.multimesh.visible_instance_count + model.plain.multimesh.visible_instance_count, 0)
+		var shadows: int = cars.distant.models.keys().reduce(func(sum, folder): return sum + cars.distant.drawn_of(folder, "thrown") + cars.distant.drawn_of(folder, "hulls"), 0)
 		check(shadows == drawn.call(false) + drawn.call(true), "%d shadows for %d cars" % [shadows, drawn.call(false) + drawn.call(true)])
 		# On the way only those are written that come, go or change their form.
 		cars.sync(eye + Vector3(13, 0, 0))
@@ -329,7 +329,7 @@ func highway() -> void:
 	check(tight.cars.size() == 2 and tight.shown.keys() == [0], "%d cars without a stall, whole ones %s" % [tight.cars.size(), tight.shown.keys()])
 	var drawn_fine: Dictionary = tight.distant.models[tight.cars[0].folder]
 	var thin: MultiMeshInstance3D = drawn_fine.plain
-	check(tight.distant.models.values().reduce(func(n, model): return n + model.plain.multimesh.visible_instance_count, 0) == 1, "one shadow within reach")
+	check(tight.distant.models.keys().reduce(func(n, folder): return n + tight.distant.drawn_of(folder, "hulls"), 0) == 1, "one shadow within reach")
 	check(drawn_fine.node.cast_shadow == 0 and thin.cast_shadow == 3 and thin.multimesh.mesh.surface_get_array_len(0) < drawn_fine.node.multimesh.mesh.surface_get_array_index_len(0) * 0.6, "a shadow as heavy as the car")
 	tight.sync(Vector3(890.5, 1.6, 0))
 	check(tight.shown.keys() == [0], "gone before `reach`")

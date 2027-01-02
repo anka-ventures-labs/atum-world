@@ -188,13 +188,16 @@ func _pose(model: Dictionary) -> void:
 	for i in range(used, model.single.size()): model.single[i].visible = false
 
 
-func _twin(node: MultiMeshInstance3D, mesh: ArrayMesh) -> MultiMeshInstance3D:
-	var out: MultiMeshInstance3D = node.duplicate()
+func _twin(node: MultiMeshInstance3D, mesh: Mesh) -> MultiMeshInstance3D:
+	var out := MultiMeshInstance3D.new()
 	out.multimesh = MultiMesh.new()
 	out.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	out.multimesh.use_custom_data = true
+	out.multimesh.use_custom_data = node.multimesh.use_custom_data
 	out.multimesh.use_colors = node.multimesh.use_colors
 	out.multimesh.mesh = mesh
+	out.material_override = node.material_override
+	out.cast_shadow = node.cast_shadow
+	out.layers = node.layers
 	add_child(out)
 	return out
 

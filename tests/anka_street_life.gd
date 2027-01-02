@@ -638,14 +638,35 @@ func afar(far: Fleet.Distant, folder: String, i: int) -> Array:
 # What lies on the card, for a renderer without a screen forgets it.
 class Card extends "res://addons/anka_world/vehicles/distant.gd":
 	var lies := {}
-	func _tell(many: MultiMesh, i: int, row, say: Callable) -> void:
-		super(many, i, row, say)
-		# More room empties it.
+	func _record(many: MultiMesh, i: int, row) -> void:
 		if lies.get(many, [0])[0] != many.instance_count: lies[many] = [many.instance_count, {}]
 		lies[many][1][i] = row
-	func right(node: MultiMeshInstance3D, wanted: Array) -> bool:
-		if node.multimesh.visible_instance_count != wanted.size(): return false
-		return range(wanted.size()).all(func(i): return is_same(lies[node.multimesh][1].get(i), wanted[i]))
+	func _tell(many: MultiMesh, i: int, row, kind: int) -> void:
+		super(many, i, row, kind)
+		_record(many, i, row)
+	func _flush_moving(batch) -> bool:
+		var grew := super(batch)
+		if grew: return true
+		var counts := {}
+		for row in batch.src:
+			var p: Vector3 = row[0].origin if batch.kind > 0 else row.origin
+			var key := ((floori(p.x * _inv + 0.5) & 0xFFFFFF) << 24) | (floori(p.z * _inv + 0.5) & 0xFFFFFF) if _inv > 0.0 else 0
+			var cell = batch.cells[key]
+			var k: int = counts.get(cell, 0)
+			counts[cell] = k + 1
+			_record(cell.many, cell.kept.size() + k, row)
+		return false
+	func right(cells: Array, wanted: Array) -> bool:
+		var have := []
+		for cell in cells:
+			var many: MultiMesh = cell.many
+			var n := maxi(many.visible_instance_count, 0)
+			if n != cell.idx: return false
+			for i in n:
+				var row = lies.get(many, [0, {}])[1].get(i)
+				if i < cell.kept.size() and not is_same(row, cell.kept[i]): return false
+				have.append(row)
+		return have.size() == wanted.size() and wanted.all(func(row): return have.any(func(one): return is_same(one, row)))
 
 
 # Whoever stands is written once, whatever comes and goes round him.
@@ -682,7 +703,7 @@ func _card(folder: String) -> void:
 		card.finish()
 		written += card.written
 		for pair in [["node", "rows"], ["shade", "thrown"], ["plain", "hulls"]]:
-			if not card.right(model[pair[0]], model.kept[pair[1]] + model[pair[1]]): wrong += 1
+			if not card.right(card.cells_of(folder, pair[1]), model.kept[pair[1]] + model[pair[1]]): wrong += 1
 	check(wrong == 0, "%d times something else lies on the card than was put" % wrong)
 	check(card._held.size() > 10 and written < 400 * 20, "%d written a frame, %d stand" % [written / 400, card._held.size()])
 	card.free()
