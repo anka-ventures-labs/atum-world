@@ -71,6 +71,12 @@ func _check_defaults_off(place_dir: String) -> void:
 	rig.sun_direction = Rig.Atmosphere.sun_direction(float(meta.latitude), 21.5, float(meta.declination))
 	rig.update_light()
 	rig.update_sky()
+	var plain := rig.environment.tonemap_exposure
+	check(rig.lens == 1.0 and plain > 0.0, "lens must start neutral")
+	for scale: float in [0.0, -2.0, 1.75, 1.0]:
+		rig.lens = scale
+		rig.update_light()
+		check(is_equal_approx(rig.environment.tonemap_exposure, plain * maxf(scale, 0.0)), "plain exposure at lens %s" % scale)
 	check(rig.now.is_empty(), "default rig.now should be empty")
 	check(rig.balance == Vector3.ONE, "default rig.balance should be Vector3.ONE")
 	check(rig.city_glow == Vector3.ZERO and rig.dusk_glow == Vector3.ZERO, "default city/dusk glow should be zero")
@@ -112,9 +118,23 @@ func _check_defaults_off(place_dir: String) -> void:
 	var p_rows := {"road": {"scan": "asphalt", "metres": 2.0, "low": [0.2, 0.2, 0.2], "high": [0.35, 0.35, 0.35], "street": true}}
 	check(paving.open("res://assets/finish/common", p_rows), "default paving open failed")
 	var mat := paving.material("road")
+	paving.set_mends(0.78, 1.25)
+	check(paving.open("res://assets/finish/common", p_rows) and paving.material("road").get_shader_parameter("mend_tones") == Vector2(0.78, 1.25), "opening scans lost previously selected tones")
 	check(mat.shader == Paving.SHADER, "default paving should use unmodified laid.gdshader")
 	check(not _has_uniform(mat.shader, "anka_lawns"), "default paving should not define anka_lawns")
 	check(not _has_uniform(mat.shader, "anka_sward"), "default paving should not define anka_sward")
+
+	paving.wet_film = true
+	var film := paving.material("road").shader
+	paving.worn_lawns = false
+	check(paving.material("road").shader == film, "disabled detailed lawns compiled another film shader")
+
+	# Places that include the shared sward directly use the original five arguments.
+	var old_sward := Shader.new()
+	old_sward.code = """shader_type spatial;
+#include "res://addons/anka_world/paving/sward.gdshaderinc"
+void fragment() { ALBEDO = anka_sward_look(vec3(1.0), UV, vec3(0.0, 1.0, 0.0), 0.01, 0.5); }"""
+	check(_has_uniform(old_sward, "anka_sward"), "the original sward call no longer compiles")
 
 	# Default Lawn: unmodified lawn.gdshader
 	var lawn := Lawn.new()
@@ -126,6 +146,9 @@ func _check_defaults_off(place_dir: String) -> void:
 	# Tens of thousands of cards, and the sums of their shader are done for every corner.
 	var card := Lawn._card()
 	check(card.surface_get_array_len(0) == 4 and card.surface_get_array_index_len(0) == 6, "a card of turf has more corners than it needs: %d" % card.surface_get_array_len(0))
+	var faces := card.get_faces()
+	var corners := PackedVector3Array([Vector3(-0.5, 1, 0), Vector3(0.5, 1, 0), Vector3(0.5, 0, 0), Vector3(-0.5, 0, 0)])
+	check(faces == PackedVector3Array([corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]]), "turf changed winding or diagonal")
 	lawn.free()
 
 	# Default FaceLight: off, close range, rim hidden
@@ -239,6 +262,11 @@ func _check_place(place_dir: String, label: String) -> void:
 	var p_mat := paving.material("")
 	check(_has_uniform(p_mat.shader, "anka_lawns") and _has_uniform(p_mat.shader, "anka_sward") and _has_uniform(p_mat.shader, "anka_lamplit"), "%s: detailed_lawns uniforms missing" % label)
 	check(_has_uniform(p_mat.shader, "anka_canyon_shade") and _has_uniform(p_mat.shader, "anka_canyon_thrown"), "%s: canyon uniforms missing on paving" % label)
+	# Implicit mip and derivative instructions have undefined results in a non-uniform branch.
+	var lawn_path := p_mat.shader.code.get_slice("if (!upright && drift[r].w > 0.0) {", 1).get_slice("#ifdef ANKA_PAVING_ROADS", 0)
+	check(not lawn_path.is_empty() and not lawn_path.contains("dFdx(") and not lawn_path.contains("dFdy(") and not lawn_path.contains("texture("), "divergent lawn sampling depends on neighbouring fragments")
+	var sward := FileAccess.get_file_as_string("res://addons/anka_world/paving/sward.gdshaderinc")
+	check(not sward.contains("texture("), "sward samples implicit mip levels inside the lawn branch")
 	var lawns_img := Image.new()
 	check(lawns_img.load_webp_from_buffer(FileAccess.get_file_as_bytes(place_dir.path_join("lawns.bin"))) == OK, "%s: lawns.bin load failed" % label)
 	var lawns_r: Image = lawns_img.duplicate()
@@ -253,6 +281,10 @@ func _check_place(place_dir: String, label: String) -> void:
 	still.bind(p_mat)
 	canyon.bind(paving.materials())
 	check(_has_uniform(p_mat.shader, "mend_tones"), "%s: nothing sets how dark a filled hole is" % label)
+	paving.set_mends(-1.0, 1.5)
+	check(p_mat.get_shader_parameter("mend_tones") == Vector2(0, 1.5), "negative mend or clipped highlight")
+	paving.set_mends(1.2, 0.5)
+	check(paving.together({"road": ["road"]}).material.get_shader_parameter("mend_tones") == Vector2(0.5, 1.2), "mend endpoints out of order")
 	paving.set_mends(0.9, 1.05)
 	check(p_mat.get_shader_parameter("mend_tones") == Vector2(0.9, 1.05) and paving.material("road").get_shader_parameter("mend_tones") == Vector2(0.9, 1.05), "%s: filled holes should be as dark as told, in later materials too" % label)
 	paving.worn_lawns = false
@@ -267,15 +299,44 @@ func _check_place(place_dir: String, label: String) -> void:
 	canyon.light(rig)
 	check(canyon.shade.x > 0.9 and canyon.thrown.length() > 0.05, "%s: canyon should activate by day" % label)
 	check(p_mat.get_shader_parameter("anka_canyon_shade") == canyon.shade, "%s: canyon shade not bound to paving" % label)
+	canyon.update_light(1.0, Vector3.RIGHT, Vector3.ONE * 0.0001)
+	canyon.update_light(1.0, Vector3.RIGHT, Vector3.ZERO)
+	check(canyon.thrown == Vector3.ZERO, "tiny residual bounce when the light switches off")
+	canyon.light(rig)
+	var later := paving.material("road")
+	canyon.bind_material(later)
+	check(later.get_shader_parameter("anka_canyon_thrown") == canyon.thrown, "late material missed the current bounce")
+	var energy := rig.sun.light_energy
+	rig.sun.light_energy = 0.0
+	canyon.light(rig)
+	check(later.get_shader_parameter("anka_canyon_thrown") == Vector3.ZERO, "fixed sun direction masked a changed energy")
+	rig.sun.light_energy = energy
+	canyon.paint *= 0.5
+	canyon.throws = 0.31
+	canyon.light(rig)
+	check(is_equal_approx(later.get_shader_parameter("anka_canyon_shade").y, 0.31) and canyon.thrown.is_equal_approx(rig.sun_light() * canyon.paint * canyon.shade.x), "fixed sun direction masked settings")
+	later.set_shader_parameter("anka_canyon_shade", Vector4.ZERO)
+	canyon.bind_material(later)
+	check(later.get_shader_parameter("anka_canyon_shade") == canyon.shade, "rebinding did not restore shade")
 	var told := canyon.told
 	for i in 5: canyon.light(rig)
 	check(canyon.told == told, "%s: a canyon whose light stands still should tell nobody" % label)
+	rig.environment.ambient_light_energy += 0.5
+	canyon.light(rig)
+	check(canyon.told == told, "ambient light should not alter direct sun bounce")
+	rig.sun.light_color = Color.RED
+	canyon.light(rig)
+	check(canyon.told == told + 1 and canyon.thrown.x > 0 and canyon.thrown.y == 0, "fixed sun direction masked a colour change")
+	told = canyon.told
 	rig.sun_direction = Rig.Atmosphere.sun_direction(lat, 14.3, decl)
 	rig.update_light()
 	canyon.light(rig)
 	check(canyon.told == told + 1 and p_mat.get_shader_parameter("anka_canyon_shade") == Vector4(canyon.shade.x, canyon.throws, rig.sun_direction.x, rig.sun_direction.z), "%s: a sun that has moved should reach the paving" % label)
 	canyon.on = false
 	canyon.light(rig)
+	told = canyon.told
+	canyon.update_light(1.0, Vector3.RIGHT, Vector3.ONE)
+	check(canyon.told == told, "disabled canyon kept updating materials")
 	check(canyon.shade.x == 0.0 and canyon.thrown == Vector3.ZERO, "%s: canyon.on=false should zero shade and bounce" % label)
 	canyon.on = true
 	rig.sun_direction = Vector3(0.0, sin(deg_to_rad(-25.0)), -cos(deg_to_rad(-25.0))).normalized()
@@ -539,6 +600,32 @@ func _check_last_red(meta: Dictionary, label: String) -> void:
 		red.update_light()
 		var beside := Vector3(rows[at + step].city[0], rows[at + step].city[1], rows[at + step].city[2])
 		check((red.city_glow - (city + beside) * 0.5 - Vector3(0.1, 0.025, 0.01)).length() < 1e-4, "%s: between two rows half of the red should be left (%s)" % [label, red.city_glow])
+	red.profile.grade = [{"sun": -10.0, "tint": Vector3.ONE, "high": [1, 1, 1], "behind": Vector3(-1, 0, 2)}, {"sun": 0.0}]
+	red.sun_direction = Vector3.FORWARD
+	red.update_light()
+	check(red.balance == Vector3.ONE and red.now.high == Vector3.ONE, "missing tint/high must leave the picture neutral")
+	red.profile.grade = [{"sun": 0.0, "behind": [-1, 0, 2]}]
+	red.cover = 0.5
+	red.update_light()
+	check(red.city_glow.is_equal_approx(Vector3(0, 0, 2) * 0.25 * 1.35), "partial cover or negative glow in a single row")
+	red.cover = 1.5
+	red.update_light()
+	check(red.city_glow == Vector3.ZERO, "excess cloud cover brought back the sunset")
+	red.cover = -1.0
+	red.profile.grade = [{"sun": -10.0, "behind": Vector3(2, 1, 0)}, {"sun": 10.0, "behind": [0, 1, 2]}]
+	red.update_light()
+	check(red.city_glow.is_equal_approx(Vector3.ONE), "mixed array and vector colours or negative cover")
+	red.profile.exposure = Vector2(1.0, 1.0)
+	red.profile.grade = [{"sun": -10.0, "exposure": 3.0, "cloud": 0.83, "haze": 2.4}, {"sun": 0.0}, {"sun": 10.0}]
+	red.sun_direction = Vector3(0.0, -0.5, -sqrt(0.75))
+	red.update_light()
+	red.sun_direction = Vector3(0.0, 0.5, -sqrt(0.75))
+	red.update_light()
+	check(is_equal_approx(red.environment.tonemap_exposure, 1.0), "a previous grade overwrote the base exposure")
+	check(red.profile.cloud_amount == Rig.DEFAULTS.cloud_amount and red.profile.distance == Rig.DEFAULTS.distance, "a previous grade overwrote the weather")
+	red.profile.grade = [{"behind": [1.0, 0.0, 0.0]}]
+	red.update_light()
+	check(red.city_glow == Vector3.RIGHT, "a constant grade should need no sun position")
 	red.queue_free()
 
 
@@ -551,6 +638,8 @@ func _check_no_place_names() -> void:
 		"res://addons/anka_world/weather/",
 		"res://addons/anka_world/planting/",
 		"res://addons/anka_world/paving/",
+		"res://addons/anka_world/finish/",
+		"res://addons/anka_world/shore/",
 		"res://addons/anka_world/camera/",
 		"res://addons/anka_world/fronts/",
 		"res://addons/anka_world/vegetation/",

@@ -105,7 +105,7 @@ func bind_material(mat: ShaderMaterial) -> void:
 
 ## Update canyon shade and bounced sunlight from a `lighting/light_rig.gd`.
 func light(rig) -> void:
-	if rig == null:
+	if rig == null or (not on and shade.x == 0.0):
 		return
 	update_light(rig.day, rig.sun_direction, rig.sun_light())
 
@@ -113,10 +113,12 @@ func light(rig) -> void:
 ## Update canyon shade and bounced sunlight directly. Cheap in every frame: materials are told only once the light has moved by more than one could see.
 func update_light(day: float, sun_direction: Vector3, sun_light: Vector3) -> void:
 	var up := smoothstep(0.25, 0.9, day) if on else 0.0
+	if up == 0.0 and shade.x == 0.0: return
 	var shade_ := Vector4(up, throws, sun_direction.x, sun_direction.z)
 	var thrown_ := sun_light * paint * up
-	# Night and a switch to `on` are exact, so that nothing is left over.
-	if (shade_ - shade).length() < 0.0005 and (up == 0.0) == (shade.x == 0.0) and (thrown_ - thrown).length() < 0.0005:
+	# Cross zero exactly even when the residual bounce is smaller than the tolerance.
+	var same_state := (up == 0.0) == (shade.x == 0.0) and (thrown_ == Vector3.ZERO) == (thrown == Vector3.ZERO)
+	if same_state and (shade_ - shade).length() < 0.0005 and (thrown_ - thrown).length() < 0.0005:
 		return
 	shade = shade_
 	thrown = thrown_

@@ -160,8 +160,10 @@ func open(folder: String, rows: Dictionary, maps := {}, broad := {}) -> bool:
 	while lay.size() < MOST:
 		for list in [lay, look, drift, joint, stone, beside, age, worn, grain, pressed]: list.append(Vector4.ZERO)
 		for list in [low, high]: list.append(Vector3.ZERO)
+	var tones = _shared.get("mend_tones")
 	_shared = {"scans": array, "lay": lay, "low_tone": low, "high_tone": high, "look": look, "drift": drift, "joint": joint, "stone": stone, "beside": beside, "bands": bands, "band_tones": band_tones, "age": age, "worn": worn, "grain": grain, "pressed": pressed,
 		"broad_scan": Vector2(far, broad.get("metres", 0.0))}
+	if tones != null: _shared.mend_tones = tones
 	for key in maps: _shared[key] = maps[key]
 	return true
 
@@ -190,7 +192,7 @@ func split(paved: String, lawn: String, edge: String, from_kerb: float, from_wal
 func _shader() -> Shader:
 	if not mirror and not wet_film and not detailed_lawns and not detailed_roads:
 		return SHADER
-	var key := "%s:%s:%s:%s:%s" % [mirror, wet_film, detailed_lawns, detailed_roads, worn_lawns]
+	var key := "%s:%s:%s:%s:%s" % [mirror, wet_film, detailed_lawns, detailed_roads, detailed_lawns and worn_lawns]
 	if _custom_shader and _custom_key == key:
 		return _custom_shader
 	var defines := "shader_type spatial;" \
@@ -352,8 +354,10 @@ func set_lamplit(amount: float) -> void:
 
 ## How dark the darkest filled trench is beside the road round it, and how light the lightest. Each lies somewhere between the two. 0.66 and 1.16 unless told otherwise.
 func set_mends(dark: float, light: float) -> void:
-	_shared["mend_tones"] = Vector2(dark, light)
-	for mat in _made: mat.set_shader_parameter("mend_tones", Vector2(dark, light))
+	if not is_finite(dark) or not is_finite(light): return
+	var tones := Vector2(minf(dark, light), maxf(dark, light)).max(Vector2.ZERO)
+	_shared["mend_tones"] = tones
+	for mat in _made: mat.set_shader_parameter("mend_tones", tones)
 
 
 ## Every material that was made, for a wet.gd, a field or lamps.

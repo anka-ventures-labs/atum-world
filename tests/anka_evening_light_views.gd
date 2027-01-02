@@ -438,6 +438,7 @@ func _initialize() -> void:
 	var lawn_opts := {"low": Color(gl[0], gl[1], gl[2]), "high": Color(gh[0], gh[1], gh[2])}
 	if use_lawns:
 		lawn_opts["lush"] = true
+	if fault == "scanned_turf": lawn_opts["turf"] = "res://assets/plants/street"
 	lawn.setup(ImageTexture.create_from_image(blades_img), town_v, lawn_opts)
 	still.bind(lawn.material)
 	var tufts: Node = null
@@ -493,7 +494,7 @@ func _initialize() -> void:
 			"canyon_off": capture_views = ["street_day_dry"]
 			"grade_off": capture_views = ["street_day_dry", "street_dusk_wet", "street_night_wet"]
 			"halo_off", "beams_off", "spray_off": capture_views = ["street_night_wet"]
-			"lawns_off": capture_views = ["street_day_dry", "lawn_trees_night"]
+			"lawns_off", "lawns_even", "scanned_turf": capture_views = ["street_day_dry", "lawn_trees_night"]
 			"round_crowns_off": capture_views = ["crowns_far_day"]
 			"face_light_off", "light_strip_off": capture_views = ["strip_near_night", "street_night_wet"]
 
