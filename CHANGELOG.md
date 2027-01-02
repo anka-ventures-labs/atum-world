@@ -1,5 +1,16 @@
 # Change log
 
+## Every button of a mechanic has its own picture, and crouch is on Z · 2 January 2027
+
+Found by looking at the pictures of the mechanics that a story switches on with data. Strike was a play sign, dodge, jump and view shared one arrow, guard, brake and hide shared a padlock, and drop pointed up.
+
+- `interface/look.gd` has 17 new pictures: fist, blow, shield, step aside, open hand, blade taken away, jump, crouch, down, ladder, hook, handbrake, eye, eye crossed out, shirt, door, horse. The five mechanics use them, and a button that changes its word changes its picture.
+- Crouch moves from Ctrl to Z. A browser keeps Ctrl for itself: who crouches and walks on with W shuts the page.
+- One gets off a scooter and out of a car. The French tide log of *Salt Watch* writes 1,4 m.
+- `tests/anka_story_mechanics.gd` holds them to it: no picture twice among the buttons, no key that a browser takes. Seen failing with a picture used twice. Nobody has pressed these buttons on a phone.
+
+Everything went into Atum World.
+
 ## No picture of Godot's while a game starts · 2 January 2027
 
 Asked for by the owner for all games. What Godot's licence asks for, its text, stays in `NOTICES.txt`.
@@ -29,6 +40,7 @@ Everything went into Atum World.
 - The shared fighting and landscape notes keep game names outside the addon. Source commits remain in the credits.
 
 Regression cases failed before the repairs in `tests/place.py`, `tests/anka_fights.gd`, `tests/anka_phone_display.gd`, `tests/anka_cutaway.gd` and `tests/play_tools.py`.
+
 ## Story mechanics switched on by data, and six gaps from Salt Watch · 2 January 2027
 
 Closed the gap where a story game still had to wire each shared mechanic by hand: `addons/anka_world/story/` now loads thin mechanic adapters lazily from `manifest.json` / `place.json` `"mechanics"` rows, bringing their keys, gamepad, touch buttons, camera modes, spots, mission steps, conditions, words, saves and `tools/play/engine.py` export lists with them. A game that names no mechanics loads zero extra adapter files.

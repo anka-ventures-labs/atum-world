@@ -15,6 +15,7 @@ extends SceneTree
 const StoryGame := preload("res://addons/anka_world/story/story_game.gd")
 const Mechanic := preload("res://addons/anka_world/story/mechanics/mechanic.gd")
 const Walker := preload("res://addons/anka_world/lab/walker.gd")
+const Look := preload("../addons/anka_world/interface/look.gd")
 const Touch := preload("res://addons/anka_world/interface/touch.gd")
 
 var ok := true
@@ -1360,7 +1361,7 @@ func _test_stealth_data_only(base: String) -> void:
 	game._unhandled_input(_pad(JOY_BUTTON_LEFT_STICK, true))
 	game._unhandled_input(_pad(JOY_BUTTON_LEFT_STICK, false))
 	check(game.line.holds(["crouched"]), "Gamepad LS toggles crouch")
-	game._unhandled_input(_key(KEY_CTRL, true))
+	game._unhandled_input(_key(KEY_Z, true))
 	check(not game.line.holds(["crouched"]), "Key Ctrl uncrouches")
 
 	# Behind cover wall at crate_nook: guard cannot see player, touch hide button appears, Q hides, save refused while hidden!
@@ -1464,6 +1465,17 @@ func _test_all_five_mechanics_no_clashes(base: String) -> void:
 	check(game._mechanics.size() == 5, "All 5 built-in mechanics loaded together from data")
 	check(game.keys.clashes().is_empty(), "All 5 mechanics together have zero key/pad clashes: %s" % [game.keys.clashes()])
 	check(Touch.faults_in(game.keys.rows).is_empty(), "All 5 mechanics together have zero touch faults: %s" % [Touch.faults_in(game.keys.rows)])
+	# A finger tells two buttons apart by their pictures, and a browser keeps Ctrl, Alt and Cmd for itself: Ctrl and W shut the page.
+	var drawn := {}
+	for row: Dictionary in game.keys.rows:
+		for key: int in row.get("keys", []):
+			check(key not in [KEY_CTRL, KEY_ALT, KEY_META], "%s does not use a key that a browser takes" % row.id)
+		if not row.has("touch") or not row.has("icon"): continue
+		check(not drawn.has(row.icon), "%s has a picture of its own, not that of %s" % [row.id, drawn.get(row.icon, "")])
+		drawn[row.icon] = row.id
+	for mname: String in game._mechanics:
+		var shows: Dictionary = game._mechanics[mname].action_shows()
+		for id: String in shows: check(Look.icons.has(shows[id].get("icon", "dot")), "%s is drawn" % id)
 	check(game.loc.t("key.climb.short") == "Scale" and game.loc.t("key.enter.short") == "Drive" and game.loc.t("key.mount.short") == "Mount" and game.loc.t("key.strike.short") == "Strike" and game.loc.t("key.hide.short") == "Hide",
 		"English mechanic defaults resolve and yield to game table overrides")
 	game.loc.set_language("vi")

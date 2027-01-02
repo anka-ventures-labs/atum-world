@@ -237,21 +237,21 @@ func _on_guard_bark(_g: Guard, line_key: String, _info: Dictionary) -> void:
 func keys() -> Array:
 	return [
 		{
-			"id": "crouch", "keys": [KEY_CTRL], "pad": [JOY_BUTTON_LEFT_STICK],
+			"id": "crouch", "keys": [KEY_Z], "pad": [JOY_BUTTON_LEFT_STICK],
 			"group": "key.group.move", "says": "key.crouch", "in": ["play"],
-			"touch": "side", "icon": "less", "short": "key.crouch.short",
+			"touch": "side", "icon": "crouch", "short": "key.crouch.short",
 			"when": func() -> bool: return action_available("crouch"),
 		},
 		{
 			"id": "hide", "keys": [KEY_Q], "axes": [[JOY_AXIS_TRIGGER_RIGHT, 1.0]],
 			"group": "key.group.move", "says": "key.hide", "in": ["play"],
-			"touch": "far", "icon": "lock", "short": "key.hide.short",
+			"touch": "far", "icon": "unseen", "short": "key.hide.short",
 			"when": func() -> bool: return action_available("hide"),
 		},
 		{
 			"id": "disguise", "keys": [KEY_X],
 			"group": "key.group.move", "says": "key.disguise", "in": ["play"],
-			"touch": "far", "icon": "around", "short": "key.disguise.short",
+			"touch": "far", "icon": "shirt", "short": "key.disguise.short",
 			"when": func() -> bool: return action_available("disguise"),
 		},
 	]
@@ -526,7 +526,7 @@ func action_calls() -> Array:
 
 func action_shows() -> Dictionary:
 	if _hidden_id != "":
-		return {"hide": {"short": "key.unhide"}}
+		return {"hide": {"short": "key.unhide", "icon": "eye"}}
 	return {}
 
 

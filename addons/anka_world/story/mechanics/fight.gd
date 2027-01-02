@@ -57,37 +57,37 @@ func keys() -> Array:
 		{
 			"id": "strike", "keys": [KEY_F], "mouse": [MOUSE_BUTTON_LEFT], "pad": [JOY_BUTTON_X],
 			"group": "key.group.move", "says": "key.strike", "in": ["fight"],
-			"touch": "main", "icon": "play", "short": "key.strike.short",
+			"touch": "main", "icon": "fist", "short": "key.strike.short",
 			"when": func() -> bool: return _active,
 		},
 		{
 			"id": "heavy", "keys": [KEY_R], "pad": [JOY_BUTTON_Y],
 			"group": "key.group.move", "says": "key.heavy", "in": ["fight"],
-			"touch": "near", "icon": "star", "short": "key.heavy.short",
+			"touch": "near", "icon": "impact", "short": "key.heavy.short",
 			"when": func() -> bool: return _active,
 		},
 		{
 			"id": "counter", "keys": [KEY_C], "mouse": [MOUSE_BUTTON_RIGHT], "pad": [JOY_BUTTON_B],
 			"group": "key.group.move", "says": "key.counter", "in": ["fight"],
-			"touch": "near", "icon": "lock", "short": "key.counter.short",
+			"touch": "near", "icon": "shield", "short": "key.counter.short",
 			"when": func() -> bool: return _active,
 		},
 		{
 			"id": "dodge", "keys": [KEY_SPACE], "pad": [JOY_BUTTON_A],
 			"group": "key.group.move", "says": "key.dodge", "in": ["fight"],
-			"touch": "near", "icon": "turn", "short": "key.dodge.short",
+			"touch": "near", "icon": "dodge", "short": "key.dodge.short",
 			"when": func() -> bool: return _active,
 		},
 		{
 			"id": "grab", "keys": [KEY_G], "pad": [JOY_BUTTON_RIGHT_SHOULDER],
 			"group": "key.group.move", "says": "key.grab", "in": ["fight"],
-			"touch": "far", "icon": "around", "short": "key.grab.short",
+			"touch": "far", "icon": "grab", "short": "key.grab.short",
 			"when": func() -> bool: return _active,
 		},
 		{
 			"id": "disarm", "keys": [KEY_V], "pad": [JOY_BUTTON_LEFT_SHOULDER],
 			"group": "key.group.move", "says": "key.disarm", "in": ["fight"],
-			"touch": "far", "icon": "undo", "short": "key.disarm.short",
+			"touch": "far", "icon": "disarm", "short": "key.disarm.short",
 			"when": func() -> bool: return _active,
 		},
 	]

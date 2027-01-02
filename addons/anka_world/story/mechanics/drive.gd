@@ -180,12 +180,12 @@ func keys() -> Array:
 		},
 		{
 			"id": "handbrake", "keys": [KEY_SPACE], "pad": [JOY_BUTTON_LEFT_SHOULDER],
-			"says": "key.handbrake", "short": "key.handbrake.short", "icon": "lock",
+			"says": "key.handbrake", "short": "key.handbrake.short", "icon": "brake",
 			"group": "key.group.move", "in": ["drive"], "touch": {"drive": "far"},
 		},
 		{
 			"id": "view", "keys": [KEY_V], "pad": [JOY_BUTTON_Y],
-			"says": "key.view", "short": "key.view.short", "icon": "turn",
+			"says": "key.view", "short": "key.view.short", "icon": "eye",
 			"group": "key.group.move", "in": ["drive"], "touch": {"drive": "top"},
 		},
 	]
@@ -200,6 +200,7 @@ func words() -> Dictionary:
 		"key.enter": {"en": "Get in / out", "vi": "Lên / xuống xe"},
 		"key.enter.short": {"en": "Drive", "vi": "Lái"},
 		"key.exit_vehicle": {"en": "Get out", "vi": "Xuống xe"},
+		"key.get_off": {"en": "Get off", "vi": "Xuống xe"},
 		"key.handbrake": {"en": "Handbrake", "vi": "Phanh tay"},
 		"key.handbrake.short": {"en": "Brake", "vi": "Phanh"},
 		"key.view": {"en": "Change view", "vi": "Đổi góc nhìn"},
@@ -443,9 +444,14 @@ func action_calls() -> Array:
 	return []
 
 
+## One gets out of a car and off a scooter.
+func _leaves() -> String:
+	return "key.get_off" if _vehicles.get(_active_id, {}).get("kind", "") == "scooter" else "key.exit_vehicle"
+
+
 func action_shows() -> Dictionary:
 	if _active_id != "":
-		return {"enter": {"short": "key.exit_vehicle"}}
+		return {"enter": {"short": _leaves(), "icon": "leave"}}
 	return {}
 
 
@@ -474,7 +480,7 @@ func goal_mark(step: Dictionary) -> Dictionary:
 		return {
 			"at": v.pose.origin + Vector3.UP * 1.6,
 			"key": game.keys.cap("enter"),
-			"label": game.ui.say("key.exit_vehicle"),
+			"label": game.ui.say(_leaves()),
 			"near": 1.0,
 		}
 	return {

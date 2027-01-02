@@ -127,13 +127,13 @@ func _draw_hold(kind: String, base: Vector3, normal: Vector3, h: float, w: float
 func keys() -> Array:
 	var out := [{
 		"id": "climb", "keys": [KEY_C], "pad": [JOY_BUTTON_RIGHT_SHOULDER],
-		"says": "key.climb", "short": "key.climb.short", "icon": "straight",
+		"says": "key.climb", "short": "key.climb.short", "icon": "ladder",
 		"group": "key.group.move", "in": ["play"], "touch": {"play": "near"},
 	}]
 	if _grapple_enabled:
 		out.append({
 			"id": "rope", "keys": [KEY_G], "triggers": [JOY_AXIS_TRIGGER_LEFT],
-			"says": "key.rope", "short": "key.rope.short", "icon": "around",
+			"says": "key.rope", "short": "key.rope.short", "icon": "hook",
 			"group": "key.group.move", "in": ["play"], "touch": {"play": "side"},
 		})
 	return out
@@ -349,7 +349,7 @@ func action_calls() -> Array:
 
 func action_shows() -> Dictionary:
 	if climb != null and climb.active():
-		return {"climb": {"short": "key.climb.drop"}}
+		return {"climb": {"short": "key.climb.drop", "icon": "drop"}}
 	return {}
 
 

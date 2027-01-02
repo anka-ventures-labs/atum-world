@@ -84,13 +84,13 @@ func keys() -> Array:
 		{
 			"id": "mount", "keys": [KEY_R], "pad": [JOY_BUTTON_RIGHT_STICK],
 			"group": "key.group.move", "says": "key.mount", "in": ["play", "horse"],
-			"touch": "far", "icon": "seat", "short": "key.mount.short",
+			"touch": "far", "icon": "horse", "short": "key.mount.short",
 			"when": func() -> bool: return action_available("mount"),
 		},
 		{
 			"id": "horse_jump", "keys": [KEY_SPACE], "pad": [JOY_BUTTON_Y],
 			"group": "key.group.move", "says": "key.horse_jump", "in": ["horse"],
-			"touch": "near", "icon": "turn", "short": "key.horse_jump.short",
+			"touch": "near", "icon": "jump", "short": "key.horse_jump.short",
 			"when": func() -> bool: return action_available("horse_jump"),
 		},
 	]
@@ -289,7 +289,7 @@ func action_calls() -> Array:
 
 func action_shows() -> Dictionary:
 	if _active_id != "":
-		return {"mount": {"short": "key.dismount"}}
+		return {"mount": {"short": "key.dismount", "icon": "drop"}}
 	return {}
 
 
