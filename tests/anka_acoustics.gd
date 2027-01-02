@@ -705,6 +705,9 @@ func _test_setting_b_open_dock(bank: Bank) -> void:
 	ac_web.blast(Vector3(-4.5, 1.6, -1.5), 118.0)
 	check(ac_web.sample_duck_db() > 10.0, "web Sample mode applies voice-level blast ducking")
 
+	# The project's setting counts from Stream, the audio server from Default.
+	check(Acoustics.setting_plays_samples(1) and not Acoustics.setting_plays_samples(0), "a page that streams its sound is not taken for one that plays samples")
+	check(Acoustics.setting_plays_samples(ProjectSettings.get_setting("audio/general/default_playback_type.web")), "Godot's own setting for the web is Sample")
 	# Web Stream opt-in restores full bus DSP and sets PLAYBACK_TYPE_STREAM
 	ac_web.web_use_stream = true
 	check(not ac_web.is_web_sample_mode() and ac_web.should_use_stream_playback(),
