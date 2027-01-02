@@ -4,8 +4,9 @@ This place is built on Atum World. Read these before planning, in this order:
 
 1. [atum/AGENTS.md](atum/AGENTS.md): the standing rules. They apply here in full.
 2. [atum/PLAYBOOK.md](atum/PLAYBOOK.md): how a place is built, and which system already does what.
-3. [atum/LESSONS.md](atum/LESSONS.md): what earlier places got wrong, so that nobody pays for it twice.
-4. [atum/SOURCES.md](atum/SOURCES.md): where real maps, heights, photographs, scans, motion and sound come from.
+3. [atum/GAME_PLAYBOOK.md](atum/GAME_PLAYBOOK.md): how a story becomes a screenplay, mission graph, playable slice and show.
+4. [atum/LESSONS.md](atum/LESSONS.md): what earlier places got wrong, so that nobody pays for it twice.
+5. [atum/SOURCES.md](atum/SOURCES.md): where real maps, heights, photographs, scans, motion and sound come from.
 
 `atum/` and `game/addons/anka_world/` are the engine's, pinned by `atum.lock.json`. Never edit them.
 `python3 engine.py` tells whether somebody did. A better engine is made in Atum World, tested there

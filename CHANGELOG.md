@@ -1350,6 +1350,10 @@ The original Model Y and right-hand-drive van failed the layer isolation test. B
 
 - A survey can now specify a strip across several street finishes. The builder cuts the running surface once and keeps its height. A crossing over a raised island still needs the existing flush correction to lower the bed. An optional list of finish names keeps the texture slots steady between partial rebuilds.
 - Two test towns check the exported triangles, including a line across a change of level, overlapping strips and a sloping street. They also compare walking levels, walls and lanes with the same towns built without strips. The added work is at build time. There is no new texture or shader.
+## Game and playable-show generation playbook · 29 December 2026
+
+- Added `GAME_PLAYBOOK.md` beside `PLAYBOOK.md` to document the 7-stage story-to-game and parallel mini-series workflow (Hero's Journey source story, dual screenplay and mission-graph adaptation with continuity/spoiler ledger and mechanic-intro pacing, visual bible and shared `Camera3D` profiles, asset reuse audit, swappable Slice-1 venue shells and automated mission walker, photoreal upgrade and parallel show production, independent audits and give-back).
+- Linked `GAME_PLAYBOOK.md` from `README.md`, `AGENTS.md`, `PLAYBOOK.md` and `starter/place/AGENTS.md`, and added it to `TREES` in `tools/play/engine.py` so every newly scaffolded place pins `atum/GAME_PLAYBOOK.md` automatically without disturbing existing `atum.lock.json` pins.
 
 ## A steady view through row-house windows · 29 December 2026
 

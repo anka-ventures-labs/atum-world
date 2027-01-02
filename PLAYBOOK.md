@@ -4,7 +4,7 @@
 
 This playbook is for studio projects and other consumers authorized by the rights holder. The [license](LICENSE) applies. The current modules cover parts of it. Generating a finished world from a location and date alone remains a goal.
 
-The [standing rules](AGENTS.md) hold in every place without being repeated. Read them first, then the [lessons](LESSONS.md) and the [sources](SOURCES.md).
+The [standing rules](AGENTS.md) hold in every place without being repeated. Read them first, then the [lessons](LESSONS.md) and the [sources](SOURCES.md). For turning a story into a playable game and parallel mini-series on top of a place built here, read [GAME_PLAYBOOK.md](GAME_PLAYBOOK.md).
 
 ## 0. Start the place
 

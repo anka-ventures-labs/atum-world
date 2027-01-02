@@ -36,6 +36,7 @@ TREES = {
     "tools": "atum/tools",
     "AGENTS.md": "atum/AGENTS.md",
     "PLAYBOOK.md": "atum/PLAYBOOK.md",
+    "GAME_PLAYBOOK.md": "atum/GAME_PLAYBOOK.md",
     "LESSONS.md": "atum/LESSONS.md",
     "SOURCES.md": "atum/SOURCES.md",
     "LICENSE": "atum/LICENSE",
