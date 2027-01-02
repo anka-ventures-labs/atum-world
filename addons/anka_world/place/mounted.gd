@@ -37,6 +37,9 @@ const Fences := preload("../streets/fences.gd")
 const Landmarks := preload("../architecture/landmarks.gd")
 const Boards := preload("../fronts/boards.gd")
 const FarCountry := preload("../landscape/far_country.gd")
+const Corridor := preload("corridor.gd")
+const Road := preload("../onward/road.gd")
+const Scanned := preload("../environment/scanned.gd")
 
 const KNOWN_PARTS := [
 	"rig", "town", "finish", "ground", "plants",
@@ -77,6 +80,8 @@ var furniture: StreetFurniture
 var fences: Fences
 var landmarks: Landmarks
 var far_country: FarCountry
+var corridor: Corridor
+var road: Road
 
 var _owns_rig := false
 var _owns_world_env := false
@@ -179,7 +184,7 @@ func stand(place_id: String, opts: Dictionary = {}) -> bool:
 	_stages_done = 1
 
 	_stage_label = "finish"
-	_stages_total = 9
+	_stages_total = 10
 	var surf_raw: Variant = _load_place_json("data/surfaces.json", "surfaces")
 	_surfaces = surf_raw if surf_raw is Dictionary else {}
 	_ground_dir = _resolve_dir("ground", ["built/ground", "data/ground"])
@@ -208,9 +213,13 @@ func stand(place_id: String, opts: Dictionary = {}) -> bool:
 	_setup_far_country()
 	_stages_done = 7
 
+	_stage_label = "corridor"
+	_setup_corridor()
+	_stages_done = 8
+
 	_stage_label = "places"
 	_load_places_catalog()
-	_stages_done = 8
+	_stages_done = 9
 
 	_stage_label = "fill"
 	var start := start_pose()
@@ -412,6 +421,11 @@ func _setup_finish_and_town() -> bool:
 					if not sf_bin.is_empty(): finish.shopfronts_bin = sf_bin
 			_parts["finish"] = finish
 
+	if _replacements.has("road"):
+		_mount_replacement("road")
+	elif not has_town and _part_enabled("road") and Place.exists(id, "data/road.json"):
+		if _setup_road():
+			return true
 	if _replacements.has("town"):
 		_mount_replacement("town")
 	elif has_town and _part_enabled("town"):
@@ -911,6 +925,99 @@ func _clear_courts_on_lawn(image: Image, town_rect: Array) -> void:
 				if p.x < half.x and p.y < half.y: image.set_pixel(x, y, bare)
 
 
+func _setup_corridor() -> void:
+	if _replacements.has("corridor"):
+		_mount_replacement("corridor")
+		return
+	if not _part_enabled("corridor") or town == null: return
+	var ccfg: Variant = facts.get("corridor", {})
+	if not (ccfg is Dictionary) or ccfg.is_empty(): return
+	corridor = Corridor.new()
+	add_child(corridor)
+	var copts := {
+		"plants": _part_enabled("plants"),
+		"coast": _part_enabled("coast") and _part_enabled("water"),
+		"cheap": quality == "cheap",
+	}.merged(_part_opts.get("corridor", {}), true)
+	if corridor.setup(id, town, ccfg, copts):
+		_parts["corridor"] = corridor
+		if corridor.sea != null or (ccfg.get("coast") is Dictionary and _part_enabled("coast")):
+			_parts["coast"] = corridor
+	else:
+		corridor.queue_free()
+		corridor = null
+
+
+func _setup_road() -> bool:
+	var road_json := Place.path(id, "data/road.json")
+	var stretches_dir := _resolve_dir("stretches", ["data/stretches", "built/stretches"])
+	if road_json.is_empty() or stretches_dir.is_empty():
+		return false
+	var scans_dir := _scans_dir()
+	var scans := Scanned.open(scans_dir) if not scans_dir.is_empty() else null
+	var raw_look: Dictionary = facts.get("look", {}) if facts.get("look") is Dictionary else {}
+	var look_cfg := {}
+	if scans != null: look_cfg["scans"] = scans
+	if raw_look.get("ground") is Dictionary: look_cfg["ground"] = raw_look.ground.duplicate(true)
+	if _part_enabled("water") and facts.get("sea") is Dictionary and not facts.sea.is_empty():
+		look_cfg["sea"] = facts.sea.duplicate(true)
+	if _part_enabled("plants") and raw_look.get("plants") is Dictionary and raw_look.plants.has("folder"):
+		var pdir := Place.ref(id, str(raw_look.plants.folder))
+		if not pdir.is_empty() and DirAccess.dir_exists_absolute(pdir):
+			var pcfg: Dictionary = raw_look.plants.duplicate(true)
+			pcfg["folder"] = pdir
+			look_cfg["plants"] = pcfg
+	if raw_look.get("hills") is Array:
+		var hills_out := []
+		for row in raw_look.hills:
+			if row is Dictionary and row.has("file"):
+				var fpath := Place.ref(id, str(row.file))
+				if not fpath.is_empty() and FileAccess.file_exists(fpath + ".json"):
+					var h: Dictionary = row.duplicate(true)
+					h["file"] = fpath
+					hills_out.append(h)
+		if not hills_out.is_empty(): look_cfg["hills"] = hills_out
+	if rig != null:
+		look_cfg["bind"] = rig.bind
+	var finishes := {}
+	var bridges := {}
+	if scans != null:
+		var conc_tint := _color_field(raw_look.get("concrete"), Color.WHITE)
+		var dirt_tint := _color_field(raw_look.get("dirt"), Color.WHITE)
+		if scans.rows.has("clean_asphalt"): finishes["road"] = scans.surface("clean_asphalt")
+		if scans.rows.has("concrete_wall_008"):
+			var cm: Material = scans.surface("concrete_wall_008", conc_tint)
+			finishes["concrete"] = cm
+			bridges["concrete"] = cm
+		if scans.rows.has("gravel_road"): finishes["dirt"] = scans.surface("gravel_road", dirt_tint)
+		if scans.rows.has("weathered_brown_planks"): bridges["wood"] = scans.surface("weathered_brown_planks")
+		if scans.rows.has("rustic_stone_wall_02"): bridges["stone"] = scans.surface("rustic_stone_wall_02")
+	look_cfg["finishes"] = finishes
+	look_cfg["bridges"] = bridges
+	var extra_r: Dictionary = _part_opts.get("road", {})
+	if not extra_r.is_empty(): look_cfg = Place.merge(look_cfg, extra_r)
+
+	road = Road.new()
+	road.look = look_cfg
+	add_child(road)
+	if not road.open(road_json, stretches_dir):
+		road.queue_free()
+		road = null
+		return false
+	var start_raw: Dictionary = facts.get("start", {}) if facts.get("start") is Dictionary else {}
+	var stretch_id := str(options.get("stretch", start_raw.get("stretch", "")))
+	if stretch_id.is_empty() or road.row(stretch_id).is_empty():
+		stretch_id = str(road.list[0].id)
+	var at_vec := _vec3(options.get("at", start_raw.get("at", [0, 0, 0])))
+	var reach_m := 600.0 if quality == "cheap" else 1200.0
+	if not road.start(stretch_id, at_vec, reach_m):
+		road.queue_free()
+		road = null
+		return false
+	_parts["road"] = road
+	return true
+
+
 func _mount_replacement(pname: String) -> void:
 	var rep = _replacements[pname]
 	if rep is Callable:
@@ -994,6 +1101,10 @@ func step(dt: float, eye: Vector3) -> void:
 		far_country.follow(local_eye)
 	if skyline != null:
 		skyline.step(local_eye)
+	if corridor != null:
+		corridor.step(dt, local_eye, camera)
+	if road != null:
+		road.follow(dt, local_eye)
 	if mirror != null:
 		mirror.step(wet.amount if wet != null else 0.0)
 	_last_eye = eye
@@ -1016,6 +1127,10 @@ func fill(eye: Vector3) -> void:
 		far_country.follow(local_eye)
 	if skyline != null:
 		skyline.step(local_eye, true)
+	if corridor != null:
+		corridor.fill(local_eye, camera)
+	if road != null and road.here != null:
+		road.here.fill(local_eye)
 	if mirror != null:
 		mirror.step(wet.amount if wet != null else 0.0, true)
 	_stages_done = _stages_total
@@ -1068,6 +1183,10 @@ func light(redraw_sky := false, force_hour := -1.0) -> void:
 		if lakes != null:
 			var evening_wind := float(_surfaces.get("evening", {}).get("wind", 1.0)) if _surfaces.get("evening") is Dictionary else 1.0
 			lakes.light(rig, Vector3(0.34, 0.33, 0.30), Vector3(0.085, 0.06, 0.04), evening_wind)
+		if corridor != null:
+			corridor.light(rig)
+		if road != null:
+			road.light(rig.sky_light() + rig.sun_light() * 0.3, rig.sun_direction, night_share)
 	_last_hour = cur_hour
 
 
@@ -1096,9 +1215,11 @@ func ready_to_show() -> bool:
 
 
 ## Ground / footing object for walkers and vehicles.
-func ground() -> RefCounted:
+func ground() -> Ground:
 	if town != null and town.footing != null:
 		return town.footing
+	if road != null and road.here != null and road.here.town != null and road.here.town.footing != null:
+		return road.here.town.footing
 	return fallback_ground
 
 
@@ -1172,9 +1293,11 @@ func teardown() -> void:
 	_stages_done = 0
 	if town != null:
 		town.close()
+	if corridor != null:
+		corridor.teardown()
 	for pname in _parts.keys():
 		var item = _parts[pname]
-		if item is Node and is_instance_valid(item) and item.get_parent() == self:
+		if is_instance_valid(item) and item is Node and item.get_parent() == self:
 			if item == rig and not _owns_rig:
 				continue
 			remove_child(item)
@@ -1211,6 +1334,8 @@ func teardown() -> void:
 	fences = null
 	landmarks = null
 	far_country = null
+	corridor = null
+	road = null
 	clock = null
 	camera = null
 	_parts.clear()
@@ -1250,3 +1375,9 @@ static func _vec2_or_3(raw: Variant, fallback := Vector3.ZERO) -> Vector3:
 static func _vec3_field(raw: Variant, fallback := Vector3.ZERO) -> Vector3:
 	if raw is Dictionary and raw.has("value"): return _vec3(raw.value, fallback)
 	return _vec3(raw, fallback)
+
+
+static func _color_field(raw: Variant, fallback := Color.WHITE) -> Color:
+	if raw is Color: return raw
+	if raw is Array and raw.size() >= 3: return Color(float(raw[0]), float(raw[1]), float(raw[2]))
+	return fallback

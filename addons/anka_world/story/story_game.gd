@@ -45,6 +45,7 @@ const Panel_ := preload("../display/panel.gd")
 const CastHost := preload("cast.gd")
 const Screens := preload("screens.gd")
 const Saves := preload("saves.gd")
+const Mounted := preload("../place/mounted.gd")
 
 const WALK := 1.45
 const RUN := 3.1
@@ -71,6 +72,7 @@ var schedule_data := {}
 var rig := Rig.new()
 var clock: Clock
 var ground := Ground.new()
+var mounted: Mounted
 var walker := Walker.new()
 var view := View.new()
 var sight: Sight
@@ -155,6 +157,7 @@ func _exit_tree() -> void:
 		if m != null and m.has_method("dispose"): m.dispose()
 	_mechanics.clear()
 	_mechanic_order.clear()
+	if mounted != null: mounted.teardown()
 	if host: host.dispose()
 	cast_host.dispose()
 	if line: line.pending.clear()
@@ -219,8 +222,27 @@ func _load_dialogues() -> Dictionary:
 	return merged
 
 
-## Builds clock, sun/sky and simple ground boxes from place.json. Override for a real place.
+## Builds clock, sun/sky and simple ground boxes from place.json. When `place.json` names
+## `"place": "ID"`, stands that mounted place package via `place/mounted.gd`. Override for a custom place.
 func build_place() -> void:
+	var mounted_id := str(place.get("place", ""))
+	if not mounted_id.is_empty():
+		mounted = Mounted.new()
+		add_child(mounted)
+		var opts := {"camera": camera, "quality": "auto", "immediate": true}
+		var extra_opts: Variant = place.get("mounted", {})
+		if extra_opts is Dictionary: opts.merge(extra_opts, true)
+		var over_facts: Variant = place.get("facts", {})
+		if over_facts is Dictionary and not over_facts.is_empty(): opts["facts"] = over_facts
+		if mounted.stand(mounted_id, opts):
+			if rig != null and rig.get_parent() == null: rig.free()
+			rig = mounted.rig
+			clock = mounted.clock
+			ground = mounted.ground()
+			sync_light(true)
+			return
+		mounted.queue_free()
+		mounted = null
 	var lat := float(_num_field(place.get("latitude", 0.0), 0.0))
 	var decl := float(_num_field(place.get("declination", 0.0), 0.0))
 	var start_hour := float(place.get("hour", 12.0))
@@ -689,7 +711,11 @@ func place_point(id: Variant) -> Vector3:
 	if id is Vector3: return id
 	var places: Dictionary = place.get("places", {})
 	var row: Dictionary = places.get(str(id), {})
-	return vec3(row.at, Vector3.INF) if row.has("at") else Vector3.INF
+	if row.has("at"): return vec3(row.at, Vector3.INF)
+	if mounted != null:
+		var mrow := mounted.place_at(str(id))
+		if mrow.has("at"): return vec3(mrow.at, Vector3.INF)
+	return Vector3.INF
 
 
 func place_frame(id: String) -> Transform3D:
@@ -1020,16 +1046,20 @@ func _process(dt: float) -> void:
 
 func step_world(dt: float) -> void:
 	if not started:
+		if mounted != null: mounted.step(0.0, camera.global_position)
 		sync_light(false)
 		step_camera(dt)
 		return
-	clock.step(dt)
-	_sky += dt
-	if rig.is_inside_tree():
-		rig.time += dt
-		rig.toward = -camera.global_basis.z
-		sync_light(_sky > 0.25)
-	if _sky > 0.25: _sky = 0.0
+	if mounted != null:
+		mounted.step(dt, camera.global_position)
+	else:
+		clock.step(dt)
+		_sky += dt
+		if rig.is_inside_tree():
+			rig.time += dt
+			rig.toward = -camera.global_basis.z
+			sync_light(_sky > 0.25)
+		if _sky > 0.25: _sky = 0.0
 	if cinema.playing():
 		if _active_mechanic != null: release_player("scene")
 		cast_host.step_cinema(dt)
@@ -1069,6 +1099,9 @@ func step_world(dt: float) -> void:
 
 
 func sync_light(sky: bool) -> void:
+	if mounted != null:
+		mounted.light(sky)
+		return
 	if not rig.is_inside_tree() or clock == null: return
 	rig.sun_direction = clock.sun()
 	rig.update_light()
@@ -1221,11 +1254,19 @@ func _active_hint_items() -> Array:
 
 
 func _start_position() -> Vector3:
-	return vec3(place.get("start", {}).get("at"), Vector3.ZERO)
+	if place.get("start") is Dictionary and place.start.has("at"):
+		return vec3(place.start.at, Vector3.ZERO)
+	if mounted != null:
+		return mounted.start_pose().at
+	return Vector3.ZERO
 
 
 func _start_yaw() -> float:
-	return float(place.get("start", {}).get("yaw", 0.0))
+	if place.get("start") is Dictionary and place.start.has("yaw"):
+		return float(place.start.yaw)
+	if mounted != null:
+		return float(mounted.start_pose().yaw)
+	return 0.0
 
 
 func snapshot() -> Dictionary:

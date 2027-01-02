@@ -206,7 +206,7 @@ func open_set(plan_path: String, book: Dictionary, opts: Dictionary = {}) -> boo
 				if row is Array and row.size() >= 3:
 					added_rounds.append([float(row[0]), float(row[2]), 0.09])
 	var solids_path := str(opts.get("solids_path", ""))
-	if _footing != null:
+	if _footing != null and _footing.has_method("furnish"):
 		if not solids_path.is_empty() and FileAccess.file_exists(solids_path):
 			var sol = JSON.parse_string(FileAccess.get_file_as_string(solids_path))
 			if sol is Dictionary:
