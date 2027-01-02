@@ -125,10 +125,11 @@ func _test_mirrors_and_car_proxy() -> void:
 	# The first car opens with its own fleet, before a take or restore.
 	var town := Ride.Town.new()
 	town.footing = Ride.Town.Footing.new()
+	town.footing.places = [{"at": Rect2(-50, -50, 100, 100), "height": func(_x, _z): return 0.0}]
 	root.add_child(town)
 	var traffic := Ride.Traffic.new()
 	traffic.net = Ride.Traffic.Network.new()
-	traffic.net.setup({"side": "right", "lanes": [{"points": [0, 0, 0, 0, 0, -60], "speed": 10.0, "next": []}]})
+	traffic.net.setup({"side": "right", "lanes": [{"points": [0, 0, 0, 0, 0, -60], "speed": 10.0, "width": 4.0, "clear": 4.0, "next": []}]})
 	var own := Ride.new()
 	own.light_shadows = true
 	own.fleet.near = 35.0
@@ -136,11 +137,23 @@ func _test_mirrors_and_car_proxy() -> void:
 	var folder := "res://assets/cars/model_y"
 	var options := {"throws": false, "probe": false, "mirror_every": 4, "mirror_across": 160, "mirror_reach": 220.0, "mirror_small": false,
 		"plate": Image.create_empty(32, 16, false, Image.FORMAT_RGB8)}
-	own.setup(town, {"own": folder, "models": [{"folder": folder}], "drivers": [], "traffic": traffic, "with": options})
+	own.setup(town, {"own": folder, "models": [{"folder": folder}], "drivers": [], "traffic": traffic,
+		"with": options.merged({"throws": true, "beam_shadows": false}, true)})
 	var car := own.car
 	var shade: MultiMeshInstance3D = own.fleet.distant.models[folder].shade
 	check(car._shadow_proxy != null and car._shadow_proxy.mesh == shade.multimesh.mesh and car._shadow_proxy.material_override == shade.material_override,
 		"Ride: first car borrows the fleet proxy before any swap")
+	own.set_down(Transform3D.IDENTITY)
+	var saved := own.state()
+	_check_beam(car, "setup")
+	var donor := {"id": "other", "folder": folder, "axles": Transform3D(Basis.IDENTITY, Vector3(0, 0, -20)), "remove": func(): return true}
+	var first := car.lights
+	check(own.take(donor) and car.lights != first, "Ride: take opens the donor car")
+	_check_beam(car, "take")
+	var second := car.lights
+	own.restore(saved)
+	check(car.lights != second, "Ride: restore reopens the saved car")
+	_check_beam(car, "restore")
 	options.shadow_mesh = shade.multimesh.mesh
 	car.open(folder, options.merged({"inside": true}))
 	check(car.lights.beam == null and car.mirrors.every == 4 and not car.mirrors.views.is_empty() and car.mirrors.views.all(func(v): return v.viewport.size.x == 160 and v.camera.far == 220.0 and not v.camera.cull_mask & Surroundings.SMALL),
@@ -155,8 +168,19 @@ func _test_mirrors_and_car_proxy() -> void:
 		"Car: only the proxy casts, including when there are plates")
 	car.open(folder, {"throws": false})
 	check(car._shadow_proxy == null and car._shades and not proxy.is_inside_tree(), "Car: reopen restores detailed shadows and detaches old proxy")
+	car.open(folder, {"throws": true, "probe": false})
+	check(car.lights.beam != null and car.lights.beam.shadow_enabled, "Car: low-beam headlight shadow_enabled defaults to true")
+	car.open(folder, {"throws": true, "probe": false, "beam_shadows": false})
+	check(car.lights.beam != null and not car.lights.beam.shadow_enabled, "Car: beam_shadows=false keeps headlight lit without shadow maps")
 	own.free()
 	town.free()
+
+
+func _check_beam(car: Car, stage: String) -> void:
+	car.lights.sync(car.body, 0.016, true, false, 0, 0.0, 0.0)
+	var beam := car.lights.beam
+	check(beam != null and beam.visible and beam.light_energy > 0.0 and not beam.shadow_enabled,
+		"Ride: shadowless beam still lights the road after " + stage)
 
 
 func _test_courts_batching() -> void:

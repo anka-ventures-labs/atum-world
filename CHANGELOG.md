@@ -1,5 +1,18 @@
 # Change log
 
+## Roadside foliage exclusions and low-beam shadow opt-out · 2 January 2027
+
+From *Wanderlust*'s PR #134 workarounds (`places/bixby`):
+
+- **Roadside foliage exclusion zones (`landscape/profile_verge.gd`, `landscape/profile_land.gd`, `onward/profile_road.gd`):** `options.growth.exclude` (array or per-section dictionary) and runtime `road.exclude_foliage(section_id, zones, margin, crown)` accept axis-aligned or rotated XZ rectangles (`Rect2`, `{rect}`, `{min, max}`, `{at, size, turn}`) with optional fixed `margin` and plant-breadth `crown` clearance so procedural road, yard and fixed foliage never spawns inside roadside decks, overlooks or buildings. Runtime clearing waits on any in-flight `Thicket` task before mutating stored roots and invalidates only affected world tiles.
+- **Headlight shadow opt-out (`vehicles/lights.gd`, `vehicles/car.gd`):** `lights.setup(..., beam_shadows := true)` and `car.open(..., {"beam_shadows": false})` (also forwarded by `ride.setup()`'s `with`) let a game keep the low-beam `SpotLight3D` lit without shadow maps when WebGL 2 / `gl_compatibility` wide-cone shadows stripe across flat ground or facades. Defaults remain unchanged (`true`).
+
+Review caught missed crown-expanded corners and positive edges, mutable or malformed zones, duplicate registrations and stale pins, cover candidates and tiles. Planting and runtime removal now use the same inclusive geometry. Thicket refreshes near forms even when the last tree disappears while the eye is still, and retries interrupted partial tiles.
+
+`tests/anka_profile_exclusions.gd` and `tests/anka_web_budgets.gd` cover both features on invented data, including low beams after taking and restoring a car. Review regressions failed on the original round or injected faults. A headless stream check also cleared a 42-root survey during a Thicket task, moved the origin and reloaded the section. Live browser headlight striping and real Bixby roadside overlooks have not been re-run from this repo.
+
+Everything went into Atum World.
+
 ## Browser traffic, reflection, fronts and court budgets · 2 January 2027
 
 From *Novino*'s browser wishes 12 and 13 (`origin/feat/living-town-8` `8c4c3e7`), opt-in WebGL 2 draw, upload and shadow budgets with desktop defaults unchanged:

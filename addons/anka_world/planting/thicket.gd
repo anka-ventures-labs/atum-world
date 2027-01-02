@@ -110,13 +110,19 @@ func carry_over(by: Vector3, origin := Vector2.ZERO) -> void:
 	_listed = Vector3.INF
 
 
-## What stands there is asked for again.
+## What stands there is asked for again. An empty area only waits for workers.
 func forget(part: Rect2) -> void:
 	_wait()
-	_slow = {}
+	if not part.has_area(): return
 	var size: float = profile.tile
+	if _slow and Rect2(Vector2(_slow.key) * size + _grid, Vector2.ONE * size).intersects(part):
+		_slow = {}
+		_listed = Vector3.INF
 	for key in _tiles.keys():
-		if Rect2(Vector2(key) * size + _grid, Vector2.ONE * size).intersects(part): _let_go(key)
+		if Rect2(Vector2(key) * size + _grid, Vector2.ONE * size).intersects(part):
+			# An empty replacement has no far mesh to trigger a near refresh.
+			if _tiles[key].rows.size(): _gathered = Vector3.INF
+			_let_go(key)
 
 
 func _let_go(key: Vector2i) -> void:

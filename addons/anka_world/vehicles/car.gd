@@ -140,7 +140,7 @@ func open(folder: String, with := {}) -> void:
 	_shade_ground()
 	lights = Lights.new()
 	add_child(lights)
-	lights.setup(sheet.get("lights", {"beam": {"at": [0, 0.62, -axle * 0.5 - 0.9], "reach": 26.0, "low": 0.21}}), with.get("kerb", 1), with.get("throws", true), with.get("glow_day", true))
+	lights.setup(sheet.get("lights", {"beam": {"at": [0, 0.62, -axle * 0.5 - 0.9], "reach": 26.0, "low": 0.21}}), with.get("kerb", 1), with.get("throws", true), with.get("glow_day", true), bool(with.get("beam_shadows", true)))
 	if inside: _furnish(folder, with)
 	if with.get("shadow_mesh") is Mesh:
 		# Plates, displays and other attachments are outside body.parts.

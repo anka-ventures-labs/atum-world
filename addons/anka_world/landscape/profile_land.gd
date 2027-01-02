@@ -69,7 +69,11 @@ func begin(source: Survey, options := {}) -> bool:
 	if not source.buildings.is_empty() and not fronts.get("styles",[]).is_empty():
 		_detail = Detail.new(source,terrain.ground,_wall,_roof,fronts)
 	var plants: Dictionary = options.get("plants", {})
-	if options.has("growth"): growth = Verge.new(options.growth)
+	if options.has("growth"):
+		growth = Verge.new(options.growth)
+		var excl = options.growth.get("exclude")
+		if excl is Dictionary and excl.get(source.id) is Array:
+			growth.exclude(excl[source.id])
 	for letter: String in plants:
 		var metres := float(plants[letter])
 		if metres < 1.0 or letter.length() != 1: continue
@@ -135,6 +139,20 @@ func _complete() -> void:
 	_trees.clear()
 	_occupied.clear()
 	ready = _terrain.valid
+
+
+## Keep the public cover candidates in step with the published planting.
+func clear_foliage(zones: Array) -> Rect2:
+	if not growth: return Rect2()
+	var removed := {}
+	var area := growth.clear(zones, -1.0, -1.0, removed)
+	if area.has_area():
+		for code in foliage:
+			var kept := PackedVector3Array()
+			for p: Vector3 in foliage[code]:
+				if not removed.has(p): kept.append(p)
+			foliage[code] = kept
+	return area
 
 
 func has_sea() -> bool:
@@ -363,9 +381,9 @@ func _plant(start: int) -> void:
 		if is_finite(_road.sample(p.x, p.z).x) or _paved(p.x,p.z): continue
 		if growth and not growth.accepts(code,_terrain.ground.colors[i],p,cell,_road): continue
 		if not body_clear(Transform3D(Basis.IDENTITY, p), Vector2.ONE * .5): continue
+		if growth and not growth.add(code, p, cell): continue
 		_occupied[cell] = true
 		_trees[code].append(p)
-		if growth: growth.add(code,p,cell)
 
 
 func inside(x: float, z: float) -> bool:
