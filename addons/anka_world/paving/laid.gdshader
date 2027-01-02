@@ -117,6 +117,8 @@ uniform vec2 broad_scan = vec2(0.0);
 // Trenches and patches that somebody has filled. Red: metres into one, 0.5 at its edge, 2.56 m from end to end. Green: a dice for each.
 uniform sampler2D mend : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 town_mend = vec4(-1.0, -1.0, 0.0, 0.0);
+// The darkest and the lightest of them, beside the road round it.
+uniform vec2 mend_tones = vec2(0.66, 1.16);
 // Rain stands in low places and along the kerb. Without it the ground gets darker and smoother everywhere alike.
 uniform bool pools = false;
 // For weak hardware: one copy of each scan, no wide scan, no rings.
@@ -267,6 +269,7 @@ void fragment() {
 			}
 		}
 		colour = mix(colour * mix(vec3(0.82), l_tuft, smoothstep(2.5, 7.0, l_far)), l_blades, l_feet);
+#ifndef ANKA_PAVING_LAWNS_EVEN
 		if (!lean) {
 			float l_thin = anka_lawn_thin(l_place, l_clump, l_crumb, l_rim);
 			float l_stands = smoothstep(12.0, 20.0, l_far) * (1.0 - smoothstep(55.0, 95.0, l_far));
@@ -275,6 +278,7 @@ void fragment() {
 				colour *= mix(1.0, anka_lawn_rows(scans, lay[r].x, p, l_way, mix(0.075, 0.045, l_thin), length(dFdx(p))), l_stands);
 			}
 		}
+#endif
 		colour = mix(vec3(dot(colour, vec3(0.3, 0.6, 0.1))), colour, 1.0 - 0.3 * anka_lamplit) * mix(vec3(1.0), vec3(0.68, 0.9, 1.25), anka_lamplit);
 	}
 #endif
@@ -308,7 +312,7 @@ void fragment() {
 	}
 	if (filled) {
 		// Younger, darker and closer than what lies around it, or older and pale. Its seam was sealed, or not.
-		colour *= mix(0.66, 1.16, fill.y);
+		colour *= mix(mend_tones.x, mend_tones.y, fill.y);
 		slope *= 0.7;
 		float seam = (1.0 - smoothstep(0.02, 0.045, fill.x)) * step(0.3, fract(fill.y * 7.0)) * min(1.0, 0.03 / max(seen, 1e-4));
 		colour *= 1.0 - 0.55 * seam;

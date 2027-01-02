@@ -56,8 +56,9 @@ paving.set_sward(Paving.pack_sward_sheet(sward_img), 1.0)   # optional packed RG
 paving.set_lamplit(night)         # preserve grass green under warm street lamps
 ```
 
-- `detailed_lawns` (`ANKA_PAVING_LAWNS`): unifies lawn/verge edges with `anka_lawns`, renders close-up blade-and-clover sward (`sward.gdshaderinc`, packed into 1 RG8 sampler), mid-range parallax tufts, worn/straw verges (`anka_lawn_thin`/`anka_lawn_straw`), far turf cushions with sun-angle lighting, grazing procedural tuft rows (`lawn_rows.gdshaderinc`) and night lamp colour balance.
+- `detailed_lawns` (`ANKA_PAVING_LAWNS`): unifies lawn/verge edges with `anka_lawns`, renders close-up blade-and-clover sward (`sward.gdshaderinc`, packed into 1 RG8 sampler), mid-range parallax tufts, worn/straw verges (`anka_lawn_thin`/`anka_lawn_straw`), far turf cushions with sun-angle lighting, grazing procedural tuft rows (`lawn_rows.gdshaderinc`) and night lamp colour balance. `worn_lawns = false` leaves out the worn places and the rows of tufts from some ten metres on, for a slow machine, and keeps the rest.
 - `detailed_roads` (`ANKA_PAVING_ROADS`): straightens pavement colour bands along street bearing (7-tap average within 60 m), brightens grazing road aggregate, adds road dust clouds kept clear of wheel tracks, and scatters small oil stains.
+- `set_mends(dark, light)`, at any time: how dark the darkest filled trench is beside its road, and how light the lightest (0.66 and 1.16). A dressed town says it with `"mends": [0.85, 1.05]` under `ground`.
 - **Samplers & Compatibility.** `detailed_lawns` adds 2 samplers (`anka_lawns` + packed RG8 `anka_sward`), bringing `laid.gdshader` with all four options (`mirror`, `wet_film`, `detailed_lawns`, `detailed_roads`) to **11 samplers** — right at the Compatibility (`gl_compatibility`) cap, so every paving option works in both Forward+ and Compatibility.
 
 `seams.gd` lays long cracks, open or sealed with tar, as ribbons from rows of x, y, z, width and kind. `tools/finish` works them out from the plan of the town (`cracks` in a pack).

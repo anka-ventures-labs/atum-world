@@ -203,6 +203,13 @@ func _check_place(place_dir: String, label: String) -> void:
 	rig.update_light()
 	check(rig.environment.tonemap_exposure > exp_lit * 1.4, "%s: rig.opens should brighten night exposure" % label)
 	rig.opens = 1.0
+	rig.lens = 2.0
+	rig.update_light()
+	check(is_equal_approx(rig.environment.tonemap_exposure, exp_lit * 2.0), "%s: a scene that opens the camera should double the exposure" % label)
+	rig.lens = 1.0
+	rig.update_light()
+	check(is_equal_approx(rig.environment.tonemap_exposure, exp_lit), "%s: and give it back" % label)
+	_check_last_red(meta, label)
 
 	# 2. Canyon shade & bounce light
 	var still := Still.new()
@@ -245,6 +252,14 @@ func _check_place(place_dir: String, label: String) -> void:
 	paving.set_lamplit(0.9)
 	still.bind(p_mat)
 	canyon.bind(paving.materials())
+	check(_has_uniform(p_mat.shader, "mend_tones"), "%s: nothing sets how dark a filled hole is" % label)
+	paving.set_mends(0.9, 1.05)
+	check(p_mat.get_shader_parameter("mend_tones") == Vector2(0.9, 1.05) and paving.material("road").get_shader_parameter("mend_tones") == Vector2(0.9, 1.05), "%s: filled holes should be as dark as told, in later materials too" % label)
+	paving.worn_lawns = false
+	var even := paving.material("").shader
+	check(even != p_mat.shader and even.code.contains("#define ANKA_PAVING_LAWNS_EVEN") and _has_uniform(even, "anka_sward"), "%s: lawns without worn places should be a shader of their own, with blades" % label)
+	check(not p_mat.shader.code.contains("#define ANKA_PAVING_LAWNS_EVEN"), "%s: a lawn should have its worn places unless told otherwise" % label)
+	paving.worn_lawns = true
 
 	# Test canyon daylight vs night vs on=false
 	rig.sun_direction = Rig.Atmosphere.sun_direction(lat, 14.0, decl)
@@ -252,6 +267,13 @@ func _check_place(place_dir: String, label: String) -> void:
 	canyon.light(rig)
 	check(canyon.shade.x > 0.9 and canyon.thrown.length() > 0.05, "%s: canyon should activate by day" % label)
 	check(p_mat.get_shader_parameter("anka_canyon_shade") == canyon.shade, "%s: canyon shade not bound to paving" % label)
+	var told := canyon.told
+	for i in 5: canyon.light(rig)
+	check(canyon.told == told, "%s: a canyon whose light stands still should tell nobody" % label)
+	rig.sun_direction = Rig.Atmosphere.sun_direction(lat, 14.3, decl)
+	rig.update_light()
+	canyon.light(rig)
+	check(canyon.told == told + 1 and p_mat.get_shader_parameter("anka_canyon_shade") == Vector4(canyon.shade.x, canyon.throws, rig.sun_direction.x, rig.sun_direction.z), "%s: a sun that has moved should reach the paving" % label)
 	canyon.on = false
 	canyon.light(rig)
 	check(canyon.shade.x == 0.0 and canyon.thrown == Vector3.ZERO, "%s: canyon.on=false should zero shade and bounce" % label)
@@ -490,6 +512,34 @@ func _check_place(place_dir: String, label: String) -> void:
 	lamps.free()
 	canyon.free()
 	rig.free()
+
+
+# A red in the west that one row alone has: under an open sky it is there, clouds hide it, and lamps below them still light them up.
+func _check_last_red(meta: Dictionary, label: String) -> void:
+	var rows: Array = (meta.grade as Array).duplicate(true)
+	var at := 1
+	while float(rows[at].sun) < -6.0 and at < rows.size() - 2: at += 1
+	rows[at].behind = [0.2, 0.05, 0.02]
+	var red := Rig.new()
+	root.add_child(red)
+	red.setup({"grade": rows})
+	var high := deg_to_rad(float(rows[at].sun))
+	red.sun_direction = Vector3(0.0, sin(high), -cos(high))
+	var city := Vector3(rows[at].city[0], rows[at].city[1], rows[at].city[2])
+	red.cover = 0.0
+	red.update_light()
+	check(red.city_glow.is_equal_approx(city + Vector3(0.2, 0.05, 0.02)), "%s: no red in the west under an open sky (%s)" % [label, red.city_glow])
+	red.cover = 1.0
+	red.update_light()
+	check(red.city_glow.is_equal_approx(city * 1.7), "%s: clouds should hide the red and keep the lamps (%s)" % [label, red.city_glow])
+	red.cover = 0.0
+	for step: int in [-1, 1]:
+		high = deg_to_rad(lerpf(float(rows[at].sun), float(rows[at + step].sun), 0.5))
+		red.sun_direction = Vector3(0.0, sin(high), -cos(high))
+		red.update_light()
+		var beside := Vector3(rows[at + step].city[0], rows[at + step].city[1], rows[at + step].city[2])
+		check((red.city_glow - (city + beside) * 0.5 - Vector3(0.1, 0.025, 0.01)).length() < 1e-4, "%s: between two rows half of the red should be left (%s)" % [label, red.city_glow])
+	red.queue_free()
 
 
 func _check_no_place_names() -> void:

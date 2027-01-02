@@ -1,5 +1,16 @@
 # Change log
 
+## What *Novino* still missed in the light and the ground · 2 January 2027
+
+From its own notes and its sixth wish, the skyline with its own patch. All off or as before unless a game asks.
+
+- **Lakes mirror their town in a browser.** The picture of the roofs had numbers that WebGL 2 cannot blend, so it read as black. And without threads all of it was reckoned in one frame, after every metre: 1 to 19 ms for the lamps and 3 to 6 for the roofs of Ocean Park on a desktop, two to three times that in a browser (*Novino*'s numbers). Now it comes in eight parts. `environment/skyline.gd`.
+- **`rig.lens`** opens the camera for a scene. **`behind`** in a row of `grade` is a red in the west that clouds hide, while the lamps of the city still light them up. A row may leave a colour out that its neighbour has.
+- **`canyon.light()`** may be called in every frame. It tells its materials only when the light has moved.
+- **`paving.worn_lawns = false`** takes the dearest part out of far lawns, and **`paving.set_mends()`** (`"mends"` in a pack) says how dark a filled hole may be.
+
+`tests/anka_evening_light.gd` and `tests/anka_walls_and_water.gd` prove each, and ten faults put in by hand were seen. Seven views of an invented street in both renderers are those of before, within the one to three steps of 255 by which single pixels differ between two runs. Not seen in a browser from here: *Novino* saw the lakes in Chrome with the same code. Everything went into Atum World.
+
 ## A lawn of scanned turf costs a third or less · 2 January 2027
 
 Every card of `planting/lawn.gd` did the sums of its shader for six corners, also where no lawn is. Now it has four, and stops at the map. On an M2 at 1280×720 in Ocean Park: 3.2 to 0.8 ms in a street, 3.7 to 1.0 on the grass, 3.5 to 1.3 beside it, and the whole street at full quality 24.6 to 22.2 ms.

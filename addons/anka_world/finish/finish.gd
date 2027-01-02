@@ -318,6 +318,7 @@ func dress(town: Node3D) -> void:
 	if not paving.open(_assets.path_join("common"), how.ground.rows, maps, how.ground.broad): return
 	var split: Dictionary = how.ground.get("split", {})
 	if split: paving.split(split.paved, split.lawn, split.edge, split.metres[0], split.metres[1])
+	if how.ground.has("mends"): paving.set_mends(how.ground.mends[0], how.ground.mends[1])
 	var finishes := {"ground": [""], "wood": ["leaves"]}
 	for finish in ["road", "pavement", "path", "kerb", "grass", "sand"]: finishes[finish] = [finish]
 	for finish in how.ground.paint:

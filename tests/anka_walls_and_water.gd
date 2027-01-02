@@ -254,6 +254,7 @@ func _check_part_b(place_dir: String, label: String) -> void:
 			if street_img.get_pixel(x, 0).a > 0.0:
 				found_street += 1
 	check(found_street > 0, "%s: skyline found no street lamps" % label)
+	_check_parts(place_dir, heads, rect, skyline, label)
 	lakes.bind_skyline(skyline)
 	paving.street_lamps(skyline.over_streets, Vector3(1.0, 0.85, 0.65), 1.0)
 	paving.car_lamps([Vector4(5.0, 0.7, 6.0, 8.0)], [Vector3(1.0, 0.9, 0.8)])
@@ -360,6 +361,43 @@ func _check_no_place_names() -> void:
 				if word == "vietnam" and file == "boards.gd":
 					continue
 				check(not text.contains(word), "%s%s contains forbidden place/game word '%s'" % [folder, file, word])
+
+
+# Where there are no worker threads, as in a browser, the same rings come a part in each frame. Their sum is what a thread reckons at once.
+func _check_parts(place_dir: String, heads: PackedVector3Array, rect: Array, whole: Skyline, label: String) -> void:
+	var slow := Skyline.new()
+	slow.parts = 8
+	slow.open(place_dir.path_join("town/buildings.json"))
+	slow.hang(heads, place_dir.path_join("lies.bin"), rect)
+	slow.streets = true
+	var eye := Vector3(0.0, 2.0, 14.0)
+	slow.step(eye, true)
+	check(_same_rings(slow, whole), "%s: a skyline in parts should be that of a thread" % label)
+	# The eye goes on, and the work is done over several frames.
+	var there := eye + Vector3(12.0, 0.0, 3.0)
+	slow.step(there)
+	check(slow.rim() == whole.rim(), "%s: one frame should not do all of it" % label)
+	var frames := 1
+	while frames < 100 and (slow._from >= 0 or not slow._turns.is_empty() or slow._hung != there):
+		slow.step(there)
+		frames += 1
+	check(frames > 8 and frames < 100, "%s: a skyline in parts took %d frames" % [label, frames])
+	var other := Skyline.new()
+	other.parts = 1
+	other.open(place_dir.path_join("town/buildings.json"))
+	other.hang(heads, place_dir.path_join("lies.bin"), rect)
+	other.streets = true
+	other.step(there, true)
+	check(_same_rings(slow, other), "%s: frame by frame it should come to the same" % label)
+	check(other.rim() != whole.rim(), "%s: the eye did not move far enough to prove anything" % label)
+	var simple := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	check((slow.picture.get_format() == Image.FORMAT_RGH) == simple, "%s: a browser cannot blend 32 bits" % label)
+	slow.close()
+	other.close()
+
+
+func _same_rings(a: Skyline, b: Skyline) -> bool:
+	return a.rim() == b.rim() and a.lamps_image().get_data() == b.lamps_image().get_data() and a.streets_image().get_data() == b.streets_image().get_data()
 
 
 func _initialize() -> void:

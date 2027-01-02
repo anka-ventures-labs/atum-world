@@ -351,6 +351,7 @@ func _initialize() -> void:
 		paving.set("wet_film", true)
 		paving.set("detailed_lawns", use_lawns)
 		paving.set("detailed_roads", true)
+		paving.set("worn_lawns", fault != "lawns_even")
 	var p_rows := {
 		"road": {"scan": "asphalt", "metres": 2.4, "low": [0.15, 0.15, 0.16], "high": [0.32, 0.32, 0.34], "rough": [0.76, 0.9], "street": true, "grain": 0.8},
 		"pavement": {"scan": "paver", "metres": 2.0, "low": [0.40, 0.38, 0.35], "high": [0.62, 0.59, 0.55], "rough": [0.78, 0.92], "joint": [0.4, 0.4, 0.01, 0.5]},

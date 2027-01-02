@@ -254,7 +254,7 @@ Call `street()` again as paving loads. New materials immediately follow the wet 
 
 Computes 1D 360-degree textures around the eye on a worker thread for water and wet streets when no live planar mirror is active:
 
-- `picture` (`round_size` × 1 `FORMAT_RGF`, default 256): `R` = tangent of the building skyline elevation angle, `G` = distance in metres (fallback `trees = Vector2(0.012, 500.0)`).
+- `picture` (`round_size` × 1 `FORMAT_RGF`, in the Compatibility renderer `FORMAT_RGH`, because WebGL 2 cannot blend 32 bits and reads black; default 256): `R` = tangent of the building skyline elevation angle, `G` = distance in metres (fallback `trees = Vector2(0.012, 500.0)`).
 - `lamps` (`lamp_bins` × 1 `FORMAT_RGBAF`, default 512): nearest unoccluded waterside lamp per azimuth (`RGB` = world head position, `A` = intensity).
 - `over_streets` (`street_bins` × 1 `FORMAT_RGBAF`, default 256): nearest unoccluded street lamp per azimuth while `streets = true`.
 - `open_to(dir)` reports whether a direction (such as the sun) clears surrounding roofs; `hidden(eye, at)` checks building occlusion against both the skyline ring and the `lies` footprint map.
@@ -271,6 +271,7 @@ skyline.step(camera.global_position)
 Each `open()` joins the previous jobs and clears lamp and land-cover data. Call `hang()` for the new place if it has lamps.
 
 - **Cost & limits.** Runs off the main thread whenever the eye travels past `step_distance` (10 m for roofs, 1 m for lamps), so per-frame main-thread cost is near zero. Approximates occlusion from vertical building footprints only (ignores trees, bridges and terrain slope). Call `skyline.close()` on exit.
+- **Without threads**, as in most browser builds, the work is divided into `parts` (8 there, 1 elsewhere), one in each call of `step`, and lamps are asked for anew every `lamp_distance` (2.5 m). The result is the same to the last bit. `lamp_bins` and `street_bins` must be multiples of `parts`.
 
 ## Narrow-street canyon shade and opposite-wall bounce (`canyon.gd`, `canyon.gdshader`)
 
@@ -283,7 +284,7 @@ var canyon := Canyon.new()
 add_child(canyon)
 canyon.setup(still)
 canyon.bind(fronts.materials() + paving.materials())
-# after each lighting update:
+# after each lighting update, or in every frame: it tells the materials only when the light has moved:
 canyon.light(rig)
 ```
 

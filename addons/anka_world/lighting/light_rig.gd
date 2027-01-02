@@ -95,7 +95,7 @@ const DEFAULTS := {
 	"tonemap_white": 16.29,
 	"tonemap_contrast": 1.35,
 	"exposure": Vector2(1.22, 1.0),
-	# Optional sun-elevation grading table (`[{sun, exposure, trust, tint, cloud, fill, night_fill, city, dusk, white, contrast, colour, curve, low, high, haze, veil, glare}, ...]`).
+	# Optional sun-elevation grading table (`[{sun, exposure, trust, tint, cloud, fill, night_fill, city, behind, dusk, white, contrast, colour, curve, low, high, haze, veil, glare}, ...]`).
 	# Empty leaves the rig on its plain clear-sky exposure and ambient model.
 	"grade": [],
 	# Optional depth-mode city air fog (`{begin, end, curve, closed}`), keeping foreground shaded streets clear while haze gathers behind them.
@@ -155,6 +155,8 @@ var time := 0.0
 var local_level := 1.0
 ## Night exposure multiplier where few street lamps stand near (1.0 on a lit street). Used when `grade` is set.
 var opens := 1.0
+## How much further a scene opens the camera, on a face in the dark for example. 1 leaves the exposure alone.
+var lens := 1.0
 ## Where AgX reaches white under a closed daytime sky, 0 to leave `white` alone.
 var closed_white := 0.0
 
@@ -428,9 +430,12 @@ func _grade_between(high: float) -> Dictionary:
 			continue
 		var share := clampf(inverse_lerp(float(rows[i].sun), float(rows[i + 1].sun), high), 0.0, 1.0)
 		var out := {}
-		for key: String in rows[i]:
-			var a = rows[i][key]
-			var b = rows[i + 1][key]
+		# A colour that one of the two rows leaves out is black there, and a number is that of the other.
+		for key: String in (rows[i] as Dictionary).merged(rows[i + 1]):
+			var a = rows[i].get(key, rows[i + 1].get(key))
+			var b = rows[i + 1].get(key, a)
+			if not rows[i].has(key) and not a is float and not a is int: a = [0.0, 0.0, 0.0] if a is Array else Vector3.ZERO
+			if not rows[i + 1].has(key) and not b is float and not b is int: b = [0.0, 0.0, 0.0] if b is Array else Vector3.ZERO
 			if a is Array:
 				out[key] = Vector3(lerpf(float(a[0]), float(b[0]), share), lerpf(float(a[1]), float(b[1]), share), lerpf(float(a[2]), float(b[2]), share))
 			elif a is Vector3:
@@ -503,7 +508,7 @@ func update_light() -> void:
 		environment.ambient_light_sky_contribution = lerpf(share.x, share.y, day)
 		environment.ambient_light_energy = lerpf(bounce.x, 1.0, day)
 	environment.tonemap_exposure = lerpf(exposure.x, exposure.y, day) \
-			* pow(clampf(local_level, 0.01, 1.0), (float(profile.adaptation) - 1.0) * day)
+			* pow(clampf(local_level, 0.01, 1.0), (float(profile.adaptation) - 1.0) * day) * lens
 	var moonlight: Color = profile.moon_color
 	var tint: Color = profile.overcast_tint
 	moon_fill = Vector3(moonlight.r, moonlight.g, moonlight.b) * (float(profile.moon_sky) * 0.35 * (1.0 - day))
@@ -559,7 +564,8 @@ func update_light() -> void:
 			environment.tonemap_agx_white = exp(lerpf(log(agx_w), log(closed_white), cover * smoothstep(0.1, 0.35, sun_direction.y)))
 		if now.has("contrast"):
 			environment.tonemap_agx_contrast = float(now.contrast)
-		city_glow = (now.get("city", Vector3.ZERO) as Vector3) * lerpf(1.0, 1.7, cover)
+		# Lamps light up a closed sky from below. The last red of the day lies behind the clouds and goes with them.
+		city_glow = ((now.get("city", Vector3.ZERO) as Vector3) + (now.get("behind", Vector3.ZERO) as Vector3) * open) * lerpf(1.0, 1.7, cover)
 		dusk_glow = (now.get("dusk", Vector3.ZERO) as Vector3) * (1.0 - 0.75 * cover)
 		_develop()
 	else:
