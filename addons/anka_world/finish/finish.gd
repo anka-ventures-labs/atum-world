@@ -34,6 +34,7 @@ const Spread := preload("../roadside/spread.gd")
 const Debris := preload("../vegetation/debris.gd")
 const Still := preload("../environment/still.gd")
 const Surroundings := preload("../surroundings.gd")
+const Shopfronts := preload("shopfronts.gd")
 const SWEPT := 16.0
 const LIGHT := {"shade_trees": 35.0, "near": 14.0, "mid": 60.0, "fronts": 45.0, "shade": 18.0, "lamps": 5, "small": 0.5, "mirror": []}
 const FULL := {"shade_trees": 80.0, "near": 28.0, "mid": 100.0, "fronts": 90.0, "shade": 40.0, "lamps": 14, "small": 1.0, "mirror": [22.0, 200.0, 1.2]}
@@ -56,6 +57,10 @@ var sward_path := ""
 var place_root := ""
 ## Active seasonal/holiday lighting show name after apply_show(), or "".
 var show := ""
+## Optional trade-matched shopfront dressing config (`data/shopfronts.json`) and optional precomputed `.bin` path. Set before dress().
+var shopfronts_cfg := {}
+var shopfronts_bin := ""
+var shopfronts: Shopfronts
 ## Share of shops open by the hour (used by set_trading() and Mounted).
 const TRADING := [[0, 0.0], [6, 0.1], [7, 0.6], [8.5, 0.9], [21, 0.9], [22, 0.5], [23, 0.1], [24, 0.0]]
 var book := {}
@@ -374,8 +379,16 @@ func dress(town: Node3D) -> void:
 	fronts.goods(_assets.get_base_dir().path_join("goods/shops"))
 	fronts.signs(how.walls.signs, Fronts.Boards.fonts(_assets.path_join("common/fonts")), how.walls.get("sign_tones", []))
 	fronts.signs_by_day(float(how.walls.get("signs_by_day", 0.0)))
+	if not shopfronts_cfg.is_empty() and how.walls.get("signs") is Array and not how.walls.signs.is_empty():
+		shopfronts = Shopfronts.new()
+		shopfronts.begin(self, shopfronts_cfg, how.walls.signs, shopfronts_bin, town.footing)
+		shopfronts.apply_things(self)
 	_plant(rule)
 	_stand(rule)
+	if shopfronts != null:
+		shopfronts.add_wares(self)
+		shopfronts.plant(grove)
+		grove.finish()
 	_grounds(rule)
 	# Plants and street furniture stand in the shade of the same houses.
 	for mat in grove.materials() + [ware, fallen, _trays, _menus] + bars: still.bind(mat)

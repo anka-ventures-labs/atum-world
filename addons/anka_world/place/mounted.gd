@@ -32,6 +32,8 @@ const BeachShader := preload("../shore/beach.gdshader")
 const Lawn := preload("../planting/lawn.gd")
 const Tufts := preload("../planting/tufts.gd")
 const Pits := preload("../roadside/pits.gd")
+const StreetFurniture := preload("../streets/furniture.gd")
+const Fences := preload("../streets/fences.gd")
 
 const KNOWN_PARTS := [
 	"rig", "town", "finish", "ground", "plants",
@@ -68,6 +70,8 @@ var relief: SandRelief
 var beach: ShaderMaterial
 var tufts: Tufts
 var pits: Pits
+var furniture: StreetFurniture
+var fences: Fences
 
 var _owns_rig := false
 var _owns_world_env := false
@@ -186,9 +190,13 @@ func stand(place_id: String, opts: Dictionary = {}) -> bool:
 	_setup_canyon_lawn_pits()
 	_stages_done = 4
 
+	_stage_label = "furniture"
+	_setup_furniture_and_fences()
+	_stages_done = 5
+
 	_stage_label = "places"
 	_load_places_catalog()
-	_stages_done = 5
+	_stages_done = 6
 
 	_stage_label = "fill"
 	var start := start_pose()
@@ -382,6 +390,12 @@ func _setup_finish_and_town() -> bool:
 					finish.how.walls.signs = options.signs.duplicate(true)
 			if not _part_enabled("plants"):
 				finish.book.plants_at = {}
+			if _part_enabled("shopfronts"):
+				var sf_raw: Variant = _load_place_json("data/shopfronts.json", "shopfronts")
+				if sf_raw is Dictionary and not sf_raw.is_empty():
+					finish.shopfronts_cfg = sf_raw
+					var sf_bin := _resolve_dir("shopfronts_bin", ["built/shopfronts.bin", "data/shopfronts.bin"])
+					if not sf_bin.is_empty(): finish.shopfronts_bin = sf_bin
 			_parts["finish"] = finish
 
 	if _replacements.has("town"):
@@ -694,6 +708,74 @@ func _setup_canyon_lawn_pits() -> void:
 			pits = null
 
 
+func _setup_furniture_and_fences() -> void:
+	if _replacements.has("fences"):
+		_mount_replacement("fences")
+	elif _part_enabled("fences") and not _finish_dir.is_empty() and FileAccess.file_exists(_finish_dir.path_join("grounds.json")):
+		fences = Fences.new(ground(), _finish_dir.path_join("grounds.json"))
+		if fences.count() > 0:
+			_parts["fences"] = fences
+		else:
+			fences = null
+
+	if _replacements.has("furniture"):
+		_mount_replacement("furniture")
+	elif _part_enabled("furniture"):
+		var set_path := _ground_dir.path_join("set.json") if not _ground_dir.is_empty() else ""
+		var furn_book: Variant = _load_place_json("data/furniture.json", "furniture")
+		var furn_dir := _resolve_dir("furniture", ["built/furniture", "data/furniture"])
+		if not set_path.is_empty() and FileAccess.file_exists(set_path) and furn_book is Dictionary and not furn_book.is_empty():
+			furniture = StreetFurniture.new()
+			add_child(furniture)
+			var lamps_extra: Variant = _load_place_json("data/lamps.json", "lamps") if _part_enabled("lamps") else {}
+			var solids_path := _resolve_dir("furniture_solids", ["built/furniture_solids.json", "data/furniture_solids.json"])
+			var reach_mats := []
+			if finish != null:
+				reach_mats.append_array(finish.fronts.materials())
+				reach_mats.append_array(finish.grove.materials())
+			if beach != null: reach_mats.append(beach)
+			var lamp_lights := 5 if quality == "cheap" else 10 if quality == "middle" else 16
+			if furniture.open_set(set_path, furn_book, {
+				"footing": ground(),
+				"signs_bin": _ground_dir.path_join("signs.bin"),
+				"lamps_extra": lamps_extra if lamps_extra is Dictionary else {},
+				"solids_path": solids_path,
+				"lamps_enabled": _part_enabled("lamps"),
+				"signs_enabled": _part_enabled("signs"),
+				"worn": 1.0,
+				"reach_materials": reach_mats,
+				"lamp_lights": lamp_lights,
+			}):
+				if finish != null and finish.still != null:
+					finish.still.bind(furniture.ware)
+				if canyon != null:
+					canyon.bind_material(furniture.ware)
+				_parts["furniture"] = furniture
+				if _part_enabled("lamps") and not furniture.lamps.heads().is_empty():
+					_parts["lamps"] = furniture.lamps
+					if skyline != null and not _finish_dir.is_empty() and finish != null and finish.book.get("maps") is Dictionary and finish.book.maps.has("town"):
+						skyline.hang(furniture.lamps.heads(), _finish_dir.path_join("lies.bin"), finish.book.maps.town)
+			else:
+				furniture.queue_free()
+				furniture = null
+		elif not furn_dir.is_empty() and FileAccess.file_exists(furn_dir.path_join("furniture.json")):
+			furniture = StreetFurniture.new()
+			add_child(furniture)
+			if furniture.open(furn_dir, ground()):
+				if finish != null and finish.still != null:
+					finish.still.bind(furniture.ware)
+				_parts["furniture"] = furniture
+				if _part_enabled("lamps") and not furniture.lamps.heads().is_empty():
+					_parts["lamps"] = furniture.lamps
+			else:
+				furniture.queue_free()
+				furniture = null
+	if _replacements.has("lamps"):
+		_mount_replacement("lamps")
+	if finish != null and finish.shopfronts != null:
+		_parts["shopfronts"] = finish.shopfronts
+
+
 func _clear_courts_on_lawn(image: Image, town_rect: Array) -> void:
 	var set_path := _ground_dir.path_join("set.json") if not _ground_dir.is_empty() else ""
 	if set_path.is_empty() or not FileAccess.file_exists(set_path): return
@@ -791,6 +873,8 @@ func step(dt: float, eye: Vector3) -> void:
 		if wet != null: finish.weather(wet)
 	if tufts != null:
 		tufts.update(local_eye)
+	if furniture != null:
+		furniture.step(dt, local_eye)
 	if skyline != null:
 		skyline.step(local_eye)
 	if mirror != null:
@@ -809,6 +893,8 @@ func fill(eye: Vector3) -> void:
 		if wet != null: finish.weather(wet)
 	if tufts != null:
 		tufts.update(local_eye)
+	if furniture != null:
+		furniture.fill(local_eye)
 	if skyline != null:
 		skyline.step(local_eye, true)
 	if mirror != null:
@@ -824,9 +910,13 @@ func light(redraw_sky := false, force_hour := -1.0) -> void:
 		clock.hour = force_hour
 	var cur_hour := clock.hour if clock != null else 12.0
 	if rig != null:
+		var wet_amt := wet.amount if wet != null else 0.0
 		if _owns_rig and clock != null:
 			rig.sun_direction = clock.sun()
 			rig.cover = minf(_rain * 2.0, 1.0)
+			if furniture != null and _part_enabled("lamps") and not furniture.lamps.heads().is_empty():
+				var eye_pos := camera.global_position if camera != null and camera.is_inside_tree() else (_last_eye if _last_eye.is_finite() else Vector3.ZERO)
+				rig.opens = furniture.lamps.exposure_open(to_local(eye_pos), -1.0, redraw_sky)
 			rig.update_light()
 			if redraw_sky:
 				rig.update_sky()
@@ -836,13 +926,18 @@ func light(redraw_sky := false, force_hour := -1.0) -> void:
 			finish.set_trading(cur_hour, rig)
 			finish.paving.set_lamplit(night_share)
 			if finish.lawn.is_inside_tree(): finish.lawn.set_lamplit(night_share)
+			if mirror == null and skyline != null and furniture != null and _part_enabled("lamps"):
+				var lamp_col := Color(str(furniture.lamps.profile.get("tone", "ffd9a8"))).srgb_to_linear() * night_share
+				finish.paving.street_lamps(skyline.over_streets, Vector3(lamp_col.r, lamp_col.g, lamp_col.b), 1.0)
 		if tufts != null:
 			tufts.set_lamplit(night_share)
+		if furniture != null:
+			furniture.lit(rig.sun_direction.y, wet_amt, _rain)
 		if canyon != null:
 			canyon.light(rig)
 		if beach != null:
 			beach.set_shader_parameter("sun", rig.sun_direction)
-			if wet != null: beach.set_shader_parameter("wet", wet.amount)
+			beach.set_shader_parameter("wet", wet_amt)
 		if lakes != null:
 			var evening_wind := float(_surfaces.get("evening", {}).get("wind", 1.0)) if _surfaces.get("evening") is Dictionary else 1.0
 			lakes.light(rig, Vector3(0.34, 0.33, 0.30), Vector3(0.085, 0.06, 0.04), evening_wind)
@@ -885,7 +980,7 @@ func hulls() -> Dictionary:
 	var g := ground()
 	if g == null:
 		return {"blocks": {}, "floors": [], "walls": []}
-	var out := {"blocks": g.blocks, "floors": g.floors, "walls": []}
+	var out := {"blocks": g.blocks, "floors": g.floors, "walls": fences.rows() if fences != null else []}
 	if "outlines" in g: out["outlines"] = g.outlines
 	return out
 
@@ -977,6 +1072,8 @@ func teardown() -> void:
 	beach = null
 	tufts = null
 	pits = null
+	furniture = null
+	fences = null
 	clock = null
 	camera = null
 	_parts.clear()
