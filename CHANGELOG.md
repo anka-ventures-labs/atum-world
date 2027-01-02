@@ -6,6 +6,7 @@ A game that mounts a place package under `res://places/<id>/` can now stand it t
 
 - Added `addons/anka_world/place/mounted.gd` (Systems layer) and [docs/plans/mounted-place.md](docs/plans/mounted-place.md) inventory: reads `place.package.json` and `data/place.json` (with RFC 7396 game overlays), configures `LightRig`/`Clock`/`Wet` (including `data/look.json` grading, depth air fog and moonlight), and stands `town`, `finish` (with opt-in rich rendering, live `data/finish.json` `over`, seasonal `shows`, `beside.bin`, `lawns.bin`, `sward.bin` and an invented-signs switch), `ground` and `plants`. Supports per-part disable/configure/replace, side-by-side multi-place mounting, `progress()`, `ground()`, `hulls()`, `places()` and leak-free `teardown()`.
 - Extended `addons/anka_world/finish/finish.gd` with opt-in `rich`, `beside_path`, `lawns_path`, `sward_path`, `place_root`, `apply_over()`, `apply_show()` and `set_trading()` (all off by default).
+- Added `addons/anka_world/shore/beach.gdshader` (trodden level beach sand with lawn-edge blend and sward) and `addons/anka_world/roadside/pits.gd` (stone-bordered street-tree pits on paving), and wired `lagoon/` (`reflections`, `detailed_shore`), `environment/mirror.gd`, `environment/skyline.gd`, `environment/canyon.gd`, `shore/sand_relief.gd`, `planting/lawn.gd` + `tufts.gd`, zebra crossings and parking concrete floors into `place/mounted.gd`.
 
 Everything went into Atum World.
 

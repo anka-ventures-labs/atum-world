@@ -15,12 +15,23 @@ extends Node3D
 
 const Place := preload("../place.gd")
 const Threads := preload("../threads.gd")
+const Surroundings := preload("../surroundings.gd")
 const Rig := preload("../lighting/light_rig.gd")
 const Clock := preload("../lighting/clock.gd")
 const Wet := preload("../weather/wet.gd")
 const Ground := preload("../walking/ground.gd")
 const Town := preload("../streets/town.gd")
 const Finish := preload("../finish/finish.gd")
+const Paving := preload("../paving/paving.gd")
+const Lagoon := preload("../lagoon/lagoon.gd")
+const Mirror := preload("../environment/mirror.gd")
+const Skyline := preload("../environment/skyline.gd")
+const Canyon := preload("../environment/canyon.gd")
+const SandRelief := preload("../shore/sand_relief.gd")
+const BeachShader := preload("../shore/beach.gdshader")
+const Lawn := preload("../planting/lawn.gd")
+const Tufts := preload("../planting/tufts.gd")
+const Pits := preload("../roadside/pits.gd")
 
 const KNOWN_PARTS := [
 	"rig", "town", "finish", "ground", "plants",
@@ -49,6 +60,14 @@ var camera: Camera3D
 var town: Town
 var finish: Finish
 var fallback_ground: Ground
+var lakes: Lagoon
+var mirror: Mirror
+var skyline: Skyline
+var canyon: Canyon
+var relief: SandRelief
+var beach: ShaderMaterial
+var tufts: Tufts
+var pits: Pits
 
 var _owns_rig := false
 var _owns_world_env := false
@@ -61,6 +80,14 @@ var _replacements := {}   # part_name -> Node or Callable
 var _assets := "res://assets"
 var _finish_assets := "res://assets/finish"
 var _layout := {}
+var _surfaces := {}
+var _ground_dir := ""
+var _finish_dir := ""
+var _town_dir := ""
+var _relief_connected := false
+var _lawn_img := Image.new()
+var _lawn_bounds := Rect2()
+var _sward_tex: ImageTexture
 var _views: Array = []
 var _named_places := {}
 var _rain := 0.0
@@ -142,14 +169,26 @@ func stand(place_id: String, opts: Dictionary = {}) -> bool:
 	_stages_done = 1
 
 	_stage_label = "finish"
+	_stages_total = 7
+	var surf_raw: Variant = _load_place_json("data/surfaces.json", "surfaces")
+	_surfaces = surf_raw if surf_raw is Dictionary else {}
+	_ground_dir = _resolve_dir("ground", ["built/ground", "data/ground"])
 	if not _setup_finish_and_town():
 		teardown()
 		return false
 	_stages_done = 2
 
+	_stage_label = "water"
+	_setup_water_and_ground()
+	_stages_done = 3
+
+	_stage_label = "canyon_lawn"
+	_setup_canyon_lawn_pits()
+	_stages_done = 4
+
 	_stage_label = "places"
 	_load_places_catalog()
-	_stages_done = 3
+	_stages_done = 5
 
 	_stage_label = "fill"
 	var start := start_pose()
@@ -304,10 +343,10 @@ func _rig_profile() -> Dictionary:
 
 
 func _setup_finish_and_town() -> bool:
-	var town_dir := _resolve_dir("town", ["built/town", "data/town"])
-	var finish_dir := _resolve_dir("finish", ["built/finish", "data/finish"])
-	var has_town := not town_dir.is_empty() and FileAccess.file_exists(town_dir.path_join("town.json"))
-	var has_finish := not finish_dir.is_empty() and FileAccess.file_exists(finish_dir.path_join("finish.json"))
+	_town_dir = _resolve_dir("town", ["built/town", "data/town"])
+	_finish_dir = _resolve_dir("finish", ["built/finish", "data/finish"])
+	var has_town := not _town_dir.is_empty() and FileAccess.file_exists(_town_dir.path_join("town.json"))
+	var has_finish := not _finish_dir.is_empty() and FileAccess.file_exists(_finish_dir.path_join("finish.json"))
 
 	if _replacements.has("finish"):
 		_mount_replacement("finish")
@@ -326,12 +365,16 @@ func _setup_finish_and_town() -> bool:
 		var lawns_f := _resolve_dir("lawns", ["built/lawns.bin", "data/lawns.bin"])
 		if not lawns_f.is_empty(): finish.lawns_path = lawns_f
 		var sward_f := _resolve_dir("sward", ["built/sward.bin", "data/sward.bin"])
-		if not sward_f.is_empty(): finish.sward_path = sward_f
-		if not finish.open(finish_dir, _finish_assets):
+		if not sward_f.is_empty():
+			finish.sward_path = sward_f
+			var sw := Image.new()
+			if sw.load_webp_from_buffer(FileAccess.get_file_as_bytes(sward_f)) == OK:
+				_sward_tex = Paving.pack_sward_sheet(sw)
+		if not finish.open(_finish_dir, _finish_assets):
 			finish.queue_free()
 			finish = null
 		else:
-			var finish_over = _load_place_json("data/finish.json", "finish")
+			var finish_over: Variant = _load_place_json("data/finish.json", "finish")
 			if finish_over is Dictionary and finish_over.has("over") and finish_over.over is Dictionary:
 				var apply_signs := not bool(options.get("invented_signs", false)) and _part_enabled("signs")
 				finish.apply_over(finish_over.over, apply_signs)
@@ -346,15 +389,19 @@ func _setup_finish_and_town() -> bool:
 	elif has_town and _part_enabled("town"):
 		town = Town.new()
 		add_child(town)
+		var has_lagoon := _part_enabled("water") and _surfaces.has("water") and not _shores_path().is_empty()
+		if has_lagoon and not town.without.has("water"):
+			town.without.append("water")
 		if finish != null:
 			finish.dress(town)
-			var finish_over = _load_place_json("data/finish.json", "finish")
+			var finish_over: Variant = _load_place_json("data/finish.json", "finish")
 			if finish_over is Dictionary and finish_over.has("shows") and finish_over.shows is Dictionary:
 				finish.apply_show(finish_over.shows, str(options.get("show", "")))
 		else:
 			town.materials = _plain_town_materials()
-		if not town.open(town_dir):
-			push_error("mounted.gd: failed to open town in '%s'" % town_dir)
+		_setup_beach_sand_before_open()
+		if not town.open(_town_dir):
+			push_error("mounted.gd: failed to open town in '%s'" % _town_dir)
 			return false
 		if finish != null:
 			finish.furnish(town.footing)
@@ -385,6 +432,286 @@ func _setup_finish_and_town() -> bool:
 			if b is Dictionary and str(b.get("from", "")) != "stand-in":
 				g.blocks[bname] = {"at": _vec3(b.at), "size": _vec3(b.size)}
 	return true
+
+
+func _shores_path() -> String:
+	return _resolve_dir("shores", ["built/ground/shores.glb.bin", "data/ground/shores.glb.bin", "data/shores.glb.bin"])
+
+
+func _scans_dir() -> String:
+	var p := _resolve_dir("scans", ["built/scans", "assets/scans"])
+	if not p.is_empty(): return p
+	var fallback := _assets.path_join("scans")
+	return fallback if DirAccess.dir_exists_absolute(fallback) else ""
+
+
+func _sand_pack_dir() -> String:
+	var p := _resolve_dir("sand_pack", ["assets/sand/beach"])
+	if not p.is_empty(): return p
+	var shared := _assets.path_join("sand/beach")
+	return shared if DirAccess.dir_exists_absolute(shared) else ""
+
+
+func _setup_beach_sand_before_open() -> void:
+	if not _part_enabled("shore") or town == null or finish == null: return
+	if not (_surfaces.get("rows") is Dictionary and _surfaces.rows.has("sand")): return
+	var sand_dir := _sand_pack_dir()
+	if sand_dir.is_empty(): return
+	relief = SandRelief.new()
+	add_child(relief)
+	relief.setup(SandRelief.scanned(sand_dir, PackedVector2Array([Vector2.ZERO, Vector2.RIGHT]), 1024 if quality == "cheap" else 2048))
+	if relief.settling() and not _relief_connected:
+		RenderingServer.frame_post_draw.connect(_settle_relief)
+		_relief_connected = true
+	beach = ShaderMaterial.new()
+	beach.shader = BeachShader
+	beach.set_shader_parameter("sand_low", Paving.linear(_surfaces.rows.sand.low))
+	beach.set_shader_parameter("sand_high", Paving.linear(_surfaces.rows.sand.high))
+	var grass_row: Dictionary = finish.how.ground.rows.get("grass", {})
+	if grass_row.has("low"): beach.set_shader_parameter("grass_low", Paving.linear(grass_row.low))
+	if grass_row.has("high"): beach.set_shader_parameter("grass_high", Paving.linear(grass_row.high))
+	if not _ground_dir.is_empty() and FileAccess.file_exists(_ground_dir.path_join("lawn.bin")) and FileAccess.file_exists(_ground_dir.path_join("plants.json")):
+		var pjson: Variant = JSON.parse_string(FileAccess.get_file_as_string(_ground_dir.path_join("plants.json")))
+		if pjson is Dictionary and pjson.get("town") is Dictionary and pjson.town.has("near"):
+			var at: Array = pjson.town.near
+			_lawn_bounds = Rect2(float(at[0]), float(at[1]), float(at[2]), float(at[3]))
+			if _lawn_img.load_webp_from_buffer(FileAccess.get_file_as_bytes(_ground_dir.path_join("lawn.bin"))) == OK:
+				beach.set_shader_parameter("lawn", ImageTexture.create_from_image(_lawn_img))
+				_lawn_img.convert(Image.FORMAT_R8)
+				beach.set_shader_parameter("lawn_town", Vector4(float(at[0]), float(at[1]), float(at[2]), float(at[3])))
+	relief.bind(beach)
+	finish.still.bind(beach)
+	if quality != "cheap" and _sward_tex != null:
+		beach.set_shader_parameter("anka_sward", _sward_tex)
+		beach.set_shader_parameter("anka_sward_strength", 1.0)
+	if town.together.has("marks"):
+		town.together.marks.erase("sand")
+	town.materials["sand"] = beach
+	_parts["shore"] = relief
+
+
+func _settle_relief() -> void:
+	if relief == null or not is_instance_valid(relief):
+		if _relief_connected and RenderingServer.frame_post_draw.is_connected(_settle_relief):
+			RenderingServer.frame_post_draw.disconnect(_settle_relief)
+		_relief_connected = false
+		return
+	relief.update()
+	if not relief.settling():
+		if _relief_connected and RenderingServer.frame_post_draw.is_connected(_settle_relief):
+			RenderingServer.frame_post_draw.disconnect(_settle_relief)
+		_relief_connected = false
+
+
+func _setup_water_and_ground() -> void:
+	if _replacements.has("water"):
+		_mount_replacement("water")
+	elif _part_enabled("water") and _surfaces.get("water") is Dictionary and not _surfaces.water.is_empty():
+		var shores := _shores_path()
+		var scans := _scans_dir()
+		if not shores.is_empty() and not scans.is_empty():
+			lakes = Lagoon.new()
+			lakes.reflections = true
+			lakes.detailed_shore = _part_enabled("shore")
+			add_child(lakes)
+			if not lakes.open(shores, _surfaces.water, scans):
+				lakes.queue_free()
+				lakes = null
+			else:
+				_parts["water"] = lakes
+				if rig != null: lakes.bind_rig(rig)
+				if _part_enabled("skyline") and not _town_dir.is_empty() and FileAccess.file_exists(_town_dir.path_join("buildings.json")):
+					skyline = Skyline.new()
+					skyline.open(_town_dir.path_join("buildings.json"))
+					lakes.bind_skyline(skyline)
+					_parts["skyline"] = skyline
+				if relief != null and _surfaces.get("rows") is Dictionary and _surfaces.rows.has("sand"):
+					var sl: Array = _surfaces.rows.sand.low
+					var sh: Array = _surfaces.rows.sand.high
+					lakes.bind_sand(relief, Color(float(sl[0]), float(sl[1]), float(sl[2])), Color(float(sh[0]), float(sh[1]), float(sh[2])))
+				if quality == "full" and _part_enabled("mirror") and camera != null and rig != null:
+					lakes.set_water_layer(Mirror.SELF)
+					if rig.moon != null:
+						rig.moon.shadow_enabled = true
+						rig.moon.layers = Surroundings.SMALL
+					mirror = Mirror.new()
+					add_child(mirror)
+					mirror.setup(camera, rig.environment, lakes.water_places())
+					if finish != null: mirror.street(finish.paving.materials())
+					_parts["mirror"] = mirror
+				elif skyline != null and finish != null:
+					skyline.streets = true
+					finish.paving.street_lamps(skyline.over_streets, Vector3.ZERO, 1.0)
+	_setup_crossings_and_parking_floors()
+
+
+func _setup_crossings_and_parking_floors() -> void:
+	if finish == null or not _part_enabled("ground"): return
+	var cross_path := _ground_dir.path_join("crossings.json") if not _ground_dir.is_empty() else ""
+	if not cross_path.is_empty() and FileAccess.file_exists(cross_path) and _surfaces.has("zebra") and _surfaces.get("paint") is Dictionary and _surfaces.paint.has("zebra"):
+		var plan: Variant = JSON.parse_string(FileAccess.get_file_as_string(cross_path))
+		if plan is Dictionary and plan.get("rows") is Array:
+			var how: Dictionary = _surfaces.zebra
+			var step_m := float(how.stripe) + float(how.gap)
+			var blocks := {}
+			for row in plan.rows:
+				var many := floori((float(row[3]) - 0.5) / step_m)
+				var pose := Transform3D(Basis(Vector3.UP, float(row[2])), Vector3(float(row[0]), 0.012, float(row[1])))
+				for k in many:
+					var sp := pose * Transform3D(Basis(), Vector3(0.0, 0.0, (k - (many - 1) * 0.5) * step_m))
+					var key := Vector2i(floori(sp.origin.x / 300.0), floori(sp.origin.z / 300.0))
+					if not blocks.has(key): blocks[key] = PackedVector3Array()
+					var c := []
+					for q in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+						c.append(sp * Vector3(q[0] * float(how.depth) * 0.5, 0.0, q[1] * float(how.stripe) * 0.5))
+					blocks[key].append_array([c[0], c[1], c[2], c[0], c[2], c[3]])
+			var tone_row: Dictionary = _surfaces.paint.zebra
+			var look := finish.paving.material("road", Color(float(tone_row.tone[0]), float(tone_row.tone[1]), float(tone_row.tone[2])), float(tone_row.left))
+			finish.still.bind(look)
+			var holder := Node3D.new()
+			holder.name = "crossings"
+			add_child(holder)
+			for corners: PackedVector3Array in blocks.values():
+				var data := []
+				data.resize(Mesh.ARRAY_MAX)
+				data[Mesh.ARRAY_VERTEX] = corners
+				var up := PackedVector3Array()
+				up.resize(corners.size())
+				up.fill(Vector3.UP)
+				data[Mesh.ARRAY_NORMAL] = up
+				var mesh := ArrayMesh.new()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+				var node := MeshInstance3D.new()
+				node.mesh = mesh
+				node.material_override = look
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.visibility_range_end = 700.0
+				holder.add_child(node)
+			_parts["crossings"] = holder
+	var bld_path := _town_dir.path_join("buildings.json") if not _town_dir.is_empty() else ""
+	if not bld_path.is_empty() and FileAccess.file_exists(bld_path) and "concrete" in finish.paving.names:
+		var blds: Variant = JSON.parse_string(FileAccess.get_file_as_string(bld_path))
+		if blds is Array:
+			var slab_holder := Node3D.new()
+			slab_holder.name = "parking_floors"
+			var conc_mat := finish.paving.material("concrete")
+			finish.still.bind(conc_mat)
+			for row in blds:
+				if not (row is Dictionary) or str(row.get("use", "")) != "parking" or float(row.get("top", 0.0)) < 10.0: continue
+				var ring := PackedVector2Array()
+				for edge: Array in row.get("fronts", []):
+					for pt in [Vector2(float(edge[0]), float(edge[1])), Vector2(float(edge[2]), float(edge[3]))]:
+						if ring.is_empty() or ring[-1].distance_to(pt) > 0.05: ring.append(pt)
+				if ring.size() > 1 and ring[0].distance_to(ring[-1]) < 0.05: ring.remove_at(ring.size() - 1)
+				var order := Geometry2D.triangulate_polygon(ring)
+				if order.is_empty(): continue
+				var corners := PackedVector3Array()
+				var normals := PackedVector3Array()
+				for i in range(0, order.size(), 3):
+					var tri := [ring[order[i]], ring[order[i + 1]], ring[order[i + 2]]]
+					if (tri[1] - tri[0]).cross(tri[2] - tri[0]) < 0.0: tri.reverse()
+					for pt: Vector2 in tri:
+						corners.append(Vector3(pt.x, 0.02, pt.y))
+						normals.append(Vector3.UP)
+				var data := []
+				data.resize(Mesh.ARRAY_MAX)
+				data[Mesh.ARRAY_VERTEX] = corners
+				data[Mesh.ARRAY_NORMAL] = normals
+				var mesh := ArrayMesh.new()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+				var node := MeshInstance3D.new()
+				node.mesh = mesh
+				node.material_override = conc_mat
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.visibility_range_end = 500.0
+				slab_holder.add_child(node)
+			if slab_holder.get_child_count() > 0:
+				add_child(slab_holder)
+				_parts["parking_floors"] = slab_holder
+			else:
+				slab_holder.free()
+
+
+func _setup_canyon_lawn_pits() -> void:
+	if finish == null: return
+	if _replacements.has("canyon"):
+		_mount_replacement("canyon")
+	elif _part_enabled("canyon") and finish.still != null:
+		canyon = Canyon.new()
+		add_child(canyon)
+		if canyon.setup(finish.still):
+			var mats: Array = finish.fronts.materials() + finish.paving.materials() + finish.grove.materials() + [finish.ware, finish.fallen]
+			if beach != null: mats.append(beach)
+			canyon.bind(mats)
+			_parts["canyon"] = canyon
+		else:
+			canyon.queue_free()
+			canyon = null
+
+	if _part_enabled("lawn") and quality != "cheap" and not _ground_dir.is_empty() and FileAccess.file_exists(_ground_dir.path_join("lawn.bin")) and FileAccess.file_exists(_ground_dir.path_join("plants.json")):
+		var pjson: Variant = JSON.parse_string(FileAccess.get_file_as_string(_ground_dir.path_join("plants.json")))
+		if pjson is Dictionary and pjson.get("town") is Dictionary and pjson.town.has("near"):
+			var at: Array = pjson.town.near
+			var lawn_tex := Paving.map(_ground_dir.path_join("lawn.bin"))
+			if lawn_tex != null:
+				var lawn_img := lawn_tex.get_image()
+				if not finish.lawns_path.is_empty() and FileAccess.file_exists(finish.lawns_path):
+					var mask_tex := Paving.map(finish.lawns_path)
+					if mask_tex != null: Lawn.clear_mask(lawn_img, mask_tex.get_image())
+				_clear_courts_on_lawn(lawn_img, at)
+				var grass_row: Dictionary = finish.how.ground.rows.get("grass", {"low": [0.17, 0.25, 0.08], "high": [0.38, 0.45, 0.17]})
+				var lawn_opts := {
+					"ground": float(town.plan.get("kerb", 0.125)) if town != null else 0.125,
+					"low": Finish.colour(grass_row.low),
+					"high": Finish.colour(grass_row.high),
+					"drift": Paving.drift_of(grass_row),
+					"radius": 9.0 if quality == "middle" else 12.0,
+					"lush": true,
+				}.merged(finish.drifting())
+				var turf_dir := _assets.path_join("plants/street")
+				if FileAccess.file_exists(turf_dir.path_join("turf.json")):
+					lawn_opts["turf"] = turf_dir
+				if finish.lawn.get_parent() == null:
+					finish.add_child(finish.lawn)
+				finish.lawn.setup(ImageTexture.create_from_image(lawn_img), Vector4(float(at[0]), float(at[1]), float(at[2]), float(at[3])), lawn_opts)
+				tufts = Tufts.new()
+				add_child(tufts)
+				if tufts.setup(finish.lawn.material):
+					for look in tufts.looks:
+						if finish.still: finish.still.bind(look)
+					_parts["lawn"] = tufts
+				else:
+					tufts.queue_free()
+					tufts = null
+
+	if _part_enabled("pits") and not _finish_dir.is_empty() and finish.book.get("maps") is Dictionary and finish.book.maps.has("town"):
+		pits = Pits.new()
+		add_child(pits)
+		if pits.setup(finish.grove, finish.paving, finish.book.maps.town, _finish_dir.path_join("lies.bin"), _finish_dir.path_join("land.bin"), finish.lawns_path) and pits.many > 0:
+			_parts["pits"] = pits
+		else:
+			pits.queue_free()
+			pits = null
+
+
+func _clear_courts_on_lawn(image: Image, town_rect: Array) -> void:
+	var set_path := _ground_dir.path_join("set.json") if not _ground_dir.is_empty() else ""
+	if set_path.is_empty() or not FileAccess.file_exists(set_path): return
+	var set_raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(set_path))
+	if not (set_raw is Dictionary) or not (set_raw.get("courts") is Array): return
+	var metres := Vector2(float(town_rect[2]), float(town_rect[3])) / Vector2(image.get_size())
+	var whole := Rect2i(Vector2i.ZERO, image.get_size())
+	var bare := Color(0, 0, 0, 1)
+	for row: Dictionary in set_raw.courts:
+		var middle := Vector2(float(row.at[0]), float(row.at[2]))
+		var half := Vector2(float(row.size[0]), float(row.size[1])) * 0.5 + metres * 0.5
+		var reach := Vector2.ONE * half.length()
+		var from := Vector2i((middle - reach - Vector2(float(town_rect[0]), float(town_rect[1]))) / metres)
+		var box := Rect2i(from, Vector2i(reach * 2.0 / metres) + Vector2i.ONE).intersection(whole)
+		for y in range(box.position.y, box.end.y):
+			for x in range(box.position.x, box.end.x):
+				var p := (Vector2(float(town_rect[0]), float(town_rect[1])) + (Vector2(x, y) + Vector2.ONE * 0.5) * metres - middle).rotated(float(row.turn)).abs()
+				if p.x < half.x and p.y < half.y: image.set_pixel(x, y, bare)
 
 
 func _mount_replacement(pname: String) -> void:
@@ -462,6 +789,12 @@ func step(dt: float, eye: Vector3) -> void:
 	if finish != null:
 		finish.follow(local_eye)
 		if wet != null: finish.weather(wet)
+	if tufts != null:
+		tufts.update(local_eye)
+	if skyline != null:
+		skyline.step(local_eye)
+	if mirror != null:
+		mirror.step(wet.amount if wet != null else 0.0)
 	_last_eye = eye
 
 
@@ -474,6 +807,12 @@ func fill(eye: Vector3) -> void:
 	if finish != null:
 		finish.fill(local_eye)
 		if wet != null: finish.weather(wet)
+	if tufts != null:
+		tufts.update(local_eye)
+	if skyline != null:
+		skyline.step(local_eye, true)
+	if mirror != null:
+		mirror.step(wet.amount if wet != null else 0.0, true)
 	_stages_done = _stages_total
 	_stage_label = "ready"
 	_last_eye = eye
@@ -491,9 +830,22 @@ func light(redraw_sky := false, force_hour := -1.0) -> void:
 			rig.update_light()
 			if redraw_sky:
 				rig.update_sky()
+		var night_share := smoothstep(0.03, -0.06, rig.sun_direction.y)
 		if finish != null and not finish.how.is_empty():
 			finish.light(rig, cur_hour)
 			finish.set_trading(cur_hour, rig)
+			finish.paving.set_lamplit(night_share)
+			if finish.lawn.is_inside_tree(): finish.lawn.set_lamplit(night_share)
+		if tufts != null:
+			tufts.set_lamplit(night_share)
+		if canyon != null:
+			canyon.light(rig)
+		if beach != null:
+			beach.set_shader_parameter("sun", rig.sun_direction)
+			if wet != null: beach.set_shader_parameter("wet", wet.amount)
+		if lakes != null:
+			var evening_wind := float(_surfaces.get("evening", {}).get("wind", 1.0)) if _surfaces.get("evening") is Dictionary else 1.0
+			lakes.light(rig, Vector3(0.34, 0.33, 0.30), Vector3(0.085, 0.06, 0.04), evening_wind)
 	_last_hour = cur_hour
 
 
@@ -582,6 +934,12 @@ func active_parts() -> PackedStringArray:
 ## Tear down every owned node, thread task and reference cleanly without leaks.
 func teardown() -> void:
 	Threads.settle()
+	if _relief_connected and RenderingServer.frame_post_draw.is_connected(_settle_relief):
+		RenderingServer.frame_post_draw.disconnect(_settle_relief)
+	_relief_connected = false
+	if skyline != null:
+		skyline.close()
+		skyline = null
 	_stood = false
 	_stage_label = "idle"
 	_stages_done = 0
@@ -612,9 +970,21 @@ func teardown() -> void:
 	town = null
 	finish = null
 	fallback_ground = null
+	lakes = null
+	mirror = null
+	canyon = null
+	relief = null
+	beach = null
+	tufts = null
+	pits = null
 	clock = null
 	camera = null
 	_parts.clear()
+	_surfaces.clear()
+	_ground_dir = ""
+	_finish_dir = ""
+	_town_dir = ""
+	_sward_tex = null
 	_views.clear()
 	_named_places.clear()
 	facts.clear()
