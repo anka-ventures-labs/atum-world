@@ -298,9 +298,15 @@ func refine(to: float) -> void:
 		_refined_saved = {
 			"level": level, "detail": detail, "share": share, "applied_share": _applied_share,
 			"goal": goal, "bound": bound, "hold": _hold, "hold_mean": _hold_mean,
-			"before": _before, "sure": _sure, "probing": _probing,
+			"before": _before, "sure": _sure, "probing": _probing, "probe_applied": _probe_applied,
+			"from_level": _from_level, "from_detail": _from_detail, "from_share": _from_share, "was": _was,
 			"spent": _spent, "seen": _seen, "wait": _wait,
 			"heat_time": _heat_time, "cool_mean": _cool_mean, "steady_time": _steady_time,
+			"rise": _rise, "rise_next": _rise_next, "raised": _raised, "hold_next": _hold_next,
+			"retry_60": _retry_60, "retry_60_next": _retry_60_next, "trying_60": _trying_60,
+			"retry_from_level": _retry_from_level, "retry_from_detail": _retry_from_detail, "retry_from_share": _retry_from_share,
+			"floor_slow": _floor_slow,
+			"pixels_idle": _pixels_idle, "plunge_mean": _plunge_mean, "plunge_share": _plunge_share,
 		}
 		level = 0
 		detail = 0
@@ -322,12 +328,31 @@ func refine(to: float) -> void:
 		_before = float(_refined_saved.before)
 		_sure = bool(_refined_saved.sure)
 		_probing = str(_refined_saved.probing)
+		_probe_applied = bool(_refined_saved.probe_applied)
+		_from_level = int(_refined_saved.from_level)
+		_from_detail = int(_refined_saved.from_detail)
+		_from_share = float(_refined_saved.from_share)
+		_was = float(_refined_saved.was)
 		_spent = float(_refined_saved.spent)
 		_seen = int(_refined_saved.seen)
 		_wait = float(_refined_saved.wait)
 		_heat_time = float(_refined_saved.heat_time)
 		_cool_mean = float(_refined_saved.cool_mean)
 		_steady_time = float(_refined_saved.steady_time)
+		_rise = float(_refined_saved.rise)
+		_rise_next = float(_refined_saved.rise_next)
+		_raised = bool(_refined_saved.raised)
+		_hold_next = float(_refined_saved.hold_next)
+		_retry_60 = float(_refined_saved.retry_60)
+		_retry_60_next = float(_refined_saved.retry_60_next)
+		_trying_60 = bool(_refined_saved.trying_60)
+		_retry_from_level = int(_refined_saved.retry_from_level)
+		_retry_from_detail = int(_refined_saved.retry_from_detail)
+		_retry_from_share = float(_refined_saved.retry_from_share)
+		_floor_slow = int(_refined_saved.floor_slow)
+		_pixels_idle = bool(_refined_saved.pixels_idle)
+		_plunge_mean = float(_refined_saved.plunge_mean)
+		_plunge_share = float(_refined_saved.plunge_share)
 		_refined_saved.clear()
 	apply_viewport()
 	_emit_scale(effective_viewport_scale())
