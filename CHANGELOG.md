@@ -1,5 +1,11 @@
 # Change log
 
+## A building's wall over its door keeps the eye out · 2 January 2027
+
+*Novino*'s `ground.overheads` is now in reach of a building from data: a row of `solids` with `"overhead": true` is drawn like any other, stops nobody who walks, and the eye behind them stays under it. `interior/rooms.gd`, tested in `tests/anka_rooms.gd` with a barn.
+
+Everything went into Atum World.
+
 ## Water behind houses draws no mirror · 2 January 2027
 
 Ocean Park, stood from its package, took 35 ms in a street on an M2 (1280×720, full quality). Leaving out one part at a time showed that 10 of them went into the mirror of a lake that the row of shops hides: the mirror asked whether water lies in the frustum, not whether it can be seen.

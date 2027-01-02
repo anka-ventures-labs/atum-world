@@ -37,6 +37,8 @@ var turns := {}
 var floors := []
 ## Solid collision boxes in world space (`"<id>:<name>" -> {at, size, rotation, kind, low?, high?}`).
 var blocks := {}
+## The solids marked `"overhead": true`, such as the wall over a door: walking/ground.gd `overheads`. Nobody who walks is stopped, and the eye behind them stays out.
+var overheads := {}
 ## Room polygons in world XZ for indoor checks and `audio/acoustics.gd`.
 var rooms := []
 ## Door records (`door_id -> Dictionary`).
@@ -158,6 +160,7 @@ func close() -> void:
 	turns.clear()
 	floors.clear()
 	blocks.clear()
+	overheads.clear()
 	rooms.clear()
 	doors.clear()
 	_merged_parts.clear()
@@ -205,6 +208,7 @@ func attach_to(ground) -> void:
 		if did != "" and doors.has(did) and bool(doors[did].open):
 			continue
 		ground.blocks[key] = blocks[key]
+	if "overheads" in ground: ground.overheads.merge(overheads, true)
 	if is_instance_valid(outside):
 		_attach_outside(ground)
 
@@ -219,6 +223,8 @@ func detach_from(ground) -> void:
 	ground.floors = ground.floors.filter(func(f): return not str(f.get("id", "")).begins_with(prefix))
 	for key in blocks:
 		ground.blocks.erase(key)
+	for key in overheads:
+		if "overheads" in ground: ground.overheads.erase(key)
 	if _ground == ground:
 		_ground = null
 
@@ -733,7 +739,7 @@ func _add_solid_spec(sid: String, b: Dictionary) -> void:
 	elif b.has("low") and b.has("high"):
 		entry["low"] = frame.origin.y + float(b.low)
 		entry["high"] = frame.origin.y + float(b.high)
-	blocks[key] = entry
+	(overheads if bool(b.get("overhead", false)) else blocks)[key] = entry
 
 
 func _add_door_spec(d: Dictionary, idx: int) -> void:

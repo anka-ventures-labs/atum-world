@@ -7,6 +7,8 @@ extends SceneTree
 const Rooms := preload("res://addons/anka_world/interior/rooms.gd")
 const Ground := preload("res://addons/anka_world/walking/ground.gd")
 const Walker := preload("res://addons/anka_world/walking/walker.gd")
+const Boom := preload("res://addons/anka_world/camera/boom.gd")
+const Sight := preload("res://addons/anka_world/camera/sight.gd")
 const StoryGame := preload("res://addons/anka_world/story/story_game.gd")
 
 var _failed := 0
@@ -219,6 +221,32 @@ func _test_mountain_inn() -> void:
 	inn.free()
 
 
+func _test_wall_over_a_door() -> void:
+	# The eye behind somebody does not go through the wall over the door, which stops nobody.
+	var inside := []
+	for told in [false, true]:
+		var spec := {"id": "barn", "at": [0, 0, 0], "floors": [{"min_x": -4.0, "max_x": 4.0, "min_z": -5.0, "max_z": 5.0, "y": 0.0, "ceiling": 2.7}],
+			"solids": [{"id": "left", "at": [-2.3, 1.0, 0], "size": [3.4, 2.0, 0.2]}, {"id": "right", "at": [2.3, 1.0, 0], "size": [3.4, 2.0, 0.2]}]}
+		if told: spec.solids.append({"id": "over", "at": [0, 2.4, 0], "size": [8, 0.6, 0.2], "overhead": true})
+		var barn := Rooms.new()
+		check(barn.open(spec), "the barn opens")
+		var ground := Ground.new()
+		barn.attach_to(ground)
+		check(ground.opens(Vector3(0, 0, 3), Vector3(0, 0, -3), 0.2, 0.2), "somebody goes through the barn's door")
+		check(ground.overheads.size() == int(told) and ground.blocks.size() == 2, "the wall over the door is told as such")
+		var boom := Boom.new()
+		var frames := 0
+		for i in 330:
+			var focus := Vector3(0, 1.18, 2.0 - i / 60.0)
+			var eye := boom.place(Sight.about(ground, focus, 4.0), focus, Vector3(0, sin(0.5), cos(0.5)), 2.6, Vector3.RIGHT, 0.2, 0.0 if i == 0 else 1.0 / 60.0)
+			if absf(eye.z) < 0.1 and eye.y > 2.1: frames += 1
+		inside.append(frames)
+		barn.detach_from(ground)
+		check(ground.overheads.is_empty() and ground.blocks.is_empty(), "the barn takes its walls along")
+		barn.free()
+	check(inside[0] > 0 and inside[1] == 0, "the eye goes through the wall over a door in %d frames, and with it told in %d" % inside)
+
+
 func _test_ferry_quay_and_story() -> void:
 	# Standalone Ferry Quay checks (locked door, negative open checks).
 	var bad := Rooms.new()
@@ -380,6 +408,7 @@ static func _remove_dir(path: String) -> void:
 
 func _run() -> void:
 	_test_mountain_inn()
+	_test_wall_over_a_door()
 	await _test_ferry_quay_and_story()
 	if _failed == 0:
 		print("ANKA ROOMS OK, %d checks" % _checks)
