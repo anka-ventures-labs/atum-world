@@ -127,7 +127,7 @@ with a table, and `touch.faults(true)` which words do not fit on their button in
 - **Settings**: size, how much shows through, left-handed, a stick that stays in place, and Move buttons, on the page of the controls and only where there is a touch screen.
 - **Arranging.** `touch.layout` says where the player has put a slot and how large it is: `{"main": {"x": 0.9, "y": 0.8, "size": 1.2}, "move": {"x": 0.2, "y": 0.75}}`. A slot is a place and its number
   (`main`, `near.1`, `top.0`, `move` for the stick), so a slot stays where it was put in every state. `x` is a share of the width from the side of the stick, so that a left hand gets it mirrored, `y`
-  a share of the height, of what the notch leaves. `size` is 0.75 to 1.4 and never brings a button under 44 points. What the player moved is placed first, the rest where it always stands, and
+  a share of the height, of what the notch leaves. `size` is 0.75 to 1.4 and never brings a button under 44 points or under what its word needs. What the player moved is placed first, the rest where it always stands, and
   anything that would lie outside or over another moves to the nearest free place. The stick then waits at its place. `touch.arrange(done)` opens `touch_arrange.gd` over the screen on top: drag
   with a finger or the mouse, or choose with the keys or a gamepad, press to pick up, move with the arrows or the cross, press again. Minus and plus, the wheel or the shoulders make it smaller or
   larger, Reset goes back to the first arrangement, and Done, Escape and B keep it. `Settings.standard({"touch": touch})` has the button for it and the row `touch_layout` that saves it, as plain
@@ -226,7 +226,9 @@ menu.pages.settings = {"screen": settings_page}
   the page follows the focus. Page Up, Page Down and the right stick move long text.
 - **Shape.** `low()` is a phone that lies (less than 540 points high and wider than high): things stand beside each other. `narrow()` has fewer than 600 points across, as a phone that stands:
   tools become icons, the names of the settings pages a row above them. `tight()` has fewer than 360: plates and buttons keep half of the room inside them (`Look.theme(unit, true)`), and the
-  hints of keys are left out, so that words keep theirs. No layout breaks a word into letters, down to a window of 195 by 422 points.
+  hints of keys are left out, so that words keep theirs. `cramped()` is also true when large letters leave a phone fewer than 360 points for
+  words: pictures in lists go, and Reset this page is its sign alone. `whole_words(title, width)` makes a title smaller until its longest word fits. No layout breaks a word into letters, down to a
+  window of 195 by 422 points.
 - **Notch.** Android and iOS are asked, and in a browser `tools/play/web/shell.html` is. `Screen.insets = Vector4(left, top, right, bottom)` in pixels answers for anything else, set again with `Screen.refresh_all()` when the window changes, and `Screen.density` says how many pixels a point has where the system does not know.
 - **Motion.** A short fade when something opens, and none with `Look.calm`. The bar of a time limit still moves.
 - **A key too many.** A question, a card and a paper take no answer in their first 0.3 s (`guard`), so that the key that ended a line does not choose.

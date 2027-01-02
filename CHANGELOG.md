@@ -1,5 +1,20 @@
 # Change log
 
+## A story on a phone, on a sharp screen and in a small window · 2 January 2027
+
+A story game on a Mac with a Retina screen showed its tips, clock and subtitles at half size, a talk without anybody in an upright picture, and a paper wider than the window. Linux says that its screen has one pixel a point, so no test had seen it.
+
+- `interface/screen.gd`: `Screen.point()` is the one answer to how many pixels a point has, and `Screen.density` sets it for a test or a capture. `legend.gd`, `lesson_card.gd`, `marks.gd`, the clock, the notices and the subtitles take it too. The paper was too wide because its tools stood in one row. Upright they break into rows, and the settings have their pages above them.
+- A window down to 195 by 422 points has a layout of its own: less room around words, letters of 11 points or more, buttons of 44, and no word broken into letters.
+- `staging/cinema.gd`: a talk in a picture narrower than 1.3 to 1 is framed again, further back or with the speaker alone. `camera/view.gd` takes the shape of the picture and stands less to the side of somebody who walks.
+- `story/screens.gd`: buttons, clock, strip, tip, keys, notice and marks are laid out in one order, each clear of those before it and of a notch. The clock and the notices have a plate. Lines of a subtitle are about equally long.
+- `interface/touch.gd` and `touch_arrange.gd`: the player moves the buttons and makes them larger or smaller, by finger, mouse, keys or gamepad, with either hand. The settings keep it, and Reset goes back.
+- Repaired on the way: the settings leaked a container each time they were drawn, and their row of pages did not scroll to the open one.
+- `tests/anka_screens.gd`, `anka_journal.gd`, `anka_story_host.gd`, `anka_scenes.gd`, `anka_touch.gd` and `anka_camera.gd` measure six shapes of window at one, two and three pixels a point. 17 faults put in by hand are caught. The starter was drawn and looked at in seven windows.
+- Not judged: a real phone, a real gamepad and a real Retina screen. A touch on glass was sent as an event, and all pictures come from Lavapipe.
+
+Everything went into Atum World. `starter/story` keeps only its words and its capture, which takes `--scale`, `--notch`, `--pad`, `--lang` and `--only`.
+
 ## Thin heels, and a tray on both hands · 2 January 2027
 
 Compared the shared person again with *Novino* after its release seven (`8d5a8945`, `game/place/feet.gd`, `gestures.gd`, `actor.gd`). Three things had changed. The height of a table was here already as `table_at`.
