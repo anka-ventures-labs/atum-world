@@ -1,5 +1,14 @@
 # Change log
 
+## Seamless road-to-road and road-to-town corridor handoff (`onward/corridor.gd`) · 2 January 2027
+
+Extracted Wanderlust's corridor graph and scene-crossing coordinator (`game/story/through.gd` and handoff sections of `game/story.gd`) into `addons/anka_world/onward/corridor.gd` so connected roads and towns pre-stage ahead of time and hand over the car without a black frame.
+
+- `addons/anka_world/onward/corridor.gd`: reads `connections.json` and optional `registration.json` (`ends`, `marks`, `detailed_marks`, `requires`/`unless`, `depart`); pre-stages upcoming scenes synchronously or incrementally (`stage_scene` + `poll_stage`) while the current scene stays rendered; cancels and releases unused staged scenes if the driver turns back; swaps atomically via `commit_scene` preserving capped speed, pose and autopilot (`handoff_pose`, `apply_ride_handoff`) and retires the old scene only after the new one is live; cools down safely on failed/unavailable targets without blanking.
+- `tests/anka_corridor.gd` (wired into `tests/run.sh`): 24 checks across a mountain valley road <-> tunnel town (left-hand, JSON files, async pre-staging, turn-back cancellation, zero-black-frame atomic swap) and a ferry quay <-> coastal road (right-hand, failed-target cooldown, lane-snapped handoff, bidirectional return); seen failing on a hand-injected turn-back cancellation fault.
+
+Everything went into Atum World.
+
 ## Roadside stop register, aprons, bays and ways in/out (`streets/wayside.gd`) · 2 January 2027
 
 Added a shared data-driven register of roadside stops (fuel, chargers, viewpoints, cafes, restrooms, lodging) with apron/bay construction and entry/exit/walkway planning, replacing the reusable parts of Wanderlust's `game/journey.gd` stop selection, `through.gd` apron posts and `game/story/wayside.gd` while keeping prices and energy rules in the game.
