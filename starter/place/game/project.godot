@@ -2,6 +2,9 @@ config_version=5
 [application]
 config/name="__NAME__"
 run/main_scene="res://main.tscn"
+; No picture of Godot's while the game starts. One of your own: boot_splash/image, without show_image.
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.047, 0.11, 0.173, 1)
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720

@@ -1,5 +1,15 @@
 # Change log
 
+## No picture of Godot's while a game starts · 2 January 2027
+
+Asked for by the owner for all games. What Godot's licence asks for, its text, stays in `NOTICES.txt`.
+
+- Both starters and *Salt Watch* set `boot_splash/show_image=false` and a dark ground. A game with a picture of its own sets `boot_splash/image`.
+- `tools/play/package_mac.py` refuses to build or check a game that would start with Godot's picture, and notes when a game has no icon of its own. `tests/place.py` holds it to that.
+- Looked at on an M2: the window of a small project while it starts, with Godot's picture before and plain dark after. Not looked at in a browser.
+
+Everything went into Atum World.
+
 ## A finish whose lines to walk along lie beside it · 2 January 2027
 
 Found by mounting Ocean Park in a game fresh from the starter. The package keeps its own `paths.json` beside the finish, and `finish.life()` ended in a script error.

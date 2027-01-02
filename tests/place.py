@@ -122,7 +122,8 @@ def make_godot_project(proj_dir, name="place-test"):
         'config_version=5\n\n'
         '[application]\n'
         f'config/name="{name}"\n'
-        'run/main_scene="res://main.tscn"\n\n'
+        'run/main_scene="res://main.tscn"\n'
+        'boot_splash/show_image=false\n\n'
         '[display]\n'
         'window/size/viewport_width=640\n'
         'window/size/viewport_height=360\n'
@@ -622,6 +623,21 @@ def main():
         notice_text = package_mac.notices(game1 / "game")
         assert "Salt Bay Credits" in notice_text and "Chalk Ridge Credits" in notice_text and "Game credits." in notice_text
         run(sys.executable, ROOT / "tools/play/package_mac.py", game1 / "game", "--check", "Web")
+        # Nobody sees Godot's own picture while a game starts.
+        settings = game1 / "game/project.godot"
+        mine = settings.read_text()
+        line = "boot_splash/show_image=false\n"
+        assert line in mine and package_mac.borrowed(game1 / "game") == (False, True)
+        for text, splash in ((mine.replace(line, ""), True), (mine.replace(line, 'boot_splash/image="res://own.png"\n'), False),
+                             (mine.replace(line, "") + "\n[other]\n" + line, True), (mine.replace(line, 'boot_splash/image=""\n'), True)):
+            settings.write_text(text)
+            assert package_mac.borrowed(game1 / "game")[0] == splash, text
+        settings.write_text(mine.replace(line, ""))
+        said = subprocess.run([sys.executable, ROOT / "tools/play/package_mac.py", game1 / "game", "--check", "Web"], capture_output=True, text=True)
+        assert said.returncode and "boot_splash/show_image=false" in said.stderr, said
+        settings.write_text(mine.replace(line, line + 'config/icon="res://own.svg"\n'))
+        assert package_mac.borrowed(game1 / "game") == (False, False)
+        settings.write_text(mine)
         print("PASS Mac and Web preset left_out checks and combined notices")
 
         # Remove verify_place.gd before export checks? No, .gd is packed cleanly.

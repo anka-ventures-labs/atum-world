@@ -1,6 +1,7 @@
 config_version=5
 [application]
 config/name="Atum World Lab"
+boot_splash/show_image=false
 
 [shader_globals]
 anka_cloud_clock={"type": "float", "value": 0.0}
