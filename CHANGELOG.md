@@ -1,5 +1,11 @@
 # Change log
 
+## The list of single files on a Mac · 2 January 2027
+
+`tools/play/files.py` took the class `Piece` for a file `Piece.py` on a Mac, whose disk does not tell capital letters apart, and refused a correct list. It compares names exactly now. Seen failing on a Mac before, and passing there and in `tests/play_tools.py` after.
+
+Everything went into Atum World.
+
 ## Far vehicles one by one in the picture that paint mirrors · 2 January 2027
 
 Found by *Novino* on its ride (`feat/living-town-7`, 22cdcff): every new picture for paint cost 18 to 24 ms more than the frame before. Godot 4.7 draws all six sides of such a picture in one frame, and a batch of far vehicles had a box as large as the world, so each side drew all of them.

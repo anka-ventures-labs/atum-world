@@ -9,6 +9,7 @@
 Follows real GDScript `preload`/`load`/`extends`, shader `#include`, and Python `import`/`from ... import`
 (via `ast`), plus `matter.gd` -> `matter.json` and similar sibling data files when directly named.
 """
+import os
 import argparse
 import ast
 import glob
@@ -24,6 +25,11 @@ SHADER_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*(?:.|\n)*?\*/')
 BACKTICK_RE = re.compile(r"`([^`]+)`")
 
 
+def there(path: Path) -> bool:
+    """A file of exactly that name. A Mac also finds `Piece.py` where `piece.py` lies."""
+    return path.is_file() and path.name in os.listdir(path.parent)
+
+
 def _resolve_godot_ref(path: Path, ref: str, root: Path) -> Path | None:
     if ref.startswith("/") or "%" in ref or ref in GODOT_EXTS:
         return None
@@ -31,7 +37,7 @@ def _resolve_godot_ref(path: Path, ref: str, root: Path) -> Path | None:
         target = (root / ref[6:]).resolve()
     else:
         target = (path.parent / ref).resolve()
-    if target.is_file() and root in target.parents:
+    if there(target) and root in target.parents:
         return target
     return None
 
@@ -83,21 +89,21 @@ def direct_deps(path: Path, root: Path = ROOT) -> tuple[set[Path], list[str]]:
             if not mod_parts or mod_parts[0] != "tools":
                 return
             base = root.joinpath(*mod_parts)
-            if base.with_suffix(".py").is_file():
+            if there(base.with_suffix(".py")):
                 target = base.with_suffix(".py").resolve()
                 if target != path:
                     deps.add(target)
                 return
             if base.is_dir():
                 init_py = (base / "__init__.py").resolve()
-                if init_py.is_file() and init_py != path:
+                if there(init_py) and init_py != path:
                     deps.add(init_py)
                 for name in imported_names or ():
                     sub_py = (base / f"{name}.py").resolve()
                     sub_init = (base / name / "__init__.py").resolve()
-                    if sub_py.is_file() and sub_py != path:
+                    if there(sub_py) and sub_py != path:
                         deps.add(sub_py)
-                    elif sub_init.is_file() and sub_init != path:
+                    elif there(sub_init) and sub_init != path:
                         deps.add(sub_init)
 
         for node in ast.walk(tree):
@@ -145,9 +151,9 @@ def expand_spec(token: str, root: Path = ROOT) -> list[Path]:
     """Expand a single path or glob token relative to `root`."""
     if "*" in token or "?" in token:
         hits = sorted(Path(p).resolve() for p in glob.glob(str(root / token), recursive=True))
-        return [p for p in hits if p.is_file() and "__pycache__" not in p.parts]
+        return [p for p in hits if there(p) and "__pycache__" not in p.parts]
     p = (root / token).resolve()
-    return [p] if p.is_file() else []
+    return [p] if there(p) else []
 
 
 def parse_bundles(doc_path: Path, root: Path = ROOT) -> list[tuple[str, list[str], list[Path], list[str]]]:
@@ -196,7 +202,7 @@ def check_set(paths: list[Path], root: Path = ROOT) -> list[str]:
     have = {p.resolve() for p in paths}
     issues: list[str] = []
     for p in sorted(have):
-        if not p.is_file():
+        if not there(p):
             issues.append(f"missing file: {p}")
             continue
         deps, broken = direct_deps(p, root)
