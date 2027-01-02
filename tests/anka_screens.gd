@@ -1113,7 +1113,8 @@ func whole(one: Control, what: String, quick := false) -> float:
 		if not node.is_visible_in_tree() or not (node is BaseButton or node is HSlider) or node.focus_mode == Control.FOCUS_NONE: continue
 		var its_roll := _roll_of(node, one)
 		var shown: Rect2 = node.get_global_rect().intersection(its_roll.get_global_rect()) if its_roll else node.get_global_rect()
-		if not shown.has_area(): continue
+		# What a list leaves of a button at its edge can be thinner than a pixel.
+		if not shown.grow(-1.0).has_area(): continue
 		for other in pressed: check(not other[1].grow(-1.0).intersects(shown.grow(-1.0)), "%s: %s lies over %s" % [what, node.get_meta("id", "?"), other[0]])
 		pressed.append([node.get_meta("id", "?"), shown])
 	for node in one.find_children("*", "Control", true, false):

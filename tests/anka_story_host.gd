@@ -1101,6 +1101,8 @@ const SHAPES := {
 }
 var shape_faults := {}
 var skipped_handovers := 0
+var bars_seen := 0
+var marks_seen := 0
 
 
 # At six shapes of window, each with one, two and three pixels a point, in French and in long German, with fingers and with keys: what the story shows over the game stays inside what the notch
@@ -1129,6 +1131,7 @@ func _test_every_shape(data_dir: String, saves_path: String) -> void:
 					Screen.refresh_all()
 					await _shape_once(scene, "%s ×%d %s, letters %.1f" % [name, int(density), lang, letters])
 			Look.text_scale = 1.0
+	check(not named.is_empty() or bars_seen > 0 and marks_seen > 0, "bars of a film and marks were seen: %d, %d" % [bars_seen, marks_seen])
 	for what in shape_faults: push_error("STORY HOST TEST FAIL: %s (%d times)" % [what, shape_faults[what]])
 	check(shape_faults.is_empty(), "every shape: %d kinds of fault" % shape_faults.size())
 	print("  every shape: %d windows, %d kinds of fault, %d pictures of a talk not judged while the camera was handed over" % [tried, shape_faults.size(), skipped_handovers])
@@ -1211,6 +1214,9 @@ func _shape_once(scene: RoverStory, what: String) -> void:
 		_hud_fine(scene, what + ", talk with keys", unit, safe)
 		for box in scene.ui.laid_out().filter(func(one): return one[0] == "subtitle"):
 			_fault(not scene.hint.visible or not box[1].intersects(Rect2(scene.hint.position, scene.hint.size)), "a subtitle lies over the keys", "%s: %s %s" % [what, box[1], scene.hint.position])
+			var bar: Rect2 = scene.cinema.lower_bar()
+			bars_seen += 1 if bar.has_area() else 0
+			_fault(not box[1].intersects(bar), "a subtitle lies on the bar below the picture", "%s: %s %s" % [what, box[1], bar])
 		if read >= 3: break
 		scene.cinema._hurry_wait = 0.0
 		scene.cinema.hurry()
@@ -1242,6 +1248,10 @@ func _shape_once(scene: RoverStory, what: String) -> void:
 
 
 func _hud_fine(scene: RoverStory, what: String, unit: float, safe: Rect2) -> void:
+	if scene.marks.is_visible_in_tree():
+		for mark in scene.marks.marks:
+			marks_seen += 1
+			_fault(safe.grow(1.0).encloses(scene.marks.plate_of(mark)), "a mark lies outside what the notch leaves", "%s: %s %s" % [what, mark.label, scene.marks.plate_of(mark)])
 	var all: Array = scene.ui.laid_out()
 	for i in all.size():
 		var a: Array = all[i]

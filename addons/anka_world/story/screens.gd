@@ -289,7 +289,11 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 			hint.show_rows([[[keys.cap("hurry"), say("hud.hurry")], [keys.cap("skip"), skip_word]]])
 			_fit_width(hint, letters, safe.size.x)
 			hint.position = _beside(Rect2(Vector2((room.x - hint.size.x) * 0.5, safe.end.y - hint.size.y), hint.size), taken, safe, gap)
-		_sync_subtitle(str(ctx.get("speaker", "")), str(ctx.get("words", "")), room, [_rect_of(hint)] if hint.visible else [])
+		# Whole on the picture, and not half on the bar below it.
+		var more := [_rect_of(hint)] if hint.visible else []
+		var bar: Rect2 = ctx.get("lower_bar", Rect2())
+		if bar.has_area(): more.append(bar)
+		_sync_subtitle(str(ctx.get("speaker", "")), str(ctx.get("words", "")), room, more)
 		_place_notice(taken, safe, room, gap)
 		return
 	clear_subtitle()

@@ -888,6 +888,7 @@ func _sync_hud(dt: float) -> void:
 		"seated": player_seated(),
 		"speaker": cinema.speaker,
 		"words": cinema.words,
+		"lower_bar": cinema.lower_bar(),
 		"asks_skip": cinema.asks(),
 		"lesson": line.current_lesson(),
 		"can_wait": can_wait,

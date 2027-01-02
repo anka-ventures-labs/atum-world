@@ -4,6 +4,9 @@ extends Control
 ## Each mark is {at: Vector3, label: String, key: String, near: float}.
 ## A far mark is a dot. It opens into a key and a name at `near` = 1.
 
+## How small the letters of a mark may get where its name is wider than the room: 11 points of 14.
+const SMALLEST_FIT := 0.79
+
 var marks: Array = []
 var font: Font
 var text_size := 14
@@ -63,6 +66,14 @@ func show_marks(camera: Camera3D, next: Array) -> void:
 	if edges or not taken.is_empty():
 		var room := inside if inside.has_area() else get_viewport_rect().grow(-8.0)
 		for i in marks.size():
+			# A name wider than the room gets smaller letters, and then loses its end.
+			var wide := plate_of(marks[i]).size.x
+			if wide > room.size.x:
+				marks[i].fit = maxf(SMALLEST_FIT, room.size.x / wide * 0.98)
+				var whole: String = marks[i].label
+				for n in range(whole.length() - 1, 0, -1):
+					if plate_of(marks[i]).size.x <= room.size.x: break
+					marks[i].label = whole.left(n).strip_edges() + "…"
 			var plate_at := plate_of(marks[i])
 			var others := taken + marks.slice(0, i).map(plate_of)
 			var moved := beside(plate_at, others, room)
@@ -74,21 +85,22 @@ func _face() -> Font:
 	return font if font else ThemeDB.fallback_font
 
 
-## Letters in pixels.
-func letters() -> int: return maxi(1, roundi(text_size * unit))
+## Letters in pixels. `fit` is below 1 for a mark that would be wider than its room.
+func letters(fit := 1.0) -> int: return maxi(1, roundi(text_size * unit * fit))
 
 
-func _cap_wide(key: String, tall: float) -> float:
-	var key_wide := _face().get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, letters()).x
-	return maxf(tall, key_wide + 12.0 * unit)
+func _cap_wide(key: String, tall: float, fit := 1.0) -> float:
+	var key_wide := _face().get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, letters(fit)).x
+	return maxf(tall, key_wide + 12.0 * unit * fit)
 
 
 ## The plate that _draw() makes for a mark.
 func plate_of(mark: Dictionary) -> Rect2:
 	if mark.near < 1.0: return Rect2(mark.p - Vector2(7, 7) * unit, Vector2(14, 14) * unit)
-	var tall := text_size * 1.7 * unit
-	var cap_w := _cap_wide(mark.key, tall)
-	return Rect2(mark.p - Vector2(tall, tall) * 0.5, Vector2(cap_w + 21.0 * unit + _face().get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, letters()).x, tall))
+	var fit: float = mark.get("fit", 1.0)
+	var tall := text_size * 1.7 * unit * fit
+	var cap_w := _cap_wide(mark.key, tall, fit)
+	return Rect2(mark.p - Vector2(tall, tall) * 0.5, Vector2(cap_w + 21.0 * unit * fit + _face().get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, letters(fit)).x, tall))
 
 
 ## The place nearest to where `one` is at which it touches none of `others` and is inside of `room`.
@@ -115,9 +127,10 @@ static func beside(one: Rect2, others: Array, room: Rect2) -> Vector2:
 
 func _draw() -> void:
 	var face := _face()
-	var s := unit
-	var points := letters()
 	for mark in marks:
+		var fit: float = mark.get("fit", 1.0)
+		var s := unit * fit
+		var points := letters(fit)
 		var near: float = clampf(mark.near, 0.0, 1.0)
 		var p: Vector2 = mark.p
 		if near < 1.0:
@@ -126,7 +139,7 @@ func _draw() -> void:
 			draw_circle(p, 3.0 * s, Color(ink, 0.9 * fade), true, -1.0, true)
 			continue
 		var tall := text_size * 1.7 * s
-		var cap_w := _cap_wide(mark.key, tall)
+		var cap_w := _cap_wide(mark.key, tall, fit)
 		var name_wide := face.get_string_size(mark.label, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
 		var wide := cap_w + 9.0 * s + name_wide + 12.0 * s
 		var box := StyleBoxFlat.new()

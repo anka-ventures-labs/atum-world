@@ -443,6 +443,11 @@ func _picture() -> void:
 	if rig: rig.aim(camera, look, _shot.get("lamp", 1.0))
 
 
+## The part of the window under the lower bar, in pixels. Empty while there are no bars.
+func lower_bar() -> Rect2:
+	return _bars[1].get_global_rect() if _bars.size() > 1 and _bars[1].visible else Rect2()
+
+
 ## Width over height of the picture that the camera fills.
 func aspect() -> float:
 	if not camera or not camera.is_inside_tree(): return 16.0 / 9.0

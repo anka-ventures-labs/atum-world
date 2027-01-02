@@ -60,7 +60,7 @@ Each picture it is laid out again, in this order: the buttons of the fingers for
 (`story_card.gd` `keep_clear`); the tip under the buttons, at the right of a wide window and in the middle of a narrow one, and not while the strip is there; the keys at the bottom; the notice near
 a fifth from the top; the marks around all of that. Each goes to the nearest place that is inside what the notch and the bar of the system leave (`safe_area(room)`, 12 points in) and touches
 nothing before it. Where a very small window has no room for a notice beside the strip, the notice waits and its time with it, and a tip makes way for a notice. The keys break into rows of one
-where they are wider than the window. Subtitles stand at the bottom, above the buttons of the fingers or between them where that leaves a line of 360 points (`subtitle_area(room)`), in a box as wide as their
+where they are wider than the window. Subtitles stand at the bottom of the picture, above the bar of a film if there is one, and above the buttons of the fingers or between them where that leaves a line of 360 points (`subtitle_area(room)`), in a box as wide as their
 words. `laid_out()` gives all of it as `[name, Rect2, can be pressed]`, for a check.
 
 `starter/story` draws itself with `-- --capture FOLDER [--touch | --pad] [--scale 2] [--lang vi] [--notch 47,0,47,21] [--only 07,12]`, which shows a window of another density, hand or notch on any machine.

@@ -1,5 +1,15 @@
 # Change log
 
+## Subtitles above the bar, and long names of marks · 2 January 2027
+
+Seen in pictures of the sample story drawn on an M2, as an upright and a lying phone, a 195 by 422 window and a desktop, after the phone layout was merged.
+
+- Subtitles of a wide picture stood half on the picture and half on the black bar. They stand on the picture now: `cinema.lower_bar()` says where the bar begins.
+- A mark whose name is wider than the window ran out of it. It gets smaller letters, down to 11 points, and then loses its end (`interface/marks.gd`).
+- `tests/anka_screens.gd` logged an error for a button of which a list shows less than two pixels, and `tests/run.sh` refuses errors. `tests/anka_story_host.gd` and `anka_story_shell.gd` check the other two, and failed on the old code.
+
+Everything went into Atum World.
+
 ## Opt-in city evening light, canyon shade, halos, beams, spray, lawns, far crowns, living guests and 60 m night face lights · 2 January 2027
 
 Backlog rows 20 and 18a plus *Novino* `feat/living-town-7` (`445a1a4`): moved city evening light grading and air, narrow-street canyon shade and opposite-wall bounce, lamp haze halos and wet-pool culling, vehicle headlight beams, wet-road tyre spray, lawns/tufts/packed RG8 sward/foliage and volumetric `round_crowns` far tree panes, data-driven living shop guests, calm-near wall light strips, and 60 m warm-key/cool-rim street face lighting into opt-in settings and modules of `addons/anka_world/`, all off or unchanged by default.
