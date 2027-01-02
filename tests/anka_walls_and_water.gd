@@ -254,6 +254,7 @@ func _check_part_b(place_dir: String, label: String) -> void:
 			if street_img.get_pixel(x, 0).a > 0.0:
 				found_street += 1
 	check(found_street > 0, "%s: skyline found no street lamps" % label)
+	_check_parts(place_dir, heads, rect, skyline, label)
 	lakes.bind_skyline(skyline)
 	paving.street_lamps(skyline.over_streets, Vector3(1.0, 0.85, 0.65), 1.0)
 	paving.car_lamps([Vector4(5.0, 0.7, 6.0, 8.0)], [Vector3(1.0, 0.9, 0.8)])
@@ -362,6 +363,137 @@ func _check_no_place_names() -> void:
 				check(not text.contains(word), "%s%s contains forbidden place/game word '%s'" % [folder, file, word])
 
 
+# Where there are no worker threads, as in a browser, the same rings come a part in each frame. Their sum is what a thread reckons at once.
+func _check_parts(place_dir: String, heads: PackedVector3Array, rect: Array, whole: Skyline, label: String) -> void:
+	var slow := Skyline.new()
+	slow.parts = 8
+	slow.open(place_dir.path_join("town/buildings.json"))
+	slow.hang(heads, place_dir.path_join("lies.bin"), rect)
+	slow.streets = true
+	var eye := Vector3(0.0, 2.0, 14.0)
+	slow.step(eye, true)
+	check(_same_rings(slow, whole), "%s: a skyline in parts should be that of a thread" % label)
+	# The eye goes on, and the work is done over several frames.
+	var there := eye + Vector3(12.0, 0.0, 3.0)
+	slow.step(there)
+	check(slow.rim() == whole.rim(), "%s: one frame should not do all of it" % label)
+	# A new lamp pass must wait for the roof slices that decide which heads it can see.
+	check(slow.lamps_image() != null and slow.lamps_image().get_data() == whole.lamps_image().get_data(), "partial lamp table published")
+	for i in 23: slow.step(there)
+	var other := Skyline.new()
+	other.parts = 1
+	other.open(place_dir.path_join("town/buildings.json"))
+	other.hang(heads, place_dir.path_join("lies.bin"), rect)
+	other.streets = true
+	other.step(there, true)
+	check(_same_rings(slow, other), "%s: frame by frame it should come to the same" % label)
+	check(other.rim() != whole.rim(), "%s: the eye did not move far enough to prove anything" % label)
+	var simple := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	check(slow.picture.get_format() == (Image.FORMAT_RGH if simple else Image.FORMAT_RGF), "%s: a browser cannot blend 32 bits" % label)
+	slow.close()
+	other.close()
+
+
+func _same_rings(a: Skyline, b: Skyline) -> bool:
+	if not a.lamps_image() or not b.lamps_image() or not a.streets_image() or not b.streets_image(): return false
+	return a.rim() == b.rim() and a.lamps_image().get_data() == b.lamps_image().get_data() and a.streets_image().get_data() == b.streets_image().get_data()
+
+
+func _check_drop(path: String) -> void:
+	for loading in [true, false]:
+		var ring := Skyline.new()
+		ring.parts = 1
+		ring.streets = true
+		ring.open([])
+		ring.hang(PackedVector3Array([Vector3(3, 4, 2)]), path, [-100, -100, 200, 200])
+		if not loading:
+			ring.step(Vector3.ZERO, true)
+			ring.step(Vector3(20, 2, 0))
+		var ref: WeakRef = weakref(ring)
+		ring = null
+		check(ref.get_ref() == null, "worker retained its skyline (loading %s)" % loading)
+		if ref.get_ref(): ref.get_ref().close()
+
+
+func _check_rebuild() -> void:
+	var water := Image.create(16, 16, false, Image.FORMAT_R8)
+	water.fill(Color8(9, 0, 0))
+	var frame := [-100, -100, 200, 200]
+	var eye := Vector3(0, 2, 0)
+	var heads := PackedVector3Array()
+	for i in 24:
+		heads.append(Vector3(8 + i, 4, -0.1))
+	for count in [1, 8]:
+		var ring := Skyline.new()
+		ring.parts = count
+		ring.open([])
+		ring.hang(heads, water, frame)
+		ring.step(eye, true)
+		check(ring.streets_image() == null, "street table allocated while disabled")
+		ring.streets = true
+		ring.step(eye, true)
+		check(ring.streets_image() != null and ring.streets_image().get_pixel(ring.street_bins - 1, 0).r == 8, "stationary eye missed street lamps")
+		ring.step(eye + Vector3(3, 0, 0))
+		ring.streets = false
+		ring.hang(PackedVector3Array(), water, frame)
+		for i in 20: ring.step(eye)
+		check(ring.lamps_image() == null and ring.streets_image() == null, "old lamps survived replacement")
+		ring.close()
+
+	var slow := Skyline.new()
+	slow.parts = 8
+	slow.lamp_bins = 11
+	slow.street_bins = 5
+	slow.streets = true
+	slow.open([])
+	slow.hang(heads, water, frame)
+	slow.step(eye, true)
+	check(slow.lamps_image() != null and slow.lamps_image().get_pixel(10, 0).r == 8 and slow.streets_image().get_pixel(4, 0).r == 8, "last bins lost with uneven or small tables")
+	var front := [{"top": 12, "fronts": []}]
+	for i in 8: front[0].fronts.append([5, -4, 5, 4])
+	slow.open(front)
+	var far := PackedVector3Array()
+	for i in 24: far.append(Vector3(30 + i, 4, -0.1))
+	slow.hang(far, water, frame)
+	slow.step(Vector3(12, 2, 0), true)
+	check(slow.lamps_image().get_pixel(10, 0).a > 0, "test needs a lamp in view")
+	for i in 24: slow.step(eye)
+	check(slow.lamps_image().get_pixel(10, 0).a == 0, "lamps used the previous roof ring after crossing a wall")
+	slow.open([])
+	slow.hang(heads, water, frame)
+	slow.step(eye, true)
+	slow.step(eye + Vector3(3, 0, 0))
+	slow.lamp_power = 0.0
+	for i in 18: slow.step(eye + Vector3(3, 0, 0))
+	check(slow.lamps_image().get_pixel(10, 0).a == 0.0, "lamp power changed partway through a table")
+	slow.trees = Vector2(0.5, 40.0)
+	slow.step(eye + Vector3(3, 0, 0), true)
+	check(slow.rim()[0] == 0.5, "stationary roof settings were ignored")
+	slow.trees = Vector2(0.012, 500)
+	var bound := slow.picture
+	slow.round_size = 33
+	slow.lamp_bins = 17
+	slow.street_bins = 9
+	check(slow.picture.get_width() == 33 and slow.lamps.get_width() == 17 and slow.over_streets.get_width() == 9, "resizing left mismatched textures")
+	var block := [{"top": 10, "fronts": [[0, -5, 2, -5], [2, -5, 2, -3], [2, -3, 0, -3]]}]
+	slow.open(block)
+	check(bound == slow.picture, "reopening stranded bound materials on an old skyline")
+	slow.step(eye)
+	slow.parts = 1
+	slow.step(eye, true)
+	check(not slow.rim().is_empty() and not slow.open_to(Vector3(1, 0.1, -4)), "switching to a worker lost an unfinished roof")
+	slow.parts = 8
+	slow.open(block)
+	slow.step(eye)
+	slow.close()
+	slow.step(eye, true)
+	check(not slow.rim().is_empty(), "closing lost the next stationary update")
+	slow.open([])
+	slow.step(eye, true)
+	check(slow.open_to(Vector3(1, 0.1, -4)), "new empty town retained a previous roof")
+	slow.close()
+
+
 func _initialize() -> void:
 	await process_frame
 	var args := OS.get_cmdline_user_args()
@@ -369,6 +501,8 @@ func _initialize() -> void:
 	var there := not work.is_empty() and FileAccess.file_exists(work.path_join("place_a/meta.json")) and FileAccess.file_exists(work.path_join("place_b/meta.json"))
 	check(there, "Pass WORK_DIR generated by tests/walls_and_water_data.py")
 	if there:
+		_check_drop(work.path_join("place_a/lies.bin"))
+		_check_rebuild()
 		_check_novino_anchors()
 		_check_zero_cost_off(work.path_join("place_a"))
 		_check_fronts_settings(work.path_join("place_a"), "place_a", {"books": "plain", "clothes": "plain"})

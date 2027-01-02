@@ -1,5 +1,27 @@
 # Change log
 
+## What *Novino* still missed in the light and the ground · 2 January 2027
+
+From its own notes and its sixth wish, the skyline with its own patch. The new scene controls are optional. Compatibility uses half precision for the filtered skyline and threadless builds divide the work by default.
+
+- **Lakes mirror their town in a browser.** The filtered roof texture read black without support for linear filtering of 32-bit floats. And without threads all of it was reckoned in one frame, after every metre: 1 to 19 ms for the lamps and 3 to 6 for the roofs of Ocean Park on a desktop, two to three times that in a browser (*Novino*'s numbers). Each table now takes up to eight slices by default without threads. `environment/skyline.gd`.
+- **`rig.lens`** opens the camera for a scene. **`behind`** in a row of `grade` is a red in the west that clouds hide, while the lamps of the city still light them up. A row may leave a colour out that its neighbour has.
+- **`canyon.light()`** may be called in every frame. It updates materials when shade or bounce changes.
+- **`paving.worn_lawns = false`** takes the dearest part out of far lawns, and **`paving.set_mends()`** (`"mends"` in a pack) says how dark a filled hole may be.
+
+`tests/anka_evening_light.gd` and `tests/anka_walls_and_water.gd` prove each, and ten faults put in by hand were seen. Before the review fixes, seven views of an invented street in both renderers matched the previous ones, within the one to three steps of 255 by which single pixels differ between two runs. Not seen in a browser from here: *Novino* saw the lakes in Chrome with the earlier patch. Everything went into Atum World.
+
+The engineering review fixed worker references that kept a skyline alive, stale lamp tables after replacement, and uneven table sizes. Slices now accumulate in input order. Canyon bounce follows the actual light energy. Missing grading colours use their neutral values and grade rows leave the base profile intact. Paving orders the mend multipliers and uses explicit texture gradients for lawns and beach edges. The five-argument sward helper still works. Tests cover both worker and sliced paths, live finish overrides, invalid pairs, and the two lawn shader variants. Desktop Compatibility and Forward+ drew the test towns. Browser and aesthetic checks of the review changes remain separate. Everything went into Atum World.
+
+## Scanned turf takes 25 to 37 percent of its previous time · 2 January 2027
+
+Every card of `planting/lawn.gd` did the sums of its shader for six corners, also where no lawn is. Now it has four, and stops at the map. On an M2 at 1280×720 in Ocean Park: 3.2 to 0.8 ms in a street, 3.7 to 1.0 on the grass, 3.5 to 1.3 beside it, and the whole street at full quality 24.6 to 22.2 ms.
+Four views were compared with the ones before: equal, but for 4 pixels by one step of 255 in the fourth, which two runs of the old code differ by as well.
+
+What else the street is made of there, each part hidden in turns: house fronts 7.0 ms (they fill the picture), the sun's shadows 3.0, plants 2.6, smoothed edges 2.5, mirrored surroundings 1.2, shade in corners 1.2, far country 0.6, furniture 0.4.
+
+Everything went into Atum World. Games that use `"turf"` have it with the next pin.
+
 ## What the Californian coast found in the sixth round · 2 January 2027
 
 *Wanderlust* compared its own code with the newest engine, one system at a time, before giving its own up. Seven things were worse here, and would have been heard or seen.

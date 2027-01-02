@@ -161,7 +161,15 @@ func run() -> void:
 		if not finish.open(work.path_join("finish_" + name), "res://assets/finish"):
 			check(false, "No finish for " + name)
 			break
+		if name == "town_left":
+			finish.apply_over({"ground": {"mends": [0.82, 1.1]}})
+		else:
+			finish.how.ground.mends = [0.3]
 		finish.dress(town)
+		if name == "town_left":
+			check(town.together.material.get_shader_parameter("mend_tones") == Vector2(0.82, 1.1), "live ground override did not reach the town")
+		else:
+			check(not town.together.is_empty(), "incomplete mend tones stopped dressing")
 		check(town.open(work.path_join(name)), "No town")
 		# Litter that reflections on the screen must not see keeps out of the depth, and hears of the same lamps as everything else.
 		check(finish._heaps.size() == 3, name + ": no litter")
