@@ -16,6 +16,7 @@ Seen in pictures of the sample story drawn on an M2, as an upright and a lying p
 - Subtitles of a wide picture stood half on the picture and half on the black bar. They stand on the picture now: `cinema.lower_bar()` says where the bar begins.
 - A mark whose name is wider than the window ran out of it. It gets smaller letters, down to 11 points, and then loses its end (`interface/marks.gd`).
 - `tests/anka_screens.gd` logged an error for a button of which a list shows less than two pixels, and `tests/run.sh` refuses errors. `tests/anka_story_host.gd` and `anka_story_shell.gd` check the other two, and failed on the old code.
+- `tests/anka_touch.gd` said OK after no check at all when its argument named no part. It fails now.
 
 Everything went into Atum World.
 

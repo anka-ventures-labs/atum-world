@@ -164,6 +164,9 @@ func run(args: PackedStringArray) -> void:
 			of = which + ", " + part
 			await call(part)
 			await end()
+	if did == 0:
+		failed += 1
+		push_error("No part of this test has one of these names: %s" % ", ".join(args))
 	if failed == 0: print("ANKA TOUCH OK: %d checks" % did)
 	quit(mini(failed, 1))
 
