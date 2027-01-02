@@ -398,7 +398,9 @@ def _check_shared(raw):
 def _lacks(root, proj, mount_rel):
     """Atum World's own folders that a mounted place draws with and the game has not got."""
     said = json.loads((root / mount_rel / MANIFEST).read_text())
-    return [p for p in _check_shared(said.get("shared")) if not (root / proj / p).is_dir()]
+    # Godot's side files stay behind when a folder goes, and are no folder.
+    def there(at): return any(f.is_file() and f.suffix not in (".import", ".uid") for f in at.rglob("*"))
+    return [p for p in _check_shared(said.get("shared")) if not there(root / proj / p)]
 
 
 def bring_shared(root, proj, entry, engine_repo):

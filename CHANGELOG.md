@@ -7,6 +7,7 @@ Ocean Park, stood from its package, took 35 ms in a street on an M2 (1280×720, 
 - `environment/mirror.gd` takes a `sight`, `environment/skyline.gd` answers it from its map of houses, `place/mounted.gd` joins them. The same street now takes 24.7 ms, 1,159 draw calls instead of 2,255, with the same picture; by evening 31 became 24. Where the lake is in view it still costs 6 to 7 ms. A wet street gets the mirror that hidden water leaves.
 - `place/mounted.gd` gives the skyline its map of houses also where no lamps stand.
 - `finish/finish.gd`: leaving out the plants no longer breaks off at the potted shrubs of the shops. Seen in Ocean Park, no test of its own.
+- `tools/play/place.py` no longer takes a folder for present where only Godot's side files of a dropped one are left. Found by taking Ocean Park into a game by its new list.
 - `tests/anka_walls_and_water.gd` looks at a lake from behind a house, between two, over the roof and from the shore.
 
 Everything went into Atum World.
