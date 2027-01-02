@@ -1,5 +1,15 @@
 # Change log
 
+## Buildings with rooms, stairs, doors and baked light from data · 2 January 2027
+
+Extracted Wanderlust's venue shell and building loader pattern (`shell.gd`, `sm_dewey.gd`, `sm_bubueys.gd`, `sf_golden_gate.gd`) into a shared data-driven loader with zero place names or per-building scripts.
+
+- `addons/anka_world/interior/rooms.gd`: loads a building from JSON, a Dictionary, or a `.tscn` shell (`Floors`/`Solids`/`Anchors`), standing `Furnished` parts (with finish overrides, pictures, scan grain and `strip_finishes`), GLB/`.glb.bin`/`.glb.gz.bin` parts with plain finishes or baked `light*.png`/`tint*.png` maps, multi-storey floors with `storey: [low, high]` bounds, stepped walkable `stairs` flights, solid walls, named `anchors`, manual and automatic proximity `doors` (hinged leaves, doorway clearance guard, `scene_running` refusal), `rooms` polygons, `reach` proximity streaming, and eye-from-outside dimming and storey visibility culling.
+- `addons/anka_world/story/story_game.gd` & `tools/play/engine.py`: `place.json` `"buildings"` mounts `rooms.gd` lazily (zero overhead and excluded by `engine.py` when unused), registers building anchors into `places`, offers localized EN/VI door spots (`spot.open_door`, `spot.close_door`, `hud.door_locked`) suppressed during scenes, syncs sun lighting, and persists door state in saves.
+- `tests/anka_rooms.gd` (wired into `tests/run.sh`): 53 checks across two unlike invented buildings (a two-storey mountain inn and a rotated ferry quay terminal), standalone and inside `StoryGame`, seen failing on a hand-injected `scene_running` door-guard fault.
+
+Everything went into Atum World.
+
 ## Every button of a mechanic has its own picture, and crouch is on Z · 2 January 2027
 
 Found by looking at the pictures of the mechanics that a story switches on with data. Strike was a play sign, dodge, jump and view shared one arrow, guard, brake and hide shared a padlock, and drop pointed up.

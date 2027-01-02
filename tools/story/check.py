@@ -37,6 +37,7 @@ BUILTIN_DEFAULT_KEYS = {
     "key.group.move", "key.group.story", "key.move", "key.run", "key.use", "key.use.short",
     "key.wait", "key.wait.short", "key.journal", "key.journal.short", "key.tips",
     "key.pause", "key.hurry", "key.hurry.short", "key.skip", "key.skip.short", "set.master",
+    "spot.open_door", "spot.close_door", "hud.door_locked",
 }
 BUILTIN_MECHANICS: dict[str, dict[str, set[str]]] = {
     "climb": {

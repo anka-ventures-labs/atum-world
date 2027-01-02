@@ -476,6 +476,7 @@ def addon_inventory(addon_root):
 def _story_mechanics_in(project_root, skip):
     """Collect built-in mechanic names declared in story data (manifest.json / place.json)."""
     found = set()
+    extras = set()
     allowed = {"climb", "drive", "horse", "fight", "stealth"}
 
     def ingest(spec):
@@ -507,6 +508,8 @@ def _story_mechanics_in(project_root, skip):
             continue
         if "mechanics" in doc:
             ingest(doc["mechanics"])
+        if path.name == "place.json" and isinstance(doc.get("buildings"), list) and doc["buildings"]:
+            extras.add("interior/rooms.gd")
         if path.name == "manifest.json":
             files = doc.get("files")
             if isinstance(files, dict) and isinstance(files.get("mechanics"), str):
@@ -522,7 +525,7 @@ def _story_mechanics_in(project_root, skip):
                             ingest(mdoc)
                     except ValueError:
                         pass
-    return found
+    return found, extras
 
 
 def trace_modules(project_root, addon_root=None, *, include_tests=False, extra_modules=()):
@@ -589,13 +592,18 @@ def trace_modules(project_root, addon_root=None, *, include_tests=False, extra_m
                     seen_files.add(target)
                     queue.append(target)
 
-    # Story mechanics declared in JSON data (manifest.json / place.json): enqueue ONLY those adapters.
-    story_mechs = _story_mechanics_in(project_root, skip)
+    # Story mechanics and optional data-driven features declared in JSON (manifest.json / place.json).
+    story_mechs, story_extras = _story_mechanics_in(project_root, skip)
     for mname in sorted(story_mechs):
         mfile = (addon_root / "story/mechanics" / f"{mname}.gd").resolve()
         if mfile.is_file() and mfile not in seen_files:
             seen_files.add(mfile)
             queue.append(mfile)
+    for rel_extra in sorted(story_extras):
+        efile = (addon_root / rel_extra).resolve()
+        if efile.is_file() and efile not in seen_files:
+            seen_files.add(efile)
+            queue.append(efile)
 
     # Any folder/extra module pulls in all its code/shader/scene files so transitive dependencies are followed.
     def enqueue_module(mod):
