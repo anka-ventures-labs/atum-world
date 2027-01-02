@@ -186,6 +186,23 @@ const WORDS := {
 	"key.horse_jump.short": "Jump",
 	"spot.mount_horse": "Mount horse",
 	"hud.cannot_dismount": "Slow down before dismounting",
+	"key.strike": "Strike",
+	"key.strike.short": "Strike",
+	"key.heavy": "Heavy blow",
+	"key.heavy.short": "Heavy",
+	"key.counter": "Counter / guard",
+	"key.counter.short": "Guard",
+	"key.dodge": "Dodge",
+	"key.dodge.short": "Dodge",
+	"key.grab": "Grab / throw",
+	"key.grab.short": "Grab",
+	"key.disarm": "Disarm",
+	"key.disarm.short": "Disarm",
+	"spot.fight": "Fight",
+	"spot.spar": "Spar",
+	"hud.fight_won": "Bout won",
+	"hud.fight_lost": "Beaten",
+	"hud.lesson_done": "Drill mastered",
 }
 
 

@@ -193,6 +193,7 @@ func run() -> void:
 	await _test_climb_data_only(tmp.path_join("climb"))
 	await _test_drive_and_scooter_data_only(tmp.path_join("drive"))
 	await _test_horse_data_only(tmp.path_join("horse"))
+	await _test_fight_and_lesson_data_only(tmp.path_join("fight"))
 	await _test_custom_mechanic(tmp.path_join("custom"))
 	await create_timer(0.05).timeout
 	if ok and checks > 0:
@@ -898,4 +899,264 @@ func _test_horse_data_only(base: String) -> void:
 	game.step_world(0.016)
 	check(not hm.has_player() and game.active_mechanic() == null and game.player_position().is_finite(),
 		"Freed horse mid-ride releases player safely to walking")
+	await _close_scene(game)
+
+
+func _build_harbour_fight_story(dir: String) -> void:
+	_write_json(dir.path_join("manifest.json"), {
+		"languages": ["en", "vi"],
+		"language_names": {"en": "English", "vi": "Tiếng Việt"},
+		"mechanics": {"fight": true},
+		"cast": ["player", "tam"],
+		"places": ["yard", "spar_ring", "alley_gate", "dock_clinic"],
+		"conditions": ["moved", "closed"],
+		"results": [],
+		"external_facts": ["drill.done", "bout.won", "bout.lost", "recovered"],
+		"files": {
+			"stops": "missions.json",
+			"dialogues": ["dialogues.json"],
+			"choices": "choices.json",
+			"place": "place.json",
+			"people": "people.json",
+			"regard": "regard.json",
+			"schedules": "schedules.json",
+			"texts": {"en": "words/en.json", "vi": "words/vi.json"},
+		},
+	})
+	_write_json(dir.path_join("place.json"), {
+		"latitude": {"value": 20.8, "from": "stand-in"},
+		"hour": 16.0,
+		"start": {"at": [0.0, 0.0, 4.0], "yaw": 0.0},
+		"floors": [
+			{"min_x": -16.0, "max_x": 16.0, "min_z": -16.0, "max_z": 16.0, "y": 0.0, "color": "#73706a"},
+		],
+		"blocks": {
+			"north_wall": {"at": [0.0, 1.5, -14.0], "size": [28.0, 3.0, 1.0], "color": "#61594f"},
+		},
+		"fights": {
+			"spar_jab": {
+				"style": "boxing",
+				"bounds": [-8.0, -8.0, 16.0, 16.0],
+				"rivals": [{"who": "tam", "at": [0.0, 0.0, 0.2], "yaw": 3.14159, "wind": 80.0}],
+				"lesson": {"kind": "form", "target_form": "jab", "required": 2, "sparring": true},
+			},
+			"alley_bout": {
+				"style": "wing_chun",
+				"bounds": [-8.0, -8.0, 16.0, 16.0],
+				"rivals": [{"id": "brawler", "at": [0.0, 0.0, -3.5], "yaw": 3.14159, "wind": 22.0, "outcome": "sit"}],
+			},
+		},
+		"places": {
+			"yard": {"at": [0.0, 0.0, 4.0], "yaw": 0.0},
+			"spar_ring": {"at": [0.0, 0.0, 2.0], "yaw": 0.0},
+			"alley_gate": {"at": [0.0, 0.0, -2.0], "yaw": 0.0},
+			"dock_clinic": {"at": [4.0, 0.0, 2.0], "yaw": 0.0},
+		},
+	})
+	_write_json(dir.path_join("people.json"), {
+		"library": "",
+		"player": {"id": "player", "name": "cast.player", "height": 1.72, "eye": 1.60},
+		"cast": {"tam": {"name": "cast.tam", "height": 1.68, "eye": 1.56, "known_at_start": true}},
+	})
+	_write_json(dir.path_join("regard.json"), {})
+	_write_json(dir.path_join("schedules.json"), {"tam": [{"place": "spar_ring", "open": [0, 24]}]})
+	_write_json(dir.path_join("choices.json"), {})
+	_write_json(dir.path_join("dialogues.json"), {
+		"yard_break": [{"who": "tam", "text": "dlg.break", "place": "yard", "time": 1.0}],
+	})
+	_write_json(dir.path_join("missions.json"), {
+		"stops": [{
+			"id": "harbour_bout",
+			"name": "m1.name",
+			"steps": [
+				{
+					"id": "spar_drill", "kind": "fight_lesson", "fight": "spar_jab",
+					"mark": {"place": "spar_ring"}, "text": "step.spar", "label": "spot.spar",
+					"fact": "drill.done", "done": ["fact drill.done"],
+				},
+				{
+					"id": "yard_fight", "kind": "fight", "fight": "alley_bout",
+					"when": ["step harbour_bout/spar_drill"],
+					"mark": {"place": "alley_gate"}, "text": "step.fight", "label": "spot.fight",
+					"win": ["fact bout.won"], "lose": ["fact bout.lost"],
+					"done": ["fact bout.won"], "lost": ["fact bout.lost"],
+				},
+				{
+					"id": "regroup", "kind": "use", "requires": ["fact bout.lost"],
+					"mark": {"place": "dock_clinic"}, "text": "step.regroup", "label": "spot.regroup",
+					"fact": "recovered", "done": ["fact recovered"],
+				},
+			],
+		}],
+		"lessons": [],
+	})
+	_write_json(dir.path_join("words/en.json"), {
+		"game.title": "Harbour Yard", "game.sub": "Close quarters", "game.end": "Done",
+		"cast.player": "Fighter", "cast.tam": "Tam", "m1.name": "Yard bout",
+		"step.spar": "Practise two jabs with Tam",
+		"step.fight": "Settle the alley bout",
+		"step.regroup": "Catch your breath at the clinic", "spot.regroup": "Regroup",
+		"dlg.break": "Hold up, breathe.",
+	})
+	_write_json(dir.path_join("words/vi.json"), {
+		"game.title": "Sân Cảng", "game.sub": "Cận chiến", "game.end": "Xong",
+		"cast.player": "Võ sĩ", "cast.tam": "Tâm", "m1.name": "Trận sân cảng",
+		"step.spar": "Tập hai cú đấm thẳng với Tâm",
+		"step.fight": "Giải quyết trận ở ngõ",
+		"step.regroup": "Lấy lại hơi ở trạm xá", "spot.regroup": "Nghỉ lấy hơi",
+		"dlg.break": "Dừng chút, thở đều nào.",
+	})
+
+
+func _test_fight_and_lesson_data_only(base: String) -> void:
+	var data_dir := base.path_join("data")
+	_build_harbour_fight_story(data_dir)
+
+	# 1. Self-playing Walker test across straight, ways, lose (outcome branching!), save_restore!
+	var seq := [0]
+	var to_free := []
+	var make_world := func() -> Dictionary:
+		seq[0] += 1
+		var s := StoryGame.new()
+		s.data_dir = data_dir
+		s.saves = base.path_join("walk_%d" % seq[0])
+		s.auto_start = true
+		root.add_child(s)
+		return {
+			"scene": s, "line": s.line, "step_host": s.host, "spoken": {},
+			"snapshot": func() -> Dictionary: return s.snapshot(),
+			"restore": func(d: Dictionary) -> void: s.restore(d),
+			"dispose": func() -> void:
+				if is_instance_valid(s):
+					s.set_process(false)
+					s.visible = false
+					to_free.append(s),
+		}
+	var run_fight_handler := func(ctx: Dictionary) -> bool:
+		var s = ctx.world.scene
+		var fm = s.mechanic("fight")
+		var spot_p: Vector3 = s.place_point(str(ctx.step.mark.place))
+		s.walker.place(spot_p)
+		s.player.position = s.walker.body
+		s.step_world(0.05)
+		s.spots.use(s.player_position())
+		s.step_world(0.05)
+		if not fm.has_player(): return false
+		if bool(ctx.get("lose", false)):
+			# Trigger loss branch cleanly via player being beaten (non-lethal).
+			fm.host.player.beaten = true
+			s.step_world(0.05)
+			s.step_world(0.05)
+			return true
+		# Strike via real keyboard / gamepad input until lesson or bout finishes!
+		for i in 220:
+			if not fm.has_player(): break
+			if i % 14 == 0:
+				s._unhandled_input(_key(KEY_F, true))
+				s._unhandled_input(_key(KEY_F, false))
+			s.step_world(1.0 / 30.0)
+		s.step_world(0.05)
+		return true
+	var run_use_handler := func(ctx: Dictionary) -> bool:
+		var s = ctx.world.scene
+		var spot_p: Vector3 = s.place_point(str(ctx.step.mark.place))
+		s.walker.place(spot_p)
+		s.player.position = s.walker.body
+		s.step_world(0.05)
+		s.spots.use(s.player_position())
+		s.step_world(0.05)
+		return true
+	var walker := Walker.new({
+		"make_world": make_world,
+		"handlers": {"fight_lesson": run_fight_handler, "fight": run_fight_handler, "use": run_use_handler},
+		"present": func(_item, _ctx): return true,
+		"ledger": func(w): return {
+			"drill": w.line.has_fact("drill.done"),
+			"won": w.line.has_fact("bout.won"),
+			"lost": w.line.has_fact("bout.lost"),
+			"rec": w.line.has_fact("recovered"),
+		},
+	})
+	var rep := walker.run_all(["straight", "ways", "lose", "save_restore"])
+	check(rep.ok and rep.skip_count == 0 and rep.lost_tested.size() >= 1,
+		"Data-only fight+lesson story passes Walker (win & lose branches): %s" % Walker.format_report(rep))
+	for i in 3: await process_frame
+	for s in to_free:
+		if is_instance_valid(s): s.free()
+	await process_frame
+
+	# 2. Live keys, gamepad, touch, non-lethal default, fight camera, mid-fight save refusal, scene & reset!
+	var game := StoryGame.new()
+	game.data_dir = data_dir
+	game.saves = base.path_join("live_saves")
+	game.auto_start = true
+	root.add_child(game)
+	await process_frame
+	game.step_world(0.05)
+	var fm = game.mechanic("fight")
+	check(fm != null, "Fight mechanic loaded from data")
+	check(Touch.faults_in(game.keys.rows).is_empty(), "Fight touch layout has zero faults: %s" % [Touch.faults_in(game.keys.rows)])
+	check(game.keys.clashes().is_empty(), "Fight keys have zero clashes")
+
+	# Touch: strike hidden while walking, visible once fight starts!
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.pressed = true
+	ev.position = Vector2(20, 20)
+	game.touch._input(ev)
+	ev.pressed = false
+	game.touch._input(ev)
+	game.step_world(0.05)
+	check(game.touch.buttons.filter(func(b): return b.id == "strike").is_empty(),
+		"Touch strike button hidden outside fight")
+
+	# Start sparring lesson at spar_ring -> non-lethal, fight camera, touch buttons shown, save refused!
+	game.walker.place(game.place_point("spar_ring"))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	game.spots.use(game.player_position())
+	game.step_world(0.05)
+	check(fm.has_player() and game.line.holds(["fighting"]), "Sparring lesson starts from spot")
+	check(not fm.host.allow_lethal and not fm.host.grab.allow_lethal, "Fight is non-lethal by default")
+	check(game.view.mode == "fight", "Camera switches to fight mode")
+	check(game.touch.buttons.filter(func(b): return b.id == "strike").size() == 1,
+		"Touch strike button visible during fight")
+	check(not game.save_slot("1"), "Save refused in the middle of a fight")
+
+	# Gamepad X strikes during sparring lesson until drill completes!
+	for i in 160:
+		if not fm.has_player(): break
+		if i % 14 == 0:
+			game._unhandled_input(_pad(JOY_BUTTON_X, true))
+			game._unhandled_input(_pad(JOY_BUTTON_X, false))
+		game.step_world(1.0 / 30.0)
+	game.step_world(0.05)
+	check(not fm.has_player() and game.line.has_fact("drill.done") and game.line.holds(["lesson_done spar_jab"]),
+		"Gamepad X completes sparring lesson and returns player upright to game")
+	check(game.player.get_parent() == game and game.cast_host.cast_nodes["tam"].get_parent() == game,
+		"Borrowed player and cast rival returned cleanly to game after lesson")
+	check(game.save_slot("1"), "Save succeeds after lesson completes")
+
+	# Start alley bout -> verify scene mid-fight & reset mid-fight release cleanly, and nobody died!
+	game.walker.place(game.place_point("alley_gate"))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	game.spots.use(game.player_position())
+	game.step_world(0.05)
+	check(fm.has_player(), "Alley bout started")
+	var scene_done := [false]
+	game._present_scene({"id": "yard_break"}, func() -> void: scene_done[0] = true)
+	check(not fm.has_player() and game.active_mechanic() == null and game.player.get_parent() == game,
+		"Scene beginning mid-fight ends fight cleanly and returns player")
+	game.cinema.skip()
+	await process_frame
+	game.step_world(0.05)
+
+	# Restart alley bout and test reset mid-fight!
+	game.spots.use(game.player_position())
+	game.step_world(0.05)
+	check(fm.has_player(), "Alley bout restarts cleanly after interruption")
+	game.reset_player(game.place_point("yard"), 0.0)
+	check(not fm.has_player() and game.active_mechanic() == null and game.player.get_parent() == game,
+		"Reset mid-fight ends fight cleanly and returns player to yard")
 	await _close_scene(game)
