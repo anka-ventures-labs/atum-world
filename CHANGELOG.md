@@ -4,8 +4,9 @@
 
 From Mirasa's row `32a` feedback (where re-Brotli-ing a desktop pack took ~108 s per single texture step):
 
-- **Refuse unknown texture formats:** `textureInfo()`, `stripTopMips()`, `lighten()`, `inspectPack()`, and `fitPackBudget()` now throw a plain `Error` naming the unknown `formatId` (and PCK entry / `GSTL` layer) instead of silently skipping unreadable or unsupported `.ctex` / `.ctexarray` files and under-reporting VRAM.
-- **Reckon shrink steps before re-packing:** `fitPackBudget()` precomputes the deterministic round-robin shrink plan, jumps straight to the exact minimum VRAM step count with zero wasted `compress()` calls, estimates batch jumps from measured Brotli ratios, and narrows to the exact minimal step count in `O(log N)` compress calls instead of `N` (verified in `tests/web_packs.mjs`: 16-texture pack requiring 10+ shrunk textures solved in ≤6 compress calls with exact minimality).
+- One reader checks all 47 Godot 4.7.2 image formats and walks every layer before deciding whether to shrink. Unknown format and encoding errors identify the layer and, when available, the entry. Pack inspection rejects incomplete images, mismatched arrays and trailing bytes. PNG, WebP and Basis Universal payloads stay intact.
+- `fitPackBudget()` plans coverage-ordered rounds using mip offsets. It skips Brotli entirely when VRAM alone rules out a fit. Transfer fitting uses a size estimate and bounded binary search, keeping the fitting pack and its matching compressed bytes. It checks for single-step rebounds. The minimum is guaranteed when compressed sizes are non-increasing.
+- Review checks matched 512 prefixes from 32 invented packs against the previous one-step loop. Godot 4.7.2 reloaded a stripped raw image and a two-layer array. In `tests/web_packs.mjs`, the 16-texture case took four compressions for eleven cuts and the 64-step plateau took five instead of 65. Mirasa's desktop pack has not been timed again.
 
 Everything went into Atum World.
 

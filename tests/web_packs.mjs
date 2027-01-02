@@ -101,7 +101,9 @@ function makeLosslessCtex(size) {
   imgHead.writeUInt16LE(size, 6)
   imgHead.writeUInt32LE(0, 8)
   imgHead.writeUInt32LE(5, 12) // RGBA8
-  return Buffer.concat([head, imgHead, Buffer.alloc(256, 7)])
+  const length = Buffer.alloc(4)
+  length.writeUInt32LE(256)
+  return Buffer.concat([head, imgHead, length, Buffer.alloc(256, 7)])
 }
 
 const brCompress = async (buf) => brotliCompressSync(buf, {
@@ -431,6 +433,162 @@ function statSyncSize(p) { return readFileSync(p).length }
   })
   ok(comboFit.vram <= vramTarget16 && comboFit.brSize <= baseBr16 && comboCalls === 1,
     `combined VRAM+transfer jumps straight to vramMin in 1 compress call (calls=${comboCalls}, steps=${comboFit.shrunk.length})`)
+}
+
+// ---------- 2d. Real Image::Format sizes, array validation and streaming ----------
+{
+  // Godot 4.7.2 Image.create_empty(16, 16, true, fmt).get_data_size() for IDs 0..46.
+  const stored = [
+    341, 682, 341, 682, 1023, 1364, 682, 682, 1364, 2728, 4092, 5456, 682, 1364, 2046, 2728, 1364,
+    184, 368, 368, 184, 368, 368, 368, 368, 184, 184, 184, 368, 368, 184, 368, 184, 368, 368,
+    368, 368, 128, 512, 682, 1364, 2046, 2728, 682, 1364, 2046, 2728,
+  ]
+  const stream = (data, name = 'tiles.ctexarray') => lighten(name, data.length, async (at, n) => {
+    assert.ok(n <= 36 && at + n <= data.length, 'streaming inspection only reads in-bounds metadata')
+    return data.subarray(at, at + n)
+  }, { defaultCap: 8 })
+  const pair = (a, b = a) => {
+    const head = Buffer.alloc(36)
+    head.write('GSTL')
+    head.writeUInt32LE(2, 8)
+    return Buffer.concat([head, a.subarray(36), b.subarray(36)])
+  }
+  const raw = makeNoisyCtex(128, 17)
+  const encoded = makeLosslessCtex(128)
+  const unknown = Buffer.from(raw)
+  unknown.writeUInt32LE(99, 48)
+  const badKind = Buffer.from(raw)
+  badKind.writeUInt32LE(18, 36)
+  const short = pair(raw).subarray(0, -1)
+  const missing = pair(raw).subarray(0, raw.length)
+  const extra = Buffer.concat([pair(raw), Buffer.alloc(1)])
+  const hugeSteps = Buffer.from(raw)
+  hugeSteps.writeUInt32LE(32, 44)
+
+  await assert.rejects(lighten('short.ctexarray', 52, async at => at ? Buffer.alloc(6) : short.subarray(0, 36)),
+    /Truncated texture read.*short\.ctexarray/)
+  for (const [data, problem] of [
+    [pair(unknown), /format 99 in GSTL layer 0/],
+    [pair(raw, unknown), /format 99 in GSTL layer 1/],
+    [pair(encoded, unknown), /format 99 in GSTL layer 1/],
+    [badKind, /kind 18 in GST2/],
+    [pair(raw, badKind), /kind 18 in GSTL layer 1/],
+    [pair(raw, makeNoisyCtex(256, 17)), /mismatch.*GSTL layer 1/i],
+    [short, /truncated.*GSTL layer 1/i],
+    [pair(encoded).subarray(0, -1), /truncated.*GSTL layer 1/i],
+    [missing, /truncated.*GSTL layer 1/i],
+    [extra, /trailing.*GSTL/i],
+    [hugeSteps, /mip.*GST2/i],
+  ]) {
+    const name = data.toString('ascii', 0, 4) === 'GST2' ? 'tiles.ctex' : 'tiles.ctexarray'
+    const pck = makePck([[name, data]])
+    const named = (e) => problem.test(e.message) && e.message.includes(name)
+    assert.throws(() => textureInfo(data), problem)
+    assert.throws(() => stripTopMips(data), problem)
+    await assert.rejects(stream(data, name), named)
+    assert.throws(() => inspectPack(pck), named)
+    await assert.rejects(fitPackBudget(pck, { vramBudget: 1e9, keep: ['tiles'] }), named)
+    checks += 5
+  }
+  for (const fmt of stored.keys()) {
+    const data = Buffer.concat([makeNoisyCtex(16, 5).subarray(0, 52), Buffer.alloc(stored[fmt])])
+    data.writeUInt32LE(fmt, 48)
+    const array = pair(data)
+    const info = textureInfo(array)
+    ok(info.layers === 2 && info.vram === 2 * (fmt === 4 ? 1364 : fmt === 38 ? 128 : stored[fmt]),
+      `Godot format ${fmt} has correct storage offsets and VRAM`)
+    const mobile = await stream(array)
+    ok(fmt === 28 || fmt === 35 ? mobile?.size === array.length - 512 : mobile === null,
+      `only mobile block formats shrink above the cap (format ${fmt})`)
+  }
+  for (const kind of [1, 2, 3]) {
+    const data = Buffer.from(encoded)
+    data.writeUInt32LE(kind, 36)
+    if (kind === 3) data.writeUInt32LE(7, 44) // one Basis payload for the whole chain
+    const array = pair(data)
+    ok(textureInfo(array).layers === 2 && !stripTopMips(array) && !await stream(array), `encoded kind ${kind} stays intact`)
+    await assert.rejects(stream(pair(data, unknown)), /format 99 in GSTL layer 1/)
+  }
+  for (const data of [raw.subarray(0, 52), pair(raw).subarray(0, 52), raw.subarray(0, -1), Buffer.from('junk')]) {
+    const pck = makePck([['short.ctex', data]])
+    assert.throws(() => inspectPack(pck), /short\.ctex/)
+    await assert.rejects(fitPackBudget(pck), /short\.ctex/)
+    checks += 2
+  }
+  ok(!await stream(unknown, 'music.ogg') && !textureInfo(Buffer.alloc(128)), 'unrelated files stay out of texture inspection')
+
+  // Exercise pack() through both the streaming regions path and the in-memory budget path.
+  const dir = mkdtempSync(join(tmpdir(), 'web-packs-invalid-'))
+  try {
+    const pck = makePck([['tiles.ctexarray', pair(raw, unknown)]])
+    writeFileSync(join(dir, 'index.pck'), pck)
+    for (const options of [{ mobile: true }, { vramBudget: 1e9 }]) {
+      await assert.rejects(pack(dir, options), /format 99 in GSTL layer 1.*tiles\.ctexarray/)
+      ok(readFileSync(join(dir, 'index.pck')).equals(pck), 'failed inspection preserves the original pack')
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+// ---------- 2e. Check every prefix against the previous one-step round-robin order ----------
+{
+  const a = makeNoisyCtex(256, 17)
+  const header = Buffer.alloc(36)
+  header.write('GSTL')
+  header.writeUInt32LE(2, 8)
+  const array = Buffer.concat([header, a.subarray(36), a.subarray(36)])
+  const input = makePck([['z.ctex', makeNoisyCtex(512, 21)], ['a.ctexarray', array], ['b.ctex', makeNoisyCtex(128, 31)]])
+  const pristine = Buffer.from(input)
+  const coverage = { z: 1, b: 3, a: 3 }
+  const order = [0, 1, 2, 0, 1, 0]
+  const { header: pckHeader, items } = parsePck(input)
+  const expected = items.map((item) => ({ ...item }))
+  const names = order.map(i => items[i].name)
+  let lastVram
+  for (let k = 0; k <= order.length; k++) {
+    if (k) {
+      const item = expected[order[k - 1]]
+      item.data = stripTopMips(item.data).buffer
+    }
+    const buf = writePck(pckHeader, expected)
+    lastVram = inspectPack(buf).totalVram
+    const br = await brCompress(buf)
+    for (const budgets of [{ vramBudget: lastVram }, { transferBudget: br.length }]) {
+      const result = await fitPackBudget(input, { coverage, ...budgets, compress: brCompress })
+      assert.deepEqual(result.shrunk.map(s => s.name), names.slice(0, k))
+      ok(result.buffer.equals(buf) && result.vram === lastVram && input.equals(pristine), `prefix ${k} matches one-step PCK`)
+      ok(budgets.transferBudget ? result.brBuffer.equals(br) : result.brBuffer === null, `matching Brotli for prefix ${k}`)
+    }
+  }
+  for (const transferBudget of [0, 1]) {
+    let calls = 0
+    const compress = async buf => { calls++; return brCompress(buf) }
+    await assert.rejects(fitPackBudget(input, { vramBudget: lastVram - 1, transferBudget, compress }), /6 texture step.*VRAM/)
+    ok(calls === 0, 'impossible VRAM needs no Brotli')
+  }
+  await assert.rejects(fitPackBudget(input, { vramBudget: lastVram, transferBudget: 1, compress: brCompress }), /6 texture step.*transfers/)
+  await assert.rejects(fitPackBudget(input, { minSize: 512, transferBudget: 1, compress: brCompress }), /0 texture step.*transfers/)
+
+  // Near-constant compression can defeat ratio estimates. Never walk a long plateau one step at a time.
+  const tile = makeNoisyCtex(16, 17)
+  const many = makePck(Array.from({ length: 64 }, (_, i) => [`${i}.ctex`, tile]))
+  let calls = 0
+  const flat = await fitPackBudget(many, {
+    minSize: 8, transferBudget: 99, compress: async buf => {
+      calls++
+      return Buffer.alloc(many.length - buf.length === 64 * 128 ? 99 : 100)
+    },
+  })
+  ok(flat.shrunk.length === 64 && calls <= 16, `plateau solved in ${calls} calls`)
+
+  // A one-byte rebound on the last step must not hide the preceding fit.
+  const two = makePck([['a.ctex', tile], ['b.ctex', tile]])
+  const rebound = await fitPackBudget(two, {
+    minSize: 8, transferBudget: 100,
+    compress: async buf => Buffer.alloc([160, 100, 101][(two.length - buf.length) / 128]),
+  })
+  ok(rebound.shrunk.length === 1 && rebound.brSize === 100, 'rebound preserves earlier fit')
 }
 
 // ---------- 3. renderer.js opt-in WebGL 2 sampler-unit clash check ----------
