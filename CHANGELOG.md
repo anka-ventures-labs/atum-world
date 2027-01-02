@@ -1,5 +1,15 @@
 # Change log
 
+## Faster, stricter Web pack budget fitting (`tools/play/web/lighten.mjs`) · 2 January 2027
+
+From Mirasa's row `32a` feedback (where re-Brotli-ing a desktop pack took ~108 s per single texture step):
+
+- One reader checks all 47 Godot 4.7.2 image formats and walks every layer before deciding whether to shrink. Unknown format and encoding errors identify the layer and, when available, the entry. Pack inspection rejects incomplete images, mismatched arrays and trailing bytes. PNG, WebP and Basis Universal payloads stay intact.
+- `fitPackBudget()` plans coverage-ordered rounds using mip offsets. It skips Brotli entirely when VRAM alone rules out a fit. Transfer fitting uses a size estimate and bounded binary search, keeping the fitting pack and its matching compressed bytes. It checks for single-step rebounds. The minimum is guaranteed when compressed sizes are non-increasing.
+- Review checks matched 512 prefixes from 32 invented packs against the previous one-step loop. Godot 4.7.2 reloaded a stripped raw image and a two-layer array. In `tests/web_packs.mjs`, the 16-texture case took four compressions for eleven cuts and the 64-step plateau took five instead of 65. Mirasa's desktop pack has not been timed again.
+
+Everything went into Atum World.
+
 ## Browser walls, saves, outdoor budgets, packed pictures and desktop shelf · 2 January 2027
 
 From *Novino*'s browser wishes 07 to 11 (`origin/feat/living-town-8` `ef64695`), folded cleanly into the shared engine with defaults unchanged on desktop.
