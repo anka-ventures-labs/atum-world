@@ -14,6 +14,50 @@ A story game on a Mac with a Retina screen showed its tips, clock and subtitles 
 - Not judged: a real phone, a real gamepad and a real Retina screen. A touch on glass was sent as an event, and all pictures come from Lavapipe.
 
 Everything went into Atum World. `starter/story` keeps only its words and its capture, which takes `--scale`, `--notch`, `--pad`, `--lang` and `--only`.
+## The cart harness and the mirrors drawn on a Mac · 2 January 2027
+
+Merged the harness of driven animals, and Novino's walls, shops and mirrors as settings. Both were drawn again on an Apple M2 with Forward+.
+
+- The rings sit on the pad and the yoke, the shafts hang in their loops and the reins sag without a corner.
+- Shops, wet streets and lakes at 1280x720 in two invented towns, by day, dusk and night. The frame rate was held at 120 pictures a second, so most views only show that they stay under 8.3 ms with everything on. The lake with its mirror took 10.1 to 10.5 ms. Drawing calls went from 117 to 149 in the street and from 106 to 156 at the lake. No town of full size was measured.
+- `tests/anka_walls_and_water.gd` said OK without its data. It refuses now, and `tests/run.sh` runs it.
+- Nobody has seen either of them in a game or a browser.
+
+## Driving harness, mounted terrets and smooth long reins · 2 January 2027
+
+Fixed the three visual faults seen on the Mac review of driven animals (`pony` cart, `ox` carriage and pair team): floating terret rings, mid-air rein corners behind the ring, and a riding saddle with stirrups remaining on a horse in shafts.
+
+- **Skinned driving harness & mounted terrets (`horses/harness.gd`, `horses/horse.gd`, `horses/tack.gdshader`)**:
+  - Added `horses/harness.gd` extending the existing hide-fitted `tack.gdshader` mesh pipeline (same `Skeleton3D`, `Skin`, `COLOR.a` material encoding and optional per-instance `leather`/`cloth`/`metal` colour uniforms, zero extra draw calls).
+  - When hitched (`cart.hitch()` -> `horse.set_harness(true, colors, pair)`), horses, ponies and mules put away the riding saddle, blanket, stirrups and model reins, keep the bridle, and wear a fitted driving pad with felt lining, mounted brass terrets, bellyband/girth, shaft tugs (omitted for pair teams on a central pole), breast collar with wither strap, and breeching with hip strap and backstrap/crupper; `cart.unhitch()` restores the riding tack. An ox keeps its wooden yoke (with dangling static rear stub ropes stripped when hitched) and wears brass guide rings mounted directly onto the sampled top surface of the yoke beam.
+  - `horse.terret(side)` and `horse.terret_foot(side)` are skinned from the exact same rest-space surface definition and bone weights that draw the pad or yoke (`terret_foot` within `0.04 mm` of the drawn pad/yoke surface across `pony`, `mule`, `courier`, `war` and `ox` in every gait, against `130–236 mm` floating gaps before).
+  - Reference proportions (reference only, nothing copied): [Wikipedia: Horse harness](https://en.wikipedia.org/wiki/Horse_harness), [IVC Carriage](https://www.ivccarriage.com/), [Harness Stuff](https://www.harnessstuff.co.uk/), [Tillers International](https://www.tillersinternational.org/) and [Ox Hill Devons](https://www.oxhilldevons.com/). Open 3D models on Sketchfab/BlendKit/Free3D/Thingiverse were considered and not used because none matched the 39-bone rig or separated bridle from saddle cleanly.
+- **Shafts in tugs & live traces (`horses/cart.gd`)**:
+  - Single-hitch shafts now aim directly from the cart frame through `horse.tug(side)`; live leather traces run from `horse.trace_anchor(side)` (breast-collar buckles or yoke ends) to the cart crossbar / splinter bar, plus pole straps on a team of two. Moved the cart footboard/front-board forward (`z = -1.36`) so the driver's shoes stay behind the board.
+- **Smooth long reins without corners (`horses/reins.gd`)**:
+  - Replaced the flat-ceiling `_horse_lift` with a posed 6-point bent-spine `horse.spine_profile()` and a 2D upper-convex-hull + bounded-sag envelope, removing the `43.70°` mid-air corner behind the ox's yoke ring (now `1.90°`) and lowering the pony-cart max bend from `20.25°` to `8.88°` with zero hide or front-board intersections across 20, 60 and 144 Hz, hard turns, low hands and pair teams.
+- **Proof, faults, pictures & cost**:
+  - `tests/anka_horses.gd`: 4,824 checks covering all five animals across every gait, terret foot `<= 5 mm` (`0.04 mm` worst), max rein bend `< 12°` (`8.88°` worst pony, `1.90°` ox), hitched/unhitched saddle-vs-harness swap, hide penetration no deeper than riding tack, and pair teams.
+  - 9 hand-injected round-2 faults (`H1`–`H7`, `B3`, `B4`) each seen failing: floating pad terret, floating ox yoke ring, mid-air rein corner, riding saddle staying when hitched, harness staying when unhitched, harness buried in hide, pair mate unharnessed, body clearance disabled, front-board clearance disabled.
+  - 20 close Lavapipe renders (`1000×625`, side/front/above for pony cart, ox carriage and pair team standing and turning, plus close-ups of pad/terrets and ox yoke rings) inspected visually; caught and fixed a front-span spike over the pony's withers, empty shaft tugs on pair teams, thin top-view traces, and shoes peeking past the cart front board. Packed to 20 small JPGs (`711 KiB`) on orphan branch `pictures/two-wheels` (never merged).
+  - Headless CPU cost on shared Linux (Godot 4.7.2, 4 alternating turns × 800 steps): `reins.update()` pony cart `282.6–320.8 µs` before -> `466.3–548.8 µs` after, ox carriage `215.5–255.9 µs` -> `253.8–341.8 µs`, pair team `560.0–595.4 µs` -> `1033.6–1220.5 µs`, `cart.follow()` `4.8–5.2 µs` -> `5.6–8.9 µs` (ranges include shared-host load noise; driving harness meshes themselves add zero per-frame CPU or draw calls).
+- **Unproven**: live interactive motion on Mac/GPU hardware, Compatibility/WebGL rendering of the new `tack.gdshader` `leather`/`metal` uniforms, and independent review.
+
+All of it went into Atum World.
+
+## Opt-in walls, shop windows, planar mirrors, wet streets and reflective lakes · 2 January 2027
+
+Moved everything *Novino* (`8d5a894`) obtained by runtime shader text patching (`shops.gd`, `walls.gd`, `mirror.gd`, `skyline.gd`, `water.gdshader`, `shore.gdshader`, `spill.gdshader`, wet-street lines of `turf.gd`) into opt-in settings of `fronts/`, `paving/`, `lagoon/` and `environment/`, all off by default so existing shaders compile unchanged.
+
+- `fronts/` (`fronts.gd`, `front.gdshaderinc`, `cell.gdshader`, `shell.gdshader`, `spill.gdshader`): added `shops` (`ANKA_SHOPS`: lit daytime shop interiors, clear shop glass, ceiling tubes, reflective tile floors, softer opposite windows, sharper goods mip bias), `trading(share, lamp)`, `weathered_paint` (`ANKA_WEATHERED_PAINT`), `dull_glass` (`ANKA_DULL_GLASS`), `occlude_panes` (`ANKA_PANE_OCCLUSION`), `sparing` + `watched` + `_flat` (`ANKA_FLAT_SHELL` frustum/backface cell culling with flat shell fallback for mirrors/probes), `upper_walls` per-trade room-wall overrides, `named()`, `Fronts.sign_row()`, `shop_strips()`, `strip_place()`, and `spill.gdshader` uniforms (`anka_spill_reach`, `anka_spill_lift`, `anka_spill_strength`, `anka_front_trading`).
+- `environment/` (`mirror.gd`, `mirror.gdshaderinc`, `skyline.gd`): added level planar mirror SubViewport for water and wet streets (auto-disables `use_hdr_2d` under `gl_compatibility`) and threaded 1D horizon skyline and waterside/street lamp rings (`picture`, `lamps`, `over_streets`, `open_to()`, `hidden()`).
+- `paving/` (`paving.gd`, `laid.gdshader`): added `mirror` (`ANKA_PAVING_MIRROR`, 8 samplers) and `wet_film` (`ANKA_PAVING_FILM`, 9 samplers with both on) with `street_lamps()`, `car_lamps()` and `mirror_turn()`.
+- `lagoon/` (`lagoon.gd`, `still.gdshader`, `strand.gdshader`) and `shore/sand.gdshaderinc`: added `reflections` (`ANKA_LAGOON_REFLECT`, 8 samplers: planar mirror or skyline/lamp open-air fallback, Cox-Munk sun/moon path, daylight-gated caustics, night desaturation), `detailed_shore` (`ANKA_SHORE_BEACH`, 3 samplers: uneven wet-wash waterline, shining film, optional trodden sand), `water_places()`, `set_water_layer()`, `bind_rig()`, `bind_skyline()`, `bind_sand()` and `light()`. Renamed local `level` in `shore/sand.gdshaderinc` to `mip_level` to avoid shadowing `strand.gdshader`'s `level` uniform.
+- Compatibility while *Novino* switches: kept every search string used by Novino's runtime patchers in `front.gdshaderinc`, `cell.gdshader`, `shell.gdshader`, `laid.gdshader` and `roadside/pool.gdshader` intact and verified by `tests/anka_walls_and_water.gd`.
+- Verification (`tests/anka_walls_and_water.gd`, `tests/anka_walls_and_water_views.gd`, `tests/walls_and_water_data.py`, `tests/walls_and_water_compare.py`, credited fixtures in `tests/fixtures/`): off-by-default vs `9bef384c` baseline **0.000/255 (max=0)** across 12 views in both Forward+ and Compatibility; Novino fixture vs new settings **0.000/255 (max=0)** across 15 views in both Forward+ and Compatibility; second unlike place (55.9° N brick market town with granite quay and choppy dark lake) rendered cleanly in both renderers; 13 visual faults + 3 anchor faults injected and caught. Alternating-turn Forward+ Lavapipe cost (relative software comparison only): same 7 unique 3D shaders and 25 surface / 22 specialization pipeline compilations off vs on; `sparing` cut draw calls 31–35% and primitives 32–66%.
+- Not judged: real GPU hardware timing, live *Novino* switch, `tests/anka_finish.gd` (`tools/streets/node_modules` absent here), or independent review. See [docs/plans/novino-walls-and-water.md](docs/plans/novino-walls-and-water.md).
+
+Everything went into Atum World (`fronts/`, `paving/`, `lagoon/`, `environment/` and `shore/sand.gdshaderinc`).
 
 ## Thin heels, and a tray on both hands · 2 January 2027
 

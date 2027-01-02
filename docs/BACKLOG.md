@@ -22,6 +22,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 2a | The arrow for a goal behind the player stays on one side | Novino `marks.gd`, six lines | | Novino | here |
 | 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | here |
 | 3a | Phones: fewer WebGL calls, shaders compiled side by side, walls redone less often | Veil `tools/web/renderer.js`, `occlusion.js` and `game/pace.gd`, `game/web_warm.gd` in its `main` (b904774) | Needs a switch: it reports every shader as compiled, so a broken one is no longer seen on a phone. Measured only in a slowed Chrome: a fight from 23.5 to 32.6 pictures a second | Veil | here |
+| 3b | Smaller and safer packs for a browser | Mirasa `foundation/export_web.py`, `foundation/kit/pack.py`, `budgets.py`, `light_check.mjs` | Scripts packed plainly before Brotli (56 to 70 KB less a pack there). Pictures made smaller, those that cover least first, until a pack fits its budget. A check for two textures on one unit in WebGL2. Measured in one flat only | Mirasa, then Veil | open |
 
 ## A story game from a command
 
@@ -46,19 +47,20 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | 12a | The gestures that two people or a thing need: handshake, fist bump, give, take, toss, catch, phone, laugh, arms crossed, a stool, a chair, lean, clap | Novino `gestures.gd`, where they stay after slice 3 | The distance between two people and the height of a seat come from the caller | Novino | here: `people/gestures.gd` and `gestures/pair.gd`. Novino switches after its release seven |
 | 13 | Guards who see, hear, search and can be fooled | Veil `senses.gd`, `hunt.gd`, `disguise.gd` on `stealth/pursuit.gd` | Novino's tables of offences, zones and lures | Novino | here |
 | 14 | Fights | `fighting/` | Novino's host, Wing Chun and props. Veil's grab and disarm | Novino, then Veil | open, after 12 |
-| 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | horses, riding, carts and riders together are here (`horses/`), seats on anything that moves as well. Two wheels (`people/astride.gd`) and long reins are in the third round. Building: harness of a driven horse, so that the rings of the reins sit on something. Done when Veil and Novino switch |
+| 15 | Horses and riding. Two wheels | Veil `animals/`, `game/riding/`. Novino `astride.gd` | | Veil, Novino | horses, riding, carts and riders together are here (`horses/`), seats on anything that moves as well. Two wheels (`people/astride.gd`), the harness of a driven horse and its long reins are in the third round. The reins cost half a millisecond for a cart and a full one for a pair on the Acer, which is much: thin them out before a road with many carts. Done when Veil and Novino switch |
 | 16 | Climbing, ladders, bow, rope | Veil | `walking/vault.gd` stays for jumps | Veil | here: `walking/climb.gd`, `walking/rope.gd`, `weapons/bow.gd`. Veil switches. Left: from one rope to another in the air, left-handed archers, round corners |
 | 17 | How people feel about the player | `regard/regard.gd` | Veil's next step, Novino's meetings by the hour | Novino, Veil: both ignore the shared one | here. The games have not switched |
 | 18 | Camera that changes between walking, fighting, riding, aiming, talking | `camera/` with Veil `view.gd` | Novino's light on faces at night, `camera/face_light.gd` | Veil | here, `camera/view.gd`. Nobody has watched it move, no game has switched |
-| 18a | Light on faces at night for a whole street: a warm key and a cool rim that reach 60 m, on people and crowds, and follow the lamps nearby | Novino `faces.gd`. `camera/face_light.gd` has one close light | Goes into `face_light.gd` as settings | Novino | open, with 20 |
+| 18a | Light on faces at night for a whole street: a warm key and a cool rim that reach 60 m, on people and crowds, and follow the lamps nearby | Novino `faces.gd`. `camera/face_light.gd` has one close light | Goes into `face_light.gd` as settings | Novino | building, with 20 |
+| 18b | A house cut open from above: from the eyes of a visitor to a plan in depth and back, turn, tilt, pinch, tap a room to stand in it | Mirasa `class Cutaway` in `foundation/godot/tour.gd`, with its four tests | Costs nothing while closed there. The sharpness that follows the number of pixels, `sharp.gd`, beside `display/panel.gd` and `ladder.gd` | Mirasa | open |
 
 ## World
 
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
-| 19 | Lakes and wet streets that mirror | Novino `water`, `shore`, `mirror`, `skyline` | Goes into `lagoon/` and `paving/`, as settings. Novino now changes our shaders by replacing text at run time (`mirror`, `shade`, `turf`, `shops`). When a line moves it warns and falls back to the plain look. Until then leave as they are: `void vertex() {`, the tests on `HAS_ROOMS && back != 3` and on `!glass && !inside`, and the line of `rule` in `fronts/shell.gdshader`, the lamp pools in `roadside/pool.gdshader`, and dull glass in the cell and shell shaders | Novino | building |
-| 20 | Evening light of a city, shade in narrow streets, lamp halos, beams, spray, lawns | Novino `rig`, `air`, `shade`, `halo`, `beams`, `spray`, `turf` | Same | Novino | open, same |
-| 20a | Shop windows and walls seen from afar | Novino `shops.gd`, `walls.gd`, which extends `fronts.gd` | Settings of `fronts/` instead of changed shader text | Novino | building, with 19 |
+| 19 | Lakes and wet streets that mirror | Novino `water`, `shore`, `mirror`, `skyline` | Goes into `lagoon/` and `paving/`, as settings. Novino now changes our shaders by replacing text at run time (`mirror`, `shade`, `turf`, `shops`). When a line moves it warns and falls back to the plain look. Until then leave as they are: `void vertex() {`, the tests on `HAS_ROOMS && back != 3` and on `!glass && !inside`, and the line of `rule` in `fronts/shell.gdshader`, the lamp pools in `roadside/pool.gdshader`, and dull glass in the cell and shell shaders | Novino | here, in the third round: `environment/mirror.gd`, `skyline.gd`, settings of `paving/` and `lagoon/`, off until a game asks. [What Novino deletes](plans/novino-walls-and-water.md). Done when Novino switches |
+| 20 | Evening light of a city, shade in narrow streets, lamp halos, beams, spray, lawns | Novino `rig`, `air`, `shade`, `halo`, `beams`, `spray`, `turf` | Same | Novino | building, with 18a. Also Novino's picture pass thirteen (445a1a4): guests behind panes who move, light strips that are calm near by, far crowns with depth. Its `turf.gd` searches for a line in the far plant shader (`ROUND`): leave it |
+| 20a | Shop windows and walls seen from afar | Novino `shops.gd`, `walls.gd`, which extends `fronts.gd` | Settings of `fronts/` instead of changed shader text | Novino | here, with 19: settings of `fronts/`. Done when Novino switches |
 | 21 | Sea mist along a coast. Fields and villages to the horizon | Wanderlust `pacific_light.gd`. Novino `delta`, `village` | | Wanderlust, Novino | here: `weather/sea_mist.gd`, `landscape/far_country.gd` |
 | 21a | Country to the horizon that keeps a place's own roads, water, land and surface tones where its town is not loaded | Novino `ground.gd`, `delta.gdshader`, `village.gdshader` | Settings of `landscape/far_country.gd`, and silhouettes of villages | Novino | open, after 19 |
 | 22 | Sound behind walls, echo of a street, delay of a far bang | Veil `sound/sound.gd` | | Veil | here, off until a game asks. Nobody has listened to it |
@@ -72,7 +74,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | # | What | Size | State |
 | --- | --- | --- | --- |
 | 27 | `place.package.json` and `tools/play/place.py`: a place has its own small repository, heavy files in `store.py`, and is mounted read-only under `res://places/`. `place.gd` lays a game's own facts over it | | here. Tried on invented places only, not on one of 190 MB |
-| 28 | Ocean Park, Hanoi | 189 MB | open, after 27. First, since two games use it. Novino pins a branch of Wanderlust for it, which must not be deleted |
+| 28 | Ocean Park, Hanoi | 189 MB | building, on a branch. First, since two games use it. Novino pins a branch of Wanderlust for it, which must not be deleted |
 | 29 | California | 1.25 GB | open, after 28. Its geography is mixed with Wanderlust's story files |
 | 30 | Veil's three cities | 447 MB | open, after 31 |
 
@@ -81,10 +83,11 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 | # | What | State |
 | --- | --- | --- |
 | 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open. Nothing in the engine holds it up, `main` at 5766681f is the one to take. Veil finishes its films first |
-| 32 | Mirasa, 526 behind | building since 2 January 2027, on a branch, compared with what is live. Nothing is published |
+| 32 | Mirasa | moved on a branch, 2 January 2027: on `main` at 5766681f, reviewed there, 72 pairs of pictures alike, memory and speed alike, 58 KB less for a first visit. Not published, what is live is untouched. It deleted 14 copies of its own |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
 | 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Touch controls are `interface/touch.gd`, from Veil's `ui/touch.gd`, without its reading of Veil's game. Building: buttons that a player moves. Left: a hand on a real phone | here. Veil switches |
 | 35 | Linting, drawing without a screen, a list of the modules that a game uses for its export, `engine.py` with a light check, offline `store.py`: `tools/play/`. | here. Veil, Novino and Mirasa delete theirs |
+| 35a | What a game must know that takes single files and not the whole addon: folders stay as they are (`walking/` needs `underfoot.gd` above it), new roles of a palette (`tools/interior/finishes.py`, 13 in this step) are named in the change log. An acceptance run that goes on where it stopped | Mirasa `foundation/atum/sync.py`, `foundation/acceptance/run.py` | open, small |
 
 ## Last: does the foundation cover it?
 
