@@ -1,5 +1,18 @@
 # Change log
 
+## Browser traffic, reflection, fronts and court budgets · 2 January 2027
+
+From *Novino*'s browser wishes 12 and 13 (`origin/feat/living-town-8` `8c4c3e7`), opt-in WebGL 2 draw, upload and shadow budgets with desktop defaults unchanged:
+
+- **Player-car shadow proxy & cabin mirror budgets (`streets/ride.gd`, `vehicles/car.gd`, `vehicles/mirrors.gd`):** `ride.light_shadows` passes the vehicle's distant shadow mesh (`fleet.distant.models[folder].shade`) into `car.open()` as a `SHADOWS_ONLY` proxy while turning off shadow casting on detailed body parts; `car.shadows(on)` toggles the proxy without re-enabling full-body shadows. `car.open()` also forwards opt-in `mirror_every`, `mirror_across`, `mirror_reach` and `mirror_small` (`mirrors.setup(..., include_small)`) to throttle cabin rear-view `SubViewport` rendering on constrained devices.
+- **Reflection probe cadence and paint exclusion (`surroundings.gd`):** opt-in `min_frames`, `light_change` and `include_paint` (`Surroundings.PAINT` layer exclusion, live-updating `cull_mask`) let a game cap mid-ride six-face probe bursts without changing default capture cadence.
+- **Fronts far-tile merging, driving culling hysteresis and GPU-merged sign strips (`fronts/fronts.gd`, `fronts/boards.gd`):** `far_tile_merge`, `far_body_merge` and `far_shadows` merge distant tiles, decks and roof bodies into fewer draws and optionally drop far roof/deck shadows; `move_step`, `turn_dot`, `cull_spare`, per-wall `_wid` signature caching and `shade > 0.0` gating reduce `sparing` re-uploads while driving; `boards.gd` `by_hand_scale` and `by_hand_strip_rows` pack look and shine channels in a GPU merge pass per strip instead of per-row readbacks.
+- **Spatial sports-court batching (`roadside/courts.gd`):** opt-in `batch_cell`, `surface_cell`, `shadow_cell` and `shadow_reach` in `Courts.setup()` merge court paint, net posts, hoops, goals and cages into cell meshes with separate shadow-only proxies.
+
+`tests/anka_web_budgets.gd` exercises all six modules on invented data and fails against `origin/main` before these changes. Real browser / GTX 1650 / phone timings come from *Novino*'s browser measurements and have not been re-run on those devices from this repo.
+
+Everything went into Atum World.
+
 ## Grass on hills again · 2 January 2027
 
 *Wanderlust* saw it in Santa Monica: on its slopes, 12 to 16 m high, no lawn had a blade. `planting/turf.gd` and `lawn.lay()` set `reads`, `weedy`, `uneven`, `heights` and `level`, and the shader knew none of them. One branch had given them to `lawn.gdshader`, another had moved that shader into `lawn.gdshaderinc`, and the merge of 1 January (`aaedf527`) kept only the move. Godot sets a parameter that no shader has without a word, so the grass stood at a height of zero, below the hill, and read its edges wrongly.

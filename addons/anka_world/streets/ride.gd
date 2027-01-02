@@ -49,6 +49,8 @@ var mirror: ReflectionProbe
 var driver := Driver.new()
 var traffic := Traffic.new()
 var fleet := Fleet.new()
+## Cast the player's own vehicle shadow with its distant sealed proxy mesh when fleet.distant has the folder.
+var light_shadows := false
 var _shared_fleet := false
 var seated := false
 ## What the car runs into that can feel it: a bumps.gd with its `space`, or null. Call step() in the physics frame then.
@@ -190,6 +192,11 @@ func _open(path: String, coat: Dictionary, drive: Dictionary) -> void:
 	if _livery.has("paint") and not _livery.paint is Dictionary: _livery.paint = {"pigment": _livery.paint}
 	var options := _with.merged(_livery, true)
 	options.inside = not _external
+	if light_shadows and fleet and fleet.distant and fleet.distant.models.has(path):
+		var shade_node: MultiMeshInstance3D = fleet.distant.models[path].get("shade")
+		if shade_node and shade_node.multimesh and shade_node.multimesh.mesh:
+			options.shadow_mesh = shade_node.multimesh.mesh
+			options.shadow_material = shade_node.material_override
 	car.open(path, options)
 	car.visible = true
 	if not _livery.get("paint"): _livery.paint = {"pigment": sheet.finishes.get("paint", {}).get("pigment", "#c9cacb")}

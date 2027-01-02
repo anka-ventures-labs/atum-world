@@ -890,6 +890,9 @@ python3 tests/play_tools.py
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_sloped_lawn.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA SLOPED LAWN OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_web_budgets.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA WEB BUDGETS OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 # CI installs the drivers. Let draw.py report missing dependencies there instead of passing without pictures.
 if [ "$(uname)" = Darwin ] || [ "${GITHUB_ACTIONS:-}" = true ] || { command -v xvfb-run >/dev/null && ls /usr/share/vulkan/icd.d/lvp_icd*.json >/dev/null 2>&1; }; then
   for way in forward_plus gl_compatibility; do

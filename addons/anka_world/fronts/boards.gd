@@ -113,6 +113,11 @@ var _room := Vector2(-INF, INF)
 var _task := -1
 ## Through main memory, as where there is no RenderingDevice.
 var by_hand := RenderingServer.get_rendering_device() == null
+## Scale factor for the `by_hand` (Compatibility / WebGL 2) atlas (e.g. 0.625 -> 640x80 per row, keeping 90 rows <= 8192 px).
+var by_hand_scale := 1.0
+## Rows rendered per GPU-merged strip in `by_hand` mode (30 -> 3 readbacks for 90 rows instead of 90).
+var by_hand_strip_rows := 30
+const _MERGE_SHADER := "shader_type canvas_item;\nrender_mode blend_disabled;\nuniform sampler2D looks : filter_nearest;\nuniform sampler2D shines : filter_nearest;\nvoid fragment() { COLOR = vec4(texture(looks, UV).rgb, texture(shines, UV).r); }\n"
 # Each has textures of its letters in every size that they were cut in.
 var _faces := {}
 var _drawing := false
@@ -129,6 +134,7 @@ var _list: Array[Array] = []
 ## frame behind, so that no frame has much to do. With Forward+ and Mobile all of it stays on the card: nothing is asked back and nothing is handed over, which for a long list made pictures
 ## of a tenth of a second. Keep this node as long as the picture: its two small sheets, and the letters that its fonts have cut, are given back at the price of a wait for the card: see let_go(). Without a RenderingDevice, as in a browser, it goes through main memory.
 func draw(rows: Array, faces: Dictionary) -> Texture2D:
+	if by_hand: return await _draw_by_hand_merged(rows, faces)
 	_faces = faces
 	_drawing = true
 	var large := Vector2i(WIDE, HIGH * rows.size())
@@ -263,6 +269,85 @@ class OnCard extends Texture2DRD:
 	static func free_all(of: Array[RID]) -> void:
 		var card := RenderingServer.get_rendering_device()
 		for i in range(of.size() - 1, -1, -1): if i < SMALLER + 3 or card.uniform_set_is_valid(of[i]): card.free_rid(of[i])
+
+
+func _draw_by_hand_merged(rows: Array, faces: Dictionary) -> Texture2D:
+	if rows.is_empty(): return null
+	_faces = faces
+	_drawing = true
+	_shared = true
+	var scale_ := clampf(by_hand_scale, 0.25, 1.0)
+	var row_w := int(round(WIDE * scale_))
+	var row_h := int(round(HIGH * scale_))
+	var plans: Array[Array] = []
+	for i: int in rows.size():
+		_list = []
+		_board(filled(rows[i], i, faces.keys(), tones), i * HIGH, faces)
+		plans.append(_list)
+	var strip_rows := mini(maxi(by_hand_strip_rows, 1), rows.size())
+	var strip_px := Vector2i(row_w, row_h * strip_rows)
+	size = strip_px
+	disable_3d = true
+	render_target_update_mode = UPDATE_DISABLED
+	_shines = SubViewport.new()
+	_shines.size = strip_px
+	_shines.disable_3d = true
+	_shines.render_target_update_mode = UPDATE_DISABLED
+	add_child(_shines)
+	var merge := SubViewport.new()
+	merge.size = strip_px
+	merge.disable_3d = true
+	merge.transparent_bg = true
+	merge.render_target_update_mode = UPDATE_DISABLED
+	var sh := Shader.new()
+	sh.code = _MERGE_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("looks", get_texture())
+	mat.set_shader_parameter("shines", _shines.get_texture())
+	var rect := ColorRect.new()
+	rect.size = Vector2(strip_px)
+	rect.material = mat
+	merge.add_child(rect)
+	add_child(merge)
+	_put([Rect2(0, 0, WIDE, HIGH * rows.size() + HIGH * strip_rows), Color.BLACK, 0.0])
+	var whole := Image.create_empty(row_w, row_h * rows.size(), false, Image.FORMAT_RGBA8)
+	for start_row in range(0, rows.size(), strip_rows):
+		var end_row := mini(start_row + strip_rows, rows.size())
+		var h0 := get_child_count()
+		var h1 := _shines.get_child_count()
+		for i in range(start_row, end_row):
+			for one: Array in plans[i]: _put(one)
+		var added := get_children().slice(h0) + _shines.get_children().slice(h1)
+		await get_tree().process_frame
+		if not is_inside_tree():
+			_drawing = false
+			if is_instance_valid(merge): merge.queue_free()
+			return null
+		var xf := Transform2D(0.0, Vector2(scale_, scale_), 0.0, Vector2(0.0, -float(start_row * row_h)))
+		for vp: SubViewport in [self, _shines]:
+			vp.canvas_transform = xf
+			vp.render_target_update_mode = UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree():
+			_drawing = false
+			if is_instance_valid(merge): merge.queue_free()
+			return null
+		merge.render_target_update_mode = UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree():
+			_drawing = false
+			if is_instance_valid(merge): merge.queue_free()
+			return null
+		var img := merge.get_texture().get_image()
+		if img and not img.is_empty():
+			whole.blit_rect(img, Rect2i(0, 0, row_w, (end_row - start_row) * row_h), Vector2i(0, start_row * row_h))
+		for n in added: n.queue_free()
+	merge.queue_free()
+	_drawing = false
+	if _leave: _faces = {}
+	whole.generate_mipmaps()
+	return ImageTexture.create_from_image(whole)
 
 
 func _by_hand(pictures: Array[Image], large: Vector2i) -> ImageTexture:

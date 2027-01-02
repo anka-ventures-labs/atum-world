@@ -18,7 +18,7 @@ var _dip := 0.0
 var _inside := false
 
 
-func setup(body, rows: Array, across := 320, reach := 650.0) -> void:
+func setup(body, rows: Array, across := 320, reach := 650.0, include_small := true) -> void:
 	for row in rows:
 		var viewport := SubViewport.new()
 		viewport.size = Vector2i(across, roundi(across * row.span[1] / row.span[0]))
@@ -26,7 +26,7 @@ func setup(body, rows: Array, across := 320, reach := 650.0) -> void:
 		add_child(viewport)
 		var camera := Camera3D.new()
 		# The middle one looks back through the car, past its seats.
-		camera.cull_mask = 1 | Surroundings.LAYER | Surroundings.SMALL | (0 if row.toe != 0 else Surroundings.INSIDE)
+		camera.cull_mask = 1 | Surroundings.LAYER | (Surroundings.SMALL if include_small else 0) | (0 if row.toe != 0 else Surroundings.INSIDE)
 		camera.near = 0.12
 		camera.far = reach
 		camera.fov = row.fov
