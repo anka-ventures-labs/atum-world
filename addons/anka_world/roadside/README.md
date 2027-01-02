@@ -20,6 +20,8 @@ whole town's lamps are a handful of draws with a MultiMesh and `ware.gdshader`. 
 | `mesh_fence.gdshader` | Wire mesh and nets that turn into a veil with distance |
 | `signal.gdshader` | Lamps of traffic lights, by the clock until `phase` is given from `streets/traffic.gd` |
 
+Calling `lamps.setup()` again replaces the previous lights, pools, stars, halos and map. Call `lamps.reach(materials)` for the new place. Repeated registrations count once and do not keep unloaded materials alive.
+
 `COLOR.a` of a mesh is its roughness, below 0.3 bare metal, zero the glass of a lamp. `ware.gdshader` accepts `wet` (`0.0` default, up to `1.0` in rain) to darken upward-facing roadside surfaces and soften their roughness when wet. Benches are in `props/bench.gd`.
 
 **Limits.** All proportions are defaults that nobody measured: photograph the real lamp and give its numbers. The pools of far lamps ignore the colour of the ground and shine

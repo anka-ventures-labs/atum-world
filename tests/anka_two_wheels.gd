@@ -692,7 +692,9 @@ func test_bare_actor_borrow(scooter_dir: String) -> void:
 
 
 func test_real_stock_bike() -> void:
-	if not FileAccess.file_exists("res://assets/bikes/vinfast_evo200/sheet.json"): return
+	if not FileAccess.file_exists("res://assets/bikes/vinfast_evo200/sheet.json"):
+		check(false, "missing stock vinfast_evo200 sheet for the fork and grip test")
+		return
 	var dt := 1.0 / 60.0
 	var bike := Car.new()
 	root.add_child(bike)

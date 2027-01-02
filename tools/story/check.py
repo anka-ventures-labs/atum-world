@@ -1276,9 +1276,8 @@ class StoryChecker:
                     self.err("invalid_choice", f"{at}.leave", f"Choice {cid!r} has both 'leave' and 'way_out'")
             for res in entry.get("late", []):
                 self._parse_result(str(res), f"{at}.late")
-            if entry.get("seconds") and "otherwise" not in entry:
-                self.err("invalid_choice", f"{at}.seconds", f"Choice {cid!r} has a time limit and no 'otherwise' (an option, or \"\" for no answer)")
             opt_ids: set[str] = set()
+            open_ids: set[str] = set()
             for idx, opt in enumerate(options):
                 oat = f"{at}.options[{idx}]"
                 if not isinstance(opt, dict):
@@ -1287,10 +1286,15 @@ class StoryChecker:
                 oid = opt.get("id")
                 if not isinstance(oid, str) or not oid.strip():
                     self.err("invalid_choice", oat, "Choice option missing non-empty 'id'")
+                elif oid == "way_out":
+                    self.err("invalid_choice", oat, "The option id 'way_out' stands for the row that leads out")
                 elif oid in opt_ids:
                     self.err("duplicate_id", oat, f"Duplicate option id {oid!r} in choice {cid!r}")
                 else:
                     opt_ids.add(oid)
+                    shut = opt.get("shut")
+                    if shut is None or shut is False or shut == "":
+                        open_ids.add(oid)
                 if "text" not in opt:
                     self.err("invalid_choice", oat, "Choice option missing 'text'")
                 else:
@@ -1302,9 +1306,25 @@ class StoryChecker:
                         self._check_text_key(opt[field], f"{oat}.{field}")
                 for res in opt.get("then", []):
                     self._parse_result(str(res), f"{oat}.then")
+            # Match Choice.fault so a checked story can always open the prompt.
+            if not open_ids and not way_out:
+                self.err("invalid_choice", at, "Every answer is shut")
+            seconds = entry.get("seconds", 0)
+            if type(seconds) not in (int, float) or not math.isfinite(seconds):
+                self.err("invalid_choice", f"{at}.seconds", "Time limit must be a finite number")
+                seconds = 0
+            if seconds > 0 and "otherwise" not in entry:
+                self.err("invalid_choice", at, "Timed choice needs an open 'otherwise' answer, or \"\" for none")
             for key in ("otherwise", "leave", "first"):
-                if key in entry and str(entry[key]) not in opt_ids and not (key == "otherwise" and entry[key] == ""):
+                if key not in entry:
+                    continue
+                # Nobody answers, and whoever asked is told that time is over.
+                if key == "otherwise" and entry[key] == "":
+                    continue
+                if not isinstance(entry[key], str) or entry[key] not in opt_ids:
                     self.err("invalid_choice", f"{at}.{key}", f"Choice {cid!r} {key!r} references unknown option {entry[key]!r}")
+                elif (key != "otherwise" or seconds > 0) and entry[key] not in open_ids:
+                    self.err("invalid_choice", f"{at}.{key}", f"Choice {cid!r} {key!r} references a shut answer")
 
     def _check_place_doc(self) -> None:
         if not isinstance(self.place_doc, dict):

@@ -619,6 +619,7 @@ func run() -> void:
 	await _test_walker_every_branch(data_dir, tmp)
 	await _test_mood_act_and_cinema_lifecycle(data_dir, tmp.path_join("cinema_saves"))
 	await _test_rover_extensions_journal_and_touch(data_dir, tmp.path_join("ext_saves"))
+	await _test_question_left_and_late(data_dir, tmp.path_join("left_saves"))
 	await _test_saves_versioning_junk_and_safe_transitions(data_dir, tmp.path_join("save_tests"))
 	await _test_every_shape(data_dir, tmp.path_join("shape_saves"))
 
@@ -920,6 +921,67 @@ func _test_rover_extensions_journal_and_touch(data_dir: String, saves_path: Stri
 	await _close_scene(scene)
 
 
+# A question that somebody may leave, and one whose time runs out without an answer: the mission goes on waiting where it was asked, and nobody is trapped in it.
+func _test_question_left_and_late(data_dir: String, saves_path: String) -> void:
+	var scene := _open_station(data_dir, saves_path, true)
+	await process_frame
+	scene.card.dismiss()
+	await process_frame
+	# A tip speaks of the stick only to somebody who has one under the thumb.
+	scene.missions.lessons[0].fingers = "tip.ping"
+	for one in scene.line.lessons: if one.id == "drive_rover": one.fingers = "tip.ping"
+	scene.step_world(0.05)
+	var keyed: String = scene.lesson_card.text
+	root.push_input(_touch_ev(0, Vector2(100, 100), true))
+	root.push_input(_touch_ev(0, Vector2(100, 100), false))
+	await process_frame
+	scene.step_world(0.05)
+	check(keyed != "" and scene.lesson_card.text != "" and scene.lesson_card.text != keyed, "A tip for fingers: “%s” and “%s”" % [keyed, scene.lesson_card.text])
+	scene._unhandled_input(_key(KEY_E, true))
+	scene.choices["freq_pick"].merge({"way_out": {"text": "pick.freq.low", "then": ["drain 1"]}, "seconds": 30.0, "otherwise": "", "late": ["drain 7"]})
+	scene.line.set_fact("astrid.briefed")
+	scene.line.tick(0.0)
+	await process_frame
+	scene.cinema.skip()
+	await process_frame
+	scene.step_world(0.05)
+	await process_frame
+	var full: float = scene.battery
+	check(scene.choice.is_open(), "The question is asked")
+	scene.choice.guard = 0.0
+	check(scene.choice.go_away(), "It can be left")
+	await process_frame
+	check(not scene.choice.is_open() and is_equal_approx(scene.battery, full - 1.0), "Left, with what that does (%.1f of %.1f)" % [scene.battery, full])
+	check(not scene.line.has_fact("freq.low") and not scene.line.has_fact("freq.high") and not paused, "No answer was given by leaving")
+	for i in 4:
+		scene.step_world(0.05)
+		await process_frame
+	check(not scene.choice.is_open(), "It does not open again by itself")
+	var again := func() -> void:
+		scene._unhandled_input(_key(KEY_E, true))
+		scene.step_world(0.05)
+		await process_frame
+		scene._unhandled_input(_key(KEY_E, false))
+		scene.step_world(0.05)
+		await process_frame
+	await again.call()
+	check(scene.choice.is_open(), "It is found again where it was asked")
+	scene.choice._tick(31.0)
+	await process_frame
+	check(not scene.choice.is_open() and is_equal_approx(scene.battery, full - 8.0), "Too late is told from leaving (%.1f of %.1f)" % [scene.battery, full])
+	scene.step_world(0.05)
+	await process_frame
+	await again.call()
+	check(scene.choice.is_open() and scene.choice.answer("low"), "And it can still be answered")
+	await process_frame
+	check(scene.line.has_fact("freq.low"), "The answer counts")
+	# The cards behind a card have their rows filled like the first.
+	var rows := [["tag.band", {"first": [[["fact freq.low"], "val.low"]], "else": "val.none"}]]
+	var made: Dictionary = scene._prepare_card_data({"title": "op1.name", "rows": rows, "then": [{"title": "op2.name", "rows": rows, "then": {"title": "op3.name", "rows": rows}}]})
+	check(made.then[0].rows[0][1] is Callable and made.then[0].then.rows[0][1] is Callable, "Rows of the cards that follow are filled")
+	await _close_scene(scene)
+
+
 func _test_saves_versioning_junk_and_safe_transitions(data_dir: String, saves_path: String) -> void:
 	var scene := _open_station(data_dir, saves_path, true)
 	await process_frame
@@ -1005,6 +1067,12 @@ func _test_saves_versioning_junk_and_safe_transitions(data_dir: String, saves_pa
 	var short_at := snap.duplicate(true)
 	short_at.player.at = [1.0]
 	check(junk_keep.write("short_at", short_at) and not scene.load_slot("short_at"), "Truncated player position refused before touching live state")
+	for broken in ["missing", "wrong_type"]:
+		var invalid := snap.duplicate(true)
+		if broken == "missing": invalid.player.erase("at")
+		else: invalid.player.at = "lost"
+		check(junk_keep.write(broken, invalid) and not scene.load_slot(broken) and scene.clock.day == 1 and not scene.save_slot(broken),
+			"Refuse and protect a slot with %s position before filling in defaults" % broken)
 	check(junk_keep.write("no_line", {"clock": {"day": 99, "hour": 8.0}}) and not scene.load_slot("no_line") and scene.clock.day == 1,
 		"Slot without campaign refused without overwriting live clock")
 	var partial_junk := {

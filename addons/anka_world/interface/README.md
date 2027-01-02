@@ -131,7 +131,7 @@ with a table, and `touch.faults(true)` which words do not fit on their button in
   anything that would lie outside or over another moves to the nearest free place. The stick then waits at its place. `touch.arrange(done)` opens `touch_arrange.gd` over the screen on top: drag
   with a finger or the mouse, or choose with the keys or a gamepad, press to pick up, move with the arrows or the cross, press again. Minus and plus, the wheel or the shoulders make it smaller or
   larger, Reset goes back to the first arrangement, and Done, Escape and B keep it. `Settings.standard({"touch": touch})` has the button for it and the row `touch_layout` that saves it, as plain
-  data through JSON. `Touch.fits_layout(value)` cleans what a save brings. A window so small that the usual places touch is settled the same way.
+  data through JSON. The temporary screen frees itself on close. Read the saved layout from `touch.layout` or the callback. `Touch.fits_layout(value)` cleans what a save brings. A window so small that the usual places touch is settled the same way.
 - **Look.** Plates, ink and accent come from `look.gd`. However much the player lets through, the words keep a contrast of 4.5 on white and on black, as `Touch.least_solid` works it out from the colours. Targets are 46 points or more, letters 12, and
   18 at 150 %. A word that is too long does without its icon, then takes two lines, then shrinks to no less than 11.
 

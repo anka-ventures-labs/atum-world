@@ -244,6 +244,8 @@ mirror.street(paving.materials())
 mirror.step(wet.amount)
 ```
 
+Call `street()` again as paving loads. New materials immediately follow the wet state and unloaded materials can be freed. Losing the camera stops reflection on the next step. Each `setup()` replaces the water and clears street registrations.
+
 - **Settings.** `on` (toggle rendering off/on), `fine` (viewport scale, default `0.5`), `reach` (60 m), `cell` (8 m grid), `max_far` (2500 m), `wet_threshold` (0.12), `water_priority` (6 m), `max_street_height` (25 m), `check_every` (8 frames between water scans unless the camera moves > 2 m or turns), `lod_threshold` (8.0), `cull_mask` (defaults to excluding `Surroundings.MIRROR`, `SMALL` and `INSIDE`).
 - **Cost & limits.** Draws a second opaque scene pass at `fine` resolution with linear tonemap, no MSAA, no positional shadows, no glow/SSR/SSAO/SSIL/volumetric fog, and coarse mesh LOD when active; `UPDATE_DISABLED` (zero draw cost) when dry and away from water or when `on = false`. Only one horizontal level mirrors at a time. Under `gl_compatibility`, `use_hdr_2d` is disabled (LDR buffer, bright reflections clamp at 1.0).
 
@@ -264,6 +266,8 @@ skyline.hang(lamp_heads, "res://data/lies.bin", town_frame)
 # each frame
 skyline.step(camera.global_position)
 ```
+
+Each `open()` joins the previous jobs and clears lamp and land-cover data. Call `hang()` for the new place if it has lamps.
 
 - **Cost & limits.** Runs off the main thread whenever the eye travels past `step_distance` (10 m for roofs, 1 m for lamps), so per-frame main-thread cost is near zero. Approximates occlusion from vertical building footprints only (ignores trees, bridges and terrain slope). Call `skyline.close()` on exit.
 
