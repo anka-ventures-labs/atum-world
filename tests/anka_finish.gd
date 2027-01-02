@@ -245,6 +245,15 @@ func run() -> void:
 			root.add_child(life)
 			var what: Dictionary = finish.life(null, "res://assets", "res://assets/cars/model_y")
 			check(what.bikes.size() == DirAccess.get_directories_at("res://assets/bikes").size() and what.bikes and what.cars.size() > 3 and not what.cars.has("res://assets/cars/model_y"), "Who is there: %s" % [what.cars])
+			# A place that draws its own lines to walk along keeps them beside the finish. Without any the streets still come alive.
+			var own: String = finish._folder.path_join("paths.json")
+			var beside: String = finish._folder.get_base_dir().path_join("paths.json")
+			check(not FileAccess.file_exists(beside) and what.paths.lines, "No lines to walk along")
+			DirAccess.rename_absolute(own, beside)
+			check(finish.life(null).paths == what.paths, "Lines beside the finish are not found")
+			DirAccess.rename_absolute(beside, own + ".away")
+			check(finish.life(null).paths == {"lines": []}, "No lines at all are not an empty list")
+			DirAccess.rename_absolute(own + ".away", own)
 			what.cars = what.cars.filter(func(c): return c.ends_with("vf3") or c.ends_with("e34"))
 			what.how = what.how.merged({"vehicles": 12, "walkers": 12}, true)
 			# Cars that a photograph shows belong to the same owner as the rows by the hour, which leave their places free.

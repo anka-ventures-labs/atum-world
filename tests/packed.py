@@ -28,4 +28,27 @@ with tempfile.TemporaryDirectory() as where:
     (game / "assets/people/cast/bob.page.bin").unlink()
     (game / "assets/people/cast/ann.page.bin").unlink()
     assert "ann.page.bin is gone" in told(game)
-print("PASS packed pictures: never, still, changed, new and gone")
+
+with tempfile.TemporaryDirectory() as where:
+    game = Path(where)
+    mount = game / "places/slate_cove"
+    (mount / "assets").mkdir(parents=True)
+    (mount / "place.package.json").write_text(json.dumps({
+        "format": 1, "id": "slate_cove", "holds": ["assets"],
+        "engine": "0" * 40, "credits": "CREDITS.md",
+        "pictures": {"rules": [
+            {"match": "**/*_nor_gl.*", "normal_map": "enabled", "why": "normal map"},
+            {"match": "**/light*.png", "mode": "lossless", "mipmaps": False, "why": "lightmap"},
+        ]},
+    }))
+    (mount / "assets/wall.jpg").write_bytes(b"img")
+    (mount / "assets/wall_nor_gl.jpg").write_bytes(b"img")
+    (mount / "assets/light0.png").write_bytes(b"img")
+    assert "has no .import" in told(game)
+    (mount / "assets/wall.jpg.import").write_text("[params]\ncompress/mode=0\ncompress/high_quality=false\ncompress/normal_map=0\nmipmaps/generate=false\n")
+    (mount / "assets/wall_nor_gl.jpg.import").write_text("[params]\ncompress/mode=2\ncompress/high_quality=false\ncompress/normal_map=1\nmipmaps/generate=true\n")
+    (mount / "assets/light0.png.import").write_text("[params]\ncompress/mode=0\ncompress/high_quality=false\ncompress/normal_map=0\nmipmaps/generate=false\n")
+    assert "compress/mode" in told(game)
+    (mount / "assets/wall.jpg.import").write_text("[params]\ncompress/mode=2\ncompress/high_quality=false\ncompress/normal_map=0\nmipmaps/generate=true\n")
+    assert told(game) is None
+print("PASS packed pictures: never, still, changed, new, gone, and mounted places")

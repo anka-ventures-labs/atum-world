@@ -622,6 +622,7 @@ func run() -> void:
 		quit(0 if ok else 1)
 		return
 	await _test_stacked_storey_blocks(tmp.path_join("storey_test"))
+	await _test_story_gaps(tmp.path_join("gaps_test"))
 	await _test_walker_every_branch(data_dir, tmp)
 	await _test_mood_act_and_cinema_lifecycle(data_dir, tmp.path_join("cinema_saves"))
 	await _test_rover_extensions_journal_and_touch(data_dir, tmp.path_join("ext_saves"))
@@ -1410,6 +1411,72 @@ func _test_stacked_storey_blocks(base: String) -> void:
 		"Walker can cross upper deck above a lower-storey block")
 	check(not scene.ground.opens(Vector3(-4.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0), 0.28, 0.2),
 		"Lower-storey block still blocks walking at ground level")
+	await _close_scene(scene)
+
+
+class _GapStory extends StoryGame:
+	var can_signal := false
+	func extra_keys() -> Array:
+		return [{
+			"id": "signal", "keys": [KEY_G], "pad": [JOY_BUTTON_RIGHT_SHOULDER],
+			"says": "key.ping", "short": "key.ping.short", "group": "key.group.story",
+			"in": ["play"], "touch": {"play": "near"},
+			"when": func() -> bool: return can_signal,
+		}]
+
+
+func _test_story_gaps(base: String) -> void:
+	var data_dir := base.path_join("data")
+	_build_fixture_data(data_dir)
+	var scene := _GapStory.new()
+	scene.data_dir = data_dir
+	scene.saves = base.path_join("saves")
+	scene.auto_start = true
+	root.add_child(scene)
+	await process_frame
+	scene.step_world(0.05)
+
+	# Gap 2: arbitrary action touch button hidden when its `when` predicate is false, shown when true.
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.pressed = true
+	ev.position = Vector2(20, 20)
+	scene.touch._input(ev)
+	ev.pressed = false
+	scene.touch._input(ev)
+	scene.can_signal = false
+	scene.step_world(0.05)
+	check(scene.touch.buttons.filter(func(b): return b.id == "signal").is_empty(),
+		"Touch button for arbitrary action hidden when unavailable")
+	scene.can_signal = true
+	scene.step_world(0.05)
+	check(scene.touch.buttons.filter(func(b): return b.id == "signal").size() == 1,
+		"Touch button for arbitrary action shown when available")
+
+	# Gap 3: view.close() turns player body shadow-only when camera pulls behind head, restores when far.
+	scene.view.boom.length = 0.25
+	scene.step_camera(0.016)
+	var meshes := scene.player.find_children("*", "GeometryInstance3D", true, false)
+	check(not meshes.is_empty() and scene.player.visible_only_as_shadow, "view.close() enables visible_only_as_shadow")
+	check(meshes.all(func(m): return m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY or m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF),
+		"view.close() sets player meshes to SHADOWS_ONLY")
+	scene.view.boom.length = 3.0
+	scene.step_camera(0.016)
+	check(not scene.player.visible_only_as_shadow and meshes.any(func(m): return m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON),
+		"Moving camera away restores player cast_shadow")
+
+	# Gap 5: goal mark uses step custom action and waypoint on the way.
+	var step: Dictionary = scene.line.current_step()
+	step["action"] = "signal"
+	step["way"] = {"place": "ice_ridge", "action": "journal", "label": "pin.ridge", "until": ["moved"]}
+	scene.moved = false
+	var gm_way := scene._step_goal_mark(step)
+	check(gm_way.get("key") == scene.keys.cap("journal") and gm_way.get("at", Vector3.ZERO).distance_to(scene.place_point("ice_ridge") + Vector3.UP * 1.5) < 0.05,
+		"Goal mark points at active waypoint with waypoint's own action: %s" % [gm_way])
+	scene.moved = true
+	var gm_final := scene._step_goal_mark(step)
+	check(gm_final.get("key") == scene.keys.cap("signal") and gm_final.get("at", Vector3.ZERO).distance_to(scene.cast_nodes["astrid"].global_position + Vector3.UP * 1.85) < 0.1,
+		"After waypoint finishes, goal mark uses step's own action at final mark: %s" % [gm_final])
 	await _close_scene(scene)
 
 

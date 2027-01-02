@@ -270,6 +270,24 @@ with tempfile.TemporaryDirectory() as work:
     boot = run(godot_bin, "--headless", "--path", story / "game", "--quit-after", "5")
     assert not re.search(r"ERROR:|leaked|RID.*in use", boot, re.I), boot
 
+    # While it starts a player reads its name, in letters that the second language needs as well, and a picture of the game's own stays.
+    named = work / "named-story/game"
+    before = (named / "project.godot").read_text()
+    tool = work / "named-story/atum/tools/play/start_picture.gd"
+    assert 'START res://start.png, "Đèn Bến"' in run(godot_bin, "--headless", "--path", named, "--script", tool)
+    after = (named / "project.godot").read_text()
+    assert 'boot_splash/image="res://start.png"' in after and after.count("boot_splash/show_image=") == 1 and "boot_splash/show_image=true" in after, after
+    assert [l for l in before.split("\n") if "show_image=" not in l] == [l for l in after.split("\n") if "show_image=" not in l and "stretch_mode" not in l and "boot_splash/image=" not in l]
+    run(godot_bin, "--headless", "--path", named, "--script", tool)
+    assert (named / "project.godot").read_text() == after, "drawn again it changes nothing"
+    from PIL import Image
+    with Image.open(named / "start.png") as drawn:
+        assert drawn.size == (1920, 1080) and drawn.getpixel((0, 0)) == (12, 28, 44), drawn.getpixel((0, 0))
+        lit = drawn.convert("L").point(lambda v: 255 * (v > 200)).getbbox()
+        assert 250 < lit[2] - lit[0] < 1500 and abs(lit[0] + lit[2] - 1920) < 8, lit
+    (named / "project.godot").write_text(after.replace("res://start.png", "res://own.png"))
+    assert "START kept res://own.png" in run(godot_bin, "--headless", "--path", named, "--script", tool)
+
     # 3. Full story test (lab/walker.gd both branches + hours + save/restore, EN/VI, keyboard + gamepad).
     story_out = run(godot_bin, "--headless", "--path", story / "game", "--quit-after", "600", "--script", story / "tests/story.gd")
     assert "STORY OK" in story_out and not re.search(r"ERROR:|leaked|RID.*in use", story_out, re.I), story_out

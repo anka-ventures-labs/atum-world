@@ -10,9 +10,10 @@
   "credits": [
     {"head": "hud.credits_head", "text": "hud.credits_body"}
   ],
+  "mechanics": {"climb": true},
   "cast": ["player", "claire", "henri", "nadia"],
   "places": ["pier_start", "keeper_door", "boathouse_desk", "ladder_foot", "tower_lamp", "sluice_valve", "jetty_end", "shelter_bench"],
-  "conditions": ["moved", "closed", "on_tower", "bond", "feeling", "standing", "chapter", "knows", "at", "available", "can_do", "claimed", "meeting"],
+  "conditions": ["moved", "closed", "bond", "feeling", "standing", "chapter", "knows", "at", "available", "can_do", "claimed", "meeting"],
   "results": ["bond", "feeling", "remember", "forget", "tell", "spread", "claim", "release", "meet", "cancel_meeting"],
   "external_facts": ["met.claire", "tides.read", "signal.done", "watch.finished"],
   "output_facts": ["m1.logged", "signal.sent"],

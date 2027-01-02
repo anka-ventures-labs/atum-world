@@ -1132,6 +1132,17 @@ func sheets(game) -> void:
 			found += 1
 			check(label.get_line_count() == 1, "%s: “%s” is broken in a sheet of %d" % [of, label.text, across])
 		check(found == right_ones.size(), "%s: %d amounts in a sheet of %d" % [of, found, across])
+	# On an upright phone a multi-word heading beside a stamp does not break into a skinny column of one-word lines.
+	leaf.across = 350.0
+	leaf.write({"heading": "NORTH PIER — TIDES AND SIGNALS", "stamp": "POSTED 06:00"})
+	await frames()
+	var narrow_head: Array = leaf.find_children("*", "Label", true, false).filter(func(label): return label.text.begins_with("NORTH PIER"))
+	check(narrow_head.size() == 1 and narrow_head[0].get_line_count() <= 2, "%s: narrow heading beside stamp broke into %d lines" % [of, narrow_head[0].get_line_count() if narrow_head.size() == 1 else -1])
+	leaf.across = 600.0
+	leaf.write({"heading": "NORTH PIER — TIDES AND SIGNALS", "stamp": "POSTED 06:00"})
+	await frames()
+	var wide_head: Array = leaf.find_children("*", "Label", true, false).filter(func(label): return label.text.begins_with("NORTH PIER"))
+	check(wide_head.size() == 1 and wide_head[0].get_parent() is BoxContainer and not wide_head[0].get_parent().vertical, "%s: wide sheet keeps heading beside stamp" % of)
 	leaf.queue_free()
 	# The smallest window still shows some of the chat above its tools.
 	root.size = Vector2i(195, 422)

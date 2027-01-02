@@ -9,6 +9,68 @@
 - Added camera culling (`cull_distance = 50.0`, `cull_offscreen = true`, `far_distance = 22.0` half-rate throttle) and a regression check (`test_reins_camera_culling`) in `tests/anka_horses.gd`.
 - Cost on a shared Linux host (Godot 4.7.2, 4 alternating turns × 800 steps): riding reins `118.5–273.6` -> `35.4–43.0 µs/step` (`4.7×`, `21.2%`); pony cart `348.9–420.9` -> `149.7–175.0 µs/step` (`2.4×`, `42.0%`); ox carriage `259.8–293.0` -> `119.7–133.5 µs/step` (`2.2×`, `46.3%`); pair team `771.1–864.2` -> `295.6–308.3 µs/step` (`2.7×`, `37.5%`); pair behind camera `951.9` -> `10.4 µs/step` (`91×`) and beyond `50 m` `1006.4` -> `13.4 µs/step` (`75×`). Driving reins did not reach the `1/3` target without sacrificing exactness on hull-clamping transitions, so the simpler exact solver was kept.
 - Greatest Hausdorff strap distance against the previous rebuild over whole gaits of all five stock animals (1,070 frames, turns, low hands, high board): `4.01 mm` riding (`2.44–4.01 mm`) and `0.02–1.54 mm` driving. Six side-by-side OLD/NEW JPGs (`212.7 KiB`, horse/cart/pair from side and seat, mean abs pixel diff `0.09–0.46 / 255`) are on orphan branch `pictures/small-leftovers`. Checked with `tests/anka_horses.gd` (4,833 checks, 0 failures, 0 skips).
+## Six faults that Mirasa found · 2 January 2027
+
+*Mirasa* moved to the fourth round and looked at it in Chrome and on a Mac. It brought a repair for each fault, and a test that fails without it.
+
+- `camera/cutaway.gd`: a screen or a lit sign keeps the picture that it glows with when a room is cut open. It turned white. A touch that the phone takes away chooses no room.
+- `display/ladder.gd`: where fewer pixels bring no speed, they are not taken away. A phone held up by the number of draws lost its sharpness for nothing. `refine()` gives back all that the ladder had learnt while walking.
+- `tools/play/check.py`: a row with a command of its own fails when Godot prints a script error. It was kept as passed.
+- `tools/play/web/renderer.js`: `mend: false` counts texture units without the repairs to the picture, and the fullest program is named.
+
+Everything went into Atum World. Not seen on a real phone.
+
+## The name of a game while it starts · 2 January 2027
+
+Seen in *Veil*, which shows its name this way since today: without Godot's picture the window stays empty and dark until the first frame, 14 s on a Mac mini.
+
+- `tools/play/start_picture.gd` draws the name of a game on a plain ground without a screen, in the title face with its Vietnamese letters, and names it in `project.godot`. It keeps a picture of the game's own and every other line of the file.
+- `package_mac.py` notes when a game has no picture there. Both starters say how to make one.
+- `tests/starter.py` draws one and looks at it. Nobody has watched it on a phone, where a page of its own stands before the game.
+
+Everything went into Atum World.
+
+## Every button of a mechanic has its own picture, and crouch is on Z · 2 January 2027
+
+Found by looking at the pictures of the mechanics that a story switches on with data. Strike was a play sign, dodge, jump and view shared one arrow, guard, brake and hide shared a padlock, and drop pointed up.
+
+- `interface/look.gd` has 17 new pictures: fist, blow, shield, step aside, open hand, blade taken away, jump, crouch, down, ladder, hook, handbrake, eye, eye crossed out, shirt, door, horse. The five mechanics use them, and a button that changes its word changes its picture.
+- Crouch moves from Ctrl to Z. A browser keeps Ctrl for itself: who crouches and walks on with W shuts the page.
+- One gets off a scooter and out of a car. The French tide log of *Salt Watch* writes 1,4 m.
+- `tests/anka_story_mechanics.gd` holds them to it: no picture twice among the buttons, no key that a browser takes. Seen failing with a picture used twice. Nobody has pressed these buttons on a phone.
+
+Everything went into Atum World.
+## Packing mounted place pictures and package import rules · 2 January 2027
+
+Place packages may hold no `.import` files, so freshly mounted pictures under `res://places/<id>/` were imported by Godot as uncompressed lossless textures without mipmaps (taking 3× texture memory: 733 to 869 MB against *Wanderlust*'s 249 to 294 MB), and `tools/play/pack.gd` left `res://places/` untouched.
+
+- `place.package.json` & `tools/play/place.py`: added optional `"pictures"` data (`default` and ordered `rules` with `match` POSIX globs including `**`, required `"why"`, and `mode`: `"vram"`|`lossless`, `mipmaps`, `high_quality`, `normal_map`: `"auto"`|`enabled`|`disabled`). `place.py take` validates `"pictures"` (refusing rules without `"why"`, unknown options or unsafe globs) and writes the matching local `.import` sidecars immediately before Godot `--import`.
+- `tools/play/pack.gd` & `tools/play/packed.py`: `pack.gd` now walks every mounted place under `res://places/`, packs mounted `*.leaf.bin` foliage sheets into `res://data/pictures/`, updates any missing or mismatched `.import` sidecars per `place.package.json` `"pictures"` (defaulting to VRAM compression with mipmaps when omitted), and runs Godot `--import` when `.import` sidecars were updated or have not yet built their `.ctex`. `packed.py` checks mounted place `.import` sidecars and foliage sheets alongside `data/pictures/packed.json`.
+- Verification:
+  - Invented places `slate_cove` (with normal map, high-quality terrain, lossless no-mipmap lightmap, and `.leaf.bin`) and `pebble_pier` (no `"pictures"` key) in `tests/place.py` and `tests/packed.py` — seen failing on the old code, passing after with `>= 4×` (S3TC) and `>= 2.25×` (BPTC with mipmaps) byte reduction and exact lossless/no-mipmap preservation.
+  - California mounted test game (`bixby_overlook_day`, `point_sur_road_day`, `sm_23rd_st_day`, Godot 4.7.2 Compatibility llvmpipe): texture memory dropped from **733.3 / 868.9 / 357.1 MB** before `pack.gd` to **224.7 / 269.5 / 115.9 MB** after (3.08×–3.26× smaller, matching or below *Wanderlust*'s 248.7 / 293.5 / 117.8 MB), and `bixby_overlook_day` diff vs *Wanderlust* improved from `2.21` to `1.24 / 255`.
+  - All four California packages (with `california-big-sur` `scans` split into `scans_terrain` + `scans_surfaces` so every pack is `< 72 MB`) were pushed as eight branches to the PRIVATE repository `anka-ventures-labs/atum-world-assets` and proven by fresh clone + mount + `place.py check` from those clones alone. See [docs/plans/california-package.md](docs/plans/california-package.md).
+- Not proven: real GPU VRAM/timing on Apple Silicon or WebGL 2, indoor venue renders of Dewey/Bubuey's/Golden Gate with lossless lightmap rules, and the 14 unreachable Big Sur stretches.
+
+Everything generic (`place.py`, `pack.gd`, `packed.py`, README and invented-place tests) went into Atum World; California's package manifests and packs live in PRIVATE `anka-ventures-labs/atum-world-assets`.
+
+## No picture of Godot's while a game starts · 2 January 2027
+
+Asked for by the owner for all games. What Godot's licence asks for, its text, stays in `NOTICES.txt`.
+
+- Both starters and *Salt Watch* set `boot_splash/show_image=false` and a dark ground. A game with a picture of its own sets `boot_splash/image`.
+- `tools/play/package_mac.py` refuses to build or check a game that would start with Godot's picture, and notes when a game has no icon of its own. `tests/place.py` holds it to that.
+- Looked at on an M2: the window of a small project while it starts, with Godot's picture before and plain dark after. Not looked at in a browser.
+
+Everything went into Atum World.
+
+## A finish whose lines to walk along lie beside it · 2 January 2027
+
+Found by mounting Ocean Park in a game fresh from the starter. The package keeps its own `paths.json` beside the finish, and `finish.life()` ended in a script error.
+
+- `finish/finish.gd`: `life()` takes `paths.json` of the finish, or the one beside it. Without either the streets come alive with nobody on foot, and a warning says so.
+- The error about missing plants names the folder that the place asks for. It named the finish of the pack, also where a place brings `plants.folder`.
+- `tests/anka_finish.gd` fails on the old code, and passes on an M2.
 
 Everything went into Atum World.
 
@@ -22,6 +84,33 @@ Everything went into Atum World.
 
 Regression cases failed before the repairs in `tests/place.py`, `tests/anka_fights.gd`, `tests/anka_phone_display.gd`, `tests/anka_cutaway.gd` and `tests/play_tools.py`.
 
+## Story mechanics switched on by data, and six gaps from Salt Watch · 2 January 2027
+
+Closed the gap where a story game still had to wire each shared mechanic by hand: `addons/anka_world/story/` now loads thin mechanic adapters lazily from `manifest.json` / `place.json` `"mechanics"` rows, bringing their keys, gamepad, touch buttons, camera modes, spots, mission steps, conditions, words, saves and `tools/play/engine.py` export lists with them. A game that names no mechanics loads zero extra adapter files.
+
+- **Mechanics host and five adapters (`addons/anka_world/story/mechanics/{mechanic,climb,drive,horse,fight,stealth}.gd`, `story_game.gd`, `screens.gd`, `saves.gd`, `cast.gd`):**
+  - Single-owner player handover (`claim_player()` / `release_player()`), with guaranteed recovery (`let_go`) on scenes, resets, loads, leaving, falling or a freed mount/vehicle. Custom game mechanics can register in the same contract (`register_mechanic()`).
+  - **`climb`** (`walking/climb.gd`, `rope.gd`): ladders, ledges, pipes, fixed/grapple ropes; `climb`/`rope` steps; `climbing`/`climbed`/`on_rope` conditions; saves refused mid-climb. *Salt Watch*'s `starter/examples/salt_watch/game/main.gd` dropped all hand-wired climbing and shrank from **285 to 146 lines** (only 16 lines of game overrides — palette and brass lantern — outside `capture()`).
+  - **`drive`** (`streets/ride.gd`, `vehicles/{car,drive,contact,scooter}.gd`, `people/astride.gd`): cars and scooters with helmet + foot-on-road IK, optional built `streets/town.gd`, `drive`/`park` steps, `driving`/`in_vehicle`/`on_scooter`/`vehicle_at` conditions, `summon_vehicle` result, saves refused while driving.
+  - **`horse`** (`horses/{mount,rider,reins}.gd`): rideable horses/mules/oxen, `ride_horse`/`horse` steps, `riding_horse`/`on_horse`/`horse_at` conditions, `summon_horse` result, saves refused while mounted.
+  - **`fight`** (`fighting/{host,lesson}.gd`): close-quarters fights and sparring lessons (`fight`/`fight_lesson` steps) with `win`/`lose` outcome branching, `fight_won`/`fight_lost`/`lesson_done` conditions, non-lethal default (`"lethal": true` required to kill), saves refused mid-fight; guarded `fighting/host.gd` `_release_fighter()` for tree exit and `story/cast.gd` against overwriting borrowed fighter transforms.
+  - **`stealth`** (`stealth/{pursuit,hunt,guard,senses}.gd`): patrolling guards, wall cover, crouch, hiding spots, outfits/disguises, `crouched`/`hidden`/`spotted`/`wanted`/`disguised`/`outfit`/`alert`/`in_zone` conditions, `outfit`/`clear_heat`/`alert_guards` results, and retryable `stealth`/`sneak` steps that reset guards/player on catch without reloading.
+  - All five mechanics verified loaded together with zero key/gamepad clashes and zero touch slot faults (`Touch.faults_in`); 57 new short player-facing strings (English and Vietnamese) live in each adapter's `words()` and merge cleanly beneath a game's language tables (leaving `interface/words.gd` untouched).
+- **Six gaps from *Salt Watch* (each verified failing on old code first):**
+  - `camera/sight.gd`, `walking/ground.gd`, `interior/furnished.gd`: floors without explicit `ceiling` apply the 2.35 m default ceiling only indoors (`floor.indoor` or `ground.indoor`, set automatically by `Furnished`).
+  - `story/screens.gd`, `story_game.gd`: any key/touch action may dynamically hide its button via `action_available(action)` or `"when"` callable; `screens.gd` merges `DEFAULT_WORDS` underneath language tables so minimal games never show raw keys like `key.journal.short`.
+  - `story_game.gd`, `people/controller.gd`: wired `view.close()` into `visible_only_as_shadow` so the player body never blocks the lens when the camera pulls right behind the head.
+  - `interface/lesson_card.gd`: replaced hardcoded dark teal badge ink with `Look.legible(Color(Look.plate, 1.0), Look.fresh)`.
+  - `story_game.gd`, `tools/story/check.py`: mission steps may set `"action"` for their goal mark button and `"way"`/`"via"` waypoints; active climbing/fighting suppresses stale start marks.
+  - `interface/leaf.gd`: stacks a paper's stamp above its heading on narrow upright phones when placing them side by side would wrap the heading into a skinny column (verified on *Salt Watch*'s French upright tide log).
+- **Checker & export (`tools/story/check.py`, `tools/play/engine.py`):** validates mechanic names, enabled mechanics, holds, vehicles, horses, fights, stealth zones, step kinds, conditions, `action` and `way`/`via` (`tests/story_check.py`: 90 fault cases); `engine.py` reads `manifest.json` / `place.json` `"mechanics"` so exports keep only declared adapters and exclude unused ones (`tests/play_tools.py`).
+- **Verification & cost:**
+  - New `tests/anka_story_mechanics.gd` (108 checks, wired into `tests/run.sh`): exercises all 5 mechanics data-only across two unlike invented settings (quarry/ridge yard and harbour depot) with `Walker` (keys, gamepad, touch, save/load before & after, save refused mid-action, scene mid-action, reset mid-action, lose/retry branches) plus all 5 loaded simultaneously with English/Vietnamese word defaults and game overrides.
+  - 10 additional hand-injected faults (checker, export exclusion, touch overflow, runtime unknown mechanic) plus all 6 gap tests seen failing before fixes.
+  - Alternating-turn `step_world` cost on mechanic-free `starter/story` (4 turns × 400 steps, headless Linux under shared load ~25): `4,073.9–10,664.7 µs/step` before (`218b8c7f`) vs `3,418.8–5,422.6 µs/step` after — overlapping ranges (shared-machine noise, zero measurable overhead). `compare_views.py` on `starter/story`: `02_settings_words` `0.00/255` and `05_credits` `0.00/255`; `01_title` `3.82/255` (`5.68%` pixels) solely because the outdoor courtyard title camera is no longer pushed in by `sight.gd`'s old phantom 2.35 m ceiling.
+  - 16 curated desktop (`1280×720`), lying phone (`1688×780`), upright phone (`780×1688`) and *Salt Watch* JPGs (`839.3 KiB < 2.5 MB`) published on orphan branch `pictures/mechanics-by-data` (`31601ae`, never merged). Visual review caught and fixed stale climb/fight goal marks, missing desktop active-mechanic key hints, unmerged `DEFAULT_WORDS` short labels on minimal stories, and dead `use` touch buttons while climbing/driving/riding.
+  - Not proven: real phone/gamepad hardware in hand, real GPU frame timing (all pictures drawn on software Vulkan `llvmpipe`), live street traffic driving in a full built `streets/town.gd` from data, human playtest feel for fights/stealth/horses, and switching existing studio games onto the adapters.
+
 Everything went into Atum World.
 
 ## Going back to an engine without the game playbook · 2 January 2027
@@ -29,6 +118,22 @@ Everything went into Atum World.
 `tools/play/engine.py` takes `GAME_PLAYBOOK.md` along since this round, and refused every commit from before it. A game can pin those again. `tests/play_tools.py` failed on it.
 
 Everything went into Atum World.
+## California place packages, partial mounts, `store_strip` and multi-place helpers · 2 January 2027
+
+Extracted California from *Wanderlust* (`main`, `a29653e2`) into four standalone read-only place packages (`california-big-sur`, `california-santa-monica`, `california-san-francisco`, `california-coast-approaches`) following the Ocean Park pattern, documented the full folder-by-folder cut, Malibu verdict, mechanics backlog and migration steps in [docs/plans/california-package.md](docs/plans/california-package.md), and repaired the engine gaps exposed when mounting them side by side. Zero place names or game data were added to `addons/` or `tools/`.
+
+- `tools/play/store.py` & `tools/play/place.py`:
+  - Added `store.Missing(Trouble)` so absent/unreachable archives are distinguished from corrupt or tampered ones.
+  - Added optional manifest fields `store_strip` (strips a legacy archive prefix such as `"game/"` after full SHA-256/`contents` verification so unreachable carried-over packs mount with unchanged hashes, and re-prepends it during hard-link reuse) and `optional_packs` (skips absent optional packs with a warning, records them in `places.lock.json` `missing_packs`, still fails hard on corrupt optional packs, and mounts incrementally when the store arrives).
+  - Added repeatable `--pack NAME` to `place.py take` for selective pack mounting (`selected_packs`), reported and verified cleanly by `place.py list` and `place.py check`.
+- `addons/anka_world/place.gd`: added `Place.mounted() -> PackedStringArray`, `Place.ref(id, value) -> String`, and `Place.find(ids, rel) -> String` for multi-package discovery and package-relative asset references.
+- `addons/anka_world/onward/road.gd` & `onward/stretch.gd`: fixed `Road.open()` to retain all mounted stretches (local or in `manifest.json`) instead of truncating at the first missing stretch, setting multi-end `row.open` flags on missing backward/forward neighbours; fixed `stretch.gd` `Reader._got_tex` from `ImageTexture` to `Texture2D` (which otherwise crashed/looped on Godot-imported `CompressedTexture2D` `ground.webp` during incremental streaming).
+- Verification:
+  - Added failing-first invented-data tests (`salt_bay`, `chalk_ridge`, `amber_coast`) to `tests/place.py`, covering `store_strip`, `optional_packs` (absent, corrupt, incremental arrival), `--pack`, `Place.mounted/ref/find`, and `onward/road.gd` full & partial seam crossing inside mounted packages. All required checks pass (`tests/place.py`, `tests/circles.py`, `tests/store.py`, `tools/play/lint.py --include-addons .`, `tests/anka_scripts.gd`).
+  - Proved all four California packages in an independent test game outside both repositories (`place.py check`, Godot `--import`, `package_mac.py --check macOS/Web --notices`, Big Sur seam crossing `bixby -> little_sur -> point_sur` with `0.022 m` / `0.009 m` ground continuity, Santa Monica street walk, and 3-turn alternating day/night comparison against *Wanderlust* with 12 side-by-side JPGs, `865.6 KiB`, on unmerged orphan branch `pictures/california-place` `cfb8100e`).
+  - Not proven: the 14 unreachable Big Sur stretch archives carried over by hash, real GPU frame timing (measured on software llvmpipe on a shared 7.6 GB host), live *Wanderlust* migration, and `tests/road.py` (`shapely` unavailable on host).
+
+Engine repairs (`place.py`, `store.py`, `place.gd`, `onward/road.gd`, `onward/stretch.gd`), documentation and invented-data tests went into Atum World; California place geometry, textures, recipes and credits live in the four separate place packages (and Wanderlust-specific story/mechanics stay in Wanderlust, with reusable mechanics queued in the plan's backlog).
 
 ## The list of single files on a Mac · 2 January 2027
 

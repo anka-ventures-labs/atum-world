@@ -374,6 +374,57 @@ def test_engine_and_export(work, eng_repo, c1, c2):
         assert "spatial/grid.gd" in bad_out or "MISSING MODULE IN PACK" in bad_out, bad_out
         print(f"PASS engine export fault ({layout}): missing module in export list failed on open", flush=True)
 
+        # Data-driven story mechanics export list:
+        # 1) Story with NO mechanics excludes all story/mechanics/*.gd and pulls no extra mechanic modules.
+        srepo = work / f"story_mechs_{layout}"
+        sproj = srepo if layout == "root" else srepo / "game"
+        sproj.mkdir(parents=True)
+        shutil.copy2(ROOT / "tools/play/engine.py", srepo / "engine.py")
+        (sproj / "project.godot").write_text('config_version=5\n[application]\nconfig/name="StoryMechs"\n')
+        run(sys.executable, srepo / "engine.py", "update", eng_repo, c2)
+        (sproj / "main.gd").write_text('extends "res://addons/anka_world/story/story_game.gd"\n')
+        (sproj / "data").mkdir(parents=True)
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"]}))
+        plain_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story" in plain_info["used_modules"], plain_info["used_modules"]
+        assert "horses" not in plain_info["used_modules"] and "fighting" not in plain_info["used_modules"], plain_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/climb.gd" in plain_info["exclude_entries"], plain_info["exclude_entries"]
+        # 2) Story naming {"climb": true} keeps climb.gd + mechanic.gd and excludes unused adapters.
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"], "mechanics": {"climb": True}}))
+        climb_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story/mechanics/climb.gd" in climb_info["used_files"] and "story/mechanics/mechanic.gd" in climb_info["used_files"], climb_info["used_files"]
+        assert "walking" in climb_info["used_modules"] and "horses" not in climb_info["used_modules"], climb_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/climb.gd" not in climb_info["exclude_entries"], climb_info["exclude_entries"]
+        # 3) Story naming {"drive": true} keeps drive.gd + streets/vehicles/people and excludes climb.gd.
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"], "mechanics": {"drive": True}}))
+        drive_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story/mechanics/drive.gd" in drive_info["used_files"], drive_info["used_files"]
+        assert "vehicles" in drive_info["used_modules"] and "streets" in drive_info["used_modules"], drive_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/climb.gd" in drive_info["exclude_entries"], drive_info["exclude_entries"]
+        assert "addons/anka_world/story/mechanics/drive.gd" not in drive_info["exclude_entries"], drive_info["exclude_entries"]
+        # 4) Story naming {"horse": true} keeps horse.gd + horses module and excludes drive.gd.
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"], "mechanics": {"horse": True}}))
+        horse_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story/mechanics/horse.gd" in horse_info["used_files"], horse_info["used_files"]
+        assert "horses" in horse_info["used_modules"] and "vehicles" not in horse_info["used_modules"], horse_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/drive.gd" in horse_info["exclude_entries"], horse_info["exclude_entries"]
+        assert "addons/anka_world/story/mechanics/horse.gd" not in horse_info["exclude_entries"], horse_info["exclude_entries"]
+        # 5) Story naming {"fight": true} keeps fight.gd + fighting module and excludes horse.gd.
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"], "mechanics": {"fight": True}}))
+        fight_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story/mechanics/fight.gd" in fight_info["used_files"], fight_info["used_files"]
+        assert "fighting" in fight_info["used_modules"] and "horses" not in fight_info["used_modules"], fight_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/horse.gd" in fight_info["exclude_entries"], fight_info["exclude_entries"]
+        assert "addons/anka_world/story/mechanics/fight.gd" not in fight_info["exclude_entries"], fight_info["exclude_entries"]
+        # 6) Story naming {"stealth": true} keeps stealth.gd + stealth module and excludes fight.gd.
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"], "mechanics": {"stealth": True}}))
+        stealth_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story/mechanics/stealth.gd" in stealth_info["used_files"], stealth_info["used_files"]
+        assert "stealth" in stealth_info["used_modules"] and "fighting" not in stealth_info["used_modules"], stealth_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/fight.gd" in stealth_info["exclude_entries"], stealth_info["exclude_entries"]
+        assert "addons/anka_world/story/mechanics/stealth.gd" not in stealth_info["exclude_entries"], stealth_info["exclude_entries"]
+        print(f"PASS engine story mechanics ({layout}): data-declared mechanics included, unused adapters excluded", flush=True)
+
 
 def test_draw(work, save_picture=None):
     # 1. macOS pass-through: does nothing but call Godot with the exact args.
@@ -670,6 +721,12 @@ def test_files_and_resume(work):
         {"name": "isolated", "cmd": [sys.executable, str(helper), "{project}"]}]}))
     run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
     assert data_file.read_text() == "v2"
+    # A cmd row that prints a Godot script/shader error and exits 0 must fail and never be cached as passed.
+    helper.write_text("print('SCRIPT ERROR: broken')\nprint('STEP errcmd OK')\n")
+    checks_json.write_text(json.dumps({"project": "../game", "tests": [
+        {"name": "errcmd", "cmd": [sys.executable, str(helper)], "promises": ["^STEP errcmd OK$"]}]}))
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, bad="printed an error")
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, bad="printed an error")
     print("PASS check.py --resume: skips unchanged passes, retries failures, invalidates on missing leaf/input edit/--again")
 
 

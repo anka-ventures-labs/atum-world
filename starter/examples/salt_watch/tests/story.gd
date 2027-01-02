@@ -92,7 +92,7 @@ func _test_reachability_and_languages(saves: String) -> void:
 	var scene := _open_scene(saves)
 	await process_frame
 	check(scene.menu.is_open() and scene.menu.showing() == "title", "Opens on title menu")
-	check(scene.climb != null, "Climb module initialized")
+	check(scene.mechanic("climb") != null and scene.mechanic("climb").climb != null, "Climb mechanic initialized from data")
 
 	# Every mission mark spot must stand on a valid floor and outside solid blocks on its storey.
 	var checked := {}
@@ -189,17 +189,19 @@ func _test_walker_all_modes(tmp: String) -> void:
 
 	var do_climb := func(ctx: Dictionary) -> bool:
 		var scene = ctx.world.scene
+		var cm = scene.mechanic("climb")
 		# Actually climb the ladder to reach tower_lamp!
 		scene.walker.place(scene.place_point("ladder_foot"))
 		scene.player.position = scene.walker.body
 		scene.player.rotation.y = 0.0
 		scene.step_world(0.05)
-		if not scene.toggle_climb(): return false
+		if not cm.toggle_climb(): return false
 		for _i in 240:
-			if not scene.climb.active(): break
-			scene.climb.step(1.0 / 60.0, 1.0, 0.0, 0.0)
-			scene.walker.body = scene.climb.position
-		if scene.climb.active() or scene.walker.body.y < 2.8: return false
+			if not cm.climb.active(): break
+			cm.climb.step(1.0 / 60.0, 1.0, 0.0, 0.0)
+			scene.walker.body = cm.climb.position
+		scene.step_world(0.016)
+		if cm.climb.active() or scene.player_position().y < 2.8: return false
 		scene.walker.place(scene.place_point("tower_lamp"))
 		scene.player.position = scene.walker.body
 		scene.step_world(0.05)
@@ -317,25 +319,26 @@ func _test_live_climb_and_save_reload(saves: String) -> void:
 		"Henri moved to jetty_end at 08:00 per schedule")
 
 	# Walk to ladder foot, press C to grab ladder, refuse saving mid-climb, climb to 3.2 m deck!
+	var cm = scene.mechanic("climb")
 	scene.walker.place(scene.place_point("ladder_foot"))
 	scene.player.position = scene.walker.body
 	scene.player.rotation.y = 0.0
 	scene.step_world(0.05)
 	scene._unhandled_input(_key_event(KEY_C, true))
 	scene._unhandled_input(_key_event(KEY_C, false))
-	check(scene.climb.active(), "Pressing C at ladder foot starts climbing")
+	check(cm.climb.active() and scene.active_mechanic() == cm, "Pressing C at ladder foot starts climbing")
 	check(not scene.save_slot("1"), "Saving is refused mid-climb")
 
 	# Hold W to climb all the way onto the 3.2 m stone balcony.
 	Input.parse_input_event(_key_event(KEY_W, true))
 	Input.flush_buffered_events()
 	for _i in 240:
-		if not scene.climb.active(): break
+		if not cm.climb.active(): break
 		scene.step_world(1.0 / 60.0)
 	Input.parse_input_event(_key_event(KEY_W, false))
 	Input.flush_buffered_events()
-	check(not scene.climb.active() and absf(scene.player_position().y - 3.2) < 0.15,
-		"Player climbed onto 3.2 m tower deck (active=%s pos=%s)" % [scene.climb.active(), scene.player_position()])
+	check(not cm.climb.active() and scene.active_mechanic() == null and absf(scene.player_position().y - 3.2) < 0.15,
+		"Player climbed onto 3.2 m tower deck (active=%s pos=%s)" % [cm.climb.active(), scene.player_position()])
 
 	# Walk across the upper balcony toward the fog lamp (proves tower_base does not block y=3.2!).
 	var deck_start: Vector3 = scene.player_position()
@@ -349,15 +352,16 @@ func _test_live_climb_and_save_reload(saves: String) -> void:
 	check(scene.player_position().z < deck_start.z - 1.5 and absf(scene.player_position().y - 3.2) < 0.1,
 		"Player walked freely across upper balcony to fog lamp (from %s to %s)" % [deck_start, scene.player_position()])
 
-	# Save on top of the tower, reopen fresh scene, reload slot 1, and confirm y=3.2 & climbed_once!
+	# Save on top of the tower, reopen fresh scene, reload slot 1, and confirm y=3.2 & climbed tower_ladder!
 	check(scene.save_slot("1"), "Saved on top of the tower deck")
 	await _close_scene(scene)
 	scene = _open_scene(saves)
 	await process_frame
 	check(scene.load_slot("1"), "Loaded save from slot 1")
 	await process_frame
-	check(absf(scene.player_position().y - 3.2) < 0.15 and scene._climbed_once,
-		"Reloaded save restored 3.2 m tower position and climbed_once")
+	cm = scene.mechanic("climb")
+	check(absf(scene.player_position().y - 3.2) < 0.15 and scene.line.holds(["climbed tower_ladder"]),
+		"Reloaded save restored 3.2 m tower position and climbed tower_ladder")
 
 	# Light the brass fog lamp, climb back down, report to Henri, and finish.
 	scene.walker.place(scene.place_point("tower_lamp"))
@@ -369,23 +373,23 @@ func _test_live_climb_and_save_reload(saves: String) -> void:
 	check(scene.line.has_fact("signal.done") and scene.line.has_fact("signal.sent"), "Fog lamp lit on upper deck")
 
 	# Climb down from top of ladder!
-	var top_pt: Vector3 = scene.vec3(scene.place.ladder.land)
+	var top_pt: Vector3 = scene.vec3(scene.place.climbs[0].land)
 	scene.walker.place(top_pt)
 	scene.player.position = scene.walker.body
 	scene.player.rotation.y = PI
 	scene.step_world(0.05)
 	scene._unhandled_input(_key_event(KEY_C, true))
 	scene._unhandled_input(_key_event(KEY_C, false))
-	check(scene.climb.active(), "Pressing C at top of ladder begins descending")
+	check(cm.climb.active(), "Pressing C at top of ladder begins descending")
 	Input.parse_input_event(_key_event(KEY_S, true))
 	Input.flush_buffered_events()
 	for _i in 240:
-		if not scene.climb.active(): break
+		if not cm.climb.active(): break
 		scene.step_world(1.0 / 60.0)
 	Input.parse_input_event(_key_event(KEY_S, false))
 	Input.flush_buffered_events()
-	check(not scene.climb.active() and absf(scene.player_position().y) < 0.15,
-		"Player climbed back down to pier level (active=%s pos=%s)" % [scene.climb.active(), scene.player_position()])
+	check(not cm.climb.active() and absf(scene.player_position().y) < 0.15,
+		"Player climbed back down to pier level (active=%s pos=%s)" % [cm.climb.active(), scene.player_position()])
 
 	# Report to Henri -> wrap_tower scene -> watch_end card!
 	scene.walker.place(scene.place_point("jetty_end"))
