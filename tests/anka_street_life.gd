@@ -644,18 +644,17 @@ class Card extends "res://addons/anka_world/vehicles/distant.gd":
 	func _tell(many: MultiMesh, i: int, row, kind: int) -> void:
 		super(many, i, row, kind)
 		_record(many, i, row)
-	func _flush_moving(batch) -> bool:
-		var grew := super(batch)
-		if grew: return true
-		var counts := {}
-		for row in batch.src:
-			var p: Vector3 = row[0].origin if batch.kind > 0 else row.origin
-			var key := ((floori(p.x * _inv + 0.5) & 0xFFFFFF) << 24) | (floori(p.z * _inv + 0.5) & 0xFFFFFF) if _inv > 0.0 else 0
-			var cell = batch.cells[key]
-			var k: int = counts.get(cell, 0)
-			counts[cell] = k + 1
-			_record(cell.many, cell.kept.size() + k, row)
-		return false
+	func finish() -> void:
+		super()
+		for model: Dictionary in models.values():
+			for si in 4:
+				var counts := {}
+				for row in model[LISTS[si]]:
+					var p: Vector3 = row[0].origin if si < 2 else row.origin
+					var cell = model.zones[_key(p)][si]
+					var k: int = counts.get(cell, 0)
+					counts[cell] = k + 1
+					_record(cell.many, cell.kept.size() + k, row)
 	func right(cells: Array, wanted: Array) -> bool:
 		var have := []
 		for cell in cells:

@@ -34,6 +34,21 @@ const CELL := Vector2i(128, 64)
 const ACROSS := 8
 
 var models := {}
+## Width in metres of one stretch of street on X and Z: each stretch is its own draw so the engine culls what lies behind the eye or outside the light. 0 puts everything in one batch.
+var stretch := 80.0:
+	set(to):
+		if to == stretch: return
+		var saved := _held.duplicate()
+		for id in saved: let(id)
+		stretch = to; _inv = 1.0 / to if to > 0.0 else 0.0; _active.clear()
+		for model: Dictionary in models.values():
+			for z: Array in model.zones.values():
+				for c in z: if c != null and c.node != c.base: c.node.queue_free()
+			model.zones = _base_zones(model)
+		for c in [_plate_cell, _foot_cell]:
+			c.kept.clear(); c.card.clear(); c.base_n = 0; c.idx = 0; c.lim = 0; c.drawn = 0; c.queued = false; c.grew = false; c.steady = false; c.many.visible_instance_count = 0; c.node.custom_aabb = AABB()
+		for id in saved: _now = saved[id]; _held[id] = _now; done()
+var _inv := 1.0 / 80.0
 ## How rough the clear coat of a copy is, 0.05 as on a whole car to 1. Set it before add(). See distant.gdshader.
 var coat_rough := 0.35
 ## Who takes a picture of the street for paint to mirror (a surroundings.gd that vehicles share), or nobody. Near vehicles are light copies in it too. All of them stand there one by one, each with a
@@ -50,7 +65,8 @@ var _page: Array[Image] = [null]
 var _signs := []
 # The dark beneath them, whatever the ground there is.
 var _foot := Foot.new()
-var _feet := []
+var _feet_at: Array[Transform3D] = []
+var _feet_c: Array[Color] = []
 var _feet_kept := []
 ## Copies, shadows and plates written to the card since the last begin(), for a test: most of a street stands and is not among them.
 var written := 0
@@ -58,24 +74,37 @@ var written := 0
 var _held := {}
 var _now = null
 var _signs_kept := []
-var _touched := {}
-# What lies on the card for those that stand, by node.
-var _card := {}
-var _boxes := {}
+var _compat := false; var _active: Array[_Cell] = []; var _plate_cell: _Cell; var _foot_cell: _Cell
 const LISTS := ["rows", "mids", "thrown", "hulls"]
 
 
+# kind: 0 = Transform3D (shadows), 1 = [Transform3D, Color] (plates, feet), 2 = [Transform3D, Color, lamps, set] (vehicles).
+class _Cell:
+	var base: MultiMeshInstance3D; var node: MultiMeshInstance3D; var many: MultiMesh; var src: Array
+	var kept := []; var card := []; var box := AABB(); var aabb := AABB()
+	var long := 0.0; var x0 := 0.0; var z0 := 0.0; var y0 := INF; var y1 := -INF
+	var key := 0; var kind := 0; var base_n := 0; var idx := 0; var cap := 0; var lim := 0; var drawn := 0
+	var split := false; var shown := true; var changed := false; var steady := false; var queued := false; var grew := false
+	func _init(b: MultiMeshInstance3D, n: MultiMeshInstance3D, rows: Array, pad: float, k: int, cell_key := 0, cx := 0, cz := 0, s := 0.0, sp := false) -> void:
+		base = b; node = n; many = n.multimesh; src = rows; long = pad; kind = k; key = cell_key; split = sp; x0 = (cx - 0.5) * s; z0 = (cz - 0.5) * s
+
+
 func _init() -> void:
+	_compat = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	_plates.multimesh = MultiMesh.new()
 	_plates.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	_plates.multimesh.use_custom_data = true
 	_plates.multimesh.mesh = QuadMesh.new()
+	_plates.multimesh.visible_instance_count = 0
 	_plates.material_override = ShaderMaterial.new()
 	_plates.material_override.shader = Plate
 	_plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_plates.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
+	_plates.custom_aabb = AABB()
 	add_child(_plates)
+	_foot.multimesh.visible_instance_count = 0; _foot.custom_aabb = AABB()
 	add_child(_foot)
+	_plate_cell = _Cell.new(_plates, _plates, _signs, 2.0, 1)
+	_foot_cell = _Cell.new(_foot, _foot, [], 10.0, 1)
 
 
 ## Read the two levels once during frame-budgeted loading. A model may only have a far copy.
@@ -107,7 +136,7 @@ func add(folder: String, later := false, ready := []) -> bool:
 	node.material_override.shader = Look
 	node.material_override.set_shader_parameter("coat_rough", coat_rough)
 	# They are where their transforms say, which the engine would have to add up each frame: _bound() tells it.
-	node.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
+	node.multimesh.visible_instance_count = 0; node.custom_aabb = AABB()
 	# Shadows have a copy of their own: it also stands where a whole vehicle does, and only as far off as somebody sees a shadow.
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
@@ -116,19 +145,19 @@ func add(folder: String, later := false, ready := []) -> bool:
 	shade.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	var box := hull(node.multimesh.mesh)
 	shade.multimesh.mesh = sealed(node.multimesh.mesh, not sheet.has("rider"), box)
+	shade.multimesh.visible_instance_count = 0
 	shade.material_override = ShaderMaterial.new()
 	shade.material_override.shader = Shade
 	# Two wheels are thin, and would lose half their shadow.
 	shade.material_override.set_shader_parameter("inset", 0.012 if sheet.has("rider") else 0.025)
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	shade.custom_aabb = node.custom_aabb
+	shade.custom_aabb = AABB()
 	add_child(shade)
-	var plain: MultiMeshInstance3D = shade.duplicate()
-	plain.multimesh = MultiMesh.new()
-	plain.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	plain.multimesh.mesh = box
-	add_child(plain)
-	models[folder] = {"node": node, "mid": null, "single": [], "mids": [], "shade": shade, "plain": plain, "thrown": [], "hulls": [], "long": node.multimesh.mesh.get_aabb().size.length() * 1.5, "rows": [], "kept": {"rows": [], "mids": [], "thrown": [], "hulls": []}, "slots": slots, "sets": {({}).hash(): 0}, "others": PackedVector4Array()}
+	var plain := _twin(shade, box)
+	plain.multimesh.visible_instance_count = 0; plain.custom_aabb = AABB()
+	var long := node.multimesh.mesh.get_aabb().size.length() * 1.5
+	models[folder] = {"node": node, "mid": null, "single": [], "mids": [], "shade": shade, "plain": plain, "thrown": [], "hulls": [], "long": long, "rows": [], "kept": {"rows": [], "mids": [], "thrown": [], "hulls": []}, "slots": slots, "sets": {({}).hash(): 0}, "others": PackedVector4Array()}
+	models[folder].zones = _base_zones(models[folder])
 	models[folder].others.resize(SLOTS * SETS)
 	_dress(models[folder])
 	var numbers := Car.shaded(sheet)
@@ -152,12 +181,16 @@ func give(folder: String, mesh: ArrayMesh) -> void:
 	var mid := _twin(node, mesh)
 	# Paint mirrors the light copy in its place.
 	mid.layers = Surroundings.LAYER | Surroundings.OTHERS
+	mid.multimesh.visible_instance_count = 0; mid.custom_aabb = AABB()
 	model.mid = mid
+	model.zones[0][1] = _Cell.new(mid, mid, model.mids, model.long, 2, 0, 0, 0, stretch, true)
 
 
 # They mirror the street as whole ones do, and are light enough to be in that picture themselves, if nobody stands there for them.
 func _dress(model: Dictionary) -> void:
 	model.node.layers = Surroundings.LAYER | (Surroundings.OTHERS if picture else 1)
+	for z: Array in model.zones.values():
+		if z[0] != null: z[0].node.layers = model.node.layers
 	if picture: return
 	for one in model.single: one.queue_free()
 	model.single.clear()
@@ -189,17 +222,10 @@ func _pose(model: Dictionary) -> void:
 
 
 func _twin(node: MultiMeshInstance3D, mesh: Mesh) -> MultiMeshInstance3D:
-	var out := MultiMeshInstance3D.new()
-	out.multimesh = MultiMesh.new()
-	out.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	out.multimesh.use_custom_data = node.multimesh.use_custom_data
-	out.multimesh.use_colors = node.multimesh.use_colors
-	out.multimesh.mesh = mesh
-	out.material_override = node.material_override
-	out.cast_shadow = node.cast_shadow
-	out.layers = node.layers
-	add_child(out)
-	return out
+	var out := MultiMeshInstance3D.new(); var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = node.multimesh.use_custom_data; mm.use_colors = node.multimesh.use_colors; mm.mesh = mesh
+	out.multimesh = mm; out.material_override = node.material_override; out.cast_shadow = node.cast_shadow; out.layers = node.layers
+	add_child(out); return out
 
 
 ## The finishes that a colour in `paints` brings along, and any second paint.
@@ -381,24 +407,55 @@ static func _surface(arrays: Array) -> ArrayMesh:
 ## Every drawn frame: begin, put and sign_ all that are there, finish.
 func begin() -> void:
 	written = 0
-	for folder in models:
-		models[folder].rows.clear()
-		models[folder].mids.clear()
-		models[folder].thrown.clear()
-		models[folder].hulls.clear()
-	_signs.clear()
-	_feet.clear()
+	for model: Dictionary in models.values():
+		model.rows.clear(); model.mids.clear(); model.thrown.clear(); model.hulls.clear()
+	_signs.clear(); _feet_at.clear(); _feet_c.clear()
+	for cell in _active: cell.idx = cell.base_n
 
 
 ## `near`: the richer copy, mid.glb.bin, if the folder has one. `lamps` adds up what is lit, of LIT. `also`: colours of other finishes, or "same" for the paint's. In its place FINE, PLAIN or SHADE.
 ## `shadow`: whether it throws one, and `plain`: that of its hull, as PLAIN always does.
 func put(folder: String, at: Transform3D, paint: Color, lamps := 0, also = {}, shadow := true, plain := false, near := false) -> void:
 	var how: int = also if also is int else FINE
-	if shadow or how == SHADE: throw(folder, at, plain or how == PLAIN)
+	var model: Dictionary = models[folder]
+	if _now != null:
+		if shadow or how == SHADE: _now["hulls" if (plain or how == PLAIN) else "thrown"].append(at)
+		if how == SHADE: return
+		if how == FINE and model.foot != null: _now.feet.append([at, model.foot])
+		_now["mids" if near and model.mid else "rows"].append([at, paint, lamps, _coats(folder, also) if also is Dictionary and not also.is_empty() else 0])
+		return
+	var p := at.origin
+	var key := ((floori(p.x * _inv + 0.5) & 0xFFFFFF) << 24) | (floori(p.z * _inv + 0.5) & 0xFFFFFF) if _inv > 0.0 else 0
+	var z = model.zones.get(key)
+	if z == null: z = [null, null, null, null]; model.zones[key] = z
+	if shadow or how == SHADE:
+		var si := 3 if (plain or how == PLAIN) else 2
+		(model.hulls if si == 3 else model.thrown).append(at)
+		var sc: _Cell = z[si] if z[si] != null else _cell_at(model, si, key, p)
+		var slot := sc.idx
+		if slot < sc.lim and p.y >= sc.y0 and p.y <= sc.y1: sc.idx = slot + 1
+		else: slot = sc.idx - 1 if _enter(sc, p) else -1
+		if slot >= 0: sc.many.set_instance_transform(slot, at)
 	if how == SHADE: return
 	# A hundred metres off nobody sees it.
-	if how == FINE and models[folder].foot != null: (_feet if _now == null else _now.feet).append([at, models[folder].foot])
-	(models[folder] if _now == null else _now)["mids" if near and models[folder].mid else "rows"].append([at, paint, lamps, _coats(folder, also) if also is Dictionary and also else 0])
+	if how == FINE and model.foot != null:
+		var fc := _foot_cell; var foot_c: Color = model.foot; _feet_at.append(at); _feet_c.append(foot_c)
+		var fi := fc.idx
+		if fi < fc.lim: fc.idx = fi + 1
+		else: fi = fc.idx - 1 if _enter(fc, p) else -1
+		if fi >= 0:
+			fc.many.set_instance_transform(fi, at); fc.many.set_instance_custom_data(fi, foot_c)
+			if _compat and fc.many.use_colors: fc.many.set_instance_color(fi, Color.WHITE)
+	var set_ := _coats(folder, also) if also is Dictionary and not also.is_empty() else 0
+	var vi := 1 if near and model.mid else 0
+	(model.mids if vi == 1 else model.rows).append([at, paint, lamps, set_])
+	var vc: _Cell = z[vi] if z[vi] != null else _cell_at(model, vi, key, p)
+	var vi_ := vc.idx
+	if vi_ < vc.lim and p.y >= vc.y0 and p.y <= vc.y1: vc.idx = vi_ + 1
+	else: vi_ = vc.idx - 1 if _enter(vc, p) else -1
+	if vi_ >= 0:
+		vc.many.set_instance_transform(vi_, at); vc.many.set_instance_custom_data(vi_, Color(paint.srgb_to_linear(), lamps + set_ * SET))
+		if _compat and vc.many.use_colors: vc.many.set_instance_color(vi_, Color.WHITE)
 
 
 ## Until done(), put() and sign_() speak of one vehicle that stands, and stays as it is.
@@ -409,22 +466,29 @@ func hold(folder: String, id) -> void:
 
 
 func done() -> void:
-	for list in LISTS: models[_now.folder].kept[list].append_array(_now[list])
-	_signs_kept.append_array(_now.signs)
-	_feet_kept.append_array(_now.feet)
-	_touched[_now.folder] = true
-	_now = null
+	_edit_held(_now, true); _now = null
 
 
 ## It does not stand there any more.
 func let(id) -> void:
 	if not _held.has(id): return
-	var one: Dictionary = _held[id]
-	_held.erase(id)
-	for list in LISTS: _take(models[one.folder].kept[list], one[list])
-	_take(_signs_kept, one.signs)
-	_take(_feet_kept, one.feet)
-	_touched[one.folder] = true
+	var one: Dictionary = _held[id]; _held.erase(id); _edit_held(one, false)
+
+
+func _edit_held(one: Dictionary, add_: bool) -> void:
+	var model: Dictionary = models[one.folder]
+	for si in 4:
+		var list: String = LISTS[si]; var rows: Array = one[list]
+		if rows.is_empty(): continue
+		if add_: model.kept[list].append_array(rows)
+		else: _take(model.kept[list], rows)
+		if si != 1 or model.mid != null:
+			for row in rows:
+				var p: Vector3 = (row as Array)[0].origin if si < 2 else (row as Transform3D).origin
+				_keep_cell(_cell_at(model, si, _key(p), p), [row], add_)
+	if add_: _signs_kept.append_array(one.signs); _feet_kept.append_array(one.feet)
+	else: _take(_signs_kept, one.signs); _take(_feet_kept, one.feet)
+	_keep_cell(_plate_cell, one.signs, add_); _keep_cell(_foot_cell, one.feet, add_)
 
 
 # The last one goes where the one that leaves was, so that nobody else has to be written again.
@@ -437,7 +501,11 @@ static func _take(from: Array, rows: Array) -> void:
 
 ## The shadow of a whole vehicle of that folder. A light copy throws its own: see `put`. `plain`: that of its hull, for one so far off that nobody sees the difference.
 func throw(folder: String, at: Transform3D, plain := false) -> void:
-	(models[folder] if _now == null else _now)["hulls" if plain else "thrown"].append(at)
+	if _now != null: _now["hulls" if plain else "thrown"].append(at); return
+	var model: Dictionary = models[folder]; var p := at.origin
+	(model.hulls if plain else model.thrown).append(at)
+	var cell := _cell_at(model, 3 if plain else 2, _key(p), p)
+	if _enter(cell, p): cell.many.set_instance_transform(cell.idx - 1, at)
 
 
 ## The same shape with one corner in each place, and there the mean of all the ways that it faces. A copy has several where two finishes or the two sides of a crease meet, and the shadow, which is
@@ -544,70 +612,140 @@ static func hull(mesh: ArrayMesh) -> ArrayMesh:
 
 ## A plate with its middle at `at`, its face towards +Z. One that `glows` is a display.
 func sign_(at: Transform3D, size: Vector2, picture, glows := false) -> void:
-	if _cells.has(picture): (_signs if _now == null else _now.signs).append([at.scaled_local(Vector3(size.x, size.y, 1.0)), _cells[picture] + Color(0, 0, 1.0 if glows else 0.0, 0)])
+	if not _cells.has(picture): return
+	var xf := at.scaled_local(Vector3(size.x, size.y, 1.0))
+	var data: Color = _cells[picture] + Color(0, 0, 1.0 if glows else 0.0, 0)
+	if _now != null: _now.signs.append([xf, data]); return
+	_signs.append([xf, data])
+	var pc := _plate_cell; var i := pc.idx
+	if i < pc.lim: pc.idx = i + 1
+	elif _enter(pc, at.origin): i = pc.idx - 1
+	else: return
+	pc.many.set_instance_transform(i, xf); pc.many.set_instance_custom_data(i, data)
+	if _compat and pc.many.use_colors: pc.many.set_instance_color(i, Color.WHITE)
 
 
 func finish() -> void:
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task): _wait()
+	var keep := 0
+	for i in _active.size():
+		var cell := _active[i]
+		if cell.steady and cell.drawn == cell.idx:
+			written += cell.idx - cell.base_n
+			if keep != i: _active[keep] = cell
+			keep += 1
+			continue
+		var from := cell.base_n; var count := cell.idx; var moved := count - from
+		if cell.grew: _replay(cell); cell.grew = false; count = cell.idx; moved = count - from
+		else: written += moved
+		if cell.cap < count: cell.cap = count + 8; cell.many.instance_count = cell.cap; cell.card.clear(); cell.changed = true
+		if cell.drawn != count: cell.drawn = count; cell.many.visible_instance_count = count
+		if cell.changed:
+			var kept := cell.kept; var there := cell.card
+			for k in from:
+				if k < there.size() and is_same(there[k], kept[k]): continue
+				_tell(cell.many, k, kept[k], cell.kind)
+			cell.card = kept.duplicate()
+		if cell.changed or not cell.steady or moved == 0: _bound(cell)
+		var show := count > 0
+		if cell.node != cell.base and cell.shown != show: cell.shown = show; cell.node.visible = show
+		cell.changed = false
+		if moved > 0: cell.lim = cell.cap; _active[keep] = cell; keep += 1
+		else: cell.queued = false; cell.lim = 0
+	if keep != _active.size(): _active.resize(keep)
 	# Nobody else sees them, so between two pictures they may stand where they were.
-	var posing: bool = picture != null and not picture.whole()
-	for folder in models:
-		var model: Dictionary = models[folder]
-		var changed := _touched.has(folder)
-		_lay(model.node, model.kept.rows, model.rows, model.long, changed, told)
-		if model.mid: _lay(model.mid, model.kept.mids, model.mids, model.long, changed, told)
-		_lay(model.shade, model.kept.thrown, model.thrown, model.long, changed)
-		_lay(model.plain, model.kept.hulls, model.hulls, model.long, changed)
-		if posing: _pose(model)
-	_write(_plates, _signs_kept, _signs, not _touched.is_empty(), func(row): return row[1])
-	_write(_foot, _feet_kept, _feet, not _touched.is_empty(), func(row): return row[1])
-	_touched.clear()
+	if picture != null and not picture.whole():
+		for folder in models: _pose(models[folder])
 
 
-func _lay(node: MultiMeshInstance3D, kept: Array, rows: Array, long: float, changed: bool, say := Callable()) -> void:
-	if _write(node, kept, rows, changed, say): _bound(node, kept, rows, long, changed, say.is_valid())
+## All stretch cells, or total drawn instances, of one batch (`"rows"`, `"mids"`, `"thrown"`, `"hulls"`).
+func cells_of(folder: String, list: String) -> Array:
+	var si := LISTS.find(list); var out := []
+	if si >= 0:
+		for z: Array in models[folder].zones.values(): if z[si] != null: out.append(z[si])
+	return out
 
+func drawn_of(folder: String, list: String) -> int:
+	var sum := 0
+	for cell: _Cell in cells_of(folder, list): sum += maxi(cell.many.visible_instance_count, 0)
+	return sum
 
-# Those that stand come first, and of them only those are written whose place on the card has another. After them come all others. False if there was nothing to write. Rows are transforms, or
-# begin with one if `say` tells the rest.
-func _write(node: MultiMeshInstance3D, kept: Array, rows: Array, changed: bool, say := Callable()) -> bool:
-	var many := node.multimesh
-	var from := kept.size()
-	var count := from + rows.size()
-	if many.instance_count < count:
-		# Room for more is made in steps, since it empties the buffer.
-		many.instance_count = count + 8
-		_card.erase(node)
-		changed = true
-	if many.visible_instance_count != count: many.visible_instance_count = count
-	elif rows.is_empty() and not changed: return false
-	if changed:
-		var there: Array = _card.get(node, [])
-		for i in from:
-			if i < there.size() and is_same(there[i], kept[i]): continue
-			_tell(many, i, kept[i], say)
-		_card[node] = kept.duplicate()
-	for i in rows.size(): _tell(many, from + i, rows[i], say)
-	return true
+func _key(p: Vector3) -> int:
+	return ((floori(p.x * _inv + 0.5) & 0xFFFFFF) << 24) | (floori(p.z * _inv + 0.5) & 0xFFFFFF) if _inv > 0.0 else 0
 
+func _base_zones(model: Dictionary) -> Dictionary:
+	var bases := [model.node, model.mid, model.shade, model.plain]; var out := []
+	for si in 4:
+		var b: MultiMeshInstance3D = bases[si]
+		out.append(_Cell.new(b, b, model[LISTS[si]], model.long, 2 if si < 2 else 0, 0, 0, 0, stretch, true) if b != null else null)
+		if b != null: b.multimesh.visible_instance_count = 0; b.custom_aabb = AABB()
+	return {0: out}
 
-func _tell(many: MultiMesh, i: int, row, say: Callable) -> void:
-	written += 1
-	if say.is_null(): many.set_instance_transform(i, row)
+func _cell_at(model: Dictionary, si: int, key: int, p: Vector3) -> _Cell:
+	var z = model.zones.get(key)
+	if z == null: z = [null, null, null, null]; model.zones[key] = z
+	if z[si] != null: return z[si]
+	var base: MultiMeshInstance3D = model.node if si == 0 else (model.mid if si == 1 else (model.shade if si == 2 else model.plain))
+	var node := _twin(base, base.multimesh.mesh); node.multimesh.visible_instance_count = 0; node.custom_aabb = AABB()
+	z[si] = _Cell.new(base, node, model[LISTS[si]], model.long, 2 if si < 2 else 0, key, floori(p.x * _inv + 0.5) if _inv > 0.0 else 0, floori(p.z * _inv + 0.5) if _inv > 0.0 else 0, stretch, true)
+	return z[si]
+
+func _enter(cell: _Cell, p: Vector3) -> bool:
+	var idx := cell.idx; cell.idx = idx + 1
+	if not cell.queued: cell.queued = true; _active.append(cell)
+	if cell.split and (p.y < cell.y0 or p.y > cell.y1): cell.y0 = minf(cell.y0, p.y); cell.y1 = maxf(cell.y1, p.y); cell.steady = false
+	if cell.grew: return false
+	if cell.cap <= idx:
+		cell.cap = idx + 16; cell.many.instance_count = cell.cap; cell.card.clear(); cell.changed = true; cell.grew = true; cell.steady = false; cell.lim = 0; return false
+	cell.lim = cell.cap; return true
+
+func _keep_cell(cell: _Cell, rows: Array, add_: bool) -> void:
+	if rows.is_empty(): return
+	var moved := cell.idx - cell.base_n
+	if add_: cell.kept.append_array(rows)
+	else: _take(cell.kept, rows)
+	cell.base_n = cell.kept.size(); cell.idx = cell.base_n + maxi(moved, 0); cell.changed = true; cell.steady = false
+	if moved > 0: cell.grew = true; cell.lim = 0
+	if not cell.queued: cell.queued = true; _active.append(cell)
+
+func _replay(cell: _Cell) -> void:
+	var kind := cell.kind; var k := cell.key; var idx := cell.base_n; var sp := cell.split and _inv > 0.0
+	if cell.cap < cell.idx: cell.cap = cell.idx + 16; cell.many.instance_count = cell.cap; cell.card.clear(); cell.changed = true
+	if cell == _foot_cell:
+		for i in _feet_at.size(): _tell(cell.many, idx, [_feet_at[i], _feet_c[i]], 1); idx += 1
 	else:
-		many.set_instance_transform(i, row[0])
-		if many.use_colors: many.set_instance_color(i, Color.WHITE)
-		many.set_instance_custom_data(i, say.call(row))
+		for row in cell.src:
+			if not sp or _key((row as Array)[0].origin if kind > 0 else (row as Transform3D).origin) == k: _tell(cell.many, idx, row, kind); idx += 1
+	cell.idx = idx
+
+func _tell(many: MultiMesh, i: int, row, kind: int) -> void:
+	written += 1
+	if kind == 0: many.set_instance_transform(i, row); return
+	var r: Array = row; many.set_instance_transform(i, r[0])
+	if _compat and many.use_colors: many.set_instance_color(i, Color.WHITE)
+	many.set_instance_custom_data(i, r[1] if kind == 1 else Color((r[1] as Color).srgb_to_linear(), int(r[2]) + int(r[3]) * SET))
 
 
 # The engine asks for each eye and each of its shadow maps whether a node reaches into it, by the node's box and not by that of each vehicle in it. Told how far those really stand, it leaves out a
-# street behind the camera, and the far maps skip the near ones. `told_`: rows begin with their transform.
-func _bound(node: MultiMeshInstance3D, kept: Array, all: Array, long: float, changed: bool, told_: bool) -> void:
-	if kept.is_empty() and all.is_empty(): return
-	if changed and kept: _boxes[node] = _round(kept, told_)
-	var box: AABB = _boxes[node] if kept else _round(all, told_)
-	if kept and all: box = box.merge(_round(all, told_))
-	node.custom_aabb = box.grow(long)
+# street behind the camera, and the far maps skip the near ones.
+func _bound(cell: _Cell) -> void:
+	var kept := cell.kept; var moved := cell.idx - cell.base_n; var told_ := cell.kind > 0
+	if kept.is_empty() and moved == 0:
+		cell.y0 = INF; cell.y1 = -INF; cell.steady = false
+		if cell.aabb != AABB(): cell.aabb = AABB(); cell.node.custom_aabb = AABB()
+		return
+	if cell.changed and kept:
+		cell.box = _round(kept, told_); cell.y0 = minf(cell.y0, cell.box.position.y); cell.y1 = maxf(cell.y1, cell.box.end.y)
+	var want: AABB
+	if moved == 0:
+		cell.y0 = cell.box.position.y; cell.y1 = cell.box.end.y; cell.steady = false; want = cell.box.grow(cell.long)
+	elif cell.split and _inv > 0.0:
+		want = AABB(Vector3(cell.x0, cell.y0, cell.z0), Vector3(stretch, maxf(cell.y1 - cell.y0, 0.0), stretch)).grow(cell.long); cell.steady = true
+	else:
+		cell.steady = false
+		var mov := _round(_feet_at, false) if cell == _foot_cell else _round(cell.src, told_)
+		want = (cell.box.merge(mov) if kept else mov).grow(cell.long)
+	if want != cell.aabb: cell.aabb = want; cell.node.custom_aabb = want
 
 
 static func _round(rows: Array, told_: bool) -> AABB:
