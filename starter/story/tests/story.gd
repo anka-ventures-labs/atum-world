@@ -10,6 +10,7 @@ extends SceneTree
 const Walker := preload("res://addons/anka_world/lab/walker.gd")
 const Glyphs := preload("res://addons/anka_world/lab/glyphs.gd")
 const Look := preload("res://addons/anka_world/interface/look.gd")
+const Touch := preload("res://addons/anka_world/interface/touch.gd")
 const Screen := preload("res://addons/anka_world/interface/screen.gd")
 
 var ok := true
@@ -132,18 +133,27 @@ func _test_reachability_and_languages(saves: String) -> void:
 					missing_glyphs.append(ch)
 	check(missing_glyphs.is_empty(), "Look.PLAIN covers every glyph in en/vi tables (missing: %s)" % [missing_glyphs])
 
-	# Live language switching while playing.
+	# Live language switching while playing + touch button label fit on an upright phone in both languages.
+	check(Touch.faults_in(scene.keys.rows).is_empty(), "Touch.faults_in clean")
 	scene.start_new()
 	await process_frame
+	root.size = Vector2i(390, 844)
+	scene.touch.refresh()
 	scene.loc.set_language("en")
 	scene.step_world(0.05)
+	check(scene.touch.faults(true).is_empty(), "Touch labels fit in en: %s" % [scene.touch.faults(true)])
+	var lesson_en: String = scene.loc.t("lesson.move", {}, scene.keys.cap)
+	check(not lesson_en.contains("{move}") and lesson_en.contains("WASD"),
+		"Action cap placeholder resolved in lesson text ('%s')" % lesson_en)
 	var en_mark: String = scene.marks.marks[0].label if scene.marks.marks.size() > 0 else ""
 	scene.loc.set_language("vi")
 	scene.step_world(0.05)
+	check(scene.touch.faults(true).is_empty(), "Touch labels fit in vi: %s" % [scene.touch.faults(true)])
 	var vi_mark: String = scene.marks.marks[0].label if scene.marks.marks.size() > 0 else ""
 	check(en_mark != "" and vi_mark != "" and en_mark != vi_mark and vi_mark.contains("Linh"),
 		"Live language switch updates marks immediately ('%s' -> '%s')" % [en_mark, vi_mark])
 	scene.loc.set_language("en")
+	root.size = Vector2i(1280, 720)
 	await _close_scene(scene)
 
 
@@ -287,11 +297,17 @@ func _test_live_keyboard_and_save_reload(saves: String, branch: String) -> void:
 	scene.restore(in_talk)
 	check(scene.cinema.playing(), "Loading mid-conversation shows the pending scene")
 
-	# Advance and hurry through the conversation with Space.
-	for i in 20: scene.step_world(0.05)
+	# Advance and hurry through the conversation with Space; verify mood, act and mid-talk save guard.
+	for i in 12: scene.step_world(0.05)
 	check(scene.cinema.words != "", "Cinema displays spoken line text")
+	var c_linh = scene.cast_host.cinema_actor("linh")
+	check(c_linh != null and c_linh.feels() == "smile" and c_linh.doing() == "wave",
+		"Dialogue line drives Linh's mood 'smile' and gesture 'wave'")
+	check(not scene.save_slot("1"), "Save refused mid-conversation")
+	scene.cinema.hurry_guard = 0.0
 	scene._unhandled_input(_key_event(KEY_SPACE, true))
 	scene._unhandled_input(_key_event(KEY_SPACE, false))
+	check(c_linh.doing() == "", "Hurrying line ends Linh's wave gesture cleanly")
 	scene.cinema.skip()
 	await process_frame
 	scene.step_world(0.05)
@@ -335,6 +351,22 @@ func _test_live_keyboard_and_save_reload(saves: String, branch: String) -> void:
 	scene.card.dismiss()
 	await process_frame
 	check(scene.line.is_stop_done("first_rounds") and scene.line.has_fact("m1.paid"), "Mission 1 finished and paid once")
+
+	# Journal opens via J, shows missions, Linh with standing, Yard Notice paper, map and lessons.
+	scene._unhandled_input(_key_event(KEY_J, true))
+	await process_frame
+	check(scene.journal.is_open(), "J key opens Journal")
+	scene.journal.open("people", "linh")
+	await process_frame
+	check(scene.journal.text.contains("Linh") and scene.journal.text.contains("Trusted"), "Journal people shows Linh and standing")
+	scene.journal.open("papers", "harbour_notice")
+	await process_frame
+	check(scene.journal.text.contains("Yard Notice"), "Journal papers shows found Yard Notice")
+	scene.journal.open("map")
+	await process_frame
+	check(scene.journal.text.contains("Yard sketch"), "Journal map shows courtyard map")
+	scene.journal.shut()
+	await process_frame
 
 	# Before 17:00, Mission 2 is closed and attempting to act at north_gate cannot complete it.
 	scene.step_world(0.05)

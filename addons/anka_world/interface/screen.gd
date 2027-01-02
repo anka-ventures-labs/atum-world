@@ -18,8 +18,13 @@ const Look := preload("look.gd")
 const Keys := preload("keys.gd")
 const Words := preload("words.gd")
 
-## Pixels of one point, where the screen cannot say it itself. 0 asks it.
+## Pixels of one point. 0 asks the screen, which says 2 on a Mac with a Retina screen and 3 on many phones, and 1 on Linux. A test or a capture sets it to draw as such a screen
+## does on any machine, and so does a game on a system that cannot tell. Everything that lies over a game asks `point()`, which reads this.
 static var density := 0.0
+## Letters are never smaller than this many points, also in the smallest window.
+const SMALLEST := 11.0
+## Nothing that a finger presses is smaller than this many points.
+const LEAST := 44.0
 ## What a notch or a rounded corner takes from the left, the top, the right and the bottom, as a Vector4 in pixels of the viewport. null asks the screen. `refresh_all()` after a change.
 ## No function on purpose: one written in place that a static variable still holds when the game ends breaks the memory of Godot 4.7.2.
 static var insets = null
@@ -88,16 +93,40 @@ func say(what, vars := {}) -> String: return Words.say(loc, what, vars, keys.cap
 func u(points := 1.0) -> float: return points * unit()
 
 
-## A point is at least a real one, so that what a finger has to hit is large enough, and grows with a large window.
-func unit() -> float: return point(self, _room())
+## Pixels of one point of this screen's layout: `point()`, and less in a window narrower than 360 points or lower than 320, where type and room shrink together, see `compact()`.
+func unit() -> float:
+	var real := point(self, _room())
+	return real * compact(_room() / real)
 
 
-## The same for whatever else lies over a game, in a `room` of so many pixels.
+## Pixels of `LEAST` real points, which a button keeps also in the smallest layout.
+func least() -> float: return LEAST * point(self, _room())
+
+
+## The one answer to how many pixels a point has, for everything that lies over a game, in a `room` of so many pixels: at least a real one, so that what a finger has to hit is large
+## enough, and more in a large window, as 1280 by 720 points fill it. `density` overrides what the screen says.
 static func point(on: Control, room: Vector2) -> float: return maxf(_density(on), minf(room.x / 1280.0, room.y / 720.0))
 
 
-## Little height, as on a phone that lies on its side.
-func low() -> bool: return _room().y / unit() < 540.0
+## How much smaller a layout gets in a window of so many points: 1 from 360 by 320, less below, but never so much that the smallest kind of letters (14 points) falls under `SMALLEST`.
+static func compact(room_points: Vector2) -> float:
+	return clampf(minf(room_points.x / 360.0, room_points.y / 320.0), minf(1.0, SMALLEST / (14.0 * Look.text_scale)), 1.0)
+
+
+## Little height, as on a phone that lies on its side. Then things stand beside each other that are otherwise above each other.
+func low() -> bool: return _room().y / unit() < 540.0 and _room().x > _room().y * 1.2
+
+
+## Little width, as on a phone that stands: fewer points across than a row of tools or two columns need.
+func narrow() -> bool: return _room().x / unit() < 600.0
+
+
+## Very little width, as in a small window on a desktop: plates and buttons keep half of the room around their words, so that the words keep theirs.
+func tight() -> bool: return _room().x / point(self, _room()) < 360.0
+
+
+## So little width for the letters that the player chose that pictures and longer words on buttons make way.
+func cramped() -> bool: return tight() or _room().x / (unit() * Look.text_scale) < 360.0
 
 
 func _room() -> Vector2: return size if size.x > 1.0 and size.y > 1.0 else Vector2(get_viewport_rect().size) if is_inside_tree() else Vector2(1280, 720)
@@ -133,9 +162,13 @@ func safe(margin := 0.0) -> Rect2:
 	return out
 
 
+## Points between a screen and the edges: less where there is little room either way.
+func edge() -> float: return 8.0 if tight() else 16.0 if low() or narrow() else 36.0
+
+
 ## A container as large as that. What is put into it says with its size flags where it stands.
 func frame(margin := -1.0) -> MarginContainer:
-	var room := safe((16.0 if low() else 36.0) if margin < 0.0 else margin)
+	var room := safe(edge() if margin < 0.0 else margin)
 	var made := MarginContainer.new()
 	made.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(made)
@@ -162,7 +195,7 @@ func press(id: String, what, does: Callable, kind := "", icon := "") -> Button:
 	made.set_meta("id", id)
 	made.text = say(what)
 	made.theme_type_variation = kind
-	made.custom_minimum_size = Vector2(u(48), u(48))
+	made.custom_minimum_size = Vector2.ONE * maxf(u(48), least())
 	# Lets a finger that lands on it still pull the list.
 	made.mouse_filter = MOUSE_FILTER_PASS
 	if icon: made.icon = Look.icon(icon, u(20) * Look.text_scale)
@@ -220,12 +253,13 @@ func entry(id: String, says: String, under: String, barred: bool, does: Callable
 	var out := press(id, "", does, kind)
 	var inside := MarginContainer.new()
 	inside.mouse_filter = MOUSE_FILTER_IGNORE
-	for side in [["left", 16], ["right", 16], ["top", 9], ["bottom", 9]]: inside.add_theme_constant_override("margin_" + side[0], roundi(u(side[1])))
+	for side in [["left", 8 if tight() else 16], ["right", 8 if tight() else 16], ["top", 9], ["bottom", 9]]: inside.add_theme_constant_override("margin_" + side[0], roundi(u(side[1])))
 	out.add_child(inside)
 	inside.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var across := Look.stack(u(14), true)
+	var across := Look.stack(u(6 if tight() else 14), true)
 	inside.add_child(across)
-	if picture:
+	# In a very narrow window, or a narrow one with large letters, the words need all of the width.
+	if picture and not cramped():
 		var image := TextureRect.new()
 		image.texture = picture
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -254,7 +288,7 @@ func entry(id: String, says: String, under: String, barred: bool, does: Callable
 
 ## Where one is among several, such as the page that is open: told by a line and by the weight of its letters, so not by a colour alone.
 func here(button: Button, on := true) -> void:
-	var box := Look.padded(Look.lift(), u(Look.corner * 0.6), u(16), u(10), Look.legible(Look.quiet, Look.lift(), 3.0))
+	var box := Look.padded(Look.lift(), u(Look.corner * 0.6), u(8 if tight() else 16), u(10), Look.legible(Look.quiet, Look.lift(), 3.0))
 	box.border_width_left = roundi(u(2))
 	box.corner_radius_top_left = 0
 	box.corner_radius_bottom_left = 0
@@ -265,7 +299,7 @@ func here(button: Button, on := true) -> void:
 
 ## Lets a button be as high as what lies in it. `inner` is the part whose width changes.
 func grow(button: Button, inside: Control, inner: Control) -> void:
-	var again := func() -> void: if is_instance_valid(inside): button.custom_minimum_size.y = maxf(u(48), inside.get_combined_minimum_size().y)
+	var again := func() -> void: if is_instance_valid(inside): button.custom_minimum_size.y = maxf(maxf(u(48), least()), inside.get_combined_minimum_size().y)
 	inside.minimum_size_changed.connect(again)
 	inner.resized.connect(again)
 	again.call()
@@ -273,14 +307,27 @@ func grow(button: Button, inside: Control, inner: Control) -> void:
 
 ## The name of a page with the way back before it.
 func head(says: String, does: Callable) -> Control:
-	var out := Look.stack(u(14), true)
+	var out := Look.stack(u(6 if tight() else 14), true)
 	var back := press_icon("back", "back", "ui.back", does)
 	back.size_flags_vertical = SIZE_SHRINK_CENTER
 	out.add_child(back)
 	var name_ := Look.label(says, "Heading")
 	name_.size_flags_vertical = SIZE_SHRINK_CENTER
+	# Small enough for its longest word, which would otherwise be broken in a narrow window.
+	var left := safe(edge()).size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x - back.custom_minimum_size.x - u(20)
+	whole_words(name_, left)
 	out.add_child(name_)
 	return out
+
+
+## Makes the letters of a title smaller until its longest word fits into `width` pixels, so that no word is broken, and never smaller than `SMALLEST`.
+func whole_words(title: Label, width: float) -> void:
+	var kind := title.theme_type_variation if title.theme_type_variation else &"Label"
+	var size_ := title.get_theme_font_size("font_size") if title.has_theme_font_size_override("font_size") else theme.get_font_size("font_size", kind)
+	var face := title.get_theme_font("font") if title.has_theme_font_override("font") else theme.get_font("font", kind)
+	for word in title.text.replace("-", "- ").split(" ", false):
+		while size_ > ceili(SMALLEST * point(self, _room())) and face.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > width: size_ -= 1
+	title.add_theme_font_size_override("font_size", size_)
 
 
 ## What the keys of the moment do, in a quiet line: [["ui_accept", "ui.choose"], ["ui_cancel", "ui.back"]]. Nothing under a finger.
@@ -288,7 +335,8 @@ func hints(rows: Array) -> Control:
 	var made := HFlowContainer.new()
 	made.mouse_filter = MOUSE_FILTER_IGNORE
 	made.add_theme_constant_override("h_separation", roundi(u(22)))
-	made.visible = not touch
+	# Nothing under a finger, and nothing in a window so small that the room is for what can be done.
+	made.visible = not fingers() and not tight()
 	for row in rows:
 		var both := Look.stack(u(8), true)
 		both.add_child(cap(name_of(row[0])))
@@ -316,6 +364,10 @@ func cap(words: String) -> PanelContainer:
 	return made
 
 
+## The last thing that touched the game was a finger: on a screen, or on the buttons of touch.gd, which keys.gd knows of.
+func fingers() -> bool: return touch or keys.device == "touch"
+
+
 ## Comes in softly, unless the player wants no movement.
 func appear(what: CanvasItem, seconds := 0.18) -> void:
 	# Only when it opens, never when it is built again.
@@ -334,6 +386,10 @@ func is_on_top() -> bool: return not _pile.is_empty() and _pile.back() == self
 
 ## Whether any screen wants the keys now. A game that goes on behind one asks this before it moves somebody.
 static func any_open() -> bool: return not _pile.is_empty()
+
+
+## The screen that hears the keys now, or null.
+static func top() -> Control: return _pile.back() if not _pile.is_empty() else null
 
 
 ## Every open screen anew, after a game has changed its look.
@@ -442,7 +498,7 @@ func _renew() -> void:
 	var down := {}
 	for roll_ in find_children("*", "ScrollContainer", true, false): down[str(roll_.get_meta("id", ""))] = Vector2i(roll_.scroll_horizontal, roll_.scroll_vertical)
 	_clear()
-	theme = Look.theme(unit())
+	theme = Look.theme(unit(), tight())
 	_build()
 	_focus_again()
 	# Where it stood can be said only once it is as long as it was. The focus came before anything had its place, and may have pushed a new list away from its beginning.
@@ -455,9 +511,13 @@ func _renew() -> void:
 		var on := get_viewport().gui_get_focus_owner()
 		for roll_ in find_children("*", "ScrollContainer", true, false):
 			var to: Vector2i = down.get(str(roll_.get_meta("id", "")), Vector2i.ZERO)
+			# Reckoned within what is scrolled: Godot's ensure_control_visible still sees it where it was before the two lines below.
+			if on and roll_.follow_focus and roll_.is_ancestor_of(on):
+				var where: Vector2 = on.global_position - roll_.get_child(0).global_position
+				to.x = clampi(to.x, ceili(where.x + on.size.x - roll_.size.x), maxi(ceili(where.x + on.size.x - roll_.size.x), floori(where.x)))
+				to.y = clampi(to.y, ceili(where.y + on.size.y - roll_.size.y), maxi(ceili(where.y + on.size.y - roll_.size.y), floori(where.y)))
 			roll_.scroll_horizontal = to.x
 			roll_.scroll_vertical = to.y
-			if on and roll_.follow_focus and roll_.is_ancestor_of(on): roll_.ensure_control_visible(on)
 
 
 func _said() -> String:

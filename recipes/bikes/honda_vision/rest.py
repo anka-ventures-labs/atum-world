@@ -180,9 +180,11 @@ f0 = zy((963, 1072), x=.146)[0]
 fan = lambda *r, n=48: lathe([.0900, f0[1], f0[0]], [1, f0[1], f0[0]], r, n)
 H.put("arm", "mat", fan((0, .0740), (.0420, .0740), (.0520, .0700), (.0580, .0640), (.0580, .0560), (.0500, .0540), (.0420, .0530), (.0420, .0001)))
 hexes = [(i * .0130 + (j % 2) * .0065, j * .0098) for i in range(-5, 6) for j in range(-6, 7)]
-disc_ = sg.Point(0, 0).buffer(.0540, 40)
+disc_ = sg.Point(0, 0).buffer(.0540, 18)
 comb = disc_.difference(shapely.unary_union([sg.Polygon([(x + .0062 * np.sin(t), y + .0056 * np.cos(t)) for t in np.radians(range(0, 360, 60))]) for x, y in hexes]))
-H.put("arm", "black", plate(panels.big(comb), lambda q, h: np.c_[.1420 + np.reshape(h, -1), f0[1] + q[:, 1], f0[0] + q[:, 0]], .0060, .0008, 1))
+# Keep all the openings and their 6 mm walls. The 0.8 mm round-over
+# on each honeycomb cell sits in the shadow of the fan surround.
+H.put("arm", "black", plate(panels.big(comb), lambda q, h: np.c_[.1420 + np.reshape(h, -1), f0[1] + q[:, 1], f0[0] + q[:, 0]], .0060, 0, 1))
 H.put("arm", "mat", plate(poly(zy((866, 1140), (880, 1128), (1040, 1127), (1063, 1138), (1058, 1156), (1000, 1172), (950, 1180), (905, 1174), (872, 1160), x=.150), .005), lay(.1560), .0500, .0080, 4, .02))
 housing = poly(zy((880, 1010), (930, 985), (1010, 1005), (1062, 1070), (1062, 1130), (880, 1130), (860, 1070), x=.120), .006)
 H.put("arm", "black", plate(housing, lay(.1180), .0610, .006, 2, .05),
@@ -225,7 +227,7 @@ H.put("arm", "metal", bolt(HUB + [.0980, 0, 0], [1, 0, 0], .0120, .010), tube([H
 a_, b_ = A([-.0860, .6280, .5620]), A([-.1010, .3420, .6360])
 d = nrm(b_ - a_)
 ln = np.linalg.norm(b_ - a_)
-H.put("arm", "red", spring(a_ + d * .040, a_ + d * .130, 6.2, .0225, .0046, 14, 6), spring(a_ + d * .130, a_ + d * (ln - .030), 7.4, .0225, .0046, 14, 6))
+H.put("arm", "red", spring(a_ + d * .040, a_ + d * .130, 6.2, .0225, .0046, 12, 5), spring(a_ + d * .130, a_ + d * (ln - .030), 7.4, .0225, .0046, 12, 5))
 H.put("arm", "black", lathe(a_, b_, [(-.010, .0250), (.0380, .0270), (.0400, .0180), (.1300, .0170), (.1310, .0065)], 20), tube([a_ + d * .12, b_ - d * .02], .0062, 10))
 H.put("arm", "alloy", lathe(a_, b_, [(ln - .034, .0100), (ln - .032, .0240), (ln - .024, .0240), (ln - .022, .0150), (ln - .004, .0140), (ln, .0001)], 20), lathe(b_ + [.016, 0, 0], b_ - [1, 0, 0], [(0, .0150), (.0320, .0150), (.0330, .0110)], 18))
 H.put("arm", "metal", bolt(b_ - [.0170, 0, 0], [-1, 0, 0], .0100, .007))
@@ -323,7 +325,7 @@ free_way = nrm(toe - P0)
 turn_axis, turn = nrm(np.cross(rest_way, free_way)), float(np.arccos(rest_way @ free_way))
 S1 = P0 + rest_way * length
 H.put("stand", "black", tube(line(P0 + [-.004, 0, 0], lerp(P0, S1, .55) + [-.004, -.004, 0], S1, n=12), .0080, 8), bar(np.stack([S1 + [-.002, .004, -.022], S1 + [0, 0, .014]]), oval(.004, .013, 8, 4), up=(0, 1, 0)), lathe(P0 + [.012, 0, 0], P0 + [-.012, 0, 0], [(0, .015), (.022, .015), (.024, .012)], 14))
-H.put("stand", "metal", bolt(P0 + [-.012, 0, 0], [-1, 0, 0], .0090, .005), spring(P0 + [-.012, .016, 0], P0 + rest_way * .070 + [-.012, .012, 0], 12, .0066, .0014, 8, 4))
+H.put("stand", "metal", bolt(P0 + [-.012, 0, 0], [-1, 0, 0], .0090, .005), spring(P0 + [-.012, .016, 0], P0 + rest_way * .070 + [-.012, .012, 0], 12, .0066, .0014, 7, 4))
 H.put("body", "black", plate(poly(two(-.12, (1040, 1165), (1090, 1115), (1130, 1118), (1125, 1170)), .003), lambda q, h: np.c_[-.1130 - np.reshape(h, -1) - .0230, q[:, 1], q[:, 0]], .0230, .002, 1, .03))
 
 # ---------------------------------------------------------------- what the eye meets through the openings

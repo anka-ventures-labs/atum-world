@@ -1,25 +1,25 @@
 # __NAME__
 
-A small, playable story game built on [Atum World](https://github.com/anka-ventures-labs/atum-world). Needs Godot 4.7.2 and Python 3.
+A small, playable story game built on [Atum World](https://github.com/anka-ventures-labs/atum-world)'s shared story host (`game/addons/anka_world/story/`). Needs Godot 4.7.2 and Python 3.
 
 ```sh
-$GODOT --path game                                             # play: WASD/stick to walk, E/A to use, T/Y to wait, Esc/Start to pause
-python3 atum/tools/story/check.py game/data/manifest.json      # static check of missions, words, dialogue and schedules
+$GODOT --path game                                             # play: WASD/stick to walk, E/A to use, J/X for journal, T/Y to wait, Esc/Start to pause
+python3 atum/tools/story/check.py game/data/manifest.json      # static check of missions, words, dialogue, moods/acts, choices, place and schedules
 GODOT=$GODOT python3 atum/tools/play/check.py tests/checks.json
 ```
 
-It opens on the title menu over a sunlit courtyard and runs through two connected missions with a live choice, a readable notice, a mission card, opening hours (17:00–22:00), pause, settings with live key rebinding, saves that load, and two languages (English and Vietnamese). Everything is driven by plain JSON files under `game/data/` and connected by one short glue script (`game/main.gd`).
+It opens on the title menu over a sunlit courtyard and runs through two connected missions with a live choice, facial moods and everyday gestures in dialogue, a readable notice, dynamic mission cards, a journal (missions, people met with standing, papers, courtyard map and lessons), touch controls for phones, opening hours (17:00–22:00), pause, settings with live key rebinding, versioned saves that load, and two languages (English and Vietnamese). All shared wiring lives in `game/addons/anka_world/story/`; `game/main.gd` only extends `story_game.gd` and keeps the sample's fixed-view `--capture`.
 
 ## Replace with your own game
 
 | To change | Edit |
 | --- | --- |
-| **Story & missions** | `game/data/missions.json` (`journey/line.gd` stops, steps, opening hours `open`, delayed `in`/`drop` consequences, `beats` for scenes/papers/cards/rewards, and contextual `lessons`) and `game/data/choices.json` |
-| **Dialogue** | `game/data/dialogues.json` (lines played by `Cinema.talk`), with speaker names and line text keys in `game/data/words/*.json` |
-| **Words & languages** | `game/data/words/en.json` and `game/data/words/vi.json` (add another language code to `manifest.json`, `main.gd`'s `Loc` config and `Settings.standard` `names`). Run `check.py` to catch missing keys or mismatched `{placeholders}` |
-| **Place** | `game/data/place.json` (`floors`, `blocks`, named `places` anchors, `start`, `latitude`/`declination`/`hour`). Every visible block also stops `walking/walker.gd` and `camera/sight.gd`. Set `"acoustics": true` to turn on `audio/acoustics.gd` |
-| **People & relationships** | `game/data/people.json`, `game/data/regard.json` and `game/data/schedules.json` |
-| **Look (colours & fonts)** | Set `Look.accent`, `Look.plate`, `Look.ink`, `Look.set_type(...)` or `Look.add_fallback(...)` before UI creation in `game/main.gd` (`game/addons/anka_world/interface/README.md`) |
+| **Story, missions & notices** | `game/data/missions.json` (`stops`, `steps`, `open`, `in`/`drop`, `beats` with `{"standing": ...}` / `{"first": ...}` card rows, `notices`, and `lessons`) and `game/data/choices.json` |
+| **Dialogue, moods & acts** | `game/data/dialogues.json` (`who`, `text`, `place`, `mood` for `people/face.gd`, `act` for `people/gestures.gd`). Unknown moods or acts fail `check.py` |
+| **Words & languages** | `game/data/manifest.json` (`languages`, `language_names`, `placeholders`, `files.texts`) and `game/data/words/*.json`. Run `check.py` to catch missing keys or mismatched `{placeholders}` |
+| **Place, wait spot & map** | `game/data/place.json` (`floors`, `blocks`, `places`, `wait`, `map`, `start`, `latitude`/`declination`/`hour`). Override `build_place()` / `map_config()` in `game/main.gd` for a real place instead of boxes |
+| **People & relationships** | `game/data/people.json` (including journal `note` and `knows`), `game/data/regard.json` and `game/data/schedules.json` |
+| **Custom player, steps or look** | Override hooks on `story_game.gd` in `game/main.gd` (`build_player()`, `register_steps()`, `ask_extra()`, `perform_extra()`, `before_ui()`, `extra_settings()`, `extra_menu_pages()`, `save_extra()`, `step_extra()`). See `game/addons/anka_world/story/README.md` |
 
 ## Putting real people in
 
@@ -37,5 +37,5 @@ To switch to real rigged characters:
 ## What it costs and what it cannot do
 
 - **Cost:** pure JSON loading and a few low-poly stand-in meshes/figures; headless playthrough across all `lab/walker.gd` modes takes a few seconds and uses minimal memory.
-- **Not included:** no journal (intentionally journal-free), no combat, stealth, vehicles, voice-over recordings, real architectural meshes, or touch overlay. Add those from `game/addons/anka_world/` as your game needs them.
+- **Not included:** no combat, stealth, vehicles, voice-over recordings, or real architectural meshes. Add those from `game/addons/anka_world/` and override the corresponding hooks in `game/main.gd` as your game needs them.
 - **Engine updates:** never edit `game/addons/anka_world/` or `atum/`. Update from Atum World with `python3 engine.py update ENGINE SHA` and verify with `python3 engine.py`.

@@ -15,6 +15,12 @@
   "cast": {
     "linh": {
       "name": "cast.linh",
+      "note": "cast.linh.note",
+      "knows": [
+        "cast.linh.knows.post",
+        {"text": "cast.linh.knows.lanterns", "when": ["fact chose.lanterns"]},
+        {"text": "cast.linh.knows.mooring", "when": ["fact chose.mooring"]}
+      ],
       "height": 1.66,
       "eye": 1.56,
       "body": "#dcb494",
@@ -25,6 +31,10 @@
     },
     "tuan": {
       "name": "cast.tuan",
+      "note": "cast.tuan.note",
+      "knows": [
+        "cast.tuan.knows.bell"
+      ],
       "height": 1.78,
       "eye": 1.68,
       "body": "#cfa280",

@@ -76,6 +76,7 @@ func run() -> void:
 	test_input_devices_keys_and_manual_priority()
 	test_comfort_zeroing()
 	test_night_face_light()
+	test_upright_picture()
 	test_cost()
 	if failed == 0:
 		print("ANKA CAMERA OK (%d checks)" % checks)
@@ -880,6 +881,22 @@ func test_night_face_light() -> void:
 	fl.free()
 	speaker_mesh.free()
 	wall_mesh.free()
+
+
+# On a phone that stands the person is nowhere near the edge of the picture, and at 16 by 9 exactly where somebody stands who says nothing about the shape.
+func test_upright_picture() -> void:
+	var across := {}
+	for aspect in [0.46, 0.75, 16.0 / 9.0, 0.0]:
+		var v := View.new()
+		var actor := _Actor.new()
+		var state := {"subject": actor, "velocity": Vector3.ZERO, "ground_y": 0.0}
+		if aspect > 0.0: state.aspect = aspect
+		v.cut()
+		for i in 120: v.step(1.0 / 60.0, state)
+		across[aspect] = _project(v.transform, v.fov, aspect if aspect > 0.0 else 16.0 / 9.0, Vector3(0, 1.64, 0)).x
+		actor.free()
+	check(absf(across[0.46]) < 0.25 and absf(across[0.75]) < 0.3, "upright: the person stands near the middle, %s" % across)
+	near(across[16.0 / 9.0], across[0.0], 1e-5, "a wide picture is framed as before")
 
 
 func test_cost() -> void:

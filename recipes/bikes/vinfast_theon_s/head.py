@@ -262,7 +262,7 @@ def cast_wheel(put, part, centre, hub):
     for flip in (False, True):
         put(part, "rim", place(wheels.relief(SPOKES, _rise, cell=.0075, step=.006, wall=.015, draft=.05), flip))
     at_ = lambda m, flip=False: (m[0] * [-1 if flip else 1, 1, 1] + centre, m[1] * [-1 if flip else 1, 1, 1], m[2][:, ::-1] if flip else m[2])
-    put(part, "rim", at_(ring_(rim_profile(FLANGE, WELL, hub), 104)))
+    put(part, "rim", at_(ring_(rim_profile(FLANGE, WELL, hub), 72)))
     for s in (-1, 1): put(part, "stripe", at_(ring_([(FLANGE - .0076, s * (hub + .0010)), (FLANGE - .0108, s * (hub - .0004))], 80)))
 
 

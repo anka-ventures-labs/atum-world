@@ -59,6 +59,12 @@ uniform vec3 anka_cloud_sun[3];
 uniform vec3 anka_high_sun[3];
 uniform vec3 anka_cloud_ambient = vec3(0.2);
 uniform vec3 anka_overcast_light = vec3(0.4);
+// Optional camera white balance, city horizon dome glow and twilight sky boost (light_rig.gd `grade`).
+// Defaults leave the sky unchanged.
+uniform vec3 anka_balance = vec3(1.0);
+uniform vec3 anka_city_glow = vec3(0.0);
+uniform vec2 anka_city_way = vec2(1.0, 0.0);
+uniform vec3 anka_dusk_glow = vec3(0.0);
 
 const float ANKA_PI = 3.14159265;
 
@@ -261,4 +267,24 @@ vec3 anka_sky(vec3 view, bool probe) {
 vec3 anka_ground(vec3 view, vec3 radiance, float eye_height) {
 	float reach = eye_height / max(-view.y, 1.0e-4);
 	return anka_aerial(radiance, view, reach);
+}
+
+// City dome light over the horizon at night and blue-hour twilight glow, before white balance.
+// Returns zero when both anka_city_glow and anka_dusk_glow are zero.
+vec3 anka_sky_air(vec3 view) {
+	if (view.y < 0.0) {
+		return vec3(0.0);
+	}
+	float air_low = max(view.y, 0.0);
+	vec3 air_c = vec3(0.0);
+	if (dot(anka_city_glow, anka_city_glow) > 0.0) {
+		float air_toward = 0.55 + 0.45 * dot(normalize(view.xz + 1.0e-5), anka_city_way);
+		air_c += anka_city_glow * (exp(-air_low * 5.5) * air_toward + 0.07);
+	}
+	if (anka_dusk_glow.b > 0.0) {
+		float air_west = 0.5 + 0.5 * dot(normalize(view.xz + 1.0e-5), normalize(anka_sun_dir.xz + 1.0e-5));
+		vec3 air_band = vec3(1.05, 0.62, 0.55) * anka_dusk_glow.b * exp(-air_low * 9.0) * air_west * air_west;
+		air_c += anka_dusk_glow * (0.75 + 0.75 * exp(-air_low * 2.5)) * (0.6 + 0.4 * air_west) + air_band;
+	}
+	return air_c;
 }

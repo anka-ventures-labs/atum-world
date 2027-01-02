@@ -1,5 +1,162 @@
 # Change log
 
+## Story, carts and changing places · 2 January 2027
+
+- A missing or mistyped player position now refuses the slot before defaults can replace it and disturb a live trip. The story checker rejects choices the game cannot open, including a timed choice without an open fallback. Closing the touch layout editor frees its screen.
+- Moving a horse to another cart or removing a team member or cart releases the previous team and its harness.
+- Wet paving can join a running mirror. The mirror stops when its camera goes away. Reopening the mirror, skyline, street lamps or grass rings clears the last place. Lamps and mirrors let unloaded materials go, and face lights discard dead crowd references and resume watching on re-entry.
+- Regression cases failed on the previous code in the story, touch, horse, evening light and water tests. Removing the stock bike sheet from the test path now fails the two-wheel check instead of silently dropping it.
+
+Everything went into Atum World.
+
+## Subtitles above the bar, and long names of marks · 2 January 2027
+
+Seen in pictures of the sample story drawn on an M2, as an upright and a lying phone, a 195 by 422 window and a desktop, after the phone layout was merged.
+
+- Subtitles of a wide picture stood half on the picture and half on the black bar. They stand on the picture now: `cinema.lower_bar()` says where the bar begins.
+- A mark whose name is wider than the window ran out of it. It gets smaller letters, down to 11 points, and then loses its end (`interface/marks.gd`).
+- `tests/anka_screens.gd` logged an error for a button of which a list shows less than two pixels, and `tests/run.sh` refuses errors. `tests/anka_story_host.gd` and `anka_story_shell.gd` check the other two, and failed on the old code.
+- `tests/anka_touch.gd` said OK after no check at all when its argument named no part. It fails now.
+
+Everything went into Atum World.
+
+## Opt-in city evening light, canyon shade, halos, beams, spray, lawns, far crowns, living guests and 60 m night face lights · 2 January 2027
+
+Backlog rows 20 and 18a plus *Novino* `feat/living-town-7` (`445a1a4`): moved city evening light grading and air, narrow-street canyon shade and opposite-wall bounce, lamp haze halos and wet-pool culling, vehicle headlight beams, wet-road tyre spray, lawns/tufts/packed RG8 sward/foliage and volumetric `round_crowns` far tree panes, data-driven living shop guests, calm-near wall light strips, and 60 m warm-key/cool-rim street face lighting into opt-in settings and modules of `addons/anka_world/`, all off or unchanged by default.
+
+- `lighting/` (`light_rig.gd`, `sky.gdshaderinc`, `sky.gdshader`) and `lagoon/lagoon.gd`: added opt-in `grade` (sun-elevation grading table, auto white-balance `balance`, AgX white/contrast, 256×1 `FORMAT_RGBAH`/`FORMAT_RGBA8` colour LUT), depth `air_fog`, `moon_energy` directional moonlight, `opens`/`closed_white` street-lamp exposure lift, and `city_glow`/`city_way`/`dusk_glow` sky hooks (`anka_sky_air()`, `tell_air()`).
+- `environment/` (`canyon.gd`, `canyon.gdshader`, `field.gdshaderinc`), `fronts/` (`cell.gdshader`, `shell.gdshader`) and `paving/laid.gdshader`: added opt-in narrow-street canyon sky occlusion and opposite-wall bounce light (`anka_canyon_map` gated off in Compatibility to stay at 11 samplers, while narrow-street `anka_canyon_sees` darkening and ground bounce still run).
+- `roadside/` (`lamps.gd`, `pool.gdshader`, `halo.gdshader`, `beams.gd`, `beams.gdshader`, `ware.gdshader`) and `weather/` (`spray.gd`, `spray.gdshader`): added opt-in lamp haze halos from the single existing lamp-head list (1 MultiMesh draw per 250 m block, 0 by day), `cull_pools`, `wet_pool`/`wet_specular`, `heads()`/`unlit_share()`/`exposure_open()`, `ware.gdshader` `wet`, 1-draw `Beams` vehicle headlight/tail-lamp beams and wet-street lamp streaks, and 1-draw `Spray` behind rolling wheels on wet streets (hidden when dry or slow).
+- `planting/` (`tufts.gd`, `tufts.gdshader`, `lawn.gd`, `lawn.gdshaderinc`, `grove.gd`, `leaf.gdshader`, `far.gdshaderinc`, `stem.gdshader`, `sway.gdshaderinc`), `paving/` (`paving.gd`, `laid.gdshader`, `sward.gdshaderinc`, `lawn_rows.gdshaderinc`) and `vegetation/vegetation.gdshaderinc`: added opt-in `detailed_lawns` (unified `anka_lawns` mask, packed `FORMAT_RG8` blade+clover sward keeping `laid.gdshader` at 11 samplers with all 4 paving options active, verges/wear/grazing rows), `detailed_roads` (straightened pavement bands, dust, softened oil spills), `lawn` `lush` + `Lawn.clear_mask()`, 3-ring lawn-culled `Tufts`, and `Grove` `rich_foliage`, `foliage_bunches`, `round_crowns` (optimized shadow-pass skip + explicit `textureLod`), night no-neon desaturation/backlight restraint, and `temporal_dither`.
+- `camera/face_light.gd` (Row 18a): extended opt-in `FaceLight` with `use_street()` / `update_street()` 60 m warm-key + cool-rim mode on isolated layer `1 << 21`, auto-watching `Skeleton3D` and crowd roots, following nearby street lamps (`unlit_share`), and switchable off for scenes that light their own faces.
+- `fronts/` (`fronts.gd`, `front.gdshaderinc`, `rooms.gdshaderinc`, `cell.gdshader`, `light_strip.gdshader`): added opt-in `living_guests` (`ANKA_LIVING_GUESTS` inside `ANKA_ROOMS`) reading guest head boxes from data (`heads.json` / `guest_heads()` instead of hardcoding in GLSL), `calm_strips` (`ANKA_CALM_STRIPS`, `strip_near`), and standalone 0-sampler `light_strip.gdshader`.
+- Compatibility anchors: kept every runtime-patch anchor searched by released *Novino* intact (including `ROUND` anchors in `planting/far.gdshaderinc`), guarded in `tests/anka_walls_and_water.gd` and `tests/anka_evening_light.gd`.
+- Verification (`tests/anka_evening_light.gd`, `tests/anka_evening_light_views.gd`, `tests/evening_light_data.py`, `tests/fixtures/novino_evening_light.gd`, wired into `tests/run.sh`):
+  - Off-by-default vs `aed41fec`: **0.000/255 (`max = 0`)** across all 7 views in both Forward+ and Compatibility.
+  - Two unlike invented places (`warm_avenue` 22° N warm coastal plaster & `north_canyon` 55.8° N dark brick canyon) rendered and visually inspected across day, dusk, night, dry and wet in Forward+ and Compatibility; 16 curated JPGs (`921.4 KiB < 2.5 MB`, `<= 800 px`) pushed on orphan branch `pictures/evening-light` (`2e83fc14`, never merged). Visual review caught and fixed Pillow lossless RGBA WebP alpha-zeroing in `lawns.bin` (`exact=True`), `lawn_blades.bin` height offset, async Vulkan pipeline capture timing, and dusk sun azimuth.
+  - Faults caught: 9 visual faults (`grade_off` 16.66, `canyon_off` 1.99, `halo_off` 5.42, `beams_off` 1.57, `spray_off` 0.16, `lawns_off` 2.95, `round_crowns_off` 0.92, `face_light_off` 0.17, `light_strip_off` 1.37 / 255), `living_guests` motion (`0.0000/255` static vs `0.0343/255`, `max = 140`, `292` px moving), 10 hand-injected anchor faults, missing-data rejection, `circles.py` (17 faults), `shader_names.py` (134), `shader_places.py` (5), `shader_pictures.py` (`<= 11` samplers), `lint.py --include-addons .`, and `anka_scripts.gd`.
+  - Alternating-turn Forward+ Lavapipe draws/prims (`warm_avenue`, `480×270`, 3 pairs): `street_night_dry` `47 -> 72` draws (`148.7–223.3 ms` -> `273.7–312.4 ms`), `street_night_wet` `47 -> 73` draws (`+1` draw for `spray`; `140.7–220.9 ms` -> `232.9–277.9 ms`), `halo` 4 draws, `beams` 1 draw, `spray` 1 draw (software Lavapipe CPU noise; real GPU timing unproven).
+- Unproven: real GPU hardware timing, live *Novino* switch, interactive motion playtest, real-browser WebGL 2 Compatibility test, `tests/anka_finish.gd`, and independent review. See [docs/plans/novino-evening-light.md](docs/plans/novino-evening-light.md).
+
+Everything went into Atum World.
+
+## A story on a phone, on a sharp screen and in a small window · 2 January 2027
+
+A story game on a Mac with a Retina screen showed its tips, clock and subtitles at half size, a talk without anybody in an upright picture, and a paper wider than the window. Linux says that its screen has one pixel a point, so no test had seen it.
+
+- `interface/screen.gd`: `Screen.point()` is the one answer to how many pixels a point has, and `Screen.density` sets it for a test or a capture. `legend.gd`, `lesson_card.gd`, `marks.gd`, the clock, the notices and the subtitles take it too. The paper was too wide because its tools stood in one row. Upright they break into rows, and the settings have their pages above them.
+- A window down to 195 by 422 points has a layout of its own: less room around words, letters of 11 points or more, buttons of 44, and no word broken into letters.
+- `staging/cinema.gd`: a talk in a picture narrower than 1.3 to 1 is framed again, further back or with the speaker alone. `camera/view.gd` takes the shape of the picture and stands less to the side of somebody who walks.
+- `story/screens.gd`: buttons, clock, strip, tip, keys, notice and marks are laid out in one order, each clear of those before it and of a notch. The clock and the notices have a plate. Lines of a subtitle are about equally long.
+- `interface/touch.gd` and `touch_arrange.gd`: the player moves the buttons and makes them larger or smaller, by finger, mouse, keys or gamepad, with either hand. The settings keep it, and Reset goes back.
+- Repaired on the way: the settings leaked a container each time they were drawn, and their row of pages did not scroll to the open one.
+- `tests/anka_screens.gd`, `anka_journal.gd`, `anka_story_host.gd`, `anka_scenes.gd`, `anka_touch.gd` and `anka_camera.gd` measure six shapes of window at one, two and three pixels a point. 17 faults put in by hand are caught. The starter was drawn and looked at in seven windows.
+- Not judged: a real phone, a real gamepad and a real Retina screen. A touch on glass was sent as an event, and all pictures come from Lavapipe.
+
+Everything went into Atum World. `starter/story` keeps only its words and its capture, which takes `--scale`, `--notch`, `--pad`, `--lang` and `--only`.
+## The cart harness and the mirrors drawn on a Mac · 2 January 2027
+
+Merged the harness of driven animals, and Novino's walls, shops and mirrors as settings. Both were drawn again on an Apple M2 with Forward+.
+
+- The rings sit on the pad and the yoke, the shafts hang in their loops and the reins sag without a corner.
+- Shops, wet streets and lakes at 1280x720 in two invented towns, by day, dusk and night. The frame rate was held at 120 pictures a second, so most views only show that they stay under 8.3 ms with everything on. The lake with its mirror took 10.1 to 10.5 ms. Drawing calls went from 117 to 149 in the street and from 106 to 156 at the lake. No town of full size was measured.
+- `tests/anka_walls_and_water.gd` said OK without its data. It refuses now, and `tests/run.sh` runs it.
+- Nobody has seen either of them in a game or a browser.
+
+## Driving harness, mounted terrets and smooth long reins · 2 January 2027
+
+Fixed the three visual faults seen on the Mac review of driven animals (`pony` cart, `ox` carriage and pair team): floating terret rings, mid-air rein corners behind the ring, and a riding saddle with stirrups remaining on a horse in shafts.
+
+- **Skinned driving harness & mounted terrets (`horses/harness.gd`, `horses/horse.gd`, `horses/tack.gdshader`)**:
+  - Added `horses/harness.gd` extending the existing hide-fitted `tack.gdshader` mesh pipeline (same `Skeleton3D`, `Skin`, `COLOR.a` material encoding and optional per-instance `leather`/`cloth`/`metal` colour uniforms, zero extra draw calls).
+  - When hitched (`cart.hitch()` -> `horse.set_harness(true, colors, pair)`), horses, ponies and mules put away the riding saddle, blanket, stirrups and model reins, keep the bridle, and wear a fitted driving pad with felt lining, mounted brass terrets, bellyband/girth, shaft tugs (omitted for pair teams on a central pole), breast collar with wither strap, and breeching with hip strap and backstrap/crupper; `cart.unhitch()` restores the riding tack. An ox keeps its wooden yoke (with dangling static rear stub ropes stripped when hitched) and wears brass guide rings mounted directly onto the sampled top surface of the yoke beam.
+  - `horse.terret(side)` and `horse.terret_foot(side)` are skinned from the exact same rest-space surface definition and bone weights that draw the pad or yoke (`terret_foot` within `0.04 mm` of the drawn pad/yoke surface across `pony`, `mule`, `courier`, `war` and `ox` in every gait, against `130–236 mm` floating gaps before).
+  - Reference proportions (reference only, nothing copied): [Wikipedia: Horse harness](https://en.wikipedia.org/wiki/Horse_harness), [IVC Carriage](https://www.ivccarriage.com/), [Harness Stuff](https://www.harnessstuff.co.uk/), [Tillers International](https://www.tillersinternational.org/) and [Ox Hill Devons](https://www.oxhilldevons.com/). Open 3D models on Sketchfab/BlendKit/Free3D/Thingiverse were considered and not used because none matched the 39-bone rig or separated bridle from saddle cleanly.
+- **Shafts in tugs & live traces (`horses/cart.gd`)**:
+  - Single-hitch shafts now aim directly from the cart frame through `horse.tug(side)`; live leather traces run from `horse.trace_anchor(side)` (breast-collar buckles or yoke ends) to the cart crossbar / splinter bar, plus pole straps on a team of two. Moved the cart footboard/front-board forward (`z = -1.36`) so the driver's shoes stay behind the board.
+- **Smooth long reins without corners (`horses/reins.gd`)**:
+  - Replaced the flat-ceiling `_horse_lift` with a posed 6-point bent-spine `horse.spine_profile()` and a 2D upper-convex-hull + bounded-sag envelope, removing the `43.70°` mid-air corner behind the ox's yoke ring (now `1.90°`) and lowering the pony-cart max bend from `20.25°` to `8.88°` with zero hide or front-board intersections across 20, 60 and 144 Hz, hard turns, low hands and pair teams.
+- **Proof, faults, pictures & cost**:
+  - `tests/anka_horses.gd`: 4,824 checks covering all five animals across every gait, terret foot `<= 5 mm` (`0.04 mm` worst), max rein bend `< 12°` (`8.88°` worst pony, `1.90°` ox), hitched/unhitched saddle-vs-harness swap, hide penetration no deeper than riding tack, and pair teams.
+  - 9 hand-injected round-2 faults (`H1`–`H7`, `B3`, `B4`) each seen failing: floating pad terret, floating ox yoke ring, mid-air rein corner, riding saddle staying when hitched, harness staying when unhitched, harness buried in hide, pair mate unharnessed, body clearance disabled, front-board clearance disabled.
+  - 20 close Lavapipe renders (`1000×625`, side/front/above for pony cart, ox carriage and pair team standing and turning, plus close-ups of pad/terrets and ox yoke rings) inspected visually; caught and fixed a front-span spike over the pony's withers, empty shaft tugs on pair teams, thin top-view traces, and shoes peeking past the cart front board. Packed to 20 small JPGs (`711 KiB`) on orphan branch `pictures/two-wheels` (never merged).
+  - Headless CPU cost on shared Linux (Godot 4.7.2, 4 alternating turns × 800 steps): `reins.update()` pony cart `282.6–320.8 µs` before -> `466.3–548.8 µs` after, ox carriage `215.5–255.9 µs` -> `253.8–341.8 µs`, pair team `560.0–595.4 µs` -> `1033.6–1220.5 µs`, `cart.follow()` `4.8–5.2 µs` -> `5.6–8.9 µs` (ranges include shared-host load noise; driving harness meshes themselves add zero per-frame CPU or draw calls).
+- **Unproven**: live interactive motion on Mac/GPU hardware, Compatibility/WebGL rendering of the new `tack.gdshader` `leather`/`metal` uniforms, and independent review.
+
+All of it went into Atum World.
+
+## Opt-in walls, shop windows, planar mirrors, wet streets and reflective lakes · 2 January 2027
+
+Moved everything *Novino* (`8d5a894`) obtained by runtime shader text patching (`shops.gd`, `walls.gd`, `mirror.gd`, `skyline.gd`, `water.gdshader`, `shore.gdshader`, `spill.gdshader`, wet-street lines of `turf.gd`) into opt-in settings of `fronts/`, `paving/`, `lagoon/` and `environment/`, all off by default so existing shaders compile unchanged.
+
+- `fronts/` (`fronts.gd`, `front.gdshaderinc`, `cell.gdshader`, `shell.gdshader`, `spill.gdshader`): added `shops` (`ANKA_SHOPS`: lit daytime shop interiors, clear shop glass, ceiling tubes, reflective tile floors, softer opposite windows, sharper goods mip bias), `trading(share, lamp)`, `weathered_paint` (`ANKA_WEATHERED_PAINT`), `dull_glass` (`ANKA_DULL_GLASS`), `occlude_panes` (`ANKA_PANE_OCCLUSION`), `sparing` + `watched` + `_flat` (`ANKA_FLAT_SHELL` frustum/backface cell culling with flat shell fallback for mirrors/probes), `upper_walls` per-trade room-wall overrides, `named()`, `Fronts.sign_row()`, `shop_strips()`, `strip_place()`, and `spill.gdshader` uniforms (`anka_spill_reach`, `anka_spill_lift`, `anka_spill_strength`, `anka_front_trading`).
+- `environment/` (`mirror.gd`, `mirror.gdshaderinc`, `skyline.gd`): added level planar mirror SubViewport for water and wet streets (auto-disables `use_hdr_2d` under `gl_compatibility`) and threaded 1D horizon skyline and waterside/street lamp rings (`picture`, `lamps`, `over_streets`, `open_to()`, `hidden()`).
+- `paving/` (`paving.gd`, `laid.gdshader`): added `mirror` (`ANKA_PAVING_MIRROR`, 8 samplers) and `wet_film` (`ANKA_PAVING_FILM`, 9 samplers with both on) with `street_lamps()`, `car_lamps()` and `mirror_turn()`.
+- `lagoon/` (`lagoon.gd`, `still.gdshader`, `strand.gdshader`) and `shore/sand.gdshaderinc`: added `reflections` (`ANKA_LAGOON_REFLECT`, 8 samplers: planar mirror or skyline/lamp open-air fallback, Cox-Munk sun/moon path, daylight-gated caustics, night desaturation), `detailed_shore` (`ANKA_SHORE_BEACH`, 3 samplers: uneven wet-wash waterline, shining film, optional trodden sand), `water_places()`, `set_water_layer()`, `bind_rig()`, `bind_skyline()`, `bind_sand()` and `light()`. Renamed local `level` in `shore/sand.gdshaderinc` to `mip_level` to avoid shadowing `strand.gdshader`'s `level` uniform.
+- Compatibility while *Novino* switches: kept every search string used by Novino's runtime patchers in `front.gdshaderinc`, `cell.gdshader`, `shell.gdshader`, `laid.gdshader` and `roadside/pool.gdshader` intact and verified by `tests/anka_walls_and_water.gd`.
+- Verification (`tests/anka_walls_and_water.gd`, `tests/anka_walls_and_water_views.gd`, `tests/walls_and_water_data.py`, `tests/walls_and_water_compare.py`, credited fixtures in `tests/fixtures/`): off-by-default vs `9bef384c` baseline **0.000/255 (max=0)** across 12 views in both Forward+ and Compatibility; Novino fixture vs new settings **0.000/255 (max=0)** across 15 views in both Forward+ and Compatibility; second unlike place (55.9° N brick market town with granite quay and choppy dark lake) rendered cleanly in both renderers; 13 visual faults + 3 anchor faults injected and caught. Alternating-turn Forward+ Lavapipe cost (relative software comparison only): same 7 unique 3D shaders and 25 surface / 22 specialization pipeline compilations off vs on; `sparing` cut draw calls 31–35% and primitives 32–66%.
+- Not judged: real GPU hardware timing, live *Novino* switch, `tests/anka_finish.gd` (`tools/streets/node_modules` absent here), or independent review. See [docs/plans/novino-walls-and-water.md](docs/plans/novino-walls-and-water.md).
+
+Everything went into Atum World (`fronts/`, `paving/`, `lagoon/`, `environment/` and `shore/sand.gdshaderinc`).
+
+## Thin heels, and a tray on both hands · 2 January 2027
+
+Compared the shared person again with *Novino* after its release seven (`8d5a8945`, `game/place/feet.gd`, `gestures.gd`, `actor.gd`). Three things had changed. The height of a table was here already as `table_at`.
+
+- `people/feet.gd`: the rim of a heel thinner than two centimetres counts as sole, so that it does not stand inside the edge of a stair. Flat shoes and broad heels stay as they were.
+- `people/controller.gd`: `serve(tray)` carries a tray with both hands, standing and walking. Novino lays it at a fixed height. Here it lies on the palms, so that it also fits a short body, and it goes back into the right hand without a jump.
+- `tests/anka_person_contacts.gd` and `tests/anka_gestures_two.gd`, both body sizes. Five faults put in by hand are caught. Nobody has looked at it in a game yet.
+
+Everything went into Atum World. Novino drops its copies when it switches.
+
+## Shared story game host (`addons/anka_world/story/`) · 2 January 2027
+
+Moved the story-game wiring out of `starter/story/game/main.gd` (788 lines -> 89 lines keeping only `--capture`) into a new top-layer module [addons/anka_world/story/](addons/anka_world/story/README.md) (`story_game.gd`, `screens.gd`, `cast.gd`, `saves.gd`), so a story game keeps only its data, place, custom player/steps or extra UI.
+
+- Read: *Veil* (`game/main.gd`, `game/story.gd`, `game/talk.gd`) and *Novino* (`game/place/story.gd`, `game/place/place.gd`). Carried over their clean seams — separating data/place/player from shared story wiring, data-driven card rows and notices, and refusing saves mid-conversation — with no names, coordinates, languages or game content from either or from the sample.
+- Shared seams added with tests: `staging/cinema.gd` gained `speaker_tag` and `line_changed(shot, line, tag)` (`tests/anka_staging.gd`, `tests/anka_scenes.gd`); `people/controller.gd` gained `feels()` beside `mood()` (`tests/anka_person_talk.gd`); `interface/journal.gd` gained `card_prepare` so mission cards replayed from the journal resolve dynamic rows (`tests/anka_journal.gd`, `tests/anka_story_host.gd`).
+- Data-driven story tables & static checks (`tools/story/check.py`, `tests/story_check.py`: 3 clean settings, 68 fault cases): dynamic card rows (`{"standing": "<id>"}` and `{"first": [[conds, text], ...], "else": text}`), `missions.json` `notices`, `place.json` `wait` and `map`, `manifest.json` `languages`/`language_names`/`placeholders`/`moods`/`acts`, `people.json` `cast` `when`/`knows`, `choices.json`, and dialogue `mood`/`act` validated against `people/face.gd` and `people/gestures.gd`.
+- Real dialogue animation, journal, touch and versioned saves: `cast.gd` drives `people/face.gd` moods/talking and `people/gestures.gd` acts per spoken line and ends them cleanly on hurry, skip and abort; `screens.gd` wires `interface/journal.gd` (missions, met people with standing, papers, lessons, map, `J` key, pause row, saved seen state) and `interface/touch.gd`; `saves.gd` adds v2 versioned saves, `v1 -> v2` migration, partial/junk field recovery, strict refusal of campaign-less or non-finite/truncated-position or future saves before touching live state, mid-conversation save refusal, and safe `continue`/`load`/`new` while any screen or cinema scene is open (including `presenting.cancel()` and abort cleanup from `cd3e8f82`).
+- Second unlike proof (`tests/anka_story_host.gd`, wired into `tests/run.sh` `things`): winter glacier relay station in French and German, 3 people, 3 missions with a losable step and fallback, no opening hours, custom tracked-rover player (no walker), custom `calibrate` step kind, custom `battery_ok`/`drain`/`charge`, extra key/setting/menu page and per-frame hook, played through in every branch by `lab/walker.gd` (86 checks; 12 host faults + 4 `cd3e8f82` interruption faults each seen failing). `tests/starter.py` passes all 8 parts on the shrunk sample.
+- Pictures looked at (36 Vulkan software renders via `tools/play/draw.py`, kept out of Git): both stories at `1280x720` and upright phone `390x844` with touch controls. Caught and fixed from pictures: lesson cards showing literal `{move}` (key action IDs were mistakenly added to `Loc._variables`), phone viewport scaling (`stretch/mode="disabled"`), lesson card overlapping top-right touch buttons, and 3-line German subtitles clipping at the bottom on upright phones.
+- Frame cost (headless Godot 4.7.2 on Linux, 4 turns × 300 walk / 120 talk frames on the sample): walk `1,165–1,179 µs` before -> `1,274–1,424 µs` after; talk `576–640 µs` before -> `1,013–1,214 µs` after (cinema speakers now animate `Face` + `Gestures` every frame).
+- Not judged: real phone/touch hardware, real gamepad hardware, browser/Web export, GPU frame timing (only headless CPU step time and Lavapipe software renders), real-place swap in *Veil* or *Novino*, or independent review.
+
+Everything went into Atum World (`addons/anka_world/story/`, `tools/story/check.py`, small seams in `staging/cinema.gd`, `people/controller.gd`, `interface/journal.gd`, and `starter/story/`).
+## Somebody on two wheels and long driving reins · 2 January 2027
+
+Row 15 of `docs/BACKLOG.md`. Brought two-wheel riding for `people/controller.gd` and `people/actor.gd` (ported and generalised from Novino `8d5a8945`, `game/place/astride.gd`) together with a shared mount/dismount/ejection state machine, and added long driving reins for carts to `horses/reins.gd`.
+
+- **Shared boarding (`people/boarding.gd`, `horses/rider.gd`)**: extracted the reversible, interruptible two-sided mount/dismount and ejection state machine (`IDLE/MOUNTING/RIDING/DISMOUNTING`, clear-spot picking with fallback, `tree_exiting` and vehicle-freed release, `eject(at, kick)`) into `people/boarding.gd`. `horses/rider.gd` now extends `people/boarding.gd` with its API and horse tests unchanged.
+- **Somebody on two wheels (`people/astride.gd`, `people/seat.gd`, `people/controller.gd`, `person.gdshaderinc`, `performer_hair.gdshaderinc`)**:
+  - Rider poses from `sheet.rider` (`hip`, `feet`, `grips`, `bar`, `lean`, `knees`) with hands closed round the bar turning with `car.gd`'s fork, leaned back and upright head; works with whole `vehicles/car.gd`, `streets/ride.gd` (connects `fell(at, kick)` automatically to `eject`), and light street copies (`set_frame(at, speed, sheet)`). Accepts `Controller` (setup or `spawn()`) and bare `Actor` (wrapped and restored on `give_back()`).
+  - Data-driven road foot when slow (`sheet.rider.stand`: `side`, `out`, `speed`, `rate`, `lift`, or properties on `Astride`), lowering smoothly from board/peg to real `floor_at` ground height without sinking; short legs that cannot reach flat-footed from a high saddle stand on the ball of the foot (`Seat.lacks()`, `Seat.tiptoe()`, and separate ankle/foot/toe bases in `controller.gd` `_sit()`), keeping the toes within 5 mm of the road, the leg unstretched and the heel lifted.
+  - Pillion passengers from `sheet.pillion` with cupped hands (`hand_shape = "cup"`) at the rider's hips, or closed grips round a grab rail when `sheet.pillion` gives `rail` / `grab`.
+  - Reversible, interruptible step-through (scooter) and rear-of-saddle (motorcycle) mount/dismount (`Seat.climb()`), boxed-in dismount spot fallback, and clean release on ejection or freed bike/person.
+  - Optional helmet (`set_helmet()`: procedural half-shell stand-in or game `Node3D`) on `Head` with `covered` and `shell` uniforms wired to `person.gdshaderinc` and `performer_hair.gdshaderinc` to press grown/strand hair under the shell.
+- **Long driving reins (`horses/reins.gd`, `horses/horse.gd`, `horses/cart.gd`)**:
+  - Passing `cart` (or `long_reins = true`) to `Reins` routes driving reins from each bit through the harness terret rings (`horse.terret(side)` at the collar/saddle pad or ox yoke) to the driver's palms with natural sag, moving with gait and shaft steering, clearing the animal's posed neck/back/croup (`horse.body_clearance()`) and the cart's front board (`cart.front_board()`), and putting the reins and terrets away when nobody drives.
+  - `cart.gd` now supports hitching a team of two abreast (`hitch(left, right)` with central pole and `mounts` array), and `reins.gd` draws four driving straps (two outer + two inner coupling reins) through four terret rings for a pair.
+- **Proof & measurements**:
+  - `tests/anka_two_wheels.gd` (wired into `tests/run.sh` `things`): 12,125 checks across two invented vehicles (right-hand electric scooter on level ground and left-hand tall motorcycle with opposite road foot and grab rail on a slope) at 20, 60 and 144 Hz, plus light street copies, short-rider tiptoe (toes on road within 5 mm, heel up, leg unstretched), pillion hips and grab rails, reversible/interruptible boarding, boxed-in dismounts, `streets/ride.gd` `fell(at, kick)` and direct ejection, freed bike/person, helmet hair pressing, bare `Actor` borrow and stock `vinfast_evo200`. Worst measured errors: hip `0.00 mm`, palm-to-grip `5.58 mm`, sole-to-board `0.00 mm`, sole-to-ground `3.00 mm` (`0.00 mm` sink), largest per-step net jumps hip/hand/foot `79.5 / 236.2 / 283.5 mm` (at 20 Hz step-through swing).
+  - `tests/anka_horses.gd`: 4,676 checks including long reins on a pony cart and an ox carriage at 20, 60 and 144 Hz (with low-hand body-clearance and high-splashboard clearance checks) and a pair team of two ponies. Worst rein endpoint error `0.000 mm`, zero hide or front-board cuts.
+  - 13 hand-injected faults (`A1`–`A9`, `B1`–`B4`) each seen failing: fork turn ignored, foot never lowers, sole sinks into road, wrong foot side hardcoded, grab rail ignored, helmet hair not pressed, blocked dismount ignored, eject does not release, tiptoe disabled, long reins not put away, terrets skipped, body clearance disabled, front-board clearance disabled. Two (`A6` null shader parameter cast and `B3` normal-height hands clearing croup) were missed at first and caught after tightening the checks.
+  - 19 Lavapipe pictures inspected from side, front and above (riding, foot down, tiptoe, passenger, halfway on, pony cart, ox cart and pair team). First pass exposed a high swinging leg clipping the torso during scooter boarding (`Seat.climb` now splits step-through vs rear-saddle swing), floating terrets, an abrupt rump-clearance shelf, edge-on top-view ribbons and a too-close cart front board; all fixed and re-verified visually.
+  - Headless CPU cost on a shared Linux host (Godot 4.7.2, 4 alternating turns × 800 steps): `Seat.pose` baseline `217.6–288.3 µs/step`, `Astride` riding + helmet `264.8–366.8 µs/step`, `Astride` foot-down `296.0–362.2 µs/step`; `Reins` riding `104.7–157.3 µs/step`, long reins pony `284.1–391.4 µs/step`, ox `210.0–235.6 µs/step`, pair team `579.3–628.4 µs/step` (ranges include shared-host noise).
+- **Deletable once games switch**: `addons/anka_world/people/player.gd` `"astride"` branch (lines 239–248), `_point()` (lines 281–282) and `_astride()` (lines 285–336); and Novino's `game/place/astride.gd`. `people/seated.gd`, `vehicles/scooter.gd` and `streets/ride.gd` carry no duplication and stay.
+- **Unproven**: motion in a live interactive game on real hardware, Compatibility/WebGL rendering of the pressed-hair uniforms on a full skinned cast with `person.gdshaderinc`/`performer_hair.gdshaderinc`, real phone timing, and independent review.
+
+All of it went into Atum World.
+- Found while looking at it on a Mac with two real bikes, a pony cart and an ox carriage: somebody from `People.spawn()` was told to be seated on a horse or a cart and stood inside the animal, because such a figure has no rig yet. The two-wheeler gave it one, the horse did not. `people/boarding.gd` does it now for all of them (`tests/anka_horses.gd`, seen failing without it).
+- Still wrong there, and being repaired: the rings of the long reins float above the shoulder without touching the harness, the rein turns a hard corner behind the ox's ring, and a horse in a cart still wears a riding saddle.
+## Respect pursuit limits when loading · 2 January 2027
+
+Went into Atum World. A save made with a higher star count could restore a level beyond the last patrol or fine the game defines. Pursuit now applies the same optional maximum to saved peaks as to new alerts. The gameplay test failed with a four-star save under a three-star limit, then passed on Godot 4.7.2 with that limit and with no limit. The save format is unchanged.
+
+## Bring far walls and lighter bikes to the shared foundation · 2 January 2027
+
+Atum World keeps the shared window tones for both near and far rooms, together with the optional far wall details, second set of guests and advance layout of shop names. The asset checks cover horses and the same 90,000 triangle limit for every bike. No new settings are required.
+
 ## What the review of the second round changed · 2 January 2027
 
 - An older save could remember stops, facts and lessons from the game that was open. A line now starts clean when it reads a slot. An empty scene token cannot hold up the queue.
@@ -885,6 +1042,19 @@ An automatic service break could choose the tight loop closest to a restroom, re
 A streamed road can take the existing Worn surface survey in its look. Each section now keeps the same longitudinal alignment even when the local origin and dash coordinates change. The old and new shaders share the marks and finish. The optional sampler affects only the asphalt.
 
 Two section origins near kilometre 713 failed the new checks before the patch. Both pass now, as do the default and explicit asphalt cases. The M2 Air screen test compared both sides of the lane in Forward+ against the existing street material, including the test trench and centre stripe. See the profile notes in addons/anka_world/landscape/README.md. The texture size is the consumer's choice.
+## One triangle limit for every bike · 2 January 2027
+
+Went into Atum World. The six near bike bodies are below 90,000 triangles now, so `tests/assets.gd` no longer lists a higher ceiling for each of them.
+## Far walls that people live behind, other guests next door, and names without long pictures · 1 January 2027
+
+**Washing, pots, blinds, bars and air conditioners on walls far off.** Cells near by have them as geometry. Past `near` a wall was even squares of dark glass, and on a tower one saw the line. `fronts.lived = true` before `setup()` has the far strips draw the same things by the same dice, in the same places and colours, as shares of a pixel, so that nothing crawls. Curtains are as light by day as the daylight that falls on them, near and far, windows of homes differ in how much they mirror (walls of offices hardly do), and walls have stains as long as a house is high. Blinds fade with the years, near and far, in every place.
+
+**Neighbours have other guests.** `fronts.guests(folder)` takes a second company, `KIND.near.2.bin` and `KIND.mid.2.bin`, and shops side by side take turns. `counter.bin` and `counter.json` bring finer people for the counter at the back wall, another one in each shop of a row. Both are optional, and each picture of 1536 by 768 takes 1.6 MB on the card once packed.
+
+**The names of shops no longer make single pictures long.** `boards.gd` still sets two names a frame, but where each letter goes and what it looks like is worked out beforehand on another thread, all ninety names at once. Cutting letters took up to 20 ms of a picture, and every new letter sent the whole sheet of its font to the card again.
+
+Went into Atum World: all of it, `lived` and the pictures off until a place asks. `tests/anka_fronts.gd` asks for the programs and uniforms, for half a second company, and for a counter without its picture. `tests/anka_boards_views.gd` holds the names against those made in main memory.
+
 ## Walls keep the program that a place gave them · 1 January 2027
 
 Went into Atum World. An earlier step of this batch gave panes and far strips another shader when the room pictures were read. A place that writes its own lines into the front shaders (by extending `fronts.gd` and setting them in `_tables()`) lost all of them on those walls without a warning, and the programs were compiled twice. The renderer now decides inside the shader, so no program changes after `setup()`. A test of such a place and pictures of its shops by day and night show it.
@@ -940,6 +1110,13 @@ Went into Atum World. `tests/run.sh streets` checks that one update clears compl
 ## Suspension after a hit · 1 January 2027
 
 Went into Atum World. The springs still compressed after a hit but the body ignored that motion. It now rises and falls within the same axle travel as pitch and roll. `anka_repair.gd` checks the travel at each wheel as well as the rebound. The rear impact trial now identifies its car as a four-wheeler, as a real ride does.
+## Six lighter bikes close to the eye · 2 January 2027
+
+Went into Atum World. The Honda Vision and Wave Alpha and the VinFast Evo Grand, Klara S, Theon S and Vento S together take 472,124 triangles up close, down from 606,088. Their six bodies take 18.46 MB on disk in place of 22.85 MB. The sheets and both traffic copies stay as they were.
+
+The rims use fewer segments and the springs use fewer steps per turn. The Wave keeps all 36 spokes in each wheel and the flap still touches the back of the plate. The Vision lost the bevel in the honeycomb behind the fan guard. Each finish has its own allowance for thinning. The Vision keeps 85,629 triangles for the reflection along its flank and the piping on the seat. The Theon S keeps 82,648 for the cowl. The Klara S keeps 80,619 to show both rows of stitches at each seat joint. The other three have 74,215 to 74,615 each.
+
+The six recipes take `near` to build the body and sheet alone. Two builds with the CPU tracer at 128 samples gave the same bytes. `tests/special_fairings.py --dense` checked the covers, reflections against the fitted surfaces, plate fit and clearances at 25 steering angles, five stand positions and 15 body poses. At eight headings per bike the largest outline change on switching to the traffic copies stayed at 4.55 pixels at 18 m and 2.65 at 40 m in a picture 1080 pixels high. In four close views of each bike at 960 by 720, the old and new outlines differed over at most 0.54% of the area covered by either body, including the spaces between spokes.
 
 ## Collision bodies after rapid jumps · 1 January 2027
 

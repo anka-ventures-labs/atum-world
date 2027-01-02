@@ -163,6 +163,15 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 cat "$log"
 grep -q '^ANKA SEA MIST OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+if python3 -c 'import numpy, PIL' 2>/dev/null; then
+  python3 tests/evening_light_data.py "$work/evening_light" | grep '^EVENING LIGHT DATA OK'
+  "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_evening_light.gd -- "$work/evening_light" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  cat "$log"
+  grep -q '^ANKA EVENING LIGHT OK' "$log"
+  if grep -q 'ERROR:' "$log"; then exit 1; fi
+else
+  echo 'SKIP evening light: numpy or Pillow is not installed'
+fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script res://tests/anka_architecture.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^Anka architecture passed' "$log"
@@ -248,6 +257,9 @@ if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 grep '^ANKA WALKER OK' "$log"
 if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 python3 tests/story_check.py
+"${GODOT:-godot}" --headless --path . --quit-after 30000 --script res://tests/anka_story_host.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA STORY HOST OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_parking.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PARKING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
@@ -302,6 +314,10 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_bike.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA BIKE OK' "$log"
+if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_two_wheels.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA TWO WHEELS OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_horses.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
@@ -433,6 +449,10 @@ if python3 -c 'import numpy, shapely, mapbox_earcut, PIL' 2>/dev/null; then
   "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_fronts.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
   grep '^ANKA FRONTS OK' "$log"
   if grep -q 'ERROR:' "$log"; then exit 1; fi
+  python3 tests/walls_and_water_data.py "$work/walls_and_water" | grep '^WALLS AND WATER DATA OK'
+  "${GODOT:-godot}" --headless --path . --quit-after 3000 --script tests/anka_walls_and_water.gd -- "$work/walls_and_water" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  grep '^ANKA WALLS AND WATER OK' "$log"
+  if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   if python3 -c 'import cv2, scipy' 2>/dev/null; then python3 tests/fronts_read.py "$work" | grep '^PASS'; else echo 'SKIP fronts from a photograph: cv2 or scipy is not installed'; fi
 else
   echo 'SKIP fronts: numpy, shapely, mapbox_earcut or Pillow is not installed'
