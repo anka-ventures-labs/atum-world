@@ -1,3 +1,13 @@
+// Compatibility (the browser) hands colours over as a screen shows them, and takes them so.
+// Sees to OUTPUT_IS_SRGB itself: display/simple_files.gd of the engine is to leave it alone.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#include "res://addons/anka_world/display/simple.gdshaderinc"
+#define SKY_IN(c) anka_to_light(c)
+#define SKY_OUT(c) anka_to_screen(c)
+#else
+#define SKY_IN(c) (c)
+#define SKY_OUT(c) (c)
+#endif
 // Shared sky lookups for sky and spatial shaders. light_rig.gd sets every
 // anka_ uniform on the sky material and on materials passed to bind().
 // World space, Y up, metres. Radiance is display referred: a white surface
@@ -142,7 +152,7 @@ vec3 anka_stars(vec3 dir) {
 vec3 anka_deck_texel(sampler2D map, vec3 frame, float yaw, vec3 dir) {
 	float elevation = asin(clamp(dir.y, 0.0, 1.0));
 	vec2 uv = vec2(frame.x - (atan(dir.x, dir.z) - yaw) / (2.0 * ANKA_PI), frame.y + frame.z * elevation);
-	return textureLod(map, uv, 0.0).rgb;
+	return SKY_IN(textureLod(map, uv, 0.0).rgb);
 }
 
 // x coverage, y shade. Both zero to one.

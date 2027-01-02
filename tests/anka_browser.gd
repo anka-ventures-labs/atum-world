@@ -77,6 +77,9 @@ void fragment() {
 	expect(out.find(Simple.HELP) > out.rfind("#endif") and out.contains("anka_to_screen(ALBEDO)"), "The functions stand in one half of an #if")
 	out = Simple.turned(FileAccess.get_file_as_string("res://addons/anka_world/lighting/foot.gdshader"))
 	expect(out.find(Simple.HELP) > out.find("#endif"), "The dark at the foot of things does not compile in a browser")
+	for self_srgb in ["res://addons/anka_world/lighting/sky.gdshader", "res://addons/anka_world/lighting/sky.gdshaderinc"]:
+		var raw := FileAccess.get_file_as_string(self_srgb)
+		expect(Simple.turned(raw) == raw, self_srgb + " already handles Compatibility sRGB and must not be double-turned")
 	expect(Simple.adapt(wall) == wall or Simple.needed(), "The full renderer was given a turned shader")
 
 

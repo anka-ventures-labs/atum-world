@@ -1,5 +1,14 @@
 # Change log
 
+## Compatibility (WebGL 2) linear-to-sRGB sky conversion · 2 January 2027
+
+From *Veil*'s browser investigation (`fix/web-skin-and-squad-cast`, `2c6eb05`): in `gl_compatibility` (WebGL 2 / desktop Compatibility), `lighting/sky.gdshader` previously wrote linear radiance directly to `COLOR` and `lighting/sky.gdshaderinc` sampled `anka_overcast_map` (`source_color`) without converting sRGB to linear, turning the daytime sky dark blue and crushing ambient shadow fill for any project that did not rewrite shaders with `display/simple_files.gd`.
+
+- **`lighting/sky.gdshaderinc`** now includes `display/simple.gdshaderinc` under `CURRENT_RENDERER == RENDERER_COMPATIBILITY`, defines `SKY_IN(c)` / `SKY_OUT(c)` (no-ops in Forward+/Mobile), and wraps `anka_deck_texel()` in `SKY_IN()`.
+- **`lighting/sky.gdshader`** wraps its output `COLOR` in `SKY_OUT(...)` and marks `OUTPUT_IS_SRGB` handling so `display/simple.gd` / `simple_files.gd` leave both files untouched — preventing double-gamma in games like *Novino* and *Wanderlust* that run `Simple.adapt()` or `simple_files.gd`.
+
+Everything went into Atum World.
+
 ## Roadside foliage exclusions and low-beam shadow opt-out · 2 January 2027
 
 From *Wanderlust*'s PR #134 workarounds (`places/bixby`):

@@ -3,6 +3,7 @@ render_mode disable_fog;
 // Ready-made sky for a region without its own horizon features. Regions
 // that draw distant relief or open water write their own sky() around the
 // same include.
+// Sees to OUTPUT_IS_SRGB itself: display/simple_files.gd of the engine is to leave it alone.
 #include "res://addons/anka_world/lighting/sky.gdshaderinc"
 
 // Set by the rig from the light and the profile's `land`.
@@ -16,5 +17,5 @@ void sky() {
 	if (EYEDIR.y < 0.0) {
 		c = anka_ground(EYEDIR, anka_ground_radiance, max(anka_eye_height, 1.5));
 	}
-	COLOR = (c + anka_sky_air(EYEDIR)) * anka_balance;
+	COLOR = SKY_OUT((c + anka_sky_air(EYEDIR)) * anka_balance);
 }

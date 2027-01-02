@@ -6,9 +6,9 @@ Sun, sky, ambient light and exposure for Godot 4.7 Forward+ from one clear-sky m
 | --- | --- |
 | `atmosphere.gd` | RefCounted clear-sky model and solar geometry. Runs headless. The tested reference. |
 | `sky_lut.gdshader` | The same model on the GPU. Writes a 192 × 48 half-float table: sun panel, moon panel. |
-| `sky.gdshaderinc` | Table lookup, sun and moon discs, stars, cloud decks and aerial perspective for sky and spatial shaders. |
+| `sky.gdshaderinc` | Table lookup, sun and moon discs, stars, cloud decks and aerial perspective for sky and spatial shaders. Handles `gl_compatibility` linear/sRGB conversion directly (`SKY_IN` / `SKY_OUT` via `display/simple.gdshaderinc`), so `display/simple_files.gd` leaves both `sky.gdshaderinc` and `sky.gdshader` untouched without double-converting. |
 | `air.gdshaderinc` | The air between the eye and what lies far off: `FOG = anka_air(at, CAMERA_POSITION_WORLD)` in any spatial shader that the rig has bound. |
-| `sky.gdshader` | Ready-made sky with level ground below the horizon, lit by the rig. The profile's `land` is its reflectance. |
+| `sky.gdshader` | Ready-made sky with level ground below the horizon, lit by the rig. The profile's `land` is its reflectance. Converts linear radiance to sRGB in Compatibility (`SKY_OUT`). |
 | `clock.gd` | The time at a latitude and season. It passes faster than in life and slower while the sun is low, tracks `day` and monotonic `total_hours()` (plus `advance_hours()`), and `next()` goes on to the next light worth seeing. |
 | `light_rig.gd` | Node3D that owns the Sky, Environment, DirectionalLight3D and the table's SubViewport. |
 | `foot.gd`, `foot.gdshader` | The dark at the foot of cars, posts, trunks, booths and benches, on whatever ground is there: read from the depth on the screen, one draw for all. Vehicles, planted trees and the posts of `finish/` have it by themselves. |
