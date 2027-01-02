@@ -218,6 +218,7 @@ var _stood: Array[bool] = [true, true]
 var _ankles: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var _yaws := PackedFloat32Array([0., 0.])
 var _handed := false
+var _share_was := 0.0
 
 
 ## `how` may have height (metres, when the skeleton does not say it), girth (1 for the reference build), lead, seed and
@@ -607,10 +608,12 @@ func _in_person(dt: float) -> void:
 	if person == null or dt <= 0.0: return
 	# Nobody fights from a chair, and a blend into or out of one is the controller's.
 	var share := 0.0 if person.is_seated() else clampf(engage, 0.0, 1.0)
-	if share >= 1.0: _handed = false
+	# On the tick at which the solver begins to let go, the shoes are the controller's again, where they stand.
+	if share >= _share_was: _handed = false
 	elif owned and not _handed:
 		hand_over(person.feet)
 		_handed = true
+	_share_was = share
 	step(dt, share)
 
 

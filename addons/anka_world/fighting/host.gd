@@ -485,7 +485,7 @@ class Fighter extends CharacterBody3D:
 		host._aim_solver(self)
 		var want := 1.0 if solver.lod < Solver.FAR and host._may_solve(self) else 0.0
 		solves = move_toward(solves, want, dt / (ENGAGE_S if want > solves else YIELD_S))
-		if solves >= 1.0: _handed = false
+		if want >= 1.0: _handed = false
 		elif solver.owned and not _handed:
 			if footwork: solver.hand_over(footwork.feet)
 			_handed = true
