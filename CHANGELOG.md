@@ -1,5 +1,16 @@
 # Change log
 
+## Pulling out, stopping by the way, nudged cruise and `stop_at` story steps · 2 January 2027
+
+Extended `streets/parking.gd`, `streets/driver.gd`, `streets/ride.gd` and `story/mechanics/drive.gd` so road stories share progressive roadside pull-ins, blocked-bay rerouting, continuous-traffic gap recovery, player-nudged cruise and data-driven `stop_at` / `pulled_over` story hooks, replacing Wanderlust's `game/story/approach.gd`, cruise helpers in `story.gd`, and pull-out orchestration in `pilot.gd`.
+
+- `addons/anka_world/streets/parking.gd`: added `turnout_progressive()` (tight-to-wide radii capped by `max_bay_distance`) and `approach_before()` (interior-lane approach lookup rejecting opposite-lane U-turns outside `own_rect`).
+- `addons/anka_world/streets/driver.gd` & `ride.gd`: added SI player-nudged cruise (`nudge_cruise`, `set_cruise`, `clear_cruise`, `pedal_for`, `cruise_hold`, `cruise_changed` signal; braking or handbrake cancels immediately), continuous-velocity mid-pull-off/rejoin player takeover (`pull_in_aborted("player")`), blocked-bay mid-approach fallback to an alternate bay ahead, courtesy nose-out merge intent after `gap_courtesy_after` and safe return to `"parked"` with `pull_in_aborted("no_gap")` after `gap_wait_max`, plus `is_pulled_over()`.
+- `addons/anka_world/story/mechanics/drive.gd` & `tools/story/check.py`: added `kind: "stop_at"` mission step, `pulled_over` and `cruising` conditions, `pull_over` (`KEY_G`, `arrive` icon) and `cruise_up`/`cruise_down` (`KEY_EQUAL`/`KEY_MINUS`, `more`/`less` icons) bindings with EN/VI labels, zero clashes across all five mechanics.
+- `tests/anka_pullout.gd` (wired into `tests/run.sh`): 35 checks across a left-hand mountain pass and a right-hand ferry quay covering blocked bays, continuous no-gap traffic, mid-manoeuvre player takeover, nudged cruise and `StoryGame` `stop_at`/`pulled_over`; seen failing on a hand-injected `gap_wait_max` fault.
+
+Everything went into Atum World.
+
 ## Sound that knows inside from outside and venue beds from data · 2 January 2027
 
 Extended the shared acoustics and place-sound modules (`audio/acoustics.gd`, `audio/place_sound.gd`) so rooms muffle outdoor and cross-boundary sounds by their openings and venue beds/points/lines load from data, replacing Wanderlust's `game/story/heard.gd` and room-muffling parts of `ears.gd` without adding a second acoustics system.
