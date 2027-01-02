@@ -3,15 +3,19 @@ extends SceneTree
 # With a display it also fits a real window and reads back what it got.
 const Panel_ := preload("res://addons/anka_world/display/panel.gd")
 var failed := false
+var checks := 0
 
 
 func check(ok: bool, what: String) -> void:
+	checks += 1
 	if not ok:
 		failed = true
 		push_error(what)
 
 
 func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var fault := args[args.find("--fault") + 1] if "--fault" in args and args.find("--fault") + 1 < args.size() else ""
 	for metal in [false, true]:
 		var plain := Panel_.plan(1.0, true, metal)
 		check(plain.scale == 1.0 and plain.mode == Viewport.SCALING_3D_MODE_BILINEAR, "An ordinary screen is upscaled")
@@ -20,6 +24,23 @@ func _initialize() -> void:
 	check(Panel_.plan(2.0, false, false).mode == Viewport.SCALING_3D_MODE_BILINEAR, "FSR on Compatibility")
 	check(absf(Panel_.plan(1.5, true, false).scale - 2.0 / 3.0) < 1e-6, "A 150% screen draws the wrong share")
 	check(Panel_.plan(3.0, true, true).scale == 0.5, "Asks more than twofold of an upscaler")
+	# Pixel-budget sharpness: never drops below 1/density, never overshoots budget or top.
+	check(is_equal_approx(Panel_.budget_for(false, false), 1.0e6), "Native pixel budget")
+	check(is_equal_approx(Panel_.budget_for(true, false), 2.6e6), "Desktop web pixel budget")
+	check(is_equal_approx(Panel_.budget_for(true, true), 1.6e6), "Touch web pixel budget")
+	var mac_share := Panel_.share(2560.0 * 1600.0, 2.0, 1.0e6, 1.0)
+	if fault == "no_density_floor": mac_share = sqrt(1.0e6 / (2560.0 * 1600.0))
+	check(is_equal_approx(mac_share, 0.5), "Retina Mac never drops below 1/density")
+	var web_super := Panel_.share(1280.0 * 800.0, 1.0, 2.6e6, 1.6)
+	check(web_super > 1.5 and web_super <= 1.6 and 1280.0 * 800.0 * web_super * web_super <= 2.6e6 + 1.0, "Ordinary web supersamples within budget")
+	var phone_super := Panel_.share(780.0 * 1688.0, 2.0, 1.6e6, 1.6)
+	if fault == "overshoot_phone_budget": phone_super = 1.6
+	check(780.0 * 1688.0 * phone_super * phone_super <= 1.6e6 + 1.0, "Phone pixel budget respected even with refine")
+	check(is_equal_approx(Panel_.share(0.0, 2.0, 1.0e6, 1.0), 1.0), "Zero-pixel canvas returns 1.0")
+	var plan_super := Panel_.plan_budget(Vector2i(1280, 800), 1.0, 2.6e6, true, true, 1.6)
+	check(plan_super.scale > 1.5 and plan_super.mode == Viewport.SCALING_3D_MODE_BILINEAR, "Supersampling uses bilinear, not spatial upscaler")
+	var plan_ret := Panel_.plan_budget(Vector2i(2560, 1600), 2.0, 1.6e6, true, true, 1.0)
+	check(plan_ret.scale > 0.6 and plan_ret.scale < 0.65 and plan_ret.mode == Viewport.SCALING_3D_MODE_METALFX_SPATIAL, "Retina sub-native budget picks MetalFX Spatial")
 	# A 13 inch MacBook Air, an ordinary monitor to its left, a small laptop.
 	var air := Rect2i(0, 74, 2560, 1500)
 	check(Panel_.frame(Vector2i(1280, 720), 2.0, air) == Rect2i(0, 104, 2560, 1440), "Window on a Retina panel")
@@ -45,5 +66,5 @@ func _initialize() -> void:
 		check(absf(root.scaling_3d_scale * minf(density, 2.0) - 1.0) < 1e-6, "3D is not one pixel a point")
 		check((root.screen_space_aa != Viewport.SCREEN_SPACE_AA_DISABLED) == (density > 1.0), "The upscaler gets raw stair steps, or an ordinary screen changed")
 		print("ANKA DISPLAY window ", root.size, " density ", density, " 3D ", root.scaling_3d_scale, " mode ", root.scaling_3d_mode)
-	if not failed: print("ANKA DISPLAY OK")
+	if not failed: print("ANKA DISPLAY OK (%d checks)" % checks)
 	quit(1 if failed else 0)

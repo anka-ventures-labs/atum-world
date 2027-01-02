@@ -45,6 +45,37 @@ Backlog row 6a, read from *Novino* `feat/living-town-7` (`402b32f`). Everything 
 - Checks: `tests/anka_screens.gd` and `anka_journal.gd` with two unlike invented games each, `anka_story_host.gd` and `story_check.py`. 43 faults put in by hand were all seen, five of them only after the check had been made sharper. Pictures of both games at six sizes are on the branch `pictures/game-screens`.
 
 Everything went into Atum World. Not proven: Novino has not been switched, and no real phone, gamepad or screen reader has shown these screens.
+## Architectural cutaway, browser pack tools, single-file guide and resumable checks · 2 January 2027
+
+Rows **18b**, **3b** and **35a** of `docs/BACKLOG.md`: brought *Mirasa*'s architectural cutaway plan, browser pack shrinking / plain-script Brotli optimization / WebGL 2 texture-unit clash check, single-file consumer dependency documentation & checker, and resumable acceptance runs into Atum World (see [docs/plans/mirasa-parts.md](docs/plans/mirasa-parts.md)).
+
+- **Architectural cutaway (`addons/anka_world/camera/cutaway.gd`)** (Row 18b):
+  - Standalone `Node3D` in `camera/` (zero dependencies outside `camera/`): smooth continuous path from eye level to an angled or top-down section cut and back, orbit/tilt/zoom/pan and tap-to-room across mouse, touch, keyboard and gamepad (`interface/keys.gd`, duck-typed).
+  - Works on authored `Node3D` buildings, `tools/interior` / `interior/furnished.gd` buildings (`Cutaway.spec_from_furnished()`), and multi-storey buildings with one active cut at a time (`set_storey()`, `step_storey()`).
+  - Costs nothing while closed (`0.16–0.20 µs/step` closed vs `16.32–20.11 µs/step` open across 4 alternating turns × 400 steps on `house_2f`), creates its table/cap/fill/sliced shaders lazily, adds 0 texture samplers to existing shaders (`BaseMaterial3D` stand-ins use at most 4 samplers, well within Compatibility's 11-sampler cap), dissolves ceiling-hung fixtures, caps cut walls for solid thickness, gently illuminates unbaked rooms from above without a jump of light, and restores camera, lights, shadows and materials bit-for-bit on close or mid-way cancel (`0.00000` rendered pixel diff across all 8 Forward+/Compatibility upright/lying sequences).
+  - Verified in `tests/anka_cutaway.gd` (**70 checks**, Forward+ & Compatibility, 4 hand-injected faults caught: `extra_sampler`, `midway_jump`, `leak_shader`, `no_storey_switch`; wired into `tests/run.sh` `things`) and `tests/anka_cutaway_views.gd` (60 pictures rendered across `flat_4` and `house_2f`, 4 visual defects caught and repaired; 12 curated JPGs, `649.0 KiB`, published on orphan branch `pictures/from-mirasa` `88b94783`).
+- **Browser packs (`tools/play/web/{lighten,pack,publish,renderer}.*`)** (Row 3b):
+  - All opt-in options of the existing pipeline, unchanged output when omitted:
+  - `pack.mjs --plain-scripts` + `lighten.mjs` `plainScripts()`: unpacks Zstd-compressed `.gdc` scripts (`script_export_mode=2` -> `1`), measures Brotli `.br` before vs after, and keeps whichever is smaller (measured on 11 real Godot 4.7.2 addon scripts: `101,660 B -> 85,694 B`, saving `15.6 KiB` / `15.7%`, verified executing with `Godot --headless --main-pack`).
+  - `pack.mjs --budget` / `--vram-budget` / `--coverage` + `lighten.mjs` `inspectPack()` / `stripTopMips()` / `fitPackBudget()`: shrinks mip-chained `.ctex` textures least-coverage-first across S3TC/RGTC/BPTC/ETC2/ASTC/pixel formats until the pack fits its budget, refusing with a plain error when it cannot fit. `publish.mjs --budget` refuses an over-budget first visit before updating `index.html`.
+  - `renderer.js` `checkUnits` / `maxTextureUnits`: opt-in WebGL 2 sampler-unit clash and texture-unit ceiling checker (`window.atumRenderer.checkUnits()`).
+  - Verified in `tests/web_packs.mjs` (**43 checks**, 4 hand-injected faults caught: `ignore_plain_savings`, `wrong_coverage_order`, `swallow_impossible_budget`, `miss_unit_clash`; wired into `tests/run.sh` `things`).
+- **Single-file consumers, palette roles and resumable acceptance (`docs/SINGLE_FILES.md`, `tools/play/files.py`, `tools/play/check.py`)** (Row 35a):
+  - Added [docs/SINGLE_FILES.md](docs/SINGLE_FILES.md) listing 12 self-contained file bundles and folder-layout rules, checked against real GDScript `preload`/`load`/`extends`, shader `#include` and Python imports by `tools/play/files.py` (`--needs`, `--check-set`, `--doc`).
+  - Named the 13 café and hotel palette roles added to `tools/interior/finishes.py` (`accent.soil`, `accent.concrete`, `accent.grout`, `accent.bake`, `accent.crust`, `accent.board`, `accent.shade`, `accent.tag`, `accent.marble`, `accent.soot`, `accent.log`, `accent.fire`, `accent.wicker`, alongside `textile.voile` from zebra blinds) and recorded the standing rule in `tools/interior/README.md` to name future new roles here.
+  - Added opt-in `--resume DIR` and `--again` (plus `"cmd"`, `"promises"`, `"leaves"` and `"watch"` rows) to `tools/play/check.py`, skipping unchanged passing steps by SHA-256 input digest while always retrying failures. Verified with faults in `tests/play_tools.py`.
+
+Everything went into Atum World.
+
+## Pixel-budget rendering scale in `display/panel.gd` and `display/ladder.gd` · 2 January 2027
+
+Part of row 18b of `docs/BACKLOG.md`: brought pixel-budgeted 3D sharpness (from *Mirasa* `sharp.gd`) into `addons/anka_world/display/panel.gd` and `addons/anka_world/display/ladder.gd` so one owner drives `scaling_3d_scale` with no second ladder.
+
+- `display/panel.gd`: added `PIXEL_BUDGETS` (`native` 1.0 M, `web` 2.6 M, `touch` 1.6 M), `budget_for()`, `share()` (bounded below by `1 / density` and above by `top`), and `plan_budget()` (spatial upscaling only for `0.5 <= scale < 1.0`, bilinear for supersampling).
+- `display/ladder.gd`: added opt-in `pixel_budget`, `finest`, `density_floor`, `Ladder.pixel_rungs()`, `bind_viewport()` / `unbind_viewport()`, `effective_viewport_scale()`, `apply_viewport()`, and `refine(to)` (snapshots walking adaptive state while refined and restores it cleanly on `refine(1.0)`). Off by default (`pixel_budget = 0.0`); existing callers unchanged.
+- Verified in `tests/anka_display.gd` (21 checks) and `tests/anka_phone_display.gd` (45 checks), with 3 hand-injected faults caught (`no_density_floor`, `overshoot_phone_budget`, `no_refine_restore`).
+
+Everything went into Atum World.
 
 ## Story, carts and changing places · 2 January 2027
 

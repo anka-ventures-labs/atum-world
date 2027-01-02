@@ -195,6 +195,55 @@ func _test_ladder() -> void:
 	strat.free()
 	strat2.free()
 
+	# 4. Pixel-budget single-owner mode (replacing sharp.gd without a second ladder).
+	var args := OS.get_cmdline_user_args()
+	var fault := args[args.find("--fault") + 1] if "--fault" in args and args.find("--fault") + 1 < args.size() else ""
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1280, 800)
+	root.add_child(vp)
+	var sharp := Ladder.new()
+	sharp.enabled = true
+	sharp.pixel_budget = 2.6e6
+	sharp.ladder = Ladder.pixel_rungs(6, 0.7)
+	sharp.least_scale = 0.25
+	sharp.test_viewport_size = Vector2i(1280, 800)
+	sharp.test_density = 1.0
+	var sharp_scales: Array[float] = []
+	sharp.on_scale = func(s: float) -> void: sharp_scales.append(s)
+	root.add_child(sharp)
+	sharp.bind_viewport(vp)
+	check(is_equal_approx(vp.scaling_3d_scale, 1.0), "1x desktop starts at scale 1.0", vp.scaling_3d_scale)
+	# Refine for cutaway on 1x desktop supersamples within 2.6M pixel budget.
+	sharp.refine(1.6)
+	var expected_super := sqrt(2.6e6 / (1280.0 * 800.0))
+	check(absf(vp.scaling_3d_scale - expected_super) < 0.01, "refine(1.6) supersamples within 2.6M budget", [vp.scaling_3d_scale, expected_super])
+	check(1280.0 * 800.0 * vp.scaling_3d_scale * vp.scaling_3d_scale <= 2.6e6 + 1.0, "Supersampled pixels stay within budget")
+	# Simulate slow frames while refined: ladder steps down while refined, then refine(1.0) restores walking state!
+	_run_sim(sharp, func(_t: float) -> float: return 14.0 + 25.0 * sharp.share * sharp.share, 20.0)
+	check(sharp.level >= 1, "Slow refined view steps down single ladder", sharp.level)
+	if fault == "no_refine_restore": sharp._refined_saved.clear()
+	sharp.refine(1.0)
+	check(sharp.level == 0 and is_equal_approx(sharp.share, 1.0) and is_equal_approx(vp.scaling_3d_scale, 1.0),
+		"refine(1.0) restores saved walking ladder state and viewport scale", [sharp.level, sharp.share, vp.scaling_3d_scale])
+	# Phone dense canvas (390x844 @ 2x = 780x1688, budget 1.6M): refine(1.6) still caps pixels <= 1.6M.
+	sharp.pixel_budget = 1.6e6
+	sharp.test_viewport_size = Vector2i(780, 1688)
+	sharp.test_density = 2.0
+	sharp.refine(1.6)
+	check(780.0 * 1688.0 * vp.scaling_3d_scale * vp.scaling_3d_scale <= 1.6e6 + 1.0, "Phone refine obeys 1.6M pixel ceiling", vp.scaling_3d_scale)
+	sharp.refine(1.0)
+	# Retina 2560x1600 @ 2x with 1.0M budget floors cleanly at 1/density = 0.5.
+	sharp.pixel_budget = 1.0e6
+	sharp.test_viewport_size = Vector2i(2560, 1600)
+	sharp.test_density = 2.0
+	sharp.apply_viewport()
+	check(is_equal_approx(vp.scaling_3d_scale, 0.5), "Retina 2x floors at 1/density = 0.5", vp.scaling_3d_scale)
+	# Unbind cleanly drops signal connections.
+	sharp.unbind_viewport()
+	check(not vp.size_changed.is_connected(sharp.apply_viewport), "unbind_viewport disconnects size_changed")
+	sharp.free()
+	vp.free()
+
 
 func _initialize() -> void:
 	await _test_rehearsal()
