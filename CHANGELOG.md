@@ -1,5 +1,14 @@
 # Change log
 
+## Counting every layer of texture arrays in web VRAM estimates · 2 January 2027
+
+`tools/play/web/lighten.mjs` `textureInfo()` read only the first 16-byte image header of a `GSTL` (`.ctexarray`) texture array, so `inspectPack()` and `fitPackBudget({ vramBudget })` undercounted multi-layer arrays as a single layer.
+
+- Updated `textureInfo()` in `tools/play/web/lighten.mjs` to walk every sequential image in `GSTL` buffers (raw mip chains and length-prefixed PNG/WebP layers), falling back to the `GSTL` header's `layer_count` when given a 52-byte header slice, and to return `layers` alongside total `vram`.
+- Added multi-layer `GSTL` checks (raw with and without header `layer_count`, lossless, 52-byte header slice, `inspectPack().totalVram`, and `fitPackBudget({ vramBudget })`) in `tests/web_packs.mjs`: failed on the old code (`vram=87408, expected=349632`) and passes after (`53` checks).
+
+Everything went into Atum World.
+
 ## Requiring a real physical fall in the fight ragdoll check · 2 January 2027
 
 `tests/anka_fights.gd` initialised `ragdoll_ok := true` and only checked bounds when `f_run.body and f_run.state == Host.Fighter.DOWN`, so it passed even when `f_run.body` was missing or no ragdoll simulation or hip drop ever occurred.
