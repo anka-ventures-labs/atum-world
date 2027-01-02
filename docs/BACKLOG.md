@@ -17,7 +17,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Best version today | What comes with it | First to switch | State |
 | --- | --- | --- | --- | --- | --- |
-| 1 | One engine again: `integrate/ocean-park` into `main` | both | Its later commits in small merges | all | here, [pull request 144](https://github.com/anka-ventures-labs/atum-world/pull/144). Novino runs on `main` (5766681f) with `integrate/ocean-park` at 577f2ebb on its branch since 2 January 2027, and uses our `pursuit`, `spots`, `loc` and `marks`. Done when that branch is merged there |
+| 1 | One engine again: `integrate/ocean-park` into `main` | both | Its later commits in small merges | all | here, [pull request 144](https://github.com/anka-ventures-labs/atum-world/pull/144). Novino runs on `main` (5766681f) with `integrate/ocean-park` at 577f2ebb on its branch since 2 January 2027, and uses our `pursuit`, `spots`, `loc` and `marks`. Novino plans our third round for its release nine. Done when that branch is merged there |
 | 2 | Story shell, small parts: what can be done here, marks at the edge of the screen, languages, lesson card | Novino `game/place/spots.gd`, `marks.gd`, `loc.gd`. Wanderlust `story/lesson.gd` | A font with Vietnamese and other letters in `look.gd` | Novino | here |
 | 2a | The arrow for a goal behind the player stays on one side | Novino `marks.gd`, six lines | | Novino | here |
 | 3 | One browser and phone pipeline in `tools/play/web` | Veil for phones, the engine for shader warm-up and publishing | Veil `shelf.js`, `lighten.mjs`, `thin.gd`, `regions.mjs`, its mended Godot fixes. Mirasa `pack-select.js` | Veil | here |
