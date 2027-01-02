@@ -1,5 +1,15 @@
 # Change log
 
+## Far vehicles behind the eye are left out · 2 January 2027
+
+All light copies of a vehicle were one draw as long as the street, so those behind the eye were worked through as well. `vehicles/distant.gd` now has one for every 80 m (`stretch`), and the engine leaves out those it does not see. Nobody who uses it changes anything.
+
+- On an M2 a third to 60 % fewer triangles than one draw. With 260 vehicles at most a millisecond, mostly hidden by the screen's rate; with 1,560 of them 20 to 34 ms became 12 to 17 looking out of the street. The script takes 0.27 ms more for 60 that move, about 1 ms for 360. Numbers, limits and the way back: [vehicles](addons/anka_world/vehicles/README.md#stretches-of-street-in-distantgd).
+- `tests/anka_far_vehicles.gd` looks for triangles behind the eye, shadows from behind it, whoever crosses stretches, whoever comes and goes, and nodes left behind on a long drive. Seen failing with one draw, without giving nodes back, without shadows and with a box too small. `tests/far_vehicles_bench.gd` measures and takes the pictures.
+- Not measured: a slow processor, a GTX 1650 and a phone.
+
+Everything went into Atum World. *Novino* found it and can take it with the next pin.
+
 ## A building's wall over its door keeps the eye out · 2 January 2027
 
 *Novino*'s `ground.overheads` is now in reach of a building from data: a row of `solids` with `"overhead": true` is drawn like any other, stops nobody who walks, and the eye behind them stays under it. `interior/rooms.gd`, tested in `tests/anka_rooms.gd` with a barn.

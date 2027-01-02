@@ -154,7 +154,7 @@ func light_copies() -> void:
 	# Whoever puts a light copy need not think of its shadow, and each has one: from the copy that only throws, never from the one that is seen as well.
 	for folder in distant.models:
 		var one: Dictionary = distant.models[folder]
-		check(one.shade.multimesh.visible_instance_count == one.node.multimesh.visible_instance_count and one.shade.visible, "a light copy without a shadow")
+		check(copies(one, "thrown") == copies(one, "rows"), "a light copy without a shadow")
 		check(one.node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and one.shade.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "a light copy with two")
 	# A hull is as large as what it stands for, and costs next to nothing.
 	for folder in distant.models:
@@ -166,11 +166,16 @@ func light_copies() -> void:
 	distant.put(folders[0], Transform3D(), Color.WHITE, 0, {}, false)
 	distant.throw(folders[1], Transform3D())
 	distant.finish()
-	check(distant.models[folders[0]].shade.multimesh.visible_instance_count == 0 and distant.models[folders[1]].shade.multimesh.visible_instance_count == 1 and distant.models[folders[1]].node.multimesh.visible_instance_count == 0, "a whole one borrows no shadow, or one too far off has one")
+	check(copies(distant.models[folders[0]], "thrown") == 0 and copies(distant.models[folders[1]], "thrown") == 1 and copies(distant.models[folders[1]], "rows") == 0, "a whole one borrows no shadow, or one too far off has one")
 	distant.begin()
 	for i in 10: distant.put(folders[0], Transform3D(), Color.WHITE)
 	distant.finish()
-	check(distant.models[folders[0]].node.multimesh.visible_instance_count == 10 and distant.models[folders[1]].node.multimesh.visible_instance_count == 0, "how many are drawn")
+	check(copies(distant.models[folders[0]], "rows") == 10 and copies(distant.models[folders[1]], "rows") == 0, "how many are drawn")
+
+
+# How many copies of one list of a folder (rows, mids, thrown, hulls) stand in all stretches of distant.gd together.
+static func copies(model: Dictionary, list: String) -> int:
+	return model.parts[list].values().reduce(func(sum, part): return sum + (part.node.multimesh.visible_instance_count if part.node.visible else 0), 0)
 
 
 # Eleven cars three metres apart: whole ones come near the eye, one a frame, and go again. Each is in the way once, whole or not.
@@ -184,8 +189,8 @@ func standing(rows: Array) -> void:
 	# The light ones, both the richer copy a few steps away and the lightest beyond. Or their shadows.
 	for i in cars.cars.size(): cars.cars[i].paint = "#%02x3040" % (i * 20)
 	var drawn := func(shades := false) -> int:
-		var nodes := ["shade", "plain"] if shades else ["node", "mid"]
-		return cars.distant.models.values().reduce(func(sum, model): return sum + nodes.reduce(func(n, name): return n + (model[name].multimesh.visible_instance_count if model[name] else 0), 0), 0)
+		var lists := ["thrown", "hulls"] if shades else ["rows", "mids"]
+		return cars.distant.models.values().reduce(func(sum, model): return sum + lists.reduce(func(n, list): return n + copies(model, list), 0), 0)
 	# Where each stands that is drawn, whole or light: as many places as cars, so none is there twice while another is missing.
 	var places := func() -> int:
 		var out := {}
@@ -303,7 +308,7 @@ func highway() -> void:
 				return away > low and away <= high).size()
 		check(drawn.call(false) == far.call(-1.0, 90.0) and drawn.call(true) == far.call(90.0, 200.0), "%d near and %d far at %.0f" % [drawn.call(false), drawn.call(true), x])
 		# Nobody floats, however far off: past some steps with the shadow of a hull.
-		var shadows: int = cars.distant.models.values().reduce(func(sum, model): return sum + model.shade.multimesh.visible_instance_count + model.plain.multimesh.visible_instance_count, 0)
+		var shadows: int = cars.distant.models.values().reduce(func(sum, model): return sum + copies(model, "thrown") + copies(model, "hulls"), 0)
 		check(shadows == drawn.call(false) + drawn.call(true), "%d shadows for %d cars" % [shadows, drawn.call(false) + drawn.call(true)])
 		# On the way only those are written that come, go or change their form.
 		cars.sync(eye + Vector3(13, 0, 0))
@@ -329,7 +334,7 @@ func highway() -> void:
 	check(tight.cars.size() == 2 and tight.shown.keys() == [0], "%d cars without a stall, whole ones %s" % [tight.cars.size(), tight.shown.keys()])
 	var drawn_fine: Dictionary = tight.distant.models[tight.cars[0].folder]
 	var thin: MultiMeshInstance3D = drawn_fine.plain
-	check(tight.distant.models.values().reduce(func(n, model): return n + model.plain.multimesh.visible_instance_count, 0) == 1, "one shadow within reach")
+	check(tight.distant.models.values().reduce(func(n, model): return n + copies(model, "hulls"), 0) == 1, "one shadow within reach")
 	check(drawn_fine.node.cast_shadow == 0 and thin.cast_shadow == 3 and thin.multimesh.mesh.surface_get_array_len(0) < drawn_fine.node.multimesh.mesh.surface_get_array_index_len(0) * 0.6, "a shadow as heavy as the car")
 	tight.sync(Vector3(890.5, 1.6, 0))
 	check(tight.shown.keys() == [0], "gone before `reach`")
