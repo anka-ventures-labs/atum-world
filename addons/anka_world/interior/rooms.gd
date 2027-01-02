@@ -109,7 +109,7 @@ func open(spec_or_path: Variant, opts := {}) -> bool:
 			base_dir = str(opts.get("base_dir", path.get_base_dir()))
 	elif spec_or_path is Dictionary:
 		spec = spec_or_path.duplicate(true)
-		base_dir = str(opts.get("base_dir", spec.get("base_dir", "")))
+		base_dir = str(opts.get("base_dir", spec.get("base_dir", spec.get("folder", ""))))
 	else:
 		if not quiet: push_error("Rooms: expected file path or Dictionary")
 		return false
@@ -690,7 +690,7 @@ func _add_stair_floors(st: Dictionary, idx: int, def_ceil: float, def_indoor: bo
 		var mid := Vector3(lerpf(b.x, t.x, frac), step_y, lerpf(b.z, t.z, frac))
 		var world_mid := frame * mid
 		var hx := width * 0.5
-		var hz := tread * 0.5
+		var hz := tread * 0.5 + 0.025
 		var row := {
 			"id": "%s:%s_%02d" % [venue_id, base_id, s],
 			"min_x": world_mid.x - hx,
@@ -950,7 +950,7 @@ func _mount_part(cfg: Dictionary, idx: int) -> void:
 	var part_worn: Array[ShaderMaterial] = []
 
 	if kind == "furnished":
-		var fpath := _resolve_path(str(cfg.get("furnished", cfg.get("path", ""))))
+		var fpath := _resolve_path(str(cfg.get("furnished", cfg.get("path", cfg.get("file", "")))))
 		if fpath == "":
 			return
 		furn = Furnished.new()
@@ -968,8 +968,8 @@ func _mount_part(cfg: Dictionary, idx: int) -> void:
 				_worn.append(m)
 		if bool(cfg.get("merge_ground", false)):
 			_merge_furnished_ground(furn, cfg, offset, yaw)
-	elif kind == "model":
-		var mpath := _resolve_path(str(cfg.get("model", cfg.get("path", ""))))
+	elif kind == "model" or kind == "glb":
+		var mpath := _resolve_path(str(cfg.get("model", cfg.get("path", cfg.get("file", "")))))
 		if mpath == "":
 			return
 		node = _load_model(mpath, pid)
@@ -1057,8 +1057,15 @@ func _postprocess_furnished(furn: Furnished, cfg: Dictionary) -> void:
 				continue
 			if pics.has(finish) and m is ShaderMaterial:
 				var pval: Variant = pics[finish]
-				var ppath := _resolve_path(str(pval[0]) if pval is Array and not pval.is_empty() else str(pval))
-				var tex := _load_texture(ppath)
+				var pname := str(pval[0]) if pval is Array and not pval.is_empty() else str(pval)
+				var pic_dir_rel := str(cfg.get("pictures_dir", data.get("pictures_dir", "")))
+				var tex: Texture2D = null
+				if pic_dir_rel != "":
+					tex = _find_texture(_resolve_path(pic_dir_rel), pname)
+				if tex == null:
+					tex = _find_texture(base_dir, pname)
+				if tex == null:
+					tex = _load_texture(_resolve_path(pname))
 				if tex != null:
 					m.set_shader_parameter("picture", tex)
 				if pval is Array and pval.size() > 1:
@@ -1175,6 +1182,12 @@ func _apply_model_materials(model: Node3D, cfg: Dictionary, part_worn: Array[Sha
 					continue
 			if finishes.has(fname) or finishes.has(fname.get_slice("@", 0)):
 				var fspec: Variant = finishes.get(fname, finishes.get(fname.get_slice("@", 0)))
+				if fspec is Array and fspec.size() >= 1:
+					fspec = {
+						"color": fspec[0],
+						"roughness": float(fspec[1]) if fspec.size() > 1 else 0.75,
+						"metallic": float(fspec[2]) if fspec.size() > 2 else 0.0,
+					}
 				if fspec is Dictionary:
 					var fkey := "plain:" + fname
 					if not cache.has(fkey):

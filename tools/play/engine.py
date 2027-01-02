@@ -663,15 +663,23 @@ def trace_modules(project_root, addon_root=None, *, include_tests=False, extra_m
     exclude_entries += [f"addons/anka_world/{f}" for f in unused_loose_sorted]
     exclude_entries += ["addons/anka_world/README.md", "addons/anka_world/*/README.md"]
 
-    # Exclude unused story/mechanics/*.gd adapters so exports never try to pack adapters for excluded modules.
-    excluded_mech_files = set()
+    # Exclude unused story/mechanics/*.gd adapters and opt-in leaf scripts (rooms, wayside, corridor)
+    # when their module folder was pulled in only by an unrelated shader or sibling file.
+    excluded_optional_files = set()
     if "story" in used_modules:
         mech_dir = addon_root / "story/mechanics"
         if mech_dir.is_dir():
             for mf in sorted(mech_dir.glob("*.gd")):
                 if mf.resolve() not in seen_files:
-                    excluded_mech_files.add(mf.resolve())
+                    excluded_optional_files.add(mf.resolve())
                     exclude_entries.append(f"addons/anka_world/story/mechanics/{mf.name}")
+    for opt_rel in ("interior/rooms.gd", "streets/wayside.gd", "onward/corridor.gd"):
+        opt_mod = opt_rel.split("/", 1)[0]
+        if opt_mod in used_modules:
+            opt_path = (addon_root / opt_rel).resolve()
+            if opt_path.is_file() and opt_path not in seen_files:
+                excluded_optional_files.add(opt_path)
+                exclude_entries.append(f"addons/anka_world/{opt_rel}")
 
     # Count exportable files in full addon vs kept subset.
     total_files = sum(
@@ -682,7 +690,7 @@ def trace_modules(project_root, addon_root=None, *, include_tests=False, extra_m
         1 for f in addon_root.rglob("*")
         if f.is_file() and f.suffix not in SIDECAR_EXTS and not f.name.startswith(".")
         and f.name != "README.md"
-        and f.resolve() not in excluded_mech_files
+        and f.resolve() not in excluded_optional_files
         and (
             (len(f.relative_to(addon_root).parts) > 1 and f.relative_to(addon_root).parts[0] in used_modules)
             or (len(f.relative_to(addon_root).parts) == 1 and (f.name in used_loose or f.name == "LICENSE"))

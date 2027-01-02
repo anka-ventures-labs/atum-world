@@ -1,5 +1,15 @@
 # Change log
 
+## Road story parts documentation, `engine.py` leaf trimming and `interior/rooms.gd` loader polish · 2 January 2027
+
+Completed cross-system documentation, export trimming and visual-review repairs across the six road-story modules.
+
+- `addons/anka_world/interior/rooms.gd`: added `folder`/`file`/`glb` spec aliases, `pictures_dir` lookup, `[color, roughness, metallic]` array finish shorthand, and +2.5 cm stair-tread overlap after inspecting the motion strip and Golden Gate Hotel comparison renders.
+- `tools/play/engine.py`: excludes unused opt-in leaf scripts (`interior/rooms.gd`, `streets/wayside.gd`, `onward/corridor.gd`) even when their module folder is pulled in by an unrelated shader or sibling, so a plain story game loads and packs none of the six road-story additions.
+- Updated `PLAYBOOK.md`, `GAME_PLAYBOOK.md` and added `docs/plans/road-story-parts.md` (file-by-file Wanderlust migration map).
+
+Everything went into Atum World.
+
 ## Numbered save migrations and read-only legacy import (`interface/keep.gd`, `story/saves.gd`) · 2 January 2027
 
 Extracted Wanderlust's legacy save migration pattern (`game/older.gd`) into `addons/anka_world/interface/keep.gd`, `addons/anka_world/story/saves.gd` and `addons/anka_world/story/story_game.gd` so older save formats are upgraded in numbered steps on read without ever modifying the old save file on disk.
