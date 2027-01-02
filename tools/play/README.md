@@ -315,6 +315,8 @@ A reusable place (streets, terrain, buildings, lighting facts, local assets and 
 - `engine`: full 40-hex Atum World commit SHA this place requires at minimum. `place.py` verifies `atum.lock.json` equals it or descends from it (`git merge-base --is-ancestor`).
 - `credits`: relative path to a non-empty credits file in the commit (usually `CREDITS.md`).
 - `store` (optional): relative path to a `store.json` in the commit; omit for text-only places. Every pack in that `store.json` is fetched and verified via `store.py` and unpacked into the staged mount before swap. Keep dev-only source packs in a separate file (e.g. `sources/store.json`).
+- `store_strip` (optional): relative POSIX directory prefix (e.g. `"game/"`) stripped from unpacked `store.json` paths whose `holds` all lie under it, *after* `store.unpack()` verifies the archive against its unchanged `holds`, `leave`, `size`, `files`, `contents` and `sha256`. Lets a place carry over immutable packs from an earlier layout without rebuilding them.
+- `optional_packs` (optional): list of pack names in `store.json` that may be absent from the configured store/mirror/cache. Missing optional packs are skipped with a warning and recorded in `places.lock.json` under `"missing_packs"`, while corrupt or hash-mismatched optional packs still fail hard. Re-running `place.py take` once those packs arrive mounts them incrementally while hard-link-reusing unchanged packs.
 
 ### Read-only mounts, `.import` sidecars and `.godot/imported/` (measured in Godot 4.7.2)
 
@@ -335,7 +337,7 @@ var layered := Place.load_layers("salt_bay", "data/doors.json", ["res://data/ove
 var shader_path := Place.resolve("salt_bay", "assets/sky.gdshader", "res://shaders/sky.gdshader")
 ```
 
-`Place.merge(base, over)` implements RFC 7396 JSON Merge Patch without mutating inputs: dictionaries merge recursively, `null` removes a key, and lists or scalars replace wholesale. `Place.has(id)` checks whether a place is mounted, `Place.exists(id, rel)` checks a mounted file, `Place.resolve(id, rel, overlay)` prefers an existing game-side file over the mounted one, and `Place.read_json()` logs a parse error via `push_error()` instead of silently returning `null` on malformed JSON.
+`Place.merge(base, over)` implements RFC 7396 JSON Merge Patch without mutating inputs: dictionaries merge recursively, `null` removes a key, and lists or scalars replace wholesale. `Place.has(id)` checks whether a place is mounted, `Place.mounted()` lists every mounted place ID under `res://places/`, `Place.exists(id, rel)` checks a mounted file, `Place.ref(id, value)` resolves a package-relative path (passing through explicit `res://` paths), `Place.find(ids, rel)` finds the first mounted place containing `rel`, `Place.resolve(id, rel, overlay)` prefers an existing game-side file over the mounted one, and `Place.read_json()` logs a parse error via `push_error()` instead of silently returning `null` on malformed JSON.
 
 ### How to take a place in a game
 
@@ -346,7 +348,7 @@ var shader_path := Place.resolve("salt_bay", "assets/sky.gdshader", "res://shade
    python3 atum/tools/play/place.py take ../place-repo FULL_40_HEX_SHA \
      --branch main --store /path/to/store --engine ../atum-world
    ```
-   Pass `--mirror WHERE`, `--cache DIR` or `--offline` (or set `ATUM_STORE_MIRROR`, `ATUM_STORE_CACHE`, `ATUM_OFFLINE=1`) to use a local mirror folder, HTTPS mirror, or local pack cache without `--store`. Omit `--store` for text-only places; omit `--engine` when `atum.lock.json` is at the exact commit named in `place.package.json`. Add `--project .` if `project.godot` sits at the repository root instead of `game/`.
+   Pass `--pack NAME` (repeatable) to mount only a chosen subset of `store.json` packs (explicitly named packs must exist and are never skipped even if listed in `optional_packs`). Pass `--mirror WHERE`, `--cache DIR` or `--offline` (or set `ATUM_STORE_MIRROR`, `ATUM_STORE_CACHE`, `ATUM_OFFLINE=1`) to use a local mirror folder, HTTPS mirror, or local pack cache without `--store`. Omit `--store` for text-only places; omit `--engine` when `atum.lock.json` is at the exact commit named in `place.package.json`. Add `--project .` if `project.godot` sits at the repository root instead of `game/`.
 4. Import assets in Godot and check integrity:
    ```sh
    "$GODOT" --headless --path game --import
@@ -376,7 +378,7 @@ Use this sequence when splitting a built place (for example a ~190 MB town) out 
 ### Costs and limits
 
 - **Cost:** `place.py check` hashes every mounted file with streaming 1 MiB SHA-256 chunks (`~28–32 MiB` peak RSS on 80–190 MB mounts; ~0.4–1.8 s on SSD). `place.py take` deletes each compressed `.tar.xz` immediately after unpacking, moves unpacked files into staging with `os.replace`, and reuses unchanged packs on update via `os.link` (~1.15× final size peak disk on a 190 MB 4-pack first mount or single-pack update, down from 2.4–3.5× before). Re-running `place.py take` on the same commit skips staging and pack downloads completely. `engine.read_tree()` batches Git blob reads via `git cat-file --batch`.
-- **Limits:** `place.py` does not clone or `git fetch` repositories over the network (fetch the place and engine clones first, or use a store `https://` URL for packs). It does not unpack partial subsets of packs from one `store.json` (split optional packs into separate places or wait until a second multi-stretch place needs `--pack`). Files inside `res://places/<id>/` are `0444`, so editing them in the Godot editor is blocked by the OS; change the place repository and take a new commit instead.
+- **Limits:** `place.py` does not clone or `git fetch` repositories over the network (fetch the place and engine clones first, or use a store `https://` URL for packs). Files inside `res://places/<id>/` are `0444`, so editing them in the Godot editor is blocked by the OS; change the place repository and take a new commit instead.
 
 ## Linting GDScript (`lint.py`)
 

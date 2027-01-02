@@ -26,8 +26,8 @@ import store  # noqa: E402
 GODOT = os.environ.get("GODOT", "godot")
 
 
-def run(*words, cwd=None, env=None, bad=None):
-    done = subprocess.run([str(w) for w in words], cwd=cwd, env=env, capture_output=True, text=True)
+def run(*words, cwd=None, env=None, bad=None, timeout=180):
+    done = subprocess.run([str(w) for w in words], cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
     text = done.stdout + done.stderr
     assert (done.returncode != 0) == (bad is not None), (words, done.returncode, text)
     assert bad is None or bad in text, f"expected {bad!r} in:\n{text}"
@@ -116,7 +116,57 @@ def refused_place(expected, *words):
         raise AssertionError(f"Expected failure containing {expected!r} for {words}")
 
 
-def make_godot_project(proj_dir, name="place-test"):
+TINY_WEBP = (
+    b"RIFF\x1e\x00\x00\x00WEBPVP8L\x11\x00\x00\x00/"
+    b"\x03\xc0\x00\x00\x07P\xbcj\x15\xaa\xff\x81\x88\xe8\x7f\x00\x00"
+)
+
+
+def make_stretch_files(folder, *, height=12.0, x0=-192, z0=-192, wide=13, rows=13, cell=32.0):
+    """Write minimal valid onward/stretch.gd + streets/town.gd files for an invented stretch."""
+    folder = Path(folder)
+    town = folder / "town"
+    town.mkdir(parents=True, exist_ok=True)
+    points = wide * rows
+    cells = (wide - 1) * (rows - 1)
+    # Flat grid at `height`: all zero deltas + zero taken mask, deflate-compressed.
+    (town / "land.bin").write_bytes(zlib.compress(bytes(points * 2 + cells)))
+    (town / "town.json").write_text(json.dumps({
+        "version": 1,
+        "kerb": 0.15,
+        "cell": 2.0,
+        "section": 128.0,
+        "slope": {},
+        "sections": [],
+        "land": {
+            "file": "land.bin",
+            "cell": cell,
+            "x": x0,
+            "z": z0,
+            "columns": wide,
+            "rows": rows,
+            "unit": 0.01,
+            "first": height,
+        },
+    }) + "\n")
+    (town / "levels.bin").write_bytes(b"")
+    (town / "walls.bin").write_bytes(b"")
+    (town / "network.json").write_text(json.dumps({
+        "side": "right",
+        "lanes": [{
+            "points": [0.0, height, -192.0, 0.0, height, 192.0],
+            "width": 3.6,
+            "clear": 3.6,
+            "speed": 18.0,
+            "next": [],
+            "leave": True,
+            "kind": "primary",
+        }],
+    }) + "\n")
+    (folder / "ground.webp").write_bytes(TINY_WEBP)
+
+
+def make_godot_project(proj_dir, name="place-test", with_addons=False):
     proj_dir.mkdir(parents=True, exist_ok=True)
     (proj_dir / "project.godot").write_text(
         'config_version=5\n\n'
@@ -134,9 +184,12 @@ def make_godot_project(proj_dir, name="place-test"):
         'textures/vram_compression/import_s3tc_bptc=true\n'
     )
     (proj_dir / "main.tscn").write_text('[gd_scene format=3]\n\n[node name="Main" type="Node3D"]\n')
-    (proj_dir / "addons" / "anka_world").mkdir(parents=True, exist_ok=True)
-    shutil.copy(ROOT / "addons/anka_world/place.gd", proj_dir / "addons/anka_world/place.gd")
-    shutil.copy(ROOT / "addons/anka_world/LICENSE", proj_dir / "addons/anka_world/LICENSE")
+    if with_addons:
+        shutil.copytree(ROOT / "addons" / "anka_world", proj_dir / "addons" / "anka_world", dirs_exist_ok=True)
+    else:
+        (proj_dir / "addons" / "anka_world").mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / "addons/anka_world/place.gd", proj_dir / "addons/anka_world/place.gd")
+        shutil.copy(ROOT / "addons/anka_world/LICENSE", proj_dir / "addons/anka_world/LICENSE")
     shell_html = (ROOT / "tools/play/web/shell.html").resolve()
     (proj_dir / "export_presets.cfg").write_text(
         '[preset.0]\n'
@@ -535,6 +588,12 @@ def main():
             'const Place := preload("res://addons/anka_world/place.gd")\n'
             'func _initialize() -> void:\n'
             '\tassert(Place.has("salt_bay") and not Place.has("no_such_place"))\n'
+            '\tassert(Place.mounted() == PackedStringArray(["chalk_ridge", "salt_bay"]))\n'
+            '\tassert(Place.ref("salt_bay", "data/info.json") == "res://places/salt_bay/data/info.json")\n'
+            '\tassert(Place.ref("salt_bay", "res://addons/anka_world/place.gd") == "res://addons/anka_world/place.gd")\n'
+            '\tassert(Place.find(["salt_bay", "chalk_ridge"], "data/trail.json") == "res://places/chalk_ridge/data/trail.json")\n'
+            '\tassert(Place.find([], "data/info.json") == "res://places/salt_bay/data/info.json")\n'
+            '\tassert(Place.find(["salt_bay"], "data/absent.json") == "")\n'
             '\tassert(Place.exists("salt_bay", "built_props/lamp.bin") and not Place.exists("salt_bay", "missing.bin"))\n'
             '\tassert(Place.resolve("salt_bay", "assets/swatch.png", "res://data/overlays/salt_bay/alt.txt") == "res://data/overlays/salt_bay/alt.txt")\n'
             '\tassert(Place.resolve("salt_bay", "assets/swatch.png", "res://data/overlays/salt_bay/absent.txt") == "res://places/salt_bay/assets/swatch.png")\n'
@@ -587,6 +646,7 @@ def main():
             '\tassert(Place.root("../bad") == "")\n'
             '\tassert(Place.path("salt_bay", "../secret.json") == "")\n'
             '\tassert(Place.path("salt_bay", "/abs.json") == "")\n'
+            '\tassert(Place.ref("salt_bay", "../escape.json") == "")\n'
             '\tassert(Place.read_json("res://data/overlays/salt_bay/broken.json") == null)\n'
             '\tprint("PLACE BAD PATHS REFUSED OK")\n'
             '\tquit(0)\n'
@@ -679,6 +739,185 @@ def main():
             print("PASS real Mac app export (package_mac.py) carries place files and credits")
         else:
             print("SKIP real Mac export: not macOS or macos.zip template not found")
+
+        # --- Invented Road Place C: amber_coast (store_strip, optional_packs, --pack, road.gd inside package) ---
+        distant_shelf = work / "distant-shelf"
+        distant_shelf.mkdir()
+        amber_repo = work / "place-amber-coast"
+        run("git", "init", "-q", amber_repo)
+        (amber_repo / "data").mkdir(parents=True)
+        (amber_repo / "CREDITS.md").write_text("# Amber Coast Credits\n\nInvented coastal road fixture (CC0).\n")
+        road_rows = [
+            {"id": "alpha", "at": [0, 0], "own": [-128, -128, 128, 128], "ends": [3], "on": [[0.0, 160.0]]},
+            {"id": "beta", "at": [0, 256], "own": [-128, -128, 128, 128], "ends": [1, 3], "on": [[0.0, -160.0], [0.0, 160.0]]},
+            {"id": "gamma", "at": [0, 512], "own": [-128, -128, 128, 128], "ends": [1], "on": [[0.0, -160.0]]},
+        ]
+        (amber_repo / "data/road.json").write_text(json.dumps(road_rows, indent=1) + "\n")
+        (amber_repo / "data/place.json").write_text(json.dumps({"name": "Amber Coast", "rev": 1}) + "\n")
+        # alpha and beta are packed directly at data/stretches/<id> onto shelf;
+        # gamma is packed with a legacy "game/" prefix onto distant_shelf (unreachable at first).
+        make_stretch_files(amber_repo / "data/stretches/alpha", height=12.0)
+        make_stretch_files(amber_repo / "data/stretches/beta", height=12.0)
+        make_stretch_files(amber_repo / "game/data/stretches/gamma", height=12.0)
+        with redirect_stdout(io.StringIO()):
+            assert store.main(["put", str(amber_repo / "store.json"), "alpha", "data/stretches/alpha", "--store", str(shelf)]) == 0
+            assert store.main(["put", str(amber_repo / "store.json"), "beta", "data/stretches/beta", "--store", str(shelf)]) == 0
+            assert store.main(["put", str(amber_repo / "store.json"), "gamma", "game/data/stretches/gamma", "--store", str(distant_shelf)]) == 0
+        shutil.rmtree(amber_repo / "data/stretches")
+        shutil.rmtree(amber_repo / "game")
+        (amber_repo / ".gitignore").write_text("data/stretches/\ngame/\n")
+        (amber_repo / "place.package.json").write_text(json.dumps({
+            "format": 1,
+            "id": "amber_coast",
+            "holds": ["data"],
+            "engine": eng_v2,
+            "credits": "CREDITS.md",
+            "store": "store.json",
+            "store_strip": "game/",
+            "optional_packs": ["gamma"],
+        }, indent=1) + "\n")
+        amber_c1 = commit_all(amber_repo, "amber v1", branch="main")
+        (amber_repo / "data/place.json").write_text(json.dumps({"name": "Amber Coast", "rev": 2}) + "\n")
+        amber_c2 = commit_all(amber_repo, "amber v2", branch="main")
+
+        # Game 5: road_game mounts amber_coast while optional pack `gamma` is absent from shelf.
+        road_game = work / "road-game"
+        make_godot_project(road_game / "game", "Road Game", with_addons=True)
+        write_atum_lock(road_game, eng_v2)
+        code, out = say_place("take", amber_repo, amber_c1, "--store", shelf, "--root", road_game)
+        assert code == 0 and "gamma" in out and "skipped" in out, out
+        amber_mount = road_game / "game/places/amber_coast"
+        assert (amber_mount / "data/stretches/alpha/town/town.json").is_file()
+        assert (amber_mount / "data/stretches/beta/town/town.json").is_file()
+        assert not (amber_mount / "data/stretches/gamma").exists()
+        lock_data = json.loads((road_game / "places.lock.json").read_text())
+        assert lock_data["places"]["amber_coast"].get("missing_packs") == ["gamma"]
+        assert say_place("check", "--root", road_game)[0] == 0
+        _, list_out = say_place("list", "--root", road_game)
+        assert "1 optional" in list_out, list_out
+        # Idempotent re-take when gamma is still missing changes nothing on disk.
+        alpha_stat = (amber_mount / "data/stretches/alpha/town/town.json").stat()
+        lock_stat2 = (road_game / "places.lock.json").stat()
+        code, out = say_place("take", amber_repo, amber_c1, "--store", shelf, "--root", road_game)
+        assert code == 0 and "already up to date" in out, out
+        assert (amber_mount / "data/stretches/alpha/town/town.json").stat().st_ino == alpha_stat.st_ino
+        assert (road_game / "places.lock.json").stat().st_mtime_ns == lock_stat2.st_mtime_ns
+
+        # Corrupt optional pack MUST fail loudly (never silently skipped!).
+        gamma_name = json.loads(git(amber_repo, "show", f"{amber_c1}:store.json"))["packs"]["gamma"]["file"]
+        gamma_good = (distant_shelf / gamma_name).read_bytes()
+        (shelf / gamma_name).write_bytes(gamma_good[:-1] + bytes([gamma_good[-1] ^ 0xFF]))
+        refused_place("not the file of the list", "take", amber_repo, amber_c1, "--store", shelf, "--root", road_game)
+        assert say_place("check", "--root", road_game)[0] == 0
+
+        # Valid gamma archive arrives in shelf: re-take strips `game/` prefix, hard-links alpha/beta, clears missing_packs.
+        (shelf / gamma_name).write_bytes(gamma_good)
+        code, out = say_place("take", amber_repo, amber_c1, "--store", shelf, "--root", road_game)
+        assert code == 0 and "mounted" in out, out
+        assert (amber_mount / "data/stretches/gamma/town/town.json").is_file()
+        assert not (amber_mount / "game").exists()
+        assert (amber_mount / "data/stretches/alpha/town/town.json").stat().st_ino == alpha_stat.st_ino
+        lock_data = json.loads((road_game / "places.lock.json").read_text())
+        assert not lock_data["places"]["amber_coast"].get("missing_packs")
+        assert say_place("check", "--root", road_game)[0] == 0
+
+        # Update amber_c1 -> amber_c2 with gamma removed from shelf: verifies store_strip pack reuse!
+        gamma_stat = (amber_mount / "data/stretches/gamma/town/town.json").stat()
+        (shelf / gamma_name).unlink()
+        code, out = say_place("take", amber_repo, amber_c2, "--store", shelf, "--root", road_game)
+        (shelf / gamma_name).write_bytes(gamma_good)
+        assert code == 0 and "mounted" in out, out
+        assert (amber_mount / "data/stretches/gamma/town/town.json").stat().st_ino == gamma_stat.st_ino
+        assert json.loads((amber_mount / "data/place.json").read_text())["rev"] == 2
+        assert say_place("check", "--root", road_game)[0] == 0
+
+        # Explicit --pack selection (non-prefix subset beta + gamma, skipping alpha).
+        partial_game = work / "road-partial"
+        make_godot_project(partial_game / "game", "Road Partial", with_addons=True)
+        write_atum_lock(partial_game, eng_v2)
+        refused_place("unknown pack", "take", amber_repo, amber_c2, "--store", shelf, "--pack", "bogus", "--root", partial_game)
+        (shelf / gamma_name).unlink()
+        refused_place("gamma", "take", amber_repo, amber_c2, "--store", shelf, "--pack", "gamma", "--root", partial_game)
+        (shelf / gamma_name).write_bytes(gamma_good)
+        code, out = say_place(
+            "take", amber_repo, amber_c2, "--store", shelf, "--pack", "beta", "--pack", "gamma", "--root", partial_game,
+        )
+        assert code == 0 and "mounted" in out, out
+        pmount = partial_game / "game/places/amber_coast"
+        assert not (pmount / "data/stretches/alpha").exists()
+        assert (pmount / "data/stretches/beta/town/town.json").is_file()
+        assert (pmount / "data/stretches/gamma/town/town.json").is_file()
+        assert json.loads((partial_game / "places.lock.json").read_text())["places"]["amber_coast"]["selected_packs"] == ["beta", "gamma"]
+        assert say_place("check", "--root", partial_game)[0] == 0
+        print("PASS store_strip carried-over packs, optional_packs missing/corrupt/arrival, and --pack subset")
+
+        # --- Godot 4.7.2: onward/road.gd streaming stretches and crossing seams inside mounted place packages ---
+        road_check_script = (
+            'extends SceneTree\n'
+            'const Place := preload("res://addons/anka_world/place.gd")\n'
+            'const Road := preload("res://addons/anka_world/onward/road.gd")\n'
+            'var failed := 0\n'
+            'class FakeScans:\n'
+            '\textends RefCounted\n'
+            '\tvar folder := "invented-place-road"\n'
+            '\tvar rows := {}\n'
+            '\tfunc _init() -> void:\n'
+            '\t\tfor n in ["a", "b", "c", "d"]: rows[n] = {"metres": [2.0, 2.0]}\n'
+            '\tfunc image(_n: String, part: String) -> Image:\n'
+            '\t\tvar im := Image.create(4, 4, false, Image.FORMAT_RGB8)\n'
+            '\t\tim.fill(Color(0.4, 0.4, 0.4) if part == "diff" else Color(0.5, 0.5, 1.0))\n'
+            '\t\treturn im\n'
+            'func expect(ok: bool, msg: String) -> bool:\n'
+            '\tif not ok:\n'
+            '\t\tfailed += 1\n'
+            '\t\tpush_error("FAIL: " + msg)\n'
+            '\treturn ok\n'
+            'func _init() -> void: _run.call_deferred()\n'
+            'func _run() -> void:\n'
+            '\tvar mode: String = OS.get_cmdline_user_args()[0]\n'
+            '\tvar road := Road.new()\n'
+            '\troad.look = {"scans": FakeScans.new(), "ground": {"plants": "a", "soil": "b", "rock": "c", "cliff": "d"}}\n'
+            '\troad.incremental = true\n'
+            '\troot.add_child(road)\n'
+            '\tvar ok := road.open(Place.path("amber_coast", "data/road.json"), Place.path("amber_coast", "data/stretches"))\n'
+            '\tif expect(ok, "road.open failed in mounted place"):\n'
+            '\t\tvar shifts := []\n'
+            '\t\troad.moved.connect(func(by: Vector3): shifts.append(by))\n'
+            '\t\tif mode == "full":\n'
+            '\t\t\texpect(road.list.size() == 3, "expected 3 stretches")\n'
+            '\t\t\tif expect(road.start("alpha", Vector3(0, 12, 0)), "start alpha"):\n'
+            '\t\t\t\texpect(road.here.id == "alpha", "here is alpha")\n'
+            '\t\t\t\tvar body := Vector3(0, 12, 150)\n'
+            '\t\t\t\tfor _i in 60: road.follow(0.05, body)\n'
+            '\t\t\t\texpect(road.cross(body), "failed to cross alpha -> beta seam")\n'
+            '\t\t\t\texpect(road.here.id == "beta" and shifts.size() == 1 and shifts[0] == Vector3(0, 0, -256), "alpha -> beta shift")\n'
+            '\t\t\t\tbody = Vector3(0, 12, 150)\n'
+            '\t\t\t\tfor _i in 60: road.follow(0.05, body)\n'
+            '\t\t\t\texpect(road.cross(body), "failed to cross beta -> gamma seam")\n'
+            '\t\t\t\texpect(road.here.id == "gamma" and shifts.size() == 2 and shifts[1] == Vector3(0, 0, -256), "beta -> gamma shift")\n'
+            '\t\t\t\texpect(absf(road.height_at(0.0, 0.0) - 12.0) < 0.05, "ground height")\n'
+            '\t\telse:\n'
+            '\t\t\texpect(road.list.size() == 2 and road.list[0].id == "beta" and road.list[1].id == "gamma", "expected [beta, gamma]")\n'
+            '\t\t\tif expect(road.start("beta", Vector3(0, 12, 0)), "start beta"):\n'
+            '\t\t\t\texpect(road.here.id == "beta", "here is beta")\n'
+            '\t\t\t\texpect(road.here.box().has_point(Vector2(0.0, -160.0)), "partial start back end did not open")\n'
+            '\t\t\t\tvar body := Vector3(0, 12, 150)\n'
+            '\t\t\t\tfor _i in 60: road.follow(0.05, body)\n'
+            '\t\t\t\texpect(road.cross(body), "failed to cross beta -> gamma seam in partial mount")\n'
+            '\t\t\t\texpect(road.here.id == "gamma" and shifts.size() == 1 and shifts[0] == Vector3(0, 0, -256), "partial beta -> gamma shift")\n'
+            '\troad.free()\n'
+            '\tif failed == 0: print("PLACE ROAD OK " + mode)\n'
+            '\tquit(1 if failed else 0)\n'
+        )
+        (road_game / "game/verify_road.gd").write_text(road_check_script)
+        (partial_game / "game/verify_road.gd").write_text(road_check_script)
+        for label, gdir in (("full", road_game), ("partial", partial_game)):
+            imp_r = run(GODOT, "--headless", "--path", gdir / "game", "--import")
+            assert "ERROR:" not in imp_r, imp_r
+            rd_out = run(GODOT, "--headless", "--path", gdir / "game", "--script", "verify_road.gd", "--", label)
+            assert f"PLACE ROAD OK {label}" in rd_out and "ERROR:" not in rd_out, rd_out
+            assert say_place("check", "--root", gdir)[0] == 0
+        print("PASS onward/road.gd streaming and seam crossing inside full and partial mounted places")
 
         # --- Clean drop ---
         assert say_place("drop", "chalk_ridge", "--root", game1)[0] == 0
