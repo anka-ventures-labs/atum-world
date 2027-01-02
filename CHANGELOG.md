@@ -1,5 +1,14 @@
 # Change log
 
+## Mounted place host (`place/mounted.gd`) · 2 January 2027
+
+A game that mounts a place package under `res://places/<id>/` can now stand it through one shared engine call (`Mounted.stand(id, options)` and `Mounted.step(dt, eye)`), with zero place names, coordinates or tuning in `addons/anka_world/`.
+
+- Added `addons/anka_world/place/mounted.gd` (Systems layer) and [docs/plans/mounted-place.md](docs/plans/mounted-place.md) inventory: reads `place.package.json` and `data/place.json` (with RFC 7396 game overlays), configures `LightRig`/`Clock`/`Wet` (including `data/look.json` grading, depth air fog and moonlight), and stands `town`, `finish` (with opt-in rich rendering, live `data/finish.json` `over`, seasonal `shows`, `beside.bin`, `lawns.bin`, `sward.bin` and an invented-signs switch), `ground` and `plants`. Supports per-part disable/configure/replace, side-by-side multi-place mounting, `progress()`, `ground()`, `hulls()`, `places()` and leak-free `teardown()`.
+- Extended `addons/anka_world/finish/finish.gd` with opt-in `rich`, `beside_path`, `lawns_path`, `sward_path`, `place_root`, `apply_over()`, `apply_show()` and `set_trading()` (all off by default).
+
+Everything went into Atum World.
+
 ## Every button of a mechanic has its own picture, and crouch is on Z · 2 January 2027
 
 Found by looking at the pictures of the mechanics that a story switches on with data. Strike was a play sign, dodge, jump and view shared one arrow, guard, brake and hide shared a padlock, and drop pointed up.
