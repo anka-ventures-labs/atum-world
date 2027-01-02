@@ -4,7 +4,7 @@ extends Node3D
 ##
 ##   var world := Mounted.new()
 ##   add_child(world)
-##   world.stand("ocean_park_hanoi", {"camera": camera, "rig": rig})
+##   world.stand("my_place", {"camera": camera, "rig": rig})
 ##   world.step(dt, eye)
 ##
 ## Each part that has data in the package stands automatically; absent parts stand nothing.
