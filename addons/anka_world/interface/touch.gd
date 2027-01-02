@@ -757,6 +757,7 @@ func slots(with = null) -> Array:
 ## `layout` is in use and `done` is called with it, to be saved: the row of `Settings.standard` does that.
 func arrange(done := Callable()) -> Control:
 	var made := Arrange.new()
+	made.closed.connect(made.queue_free, CONNECT_ONE_SHOT)
 	var over := Screen.top()
 	if over: over.lay_over(made, made.hold.bind(self, done))
 	else:

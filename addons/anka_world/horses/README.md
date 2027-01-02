@@ -15,6 +15,8 @@ Shared horse, mule and ox rigs (`horse.gd`, `stride.gd`, `coats.gd`), numeric-in
 - `troop.gd` (`Troop`) — several `Mount`s travelling together along a road polyline, riding abreast where space allows and dropping into single file through narrows with separation and yielding.
 - `coat.gdshader`, `hair.gdshader`, `tack.gdshader`, `per_mesh.gdshaderinc` — hide, alpha-tested strand hair, and tack shaders working in both Forward+ and Compatibility.
 
+Moving either horse to another cart releases its previous team. Removing a cart or either horse from the tree also unhitches the whole team and restores riding tack.
+
 ## Minimal example
 
 ```gdscript
