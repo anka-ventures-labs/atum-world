@@ -13,6 +13,14 @@ signal dismissed(card: Dictionary)
 
 var _waiting: Array = []
 var _left := INF
+var _plate: Control
+## What the game has on the screen that can be pressed, as Rect2 in pixels, such as the buttons of touch.gd. A `short` strip goes below what of it is at the upper edge.
+var keep_clear := []:
+	set(to):
+		if to == keep_clear: return
+		keep_clear = to.duplicate()
+		# At once, so that it never lies over a button for a picture.
+		if visible and showing().get("short", false) and is_inside_tree(): _renew()
 
 
 func _init() -> void:
@@ -29,6 +37,12 @@ func present(entry: Dictionary, done: Callable) -> void: _add(entry.get("data", 
 
 ## What is on the screen, or {}.
 func showing() -> Dictionary: return _waiting[0].card if _waiting else {}
+
+
+## Where a `short` strip lies now, in pixels, or an empty Rect2. Panels of the game keep clear of it.
+func strip() -> Rect2:
+	if not visible or not showing().get("short", false) or not is_instance_valid(_plate): return Rect2()
+	return _plate.get_global_rect()
 
 
 func dismiss() -> void:
@@ -99,6 +113,7 @@ func _build() -> void:
 	var colour: Color = card.get("accent", Look.accent)
 	if not short: shade(Color(ground, 1.0) if grand else Look.shade)
 	var plate := Look.panel("Sheet" if short else "Band")
+	_plate = plate
 	var around := frame(-1.0 if short else 0.0)
 	var room := safe(-1.0 if short else 16.0).size
 	around.add_child(plate)
@@ -106,6 +121,10 @@ func _build() -> void:
 	if short:
 		plate.size_flags_horizontal = SIZE_SHRINK_CENTER
 		plate.custom_minimum_size.x = minf(safe(16.0).size.x, u(520) * lerpf(1.0, Look.text_scale, 0.6))
+		var column := Rect2((size.x - plate.custom_minimum_size.x) * 0.5, 0.0, plate.custom_minimum_size.x, size.y * 0.4)
+		var top := float(around.get_theme_constant("margin_top"))
+		for one in keep_clear: if one is Rect2 and one.intersects(column): top = maxf(top, one.end.y + u(8))
+		around.add_theme_constant_override("margin_top", roundi(top))
 		plate.mouse_filter = MOUSE_FILTER_STOP
 		plate.gui_input.connect(func(event: InputEvent) -> void: if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT: dismiss())
 		var close: StyleBoxFlat = theme.get_stylebox("panel", "Sheet").duplicate()
@@ -114,9 +133,9 @@ func _build() -> void:
 		close.content_margin_left = u(20)
 		plate.add_theme_stylebox_override("panel", close)
 	elif grand: plate.add_theme_stylebox_override("panel", Look.padded(Color.TRANSPARENT, 0, 0, 0))
-	var middle := Look.stack(u(16 if short else 24), true)
+	var middle := Look.stack(u(16 if short or tight() else 24), true)
 	middle.size_flags_horizontal = SIZE_FILL if short else SIZE_SHRINK_CENTER
-	if not short and not low(): middle.custom_minimum_size.x = minf(safe(24.0).size.x, u(860) * lerpf(1.0, Look.text_scale, 0.5))
+	if not short and not low(): middle.custom_minimum_size.x = minf(safe(edge() if narrow() else 24.0).size.x, u(860) * lerpf(1.0, Look.text_scale, 0.5))
 	var line := ColorRect.new()
 	line.color = Look.legible(colour, ground, 3.0)
 	line.custom_minimum_size.x = u(5)
@@ -130,10 +149,17 @@ func _build() -> void:
 		over.add_theme_color_override("font_color", Look.legible(colour, ground))
 		rows.add_child(over)
 	var title := Look.label(say(card.get("title", ""), vars), "Title")
-	title.add_theme_font_size_override("font_size", Look.points(24 if short else (40 if low() else 64) if grand else 26 if low() else 42, unit()))
+	var small := low() or narrow()
+	title.add_theme_font_size_override("font_size", Look.points(24 if short else (40 if small else 64) if grand else 26 if tight() else 30 if small else 42, unit()))
 	rows.add_child(title)
 	if card.get("note"): rows.add_child(Look.label(say(card.note, vars), "Quiet" if short else ""))
-	if card.get("rows"): rows.add_child(_results(card.rows, vars))
+	if card.get("rows"):
+		if card.get("note"):
+			var apart := Control.new()
+			apart.custom_minimum_size.y = u(4)
+			apart.mouse_filter = MOUSE_FILTER_IGNORE
+			rows.add_child(apart)
+		rows.add_child(_results(card.rows, vars))
 	if short: plate.add_child(middle)
 	else:
 		var go := press("go_on", card.get("go_on", "ui.card.go_on"), dismiss, "Primary")

@@ -32,7 +32,8 @@ func _process(dt: float) -> void:
         "clear": sight,                 # sight.gd, 1-arg clear(p)->bool, or 3-arg reach(from,ray,most)->float
         "ground_y": floor_y,            # or "ground_at": func(x, z) -> float
         "opponents": foes,              # for "fight" framing (1 or several)
-        "bystanders": nearby_people,    # never inside a person or a head filling the lens
+        "aspect": width / height,       # of the picture; narrower than 1.3, the camera stands less to the side
+    "bystanders": nearby_people,    # never inside a person or a head filling the lens
         "cinema": cinema,               # staging/cinema.gd handover & take-back
     })
     view.apply(camera)

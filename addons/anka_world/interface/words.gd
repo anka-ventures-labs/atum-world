@@ -111,6 +111,7 @@ const WORDS := {
 	"ui.set.touch_left.help": "The stick on the right, the buttons on the left.",
 	"ui.set.touch_fixed": "Stick stays in place",
 	"ui.set.touch_fixed.help": "Otherwise it appears under your thumb.",
+	"ui.set.touch_arrange": "Move buttons",
 	"ui.set.reset_page": "Reset this page",
 	"ui.set.reset_ask": "Reset everything on this page?",
 	"ui.set.reset_yes": "Reset",
@@ -127,6 +128,11 @@ const WORDS := {
 	"ui.touch.tap": "Tap",
 	"ui.touch.tap_twice": "Tap twice",
 	"ui.touch.tap_hold": "Touch and hold",
+	# touch_arrange.gd
+	"ui.touch.smaller": "Smaller",
+	"ui.touch.larger": "Larger",
+	"ui.touch.reset": "Reset",
+	"ui.touch.done": "Done",
 	# settings_screen.gd, the keys
 	"ui.keys.press": "Press a key for “{what}”",
 	"ui.keys.press_pad": "Press a button for “{what}”",

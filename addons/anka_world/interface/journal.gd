@@ -54,6 +54,8 @@ var _told := {}
 # What is on show keeps its mark until one goes on: "section/id" -> true. On the map that is every pin.
 var _still_new := {}
 var _list: LongList
+# Pixels across within the plate.
+var _inner := 0.0
 var _pane: Control
 var _detail: ScrollContainer
 # A page that has just been opened, where one begins to read.
@@ -533,7 +535,7 @@ func _build() -> void:
 		_section = _first_section()
 		_deep = false
 		if _section: _choose_first()
-	var room := safe(16.0 if low() else 36.0).size
+	var room := safe(edge()).size
 	# A phone that stands has no width to give away.
 	var upright := room.x / unit() < 560.0
 	var around := frame(8.0 if low() or upright else 36.0)
@@ -549,9 +551,10 @@ func _build() -> void:
 		plate.add_theme_stylebox_override("panel", tight)
 	around.add_child(plate)
 	var inner := plate.custom_minimum_size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x if not (low() or upright) else plate.custom_minimum_size.x - u(28)
+	_inner = inner
 	_narrow = inner / (unit() * Look.text_scale) < 600.0
 	_slim = inner * (1.0 if _narrow else 0.38) / (unit() * Look.text_scale) < 340.0
-	var all := Look.stack(u(8 if low() else 14))
+	var all := Look.stack(u(8 if low() or tight() else 14))
 	plate.add_child(all)
 	if not _section:
 		all.add_child(head(say("ui.journal"), shut))
@@ -596,19 +599,27 @@ func _build_head(all: Control, inner: float) -> void:
 	var room := inner - (u(58) if low() else 0.0)
 	var row: Control = null
 	var named := ""
-	for names in ["all", "one", "none"]:
+	# A map says itself what it is, and in a very narrow window it needs the height of the heading, so there the signs stand beside the way out.
+	var beside := tight() and _section == "map"
+	if beside:
+		room -= u(58)
+		out.size_flags_vertical = SIZE_SHRINK_BEGIN
+	# In several rows where not even the icons fit beside each other.
+	for names in ["all", "one", "none", "rows"]:
 		if row: row.free()
-		row = Look.stack(u(6), true)
+		row = Look.stack(u(6), true) if names != "rows" else HFlowContainer.new()
+		if beside: row.size_flags_horizontal = SIZE_EXPAND_FILL
+		if names == "rows": for gap in ["h_separation", "v_separation"]: row.add_theme_constant_override(gap, roundi(u(4)))
 		# Words know how wide they are only once they have the letters of this screen.
-		(top if low() else all).add_child(row)
+		(top if low() or beside else all).add_child(row)
 		for section in there:
 			var made := _tab(section, names == "all" or names == "one" and section == _section)
 			row.add_child(made)
-			made.custom_minimum_size = made.get_child(0).get_combined_minimum_size().max(Vector2(u(48), u(48)))
+			made.custom_minimum_size = made.get_child(0).get_combined_minimum_size().max(Vector2.ONE * maxf(u(48), least()))
 		named = names
 		if row.get_combined_minimum_size().x <= room: break
 	for i in there.size(): _tabs[there[i]] = row.get_child(i)
-	if low(): return
+	if low() or beside: return
 	var name_ := Look.label(say("ui.journal" if named == "all" else "ui.journal." + _section), "Heading")
 	name_.size_flags_vertical = SIZE_SHRINK_CENTER
 	top.add_child(name_)
@@ -691,7 +702,7 @@ func _build_list(into: Control) -> void:
 	window.size_flags_stretch_ratio = 0.62
 	into.add_child(window)
 	_reader = window
-	_list.fill(_all[_section].size(), _row, u(48), _heights[1] if _heights and _heights[0] == window.get_meta("id") else PackedFloat32Array())
+	_list.fill(_all[_section].size(), _row, maxf(u(48), least()), _heights[1] if _heights and _heights[0] == window.get_meta("id") else PackedFloat32Array())
 	var id: String = _chosen.get(_section, "")
 	if not _at and id: _at = "row." + id
 	# The one with the focus has to be there before the focus is given.
@@ -875,9 +886,11 @@ func _kicker(into: Control, says: String, colour := Look.accent) -> void:
 	into.add_child(made)
 
 
-func _large(into: Control, says: String) -> void:
+func _large(into: Control, says: String, less := 0.0) -> void:
 	var made := Look.label(says, "Title")
 	made.add_theme_font_size_override("font_size", Look.points(24 if low() or _narrow else 32, unit()))
+	# Less the margins of the pane, the bar of its window and what may stand before the title.
+	whole_words(made, _inner * (1.0 if _narrow else 0.55) - u(40) - less)
 	into.add_child(made)
 
 
@@ -925,14 +938,17 @@ func _mission(rows: Control, one: Dictionary) -> void:
 
 func _person(rows: Control, one: Dictionary) -> void:
 	var raw: Dictionary = one.raw
-	var across := Look.stack(u(16), true)
-	across.add_child(_face_of(raw, u(72 if low() or _narrow else 112)))
+	# The face stands over the name in a very narrow window.
+	var across := Look.stack(u(8 if tight() else 16), not tight())
+	var side := u(72 if low() or _narrow else 112)
+	across.add_child(_face_of(raw, side))
+	if tight(): across.get_child(0).size_flags_horizontal = SIZE_SHRINK_BEGIN
 	var words := Look.stack(u(2))
 	words.size_flags_horizontal = SIZE_EXPAND_FILL
 	words.size_flags_vertical = SIZE_SHRINK_CENTER
 	across.add_child(words)
 	rows.add_child(across)
-	_large(words, _name_of(one))
+	_large(words, _name_of(one), 0.0 if tight() else side + u(16))
 	if raw.get("note"): words.add_child(Look.label(_say(raw, raw.note), "Quiet"))
 	if raw.get("stands"):
 		var stands := Look.label(_say(raw, raw.stands), "Strong")
@@ -1026,7 +1042,8 @@ func _build_map(into: Control) -> void:
 	_table.add_child(_chart)
 	_table.resized.connect(_lay_chart)
 	# At the side of a phone that lies, four do not fit below each other.
-	var tools: Container = GridContainer.new() if low() else Look.stack(u(6), true)
+	var tools: Container = GridContainer.new() if low() or tight() else Look.stack(u(6), true)
+	if tight(): tools.columns = 2
 	if low():
 		tools.columns = 2 if pins and _narrow else 1
 		for gap in ["h_separation", "v_separation"]: tools.add_theme_constant_override(gap, roundi(u(6)))

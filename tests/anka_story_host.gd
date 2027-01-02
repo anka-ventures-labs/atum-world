@@ -610,10 +610,17 @@ func run() -> void:
 		return
 
 	root.size = Vector2i(1280, 720)
+	# Only the shapes, for whoever works on the layout: -- --shapes
+	if args.has("--shapes"):
+		await _test_every_shape(data_dir, tmp.path_join("shape_saves"))
+		print("ANKA STORY HOST SHAPES %s, %d checks" % ["OK" if ok else "FAILED", checks])
+		quit(0 if ok else 1)
+		return
 	await _test_walker_every_branch(data_dir, tmp)
 	await _test_mood_act_and_cinema_lifecycle(data_dir, tmp.path_join("cinema_saves"))
 	await _test_rover_extensions_journal_and_touch(data_dir, tmp.path_join("ext_saves"))
 	await _test_saves_versioning_junk_and_safe_transitions(data_dir, tmp.path_join("save_tests"))
+	await _test_every_shape(data_dir, tmp.path_join("shape_saves"))
 
 	await create_timer(0.1).timeout
 	if ok and checks > 0:
@@ -1079,3 +1086,220 @@ func _capture_pictures(data_dir: String, saves_path: String, folder: String, pho
 	scene.journal.shut()
 	await _close_scene(scene)
 	print("7 second-story views in %s" % folder)
+
+
+# --- every shape of window, at every density ---------------------------------------------------------------------------------------------------------------------------------------
+
+# Points across and down, and what a notch and the bar of the system take from the left, top, right and bottom, in points.
+const SHAPES := {
+	"laptop": [Vector2(1280, 720), Vector4.ZERO],
+	"television": [Vector2(1920, 1080), Vector4.ZERO],
+	"phone lying": [Vector2(844, 390), Vector4(47, 0, 47, 21)],
+	"phone upright": [Vector2(390, 844), Vector4(0, 47, 0, 34)],
+	"tablet upright": [Vector2(768, 1024), Vector4(0, 24, 0, 20)],
+	"small window": [Vector2(195, 422), Vector4.ZERO],
+}
+var shape_faults := {}
+var skipped_handovers := 0
+
+
+# At six shapes of window, each with one, two and three pixels a point, in French and in long German, with fingers and with keys: what the story shows over the game stays inside what the notch
+# leaves, nothing lies over anything that can be pressed, no letters are smaller than 11 points or cut off, every button is 44 points or more, subtitles stay in their box and clear of the buttons,
+# and the one who speaks is in the picture of a talk.
+func _test_every_shape(data_dir: String, saves_path: String) -> void:
+	var scene := _open_station(data_dir, saves_path, true)
+	await process_frame
+	var tried := 0
+	var args := OS.get_cmdline_user_args()
+	# One shape can be named: -- --shapes upright
+	var named := SHAPES.keys().filter(func(one): return Array(args).any(func(arg): return not arg.begins_with("--") and arg in one))
+	for name: String in named if named else SHAPES.keys():
+		for density in [1.0, 2.0, 3.0]:
+			var points: Vector2 = SHAPES[name][0]
+			Screen.density = density
+			Screen.insets = SHAPES[name][1] * density
+			root.size = Vector2i((points * density).round())
+			Screen.refresh_all()
+			for lang in ["fr", "de"]:
+				# The largest letters that the settings offer, once for each shape, in the longer language.
+				for letters in ([1.0, 1.5] if density == 1.0 and lang == "de" else [1.0]):
+					tried += 1
+					Look.text_scale = letters
+					scene.loc.set_language(lang)
+					Screen.refresh_all()
+					await _shape_once(scene, "%s ×%d %s, letters %.1f" % [name, int(density), lang, letters])
+			Look.text_scale = 1.0
+	for what in shape_faults: push_error("STORY HOST TEST FAIL: %s (%d times)" % [what, shape_faults[what]])
+	check(shape_faults.is_empty(), "every shape: %d kinds of fault" % shape_faults.size())
+	print("  every shape: %d windows, %d kinds of fault, %d pictures of a talk not judged while the camera was handed over" % [tried, shape_faults.size(), skipped_handovers])
+	Screen.density = 0.0
+	Screen.insets = null
+	root.size = Vector2i(1280, 720)
+	await _close_scene(scene)
+
+
+func _fault(good: bool, kind: String, detail: String) -> void:
+	checks += 1
+	if good: return
+	if not shape_faults.has(kind): print("    FAULT %s: %s" % [kind, detail])
+	shape_faults[kind] = shape_faults.get(kind, 0) + 1
+
+
+func _shape_once(scene: RoverStory, what: String) -> void:
+	# Reckoned here, and not asked of what is being tested.
+	var unit := maxf(Screen.density, minf(root.size.x / 1280.0, root.size.y / 720.0))
+	var cut: Vector4 = Screen.insets
+	var safe := Rect2(Vector2(cut.x, cut.y), Vector2(root.size) - Vector2(cut.x + cut.z, cut.y + cut.w)).grow(1.0)
+	# A new mission, with its strip at the top, a tip and a notice, under fingers and then under keys.
+	scene.start_new()
+	scene.touch._input(_touch_ev(0, Vector2(2, 2), true))
+	scene.touch._input(_touch_ev(0, Vector2(2, 2), false))
+	scene.notice(scene.ui.say("alert.storm") + " " + scene.ui.say("op1.note"))
+	for i in 3:
+		scene.step_world(0.016)
+		await process_frame
+	_fault(scene.card.strip().has_area(), "the strip of a new mission is there", what)
+	_hud_fine(scene, what + ", fingers, strip", unit, safe)
+	scene.card.dismiss()
+	scene.notice(scene.ui.say("alert.storm"))
+	for i in 2:
+		scene.step_world(0.016)
+		await process_frame
+	# The smallest window has room for one of the two.
+	_fault(scene.lesson_card.visible or scene.notice_label.visible and what.begins_with("small"), "a tip is shown", what)
+	_hud_fine(scene, what + ", fingers, tip", unit, safe)
+	scene.keys.notice(_key(KEY_W))
+	scene.keys.notice(_key(KEY_W, false))
+	for i in 2:
+		scene.step_world(0.016)
+		await process_frame
+	_hud_fine(scene, what + ", keys", unit, safe)
+	# A talk, with fingers.
+	scene.touch._input(_touch_ev(0, Vector2(2, 2), true))
+	scene.touch._input(_touch_ev(0, Vector2(2, 2), false))
+	scene.cast_host.play_dialogue(scene.dialogues["briefing_talk"], "radio_hut", scene.place_frame, func(tok): return scene.ui.say(tok), scene.sight, {"astrid": scene.cast_nodes["astrid"]}, Callable())
+	var lines := 0
+	var handed := 0
+	for i in 60:
+		scene.step_world(0.05)
+		await process_frame
+		if not scene.cinema.playing(): break
+		if scene.cinema.speaker_tag == "": continue
+		# While camera/view.gd hands the picture over from the game's camera it shows a move between the two, which nobody frames.
+		if scene.view.in_cinema() and scene.view._handoff_progress < 1.0:
+			handed += 1
+			continue
+		lines += 1
+		_talk_fine(scene, what + ", talk", unit, safe)
+		scene.cinema._hurry_wait = 0.0
+		scene.cinema.hurry()
+	_fault(lines >= 3, "every line of the talk was seen", "%s: %d" % [what, lines])
+	skipped_handovers += handed
+	if scene.cinema.playing(): scene.cinema.skip()
+	await process_frame
+	# The same talk with keys, whose legend stands below the subtitles.
+	scene.keys.notice(_key(KEY_W))
+	scene.keys.notice(_key(KEY_W, false))
+	scene.cast_host.play_dialogue(scene.dialogues["briefing_talk"], "radio_hut", scene.place_frame, func(tok): return scene.ui.say(tok), scene.sight, {"astrid": scene.cast_nodes["astrid"]}, Callable())
+	var read := 0
+	for i in 60:
+		scene.step_world(0.05)
+		await process_frame
+		if not scene.cinema.playing(): break
+		if scene.cinema.speaker_tag == "" or scene.subtitle_box.get_child_count() == 0: continue
+		read += 1
+		_hud_fine(scene, what + ", talk with keys", unit, safe)
+		for box in scene.ui.laid_out().filter(func(one): return one[0] == "subtitle"):
+			_fault(not scene.hint.visible or not box[1].intersects(Rect2(scene.hint.position, scene.hint.size)), "a subtitle lies over the keys", "%s: %s %s" % [what, box[1], scene.hint.position])
+		if read >= 3: break
+		scene.cinema._hurry_wait = 0.0
+		scene.cinema.hurry()
+	_fault(read >= 2, "the talk was seen with keys", "%s: %d" % [what, read])
+	if scene.cinema.playing(): scene.cinema.skip()
+	await process_frame
+	# Screens of the story, as they stand over it here.
+	var opens := [
+		["choice", func() -> void: scene.choice.ask(scene.choices["freq_pick"])],
+		["paper", func() -> void: scene.paper.present({"id": "station_log", "data": scene.missions.stops[0].beats[2].data}, Callable())],
+		["card", func() -> void: scene.card.show_card(scene._prepare_card_data(scene.missions.stops[0].beats[3].data))],
+		["journal", func() -> void: scene.journal.open("missions")],
+		["settings", func() -> void:
+			scene.menu.open("pause")
+			scene.menu.go("settings")
+			scene.settings_page.show_page("controls")],
+		["arranging", func() -> void: scene.touch.arrange()],
+		["pause", func() -> void: scene.menu.open("pause")],
+	]
+	for pair in opens:
+		pair[1].call()
+		for i in 3: await process_frame
+		var top := Screen.top()
+		_fault(top != null, "%s opens" % pair[0], what)
+		if top: _screen_fine(top, "%s, %s" % [what, pair[0]], unit, safe)
+		scene.ui.clear_screens()
+		if Screen.top(): Screen.top().shut()
+		await process_frame
+
+
+func _hud_fine(scene: RoverStory, what: String, unit: float, safe: Rect2) -> void:
+	var all: Array = scene.ui.laid_out()
+	for i in all.size():
+		var a: Array = all[i]
+		_fault(safe.encloses(a[1]), "%s lies outside what the notch leaves" % a[0].get_slice(" ", 0), "%s: %s %s" % [what, a[0], a[1]])
+		for k in i:
+			var b: Array = all[k]
+			if not (a[2] or b[2]): continue
+			_fault(not a[1].grow(-0.5).intersects(b[1].grow(-0.5)), "%s lies over %s" % [a[0].get_slice(" ", 0), b[0].get_slice(" ", 0)], "%s: %s %s, %s %s" % [what, a[0], a[1], b[0], b[1]])
+		if a[2]: _fault(minf(a[1].size.x, a[1].size.y) >= 44.0 * unit - 0.5, "%s is smaller than 44 points" % a[0].get_slice(" ", 0), "%s: %s" % [what, a[1].size / unit])
+	for lbl in [scene.clock_label, scene.notice_label]:
+		if lbl.is_visible_in_tree(): _fault(lbl.get_theme_font_size("font_size") >= roundi(11.0 * unit), "the clock or a notice has letters under 11 points", what)
+	if scene.hint.visible: _fault(scene.hint.letters() >= floori(11.0 * unit), "the keys have letters under 11 points", "%s: %d" % [what, scene.hint.letters()])
+	if scene.lesson_card.visible: _fault(scene.lesson_card.fits() and scene.lesson_card.unit * 12.0 >= 11.0 * unit - 0.01, "a tip does not fit or is too small", what)
+	for b in scene.touch.buttons:
+		if not scene.touch.places().has(b.rect): continue
+		_fault(b.fits and b.points >= roundi(11.0 * unit), "a word does not fit on its touch button", "%s: %s" % [what, b.word])
+
+
+func _talk_fine(scene: RoverStory, what: String, unit: float, safe: Rect2) -> void:
+	var tag: String = scene.cinema.speaker_tag
+	var cam: Camera3D = scene.cinema.camera
+	var face: Vector3 = scene.cinema._face(tag)
+	var p := cam.unproject_position(face)
+	_fault(not cam.is_position_behind(face) and Rect2(Vector2.ZERO, Vector2(root.size)).grow(-4.0).has_point(p), "the one who speaks is not in the picture", "%s: %s at %s, shot %d framed %s, camera %s, face %s, fitted %s, from %s to %s, t %.2f of %.2f" % [what, tag, p, scene.cinema._index, scene.cinema._fitted.get("how", "as made"), cam.global_position, face, scene.cinema._fitted, scene.cinema._point(scene.cinema._shot.cam.from), scene.cinema._point(scene.cinema._shot.cam.get("to", scene.cinema._shot.cam.from)), scene.cinema._time, scene.cinema._length])
+	for node in scene.subtitle_box.get_children():
+		if not node is PanelContainer: continue
+		var box: Rect2 = node.get_global_rect()
+		_fault(safe.encloses(box), "a subtitle lies outside what the notch leaves", "%s: %s" % [what, box])
+		for r in scene.touch.places(): _fault(not box.intersects(r), "a subtitle lies over a touch button", "%s: %s %s" % [what, box, r])
+		var words: Label = node.get_child(0)
+		_fault(box.grow(0.5).encloses(words.get_global_rect()) and words.get_visible_line_count() == words.get_line_count(), "a subtitle leaves its box", "%s: %s in %s" % [what, words.get_global_rect(), box])
+		_fault(words.get_theme_font_size("font_size") >= roundi(11.0 * unit), "a subtitle has letters under 11 points", what)
+
+
+# What a screen of the story shows: inside, large enough, readable, nothing over another.
+func _screen_fine(top: Control, what: String, unit: float, safe: Rect2) -> void:
+	var pressed: Array = []
+	for node in top.find_children("*", "Control", true, false):
+		if not node.is_visible_in_tree(): continue
+		var roll := _scrolled(node, top)
+		var seen: Rect2 = node.get_global_rect()
+		if roll: seen = seen.intersection(roll.get_global_rect())
+		if node is BaseButton and node.focus_mode != Control.FOCUS_NONE:
+			_fault(node.size.x >= 44.0 * unit - 0.5 and node.size.y >= 44.0 * unit - 0.5, "a button is smaller than 44 points", "%s: %s %s" % [what, node.get_meta("id", "?"), node.size / unit])
+			_fault(not seen.has_area() or safe.encloses(seen), "a button lies outside what the notch leaves", "%s: %s %s" % [what, node.get_meta("id", "?"), seen])
+			if seen.has_area(): pressed.append([str(node.get_meta("id", "?")), seen])
+		if node is Label and node.text.strip_edges() != "":
+			_fault(node.get_theme_font_size("font_size") >= roundi(11.0 * unit), "letters under 11 points", "%s: “%s” %d" % [what, node.text.left(24), node.get_theme_font_size("font_size")])
+			if not roll: _fault(safe.encloses(seen), "words are cut off at an edge", "%s: “%s” %s" % [what, node.text.left(24), seen])
+			_fault(node.get_visible_line_count() == node.get_line_count() or node.clip_text, "words have lines that are not drawn", "%s: “%s”" % [what, node.text.left(24)])
+			var many: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n")
+			_fault(node.get_line_count() <= many, "words are broken inside a word", "%s: “%s” in %d lines" % [what, node.text.left(24), node.get_line_count()])
+	for i in pressed.size():
+		for k in i: _fault(not pressed[i][1].grow(-1.0).intersects(pressed[k][1].grow(-1.0)), "a button lies over another", "%s: %s %s" % [what, pressed[i][0], pressed[k][0]])
+
+
+func _scrolled(node: Node, top: Node) -> ScrollContainer:
+	while node != top and node:
+		node = node.get_parent()
+		if node is ScrollContainer: return node
+	return null

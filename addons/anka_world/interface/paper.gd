@@ -27,6 +27,8 @@ var _fingers := {}
 var _pulled := {}
 # What the tools take from the width where they stand at the side.
 var _beside := 0.0
+# Height of the title and the tools.
+var _above := 0.0
 
 
 func _init() -> void:
@@ -123,13 +125,13 @@ func _build() -> void:
 	shade(Color(Look.shade, maxf(Look.shade.a, 0.82)))
 	var vars: Dictionary = _now.get("vars", {})
 	var of := _page()
-	var around := frame(16.0 if low() else 28.0)
+	var around := frame(16.0 if low() or narrow() else 28.0)
 	# The tools stand below, and at the right of a phone, where there is no height to give away.
 	var all := Look.stack(u(14), low())
 	around.add_child(all)
 	var has_words := _words_of(of) != ""
 	var picture: Texture2D = of.get("picture")
-	var room := safe(16.0 if low() else 28.0).size
+	var room := safe(16.0 if low() or narrow() else 28.0).size
 	var side := has_words and picture and not low() and room.x / unit() > 1100.0 * Look.text_scale
 	var tools := _tools(has_words and not side)
 	all.add_child(tools)
@@ -145,8 +147,19 @@ func _build() -> void:
 		var title := Look.label(say(_now.title, vars), "Heading")
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.add_theme_color_override("font_color", light)
-		if low(): title.add_theme_font_size_override("font_size", Look.points(18, unit()))
+		if low() or narrow(): title.add_theme_font_size_override("font_size", Look.points(18, unit()))
 		desk.add_child(title)
+	# Where the tools have no room for it, the page is told under the title.
+	if _icons() and not low() and _pages().size() > 1:
+		var count := Look.label(say("ui.paper.page", {"n": page + 1, "of": _pages().size()}), "Quiet")
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count.add_theme_color_override("font_color", light)
+		desk.add_child(count)
+	# What the title and the tools leave of the height, which words that are read as text may fill.
+	_above = 0.0 if low() else tools.get_combined_minimum_size().y + u(14)
+	for told in desk.get_children():
+		told.size.x = room.x - _beside
+		_above += told.get_minimum_size().y + u(10)
 	var halves := Look.stack(u(20), true)
 	halves.size_flags_vertical = SIZE_EXPAND_FILL
 	desk.add_child(halves)
@@ -179,7 +192,7 @@ func _typed(of: Dictionary) -> Control:
 	if _plain:
 		plate.size_flags_horizontal = SIZE_EXPAND | SIZE_SHRINK_CENTER
 		plate.custom_minimum_size.x = minf(u(760) * Look.text_scale, safe(16.0).size.x - _beside)
-	fit(plate, [long], safe(28.0).size.y - u(0 if low() else 130))
+	fit(plate, [long], safe(16.0 if low() or narrow() else 28.0).size.y - _above)
 	return plate
 
 
@@ -231,7 +244,7 @@ func _leaf(of: Dictionary) -> Control:
 	var plate := Look.panel("Paper")
 	var ground: Color = of.get("ground", Look.paper)
 	var ink := Look.legible(of.get("ink", Look.paper_ink), ground)
-	var box: StyleBoxFlat = Look.theme(unit()).get_stylebox("panel", "Paper").duplicate()
+	var box: StyleBoxFlat = theme.get_stylebox("panel", "Paper").duplicate()
 	box.bg_color = Color(ground, 1.0)
 	plate.add_theme_stylebox_override("panel", box)
 	plate.custom_minimum_size.x = minf(safe(16.0).size.x - (_beside if low() else u(20)), u(600) * sqrt(_zoom) * lerpf(1.0, Look.text_scale, 0.6))
@@ -248,18 +261,25 @@ func _leaf(of: Dictionary) -> Control:
 	if of.get("heading"): rows.add_child(line.call(of.heading, 24, Look.TITLE))
 	if of.get("rows"):
 		var faint := Look.legible(Color(ground, 1.0).lerp(ink, 0.55), ground)
+		# On a narrow sheet the name of a row stands over its value, or short names would break inside their words.
+		var over := plate.custom_minimum_size.x / (unit() * Look.text_scale) < 400.0
 		for row in of.rows:
 			var rule := ColorRect.new()
 			rule.color = Color(ink, 0.25)
 			rule.custom_minimum_size.y = maxf(1.0, u(1))
 			rule.mouse_filter = MOUSE_FILTER_IGNORE
 			rows.add_child(rule)
-			var both := Look.stack(u(14), true)
+			var both := Look.stack(u(2) if over else u(14), not over)
 			var name_: Label = line.call(row[0], 15, Look.inter(500), faint)
 			name_.size_flags_stretch_ratio = 0.5
 			both.add_child(name_)
 			both.add_child(line.call(row[1], 18, Look.inter(650)))
 			rows.add_child(both)
+		# The words below them are not one more row.
+		var apart := Control.new()
+		apart.custom_minimum_size.y = u(2)
+		apart.mouse_filter = MOUSE_FILTER_IGNORE
+		rows.add_child(apart)
 	if of.get("text"): rows.add_child(line.call(of.text, 18, face))
 	if of.get("sign"):
 		var signed: Label = line.call(of.sign, 20, face)
@@ -268,8 +288,13 @@ func _leaf(of: Dictionary) -> Control:
 	return plate
 
 
+# Only icons where the words would not fit beside each other: on a phone either way, or with large letters in a window of middling width.
+func _icons() -> bool: return low() or narrow() or safe(edge()).size.x / (unit() * Look.text_scale) < 760.0
+
+
 func _tools(can_read: bool) -> Control:
-	var upright := low()
+	# Only icons where the words would not fit beside each other: on a phone either way, or with large letters in a window of middling width.
+	var upright := _icons()
 	var plate := PanelContainer.new()
 	plate.add_theme_stylebox_override("panel", Look.padded(Look.sheet(), u(Look.corner), u(8), u(8), Look.edge, maxf(1.0, u(1))))
 	plate.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -278,8 +303,12 @@ func _tools(can_read: bool) -> Control:
 	if not upright: row = Look.stack(u(8), true)
 	else:
 		row = GridContainer.new()
-		# Two beside each other, where seven would not fit below each other.
-		row.columns = 2
+		var many := (2 if _pages().size() > 1 else 0) + (0 if _plain else 2) + (1 if can_read or _plain else 0) + 1
+		var button := maxf(maxf(u(48), least()), u(20) * Look.text_scale + 2.0 * u(8.0 if tight() else 16.0))
+		# Two beside each other at the side of a phone that lies, where seven would not fit below each other. Below, as many in a row as the width has room for.
+		row.columns = 2 if low() else clampi(floori((safe(16.0).size.x - u(16) + u(4)) / (button + u(4))), 1, many)
+		# Full rows, where that is possible, and not one button alone below the others.
+		if not low(): while row.columns > 1 and row.columns < many and many % row.columns == 1: row.columns -= 1
 		row.add_theme_constant_override("h_separation", roundi(u(4)))
 		row.add_theme_constant_override("v_separation", roundi(u(4)))
 	plate.add_child(row)

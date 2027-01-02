@@ -352,7 +352,8 @@ func step_camera(dt: float) -> void:
 	sight = Sight.about(ground, pos + Vector3.UP * 1.4, 5.0, sight, dt)
 	var subj := player_subject()
 	if subj != null:
-		view.step(dt, {"subject": subj, "velocity": player_velocity(), "clear": sight,
+		var picture := get_viewport().get_visible_rect().size
+		view.step(dt, {"subject": subj, "aspect": picture.x / maxf(1.0, picture.y), "velocity": player_velocity(), "clear": sight,
 			"ground_y": ground_height_at(pos), "cinema": cinema if cinema.playing() else null})
 	if not cinema.playing(): view.apply(camera)
 

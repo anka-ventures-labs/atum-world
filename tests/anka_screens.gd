@@ -20,6 +20,9 @@ const Keep := preload("res://addons/anka_world/interface/keep.gd")
 # A phone that lies on its side, with a notch at the left and the bar of the system below.
 const NOTCH := Vector4(47, 0, 47, 21)
 const SIZES := [Vector2i(1280, 720), Vector2i(2560, 1080), Vector2i(844, 390)]
+# Points across and down, and what a notch and the bar of the system take, in points: a laptop, a wide screen, a phone either way, a tablet that stands, and a window as small as a desktop allows.
+const SHAPES := [[Vector2(1280, 720), Vector4.ZERO], [Vector2(2560, 1080), Vector4.ZERO], [Vector2(844, 390), NOTCH], [Vector2(390, 844), Vector4(0, 47, 0, 34)],
+	[Vector2(768, 1024), Vector4(0, 24, 0, 20)], [Vector2(195, 422), Vector4.ZERO]]
 
 
 # The place behind the screens, painted out of a few shapes.
@@ -332,7 +335,7 @@ func run_checks(work: String, only: PackedStringArray) -> void:
 		var keep := Keep.new(work.path_join("screens-%s/game" % which), 2)
 		looks[which] = Look.theme(1.0).get_color("font_color", "Title")
 		var parts := {"choices": choices.bind(game), "cards": cards.bind(game), "queue": queue.bind(game), "papers": papers.bind(game), "menus": menus.bind(game, keep), "settings_rows": settings_rows.bind(game),
-			"settings_page": settings_page.bind(game), "bindings": bindings.bind(game), "everywhere": everywhere.bind(game, keep)}
+			"settings_page": settings_page.bind(game), "bindings": bindings.bind(game), "everywhere": everywhere.bind(game, keep, only)}
 		for part in parts:
 			if part not in only and parts.keys().any(func(p): return p in only): continue
 			var began := Time.get_ticks_msec()
@@ -350,7 +353,7 @@ func run_checks(work: String, only: PackedStringArray) -> void:
 func table() -> void:
 	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/anka_screens_words.json"))
 	var code := ""
-	for file in ["screen", "choice", "story_card", "paper", "menu", "settings", "settings_screen", "touch", "journal"]: code += FileAccess.get_file_as_string("res://addons/anka_world/interface/%s.gd" % file)
+	for file in ["screen", "choice", "story_card", "paper", "menu", "settings", "settings_screen", "touch", "touch_arrange", "journal"]: code += FileAccess.get_file_as_string("res://addons/anka_world/interface/%s.gd" % file)
 	for key_ in Words.WORDS:
 		for lang in words: check(words[lang].has(key_), "words: %s has nothing for %s" % [lang, key_])
 		var made: bool = key_.begins_with("ui.menu.") or key_.begins_with("ui.journal.") or key_.begins_with("ui.set.")
@@ -1043,65 +1046,83 @@ func bindings(game) -> void:
 	await frames()
 
 
-# Every screen at three sizes with the smallest and the largest letters: inside what a notch leaves, large enough for a finger, readable, and every button can be brought into view.
-func everywhere(game, keep) -> void:
+# Every screen at six shapes of window, with one, two and three pixels a point, and with the smallest and the largest letters: inside what a notch leaves, large enough for a finger, readable,
+# nothing over another, no letters under 11 points, and every button can be brought into view.
+# One shape, such as 390x844, or one density, such as x2, can be named after the part: -- FOLDER beach everywhere 390x844 x2
+func everywhere(game, keep, only := PackedStringArray()) -> void:
 	var image := ImageTexture.create_from_image(Image.create(300, 200, false, Image.FORMAT_RGB8))
 	var lowest := 99.0
-	for size in SIZES:
-		root.size = size
-		Screen.insets = NOTCH if size.x < 900 else Vector4.ZERO
-		for scale in [0.8, 1.5]:
-			Look.text_scale = scale
-			var other := SettingsScreen.new()
-			other.settings = game.settings
-			var opens := [[Choice, func(one) -> void: one.ask(game.question(9.0))], [Choice, func(one) -> void: one.ask(game.question().merged({"middle": true}))], [StoryCard, func(one) -> void: one.show_card(game.card())],
-				[StoryCard, func(one) -> void: one.show_card(game.card("act"))], [StoryCard, func(one) -> void: one.show_card(game.card("new"))]]
-			for page in 3: for plain in [false, true]: opens.append([Paper, func(one) -> void:
-				one.hold(game.paper(image))
-				one.turn(page)
-				one.plain(plain)])
-			for page in ["title", "pause", "chapters", "load", "save", "credits"]: opens.append([Menu, func(one) -> void:
-				one.pages = game.pages(keep, image, other)
-				one.title = "game"
-				one.line = "line"
-				one.open("title" if page == "title" else "pause")
-				if page not in ["title", "pause"]: one.go(page)])
-			for page in game.settings.pages(): opens.append([SettingsScreen, func(one) -> void:
-				one.settings = game.settings
-				one.open(page)])
-			for row in opens:
-				var one: Control = put(row[0].new(), game)
-				row[1].call(one)
-				await frames(4)
-				var what := "%s %s, %dx%d, letters %.1f" % [game.name, one.get_script().resource_path.get_file() + ("" if not "page" in one else " " + str(one.page)) + (" " + one.showing() if one is Menu else ""), size.x, size.y, scale]
-				lowest = minf(lowest, await whole(one, what))
-				one.queue_free()
-				await process_frame
-			other.queue_free()
+	var shapes := SHAPES.filter(func(row) -> bool: return "%dx%d" % [row[0].x, row[0].y] in only)
+	var densities := [1.0, 2.0, 3.0].filter(func(many) -> bool: return "x%d" % int(many) in only)
+	for shape in shapes if shapes else SHAPES:
+		for density in densities if densities else [1.0, 2.0, 3.0]:
+			Screen.density = density
+			root.size = Vector2i((Vector2(shape[0]) * density).round())
+			Screen.insets = shape[1] * density
+			# Both sizes of letters once. At the other densities the order of things is the same, so what they add is what rounds differently, with the letters that the player has.
+			for scale in ([0.8, 1.5] if density == 1.0 else [Games.SCALE[game.name]]):
+				Look.text_scale = scale
+				var other := SettingsScreen.new()
+				other.settings = game.settings
+				var opens := [[Choice, func(one) -> void: one.ask(game.question(9.0))], [Choice, func(one) -> void: one.ask(game.question().merged({"middle": true}))], [StoryCard, func(one) -> void: one.show_card(game.card())],
+					[StoryCard, func(one) -> void: one.show_card(game.card("act"))], [StoryCard, func(one) -> void: one.show_card(game.card("new"))]]
+				for page in 3: for plain in [false, true]: opens.append([Paper, func(one) -> void:
+					one.hold(game.paper(image))
+					one.turn(page)
+					one.plain(plain)])
+				for page in ["title", "pause", "chapters", "load", "save", "credits"]: opens.append([Menu, func(one) -> void:
+					one.pages = game.pages(keep, image, other)
+					one.title = "game"
+					one.line = "line"
+					one.open("title" if page == "title" else "pause")
+					if page not in ["title", "pause"]: one.go(page)])
+				for page in game.settings.pages(): opens.append([SettingsScreen, func(one) -> void:
+					one.settings = game.settings
+					one.open(page)])
+				for row in opens:
+					var one: Control = put(row[0].new(), game)
+					row[1].call(one)
+					await frames(4)
+					var what := "%s %s, %dx%d, letters %.1f" % [game.name, one.get_script().resource_path.get_file() + ("" if not "page" in one else " " + str(one.page)) + (" " + one.showing() if one is Menu else ""), root.size.x, root.size.y, scale] + (" ×%d" % int(density))
+					lowest = minf(lowest, await whole(one, what, density > 1.0))
+					one.queue_free()
+					await process_frame
+				other.queue_free()
 	check(lowest >= 4.5, "%s: words with a contrast of %.2f" % [game.name, lowest])
 	print("%s: least contrast of words %.2f" % [game.name, lowest])
 	Screen.insets = null
+	Screen.density = 0.0
 	root.size = Vector2i(1280, 720)
 	Look.text_scale = Games.SCALE[game.name]
 	await frames()
 
 
-func whole(one: Control, what: String) -> float:
+func whole(one: Control, what: String, quick := false) -> float:
 	# Reckoned here, and not asked of what is being tested.
-	var cut := NOTCH if root.size.x < 900 else Vector4.ZERO
+	var cut: Vector4 = Screen.insets if Screen.insets is Vector4 else Vector4.ZERO
 	var room := Rect2(cut.x, cut.y, root.size.x - cut.x - cut.z, root.size.y - cut.y - cut.w).grow(1.0)
+	var point := maxf(maxf(1.0, Screen.density), minf(root.size.x / 1280.0, root.size.y / 720.0))
+	var pressed := []
 	var lowest := 99.0
 	# Where the focus is as it opens, before anybody moves it.
 	var began := root.gui_get_focus_owner()
 	var first_roll := _roll_of(began, one) if began and one.is_ancestor_of(began) else null
 	var before: Rect2 = began.get_global_rect().intersection(first_roll.get_global_rect()) if first_roll else Rect2()
+	# Nothing that can be pressed lies over another, as it stands when it opens.
+	for node in one.find_children("*", "Control", true, false):
+		if not node.is_visible_in_tree() or not (node is BaseButton or node is HSlider) or node.focus_mode == Control.FOCUS_NONE: continue
+		var its_roll := _roll_of(node, one)
+		var shown: Rect2 = node.get_global_rect().intersection(its_roll.get_global_rect()) if its_roll else node.get_global_rect()
+		if not shown.has_area(): continue
+		for other in pressed: check(not other[1].grow(-1.0).intersects(shown.grow(-1.0)), "%s: %s lies over %s" % [what, node.get_meta("id", "?"), other[0]])
+		pressed.append([node.get_meta("id", "?"), shown])
 	for node in one.find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree(): continue
 		var in_roll := _roll_of(node, one)
 		if node is BaseButton or node is HSlider:
 			if node.focus_mode == Control.FOCUS_NONE: continue
-			check(node.size.x >= 44.0 and node.size.y >= 44.0, "%s: %s is %s large" % [what, node.get_meta("id", "?"), node.size])
-			if in_roll:
+			check(node.size.x >= 44.0 * point - 0.5 and node.size.y >= 44.0 * point - 0.5, "%s: %s is %s points large" % [what, node.get_meta("id", "?"), node.size / point])
+			if in_roll and not quick:
 				node.grab_focus()
 				await process_frame
 				await process_frame
@@ -1109,19 +1130,22 @@ func whole(one: Control, what: String) -> float:
 				var seen: Rect2 = node.get_global_rect().intersection(in_roll.get_global_rect())
 				if node == began: check(before.size.y >= minf(node.size.y, in_roll.size.y) - 1.5, "%s: it opens with the focus on %s, out of sight" % [what, node.get_meta("id", "?")])
 				check(seen.size.y >= minf(node.size.y, in_roll.size.y) - 1.5 and seen.size.x >= node.size.x - 1.5, "%s: %s cannot be seen whole, %s of %s" % [what, node.get_meta("id", "?"), seen.size, node.size])
-			check(room.encloses(node.get_global_rect().intersection(in_roll.get_global_rect() if in_roll else node.get_global_rect())), "%s: %s lies outside, %s" % [what, node.get_meta("id", "?"), node.get_global_rect()])
+			var part_seen: Rect2 = node.get_global_rect().intersection(in_roll.get_global_rect()) if in_roll else node.get_global_rect()
+			# What is scrolled out of its window is not there to lie anywhere.
+			if part_seen.has_area() or not in_roll: check(room.encloses(part_seen), "%s: %s lies outside, %s" % [what, node.get_meta("id", "?"), node.get_global_rect()])
 		if node is Label and node.text:
 			var at: Rect2 = node.get_global_rect()
 			check(at.position.x >= room.position.x and at.end.x <= room.end.x, "%s: “%s” is cut off at a side, %s" % [what, node.text.left(20), at])
 			if not in_roll: check(at.position.y >= room.position.y and at.end.y <= room.end.y, "%s: “%s” is cut off above or below, %s" % [what, node.text.left(20), at])
 			check(node.size.y >= node.get_minimum_size().y - 0.5 and node.get_visible_line_count() == node.get_line_count(), "%s: “%s” has lines that are not drawn" % [what, node.text.left(20)])
-			var words: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n")
+			var words: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n") + node.text.count("-")
 			check(node.get_line_count() <= words, "%s: “%s” is broken inside its words, %d lines" % [what, node.text.left(20), node.get_line_count()])
+			check(node.get_theme_font_size("font_size") >= roundi(Screen.SMALLEST * point), "%s: “%s” has letters of %.1f points" % [what, node.text.left(20), node.get_theme_font_size("font_size") / point])
 			var ink: Color = node.get_theme_color("font_color")
 			var value := Look.contrast(ink, _ground(node, one))
 			if value < 4.5: print("  %s: “%s” %.2f" % [what, node.text.left(20), value])
 			lowest = minf(lowest, value)
-		if node is ScrollContainer and node.size.y > 1.0: check(node.size.y >= minf(44.0, node.get_child(0).size.y), "%s: a window only %.0f high" % [what, node.size.y])
+		if node is ScrollContainer and node.size.y > 1.0: check(node.size.y >= minf(44.0 * point, node.get_child(0).size.y), "%s: a window only %.0f points high" % [what, node.size.y / point])
 	return lowest
 
 
