@@ -204,7 +204,10 @@ a car has 12,000 and 2,500 triangles there, a scooter 6,000 and 1,500. `tests/an
 
 A second finish of kind `paint`, such as `roof`, keeps the colour that `finishes` gives it. A colour in `paints` may change it, or any other finish, with `also`: `{"pigment": "#ab1023", "also": {"roof": "same"}}` is a car in one
 colour, `{"also": {"roof": "#101010"}}` one with a black roof. `"same"` is the paint's own colour, with its metal and flake if that finish is paint too. One folder so carries every pair that a maker sells: do not copy a car for it.
+
 From afar all are still one draw. `distant.gd` tells the folder's material each set of other colours once, up to 15 sets of at most four finishes. `distant.put` takes `also` as its last argument.
+
+In the picture that paint mirrors they stand one by one: set `distant.picture` to the shared `surroundings.gd`, as `fleet.gd` does with its `mirror`. All six sides of it are drawn in one frame, and a batch would be drawn whole for each.
 
 ## The same car with other parts
 

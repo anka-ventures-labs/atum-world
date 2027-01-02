@@ -486,6 +486,9 @@ if grep -q 'ERROR:' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_rookery.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA ROOKERY OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --script tests/anka_far_vehicles.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA FAR VEHICLES OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_lot.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA LOT OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi

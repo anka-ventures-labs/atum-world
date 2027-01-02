@@ -1,5 +1,19 @@
 # Change log
 
+## Far vehicles one by one in the picture that paint mirrors · 2 January 2027
+
+Found by *Novino* on its ride (`feat/living-town-7`, 22cdcff): every new picture for paint cost 18 to 24 ms more than the frame before. Godot 4.7 draws all six sides of such a picture in one frame, and a batch of far vehicles had a box as large as the world, so each side drew all of them.
+
+- `vehicles/distant.gd`: `picture` takes the place of `for_paint`. It is the shared `surroundings.gd` itself. Everybody within its sight stands there alone, in a box of its own, and is written only while a picture is due. `model.low` is gone. `fleet.gd` sets it, a game changes nothing.
+- The batches for the eye and for mirrors have boxes as large as the street they are in, so a street behind the camera is left out as a whole.
+- The far batches moved from layer 1 to `OTHERS`, where the richer ones are already. The camera that looks back in `streets/dash.gd` leaves out `LAYER`, and would have lost them otherwise.
+- Cost on an M2 at 2560 × 1500, 340 vehicles of all folders, five turns of old and new on a machine that others used too: a frame with a new picture 26 to 49 ms before and 13 to 31 ms now, 12 to 35 ms less in each pair. Other frames show no difference beyond the noise. `finish()` takes 0.13 to 0.45 ms more while a picture is due and up to 0.15 ms more otherwise.
+- The chrome ball of `tests/anka_far_vehicles.gd -- picture` mirrors the same street before and after to the last pixel. The test cannot pass on the old code, which has no `picture`.
+- *Novino* deletes `_reflect()` in `game/place/life.gd` when it moves here: it reaches for `model.low`.
+- Not done: vehicles of one batch that are behind the eye while others are before it are still sent to the card, 1.2 to 1.4 ms in Novino's fullest streets. Batches by stretch of street would do it.
+
+Everything went into Atum World.
+
 ## Story, carts and changing places · 2 January 2027
 
 - A missing or mistyped player position now refuses the slot before defaults can replace it and disturb a live trip. The story checker rejects choices the game cannot open, including a timed choice without an open fallback. Closing the touch layout editor frees its screen.
