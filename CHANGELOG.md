@@ -17,6 +17,10 @@ Ocean Park, stood from its package, took 35 ms in a street on an M2 (1280×720, 
 - `tests/anka_walls_and_water.gd` looks at a lake from behind a house, between two, over the roof and from the shore.
 
 Everything went into Atum World.
+## The browser test finds the starter's end again · 2 January 2027
+
+`tests/stream.mjs` adds a line to the starter's `_exit_tree()` and looked for it in one line; with a mounted place it has three. Only the test changed.
+
 ## Keep shared assets where the game uses them · 2 January 2027
 
 If a place needs an engine folder that the game has pinned somewhere else, taking the place now stops before moving that folder or replacing the mount. The game accepts a null shared list as empty, just like the package tool, and reports malformed entries before building the scene.
