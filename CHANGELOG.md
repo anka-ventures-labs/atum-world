@@ -898,6 +898,15 @@ Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py`
 
 Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
 
+## The road goes on without a line · 2 January 2027
+
+Somebody drove Wanderlust's coast until the computer that serves it stopped, and stood before bare ground 5 km on: a road that comes in pieces was fetched only 3 km ahead.
+
+- `later.keep_ahead(paths)` [fetches what lies further on](addons/anka_world/onward/README.md#files-that-come-later) into the browser's store while nobody waits for anything, and `road.files_ahead(id, step, count)` names it. It takes none of the game's memory, never goes before what is wanted now and rests ten seconds when there is no line. In `tests/anka_browser.gd` and `tests/anka_profile_drive.gd`.
+- `chart.show_place()` takes the time of day for the map's lower right corner. In `tests/anka_panels.gd`.
+
+Stays in Wanderlust: how far ahead, which road follows at the end of one, and the words for somebody who waits.
+
 ## Two stops in a browser · 2 January 2027
 
 Wanderlust played its new build in a browser before the release, and it stopped after nine seconds. Both faults are in no headless test of a game, since there nothing is turned for the simple renderer or put away:
