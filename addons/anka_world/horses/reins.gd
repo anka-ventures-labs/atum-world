@@ -117,7 +117,6 @@ class HorseClear:
 	var front_head_z := Vector3.ZERO
 	var front_age := 99
 	var front_n := 0
-	var croup_y := 0.0
 	var last_pose_rev := -1
 	var has_driving_data := false
 	var has_rein_line := false
@@ -178,36 +177,6 @@ var _ride_last_bl := Vector3.INF
 var _ride_last_br := Vector3.INF
 var _ride_last_hl := Vector3.INF
 var _ride_last_hr := Vector3.INF
-var _lift_valid := false
-var _lift_age := 99
-var _lift_n_team := 0
-var _lift_h0 := 0
-var _lift_h1 := 0
-var _lift_cart_id := 0
-var _lift_has_cart := false
-var _lift_cart_y := 0.0
-var _lift_fb_valid := false
-var _lift_fb_top := 0.0
-var _lift_fb_z := 0.0
-var _lift_croup0 := 0.0
-var _lift_croup1 := 0.0
-var _lift_ring_wy0 := 0.0
-var _lift_ring_wy1 := 0.0
-var _lift_mcolin := INF
-var _lift_ring: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
-var _lift_tgt: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
-var _lift_y: Array = []
-var _lift_wc: Array = []
-var _lift_buckle_i := PackedInt32Array([0, 0])
-var _solve_mcolin := INF
-var _ceil_src: Array[int] = []
-var _f_count := 0
-var _f_vi := 0
-var _f_off := Vector3.ZERO
-var _f_loc_a := Vector3.ZERO
-var _f_loc_b := Vector3.ZERO
-var _f_up_loc := Vector3.UP
-var _f_flat_up := true
 var _has_terret_mesh := false
 var _aabb_is_local := false
 var _lines_dirty := false
@@ -321,16 +290,10 @@ func _init(of_horse: Node3D = null, of_person: Node3D = null, of_cart: Node3D = 
 	add_child(_terret_view)
 	_free_y.resize(BACK_SEGMENTS + 1)
 	_ceil_y.resize(BACK_SEGMENTS + 1)
-	_ceil_src.resize(BACK_SEGMENTS + 1)
 	_ys.resize(BACK_SEGMENTS + 1)
 	_prev_y.resize(BACK_SEGMENTS + 1)
 	_hull_i.resize(BACK_SEGMENTS + 1)
 	_hull_y.resize(BACK_SEGMENTS + 1)
-	for _k in 4:
-		var ly: Array[float] = []; ly.resize(BACK_SEGMENTS + 1)
-		var lwc: Array[float] = []; lwc.resize(BACK_SEGMENTS + 1)
-		_lift_y.append(ly)
-		_lift_wc.append(lwc)
 	_cur_counts.resize(6)
 	_mesh_arrays.resize(Mesh.ARRAY_MAX)
 	for _i in 2:
@@ -426,7 +389,6 @@ func _sync_refs() -> void:
 	if _cached_cart != cart:
 		_cached_cart = cart
 		_cart_has_board = is_instance_valid(cart) and cart.has_method("front_board")
-		_lift_valid = false
 	if _cached_horse != horse:
 		_cached_horse = horse
 		_ride_skin_age = 99
@@ -491,7 +453,6 @@ func _put_away() -> void:
 	_team_lines.clear()
 	_terrets.clear()
 	_hide_horses([])
-	_lift_valid = false
 
 
 ## Returns 0 to draw now, 1 to skip this frame while keeping the last mesh (far throttle),
@@ -817,22 +778,8 @@ func _update_long() -> void:
 	var hand_r := _hands_buf[1]
 	while _clear_pool.size() < n_team:
 		_clear_pool.append(HorseClear.new())
-	var h0_id := _team_buf[0].get_instance_id()
-	var h1_id := _team_buf[1].get_instance_id() if n_team >= 2 else 0
-	var cid := cart.get_instance_id() if has_cart else 0
-	var fb_dict: Dictionary = cart.front_board() if (_cart_has_board and has_cart) else {}
-	var fb_valid := not fb_dict.is_empty()
-	var fb_top := float(fb_dict.top) if fb_valid else 0.0
-	var fb_z := float(fb_dict.z) if fb_valid else 0.0
-	var cart_xf := _rigid_xf(cart.global_transform) if has_cart else Transform3D.IDENTITY
-	var cart_y := cart_xf.origin.y if has_cart else 0.0
-	var can_try_lift := _lift_valid and _lift_age < 3 and _lift_n_team == n_team \
-		and _lift_h0 == h0_id and _lift_h1 == h1_id and _lift_has_cart == has_cart \
-		and _lift_cart_id == cid and _lift_fb_valid == fb_valid \
-		and _mesh.get_surface_count() > 0 \
-		and (not fb_valid or (absf(fb_top - _lift_fb_top) <= 1e-4 and absf(fb_z - _lift_fb_z) <= 1e-4 and absf(cart_y - _lift_cart_y) <= 0.004))
 	for ti in n_team:
-		_fill_horse_clear(_team_buf[ti], _clear_pool[ti], not can_try_lift)
+		_fill_horse_clear(_team_buf[ti], _clear_pool[ti])
 	var c0 := _clear_pool[0]
 	var need_fallback := false
 	if show_terrets:
@@ -841,8 +788,12 @@ func _update_long() -> void:
 			if not (hc.has_harnessed and _team_buf[ti].harnessed()):
 				need_fallback = true
 				break
-	if need_fallback:
-		can_try_lift = false
+	var fb_dict: Dictionary = cart.front_board() if (_cart_has_board and has_cart) else {}
+	if not fb_dict.is_empty():
+		var cart_xf := _rigid_xf(cart.global_transform)
+		_fill_board_clear_from(_board_clear, fb_dict, cart_xf, _rigid_inv(cart_xf))
+	else:
+		_board_clear.valid = false
 
 	_vcursor = 0
 	_rcursor = 0
@@ -851,7 +802,6 @@ func _update_long() -> void:
 		var h := _team_buf[0]
 		var bit_l: Vector3 = c0.anchors[0]; var bit_r: Vector3 = c0.anchors[1]
 		var ring_l: Vector3 = c0.anchors[2]; var ring_r: Vector3 = c0.anchors[3]
-		var rl_loc: Vector3 = c0.anchors[6]; var rr_loc: Vector3 = c0.anchors[7]
 		var hl_loc := c0.inv * hand_l
 		var hr_loc := c0.inv * hand_r
 		var epl: Array = _ends[-1]; epl[0] = bit_l; epl[1] = hand_l
@@ -863,45 +813,10 @@ func _update_long() -> void:
 		_strand_is_local = true
 		_strand_count = 2
 		var up_loc := c0.inv.basis.y * 0.89
-		if can_try_lift:
-			var d_cy := c0.croup_y - _lift_croup0
-			var d_ry := ring_l.y - _lift_ring_wy0
-			var d_crel := d_cy - d_ry
-			var d_rl := rl_loc - _lift_ring[0]; var d_rr := rr_loc - _lift_ring[1]
-			var d_hl := hl_loc - _lift_tgt[0]; var d_hr := hr_loc - _lift_tgt[1]
-			var dy_colin := 1.05 * absf(d_crel) + 0.5 * maxf(absf(d_hl.y - d_rl.y), absf(d_hr.y - d_rr.y)) + 0.001
-			if absf(d_crel) <= 0.012 and absf(d_cy) <= 0.020 \
-				and d_rl.length_squared() <= 2.25e-4 and d_rr.length_squared() <= 2.25e-4 \
-				and d_hl.length_squared() <= 1.6e-3 and d_hr.length_squared() <= 1.6e-3 \
-				and dy_colin < _lift_mcolin:
-				_lift_age += 1
-				_emit_cached_long_strand(0, h, -1, bit_l, ring_l, hand_l, c0, Vector3(-0.45, 0.0, 0.0) + up_loc, true, d_crel)
-				_emit_cached_long_strand(1, h, 1, bit_r, ring_r, hand_r, c0, Vector3(0.45, 0.0, 0.0) + up_loc, true, d_crel)
-				_emit_bight_verts(hl_loc, hr_loc, Vector3(0.0, 0.0, -1.0))
-				_commit_mesh(Vector3(0.0, 1.0, 0.5), 4.2, true)
-				if _terret_view.visible: _terret_view.visible = false
-				return
-			if c0.has_driving_data:
-				h.fill_driving_spine(c0.xf, c0)
-		if fb_valid:
-			_fill_board_clear_from(_board_clear, fb_dict, cart_xf, _rigid_inv(cart_xf))
-		else:
-			_board_clear.valid = false
-		_solve_mcolin = INF
 		_build_long_strand(0, h, -1, bit_l, ring_l, hand_l, c0, 1, _board_clear, Vector3(-0.45, 0.0, 0.0) + up_loc, true)
 		_build_long_strand(1, h, 1, bit_r, ring_r, hand_r, c0, 1, _board_clear, Vector3(0.45, 0.0, 0.0) + up_loc, true)
 		_emit_bight_verts(hl_loc, hr_loc, Vector3(0.0, 0.0, -1.0))
 		_commit_mesh(Vector3(0.0, 1.0, 0.5), 4.2, true)
-		_lift_valid = not need_fallback
-		_lift_age = 1
-		_lift_n_team = 1
-		_lift_h0 = h0_id; _lift_h1 = 0
-		_lift_has_cart = has_cart; _lift_cart_id = cid; _lift_cart_y = cart_y
-		_lift_fb_valid = fb_valid; _lift_fb_top = fb_top; _lift_fb_z = fb_z
-		_lift_croup0 = c0.croup_y; _lift_ring_wy0 = ring_l.y
-		_lift_ring[0] = rl_loc; _lift_ring[1] = rr_loc
-		_lift_tgt[0] = hl_loc; _lift_tgt[1] = hr_loc
-		_lift_mcolin = _solve_mcolin
 	else:
 		var near_h := _team_buf[0]
 		var off_h := _team_buf[1]
@@ -910,8 +825,6 @@ func _update_long() -> void:
 		var near_rl: Vector3 = c0.anchors[2]; var near_rr: Vector3 = c0.anchors[3]
 		var off_bl: Vector3 = c1.anchors[0]; var off_br: Vector3 = c1.anchors[1]
 		var off_rl: Vector3 = c1.anchors[2]; var off_rr: Vector3 = c1.anchors[3]
-		var nrl_loc: Vector3 = c0.anchors[6]; var nrr_loc: Vector3 = c0.anchors[7]
-		var orl_loc: Vector3 = c1.anchors[6]; var orr_loc: Vector3 = c1.anchors[7]
 		var epl: Array = _ends[-1]; epl[0] = near_bl; epl[1] = hand_l
 		var epr: Array = _ends[1]; epr[0] = off_br; epr[1] = hand_r
 		if _terrets.size() != 4: _terrets.resize(4)
@@ -923,51 +836,6 @@ func _update_long() -> void:
 		var lead_fwd := -c0.basis.z
 		var n_bx := c0.basis.x * 0.45
 		var o_bx := c1.basis.x * 0.45
-		var h0_hl := c0.inv * hand_l
-		var h1_hr := c1.inv * hand_r
-		if can_try_lift:
-			var d_cy0 := c0.croup_y - _lift_croup0
-			var d_cy1 := c1.croup_y - _lift_croup1
-			var d_ry0 := near_rl.y - _lift_ring_wy0
-			var d_ry1 := off_rr.y - _lift_ring_wy1
-			var d_crel0 := d_cy0 - d_ry0
-			var d_crel1 := d_cy1 - d_ry1
-			var dr0 := nrl_loc - _lift_ring[0]; var dr1 := orr_loc - _lift_ring[1]
-			var dr2 := nrr_loc - _lift_ring[2]; var dr3 := orl_loc - _lift_ring[3]
-			var dt0 := h0_hl - _lift_tgt[0]; var dt1 := h1_hr - _lift_tgt[1]
-			var dy_colin := 1.05 * maxf(absf(d_crel0), absf(d_crel1)) + 0.5 * maxf(absf(dt0.y - dr0.y), absf(dt1.y - dr1.y)) + 0.001
-			if absf(d_crel0) <= 0.012 and absf(d_crel1) <= 0.012 \
-				and absf(d_cy0) <= 0.020 and absf(d_cy1) <= 0.020 \
-				and dr0.length_squared() <= 2.25e-4 and dr1.length_squared() <= 2.25e-4 \
-				and dr2.length_squared() <= 2.25e-4 and dr3.length_squared() <= 2.25e-4 \
-				and dt0.length_squared() <= 1.6e-3 and dt1.length_squared() <= 1.6e-3 \
-				and dy_colin < _lift_mcolin:
-				_lift_age += 1
-				_emit_cached_long_strand(0, near_h, -1, near_bl, near_rl, hand_l, c0, -n_bx + up_h, false, d_crel0)
-				_emit_cached_long_strand(1, off_h, 1, off_br, off_rr, hand_r, c1, o_bx + up_h, false, d_crel1)
-				var bvi_lc := _strand_vstart[0] + _lift_buckle_i[0] * 2
-				var bvi_rc := _strand_vstart[1] + _lift_buckle_i[1] * 2
-				var bkl_l := (_verts[bvi_lc] + _verts[bvi_lc + 1]) * 0.5
-				var bkl_r := (_verts[bvi_rc] + _verts[bvi_rc + 1]) * 0.5
-				_emit_cached_long_strand(2, near_h, 1, near_br, near_rr, bkl_r, c0, n_bx + up_h, false, d_crel0)
-				_emit_cached_long_strand(3, off_h, -1, off_bl, off_rl, bkl_l, c1, -o_bx + up_h, false, d_crel1)
-				_emit_bight_verts(hand_l, hand_r, lead_fwd)
-				var cc := (c0.xf.origin + c1.xf.origin) * 0.5 + Vector3(0.0, 1.1, 0.0)
-				var cr := 3.6
-				if has_cart:
-					cc = (cc + cart_xf.origin + Vector3(0.0, 1.0, 0.0)) * 0.5
-					cr = 4.2
-				_commit_mesh(cc, cr)
-				if _terret_view.visible: _terret_view.visible = false
-				return
-			for ti in n_team:
-				var hc := _clear_pool[ti]
-				if hc.has_driving_data: hc.horse.fill_driving_spine(hc.xf, hc)
-		if fb_valid:
-			_fill_board_clear_from(_board_clear, fb_dict, cart_xf, _rigid_inv(cart_xf))
-		else:
-			_board_clear.valid = false
-		_solve_mcolin = INF
 		var fl := _build_long_strand(0, near_h, -1, near_bl, near_rl, hand_l, c0, n_team, _board_clear, -n_bx + up_h, false)
 		var fr := _build_long_strand(1, off_h, 1, off_br, off_rr, hand_r, c1, n_team, _board_clear, o_bx + up_h, false)
 		# Coupling reins: each inner bit passes through its own inner terret to a buckle on the opposite outer rein
@@ -984,22 +852,9 @@ func _update_long() -> void:
 		var center := (c0.xf.origin + c1.xf.origin) * 0.5 + Vector3(0.0, 1.1, 0.0)
 		var radius := 3.6
 		if has_cart:
-			center = (center + cart_xf.origin + Vector3(0.0, 1.0, 0.0)) * 0.5
+			center = (center + cart.global_position + Vector3(0.0, 1.0, 0.0)) * 0.5
 			radius = 4.2
 		_commit_mesh(center, radius)
-		_lift_valid = not need_fallback
-		_lift_age = 1
-		_lift_n_team = 2
-		_lift_h0 = h0_id; _lift_h1 = h1_id
-		_lift_has_cart = has_cart; _lift_cart_id = cid; _lift_cart_y = cart_y
-		_lift_fb_valid = fb_valid; _lift_fb_top = fb_top; _lift_fb_z = fb_z
-		_lift_croup0 = c0.croup_y; _lift_croup1 = c1.croup_y
-		_lift_ring_wy0 = near_rl.y; _lift_ring_wy1 = off_rr.y
-		_lift_ring[0] = nrl_loc; _lift_ring[1] = orr_loc
-		_lift_ring[2] = nrr_loc; _lift_ring[3] = orl_loc
-		_lift_tgt[0] = h0_hl; _lift_tgt[1] = h1_hr
-		_lift_buckle_i[0] = bi_l; _lift_buckle_i[1] = bi_r
-		_lift_mcolin = _solve_mcolin
 	if _terret_view.visible and not need_fallback:
 		_terret_view.visible = false
 	if need_fallback and not _terrets.is_empty():
@@ -1015,9 +870,10 @@ func _update_long() -> void:
 		_terret_mesh.surface_end()
 
 
-## Emits the exact live front span (bit -> terret, clearing neck) into `_verts` and stores span
-## cursor metadata in `_f_*` fields with zero heap allocation.
-func _emit_front_verts(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3, target: Vector3, own_clear: HorseClear, hint: Vector3, emit_local: bool) -> void:
+## One driving rein: bit -> harness terret (clearing neck) -> target (driver palm or coupling buckle),
+## sagging naturally while staying strictly clear of every horse's body and the cart's front board.
+func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3, target: Vector3, own_clear: HorseClear, n_team: int, fb: BoardClear, hint: Vector3, emit_local := false) -> int:
+	# 1) Front span: bit -> terret ring, routing outside the neck and cheek.
 	var withers := own_clear.withers
 	var sf := float(s)
 	var h_xf := own_clear.xf
@@ -1199,59 +1055,6 @@ func _emit_front_verts(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3, 
 				vi += 2
 			_verts[vi] = pmv - off; _verts[vi + 1] = pmv + off
 			vi += 2
-	_f_count = f_count
-	_f_vi = vi
-	_f_off = off
-	_f_loc_a = own_loc_a
-	_f_loc_b = own_loc_b
-	_f_up_loc = up_loc
-	_f_flat_up = flat_up
-
-
-## Fast cached driving strand: runs exact live front span + live sagging back chord with the
-## previously solved obstacle lift and croup-bob sensitivity.
-func _emit_cached_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3, target: Vector3, own_clear: HorseClear, hint: Vector3, emit_local: bool, d_crel: float) -> void:
-	_emit_front_verts(slot, h, s, a, ring, target, own_clear, hint, emit_local)
-	var vi := _f_vi
-	var off := _f_off
-	var b_dist := ring.distance_to(target)
-	var b_rest := maxf(b_dist, b_dist * long_slack)
-	var sag := clampf(sqrt(maxf(0.0, b_rest - b_dist) * 0.14), 0.04, 0.16)
-	var inv_bs := 1.0 / float(BACK_SEGMENTS)
-	var base := _f_loc_a if emit_local else ring
-	var step := (_f_loc_b - _f_loc_a) * inv_bs if emit_local else (target - ring) * inv_bs
-	var ly: Array[float] = _lift_y[slot]
-	var lwc: Array[float] = _lift_wc[slot]
-	if not emit_local or _f_flat_up:
-		for i in range(1, BACK_SEGMENTS):
-			base += step
-			var p := Vector3(base.x, base.y - sag * _back_arch[i] + ly[i] + d_crel * lwc[i], base.z)
-			_verts[vi] = p - off; _verts[vi + 1] = p + off
-			vi += 2
-	else:
-		var up_loc := _f_up_loc
-		for i in range(1, BACK_SEGMENTS):
-			base += step
-			var p := base + up_loc * (-sag * _back_arch[i] + ly[i] + d_crel * lwc[i])
-			_verts[vi] = p - off; _verts[vi + 1] = p + off
-			vi += 2
-	base += step
-	_verts[vi] = base - off; _verts[vi + 1] = base + off
-
-
-## One driving rein: bit -> harness terret (clearing neck) -> target (driver palm or coupling buckle),
-## sagging naturally while staying strictly clear of every horse's body and the cart's front board.
-func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3, target: Vector3, own_clear: HorseClear, n_team: int, fb: BoardClear, hint: Vector3, emit_local := false) -> int:
-	# 1) Front span: bit -> terret ring, routing outside the neck and cheek.
-	_emit_front_verts(slot, h, s, a, ring, target, own_clear, hint, emit_local)
-	var f_count := _f_count
-	var vi := _f_vi
-	var off := _f_off
-	var own_loc_a := _f_loc_a
-	var own_loc_b := _f_loc_b
-	var up_loc := _f_up_loc
-	var flat_up := _f_flat_up
-	var h_xf := own_clear.xf
 
 	# 2) Back span: terret ring -> target (palm or coupling buckle), one smooth sagging curve
 	# lifted only where the horse's real dorsal profile or the cart's front board is in the way.
@@ -1264,17 +1067,13 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 	var dy := target.y - ring.y
 	var free_y: Array[float] = _free_y
 	var ceil_y: Array[float] = _ceil_y
-	var ceil_src: Array[int] = _ceil_src
 	free_y[0] = ring.y
 	ceil_y[0] = -INF
-	ceil_src[0] = 0
 	free_y[BACK_SEGMENTS] = target.y
 	ceil_y[BACK_SEGMENTS] = -INF
-	ceil_src[BACK_SEGMENTS] = 0
 	for i in range(1, BACK_SEGMENTS):
 		free_y[i] = ring.y + dy * _back_t[i] - sag * _back_arch[i]
 		ceil_y[i] = -INF
-		ceil_src[i] = 0
 
 	var hits := false
 	var first_ceil := BACK_SEGMENTS
@@ -1352,7 +1151,6 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 				var req := top_y - frac * frac * drop_k + 0.032
 				if req > ceil_y[i]:
 					ceil_y[i] = req
-					ceil_src[i] = 1
 					if i < first_ceil: first_ceil = i
 					if i > last_ceil: last_ceil = i
 					if req > free_y[i]:
@@ -1373,7 +1171,6 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 				if absf(lx) > hw_lim: continue
 				if fb_y > ceil_y[i]:
 					ceil_y[i] = fb_y
-					ceil_src[i] = 1
 					if i < first_ceil: first_ceil = i
 					if i > last_ceil: last_ceil = i
 					if fb_y > free_y[i]:
@@ -1412,7 +1209,6 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 				var req := ty0 + tyx * lx
 				if req > ceil_y[i]:
 					ceil_y[i] = req
-					ceil_src[i] = 2
 					if i < first_ceil: first_ceil = i
 					if i > last_ceil: last_ceil = i
 					if req > free_y[i]:
@@ -1420,14 +1216,7 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 						if i < first_hit: first_hit = i
 						if i > last_hit: last_hit = i
 
-	var ly: Array[float] = _lift_y[slot]
-	var lwc: Array[float] = _lift_wc[slot]
 	if not hits:
-		for i in range(1, BACK_SEGMENTS):
-			ly[i] = 0.0
-			lwc[i] = 0.0
-			if ceil_y[i] > -INF:
-				_solve_mcolin = minf(_solve_mcolin, free_y[i] - ceil_y[i])
 		var base := start_b
 		if not emit_local or flat_up:
 			for i in range(1, BACK_SEGMENTS + 1):
@@ -1477,18 +1266,9 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 	hull_y[h_len] = target.y
 	h_len += 1
 
-	for k in range(1, h_len - 1):
-		var ha := hull_i[k - 1]
-		var hb := hull_i[k + 1]
-		if hb - ha >= 5:
-			var ch := lerpf(hull_y[k - 1], hull_y[k + 1], float(hull_i[k] - ha) / float(hb - ha))
-			_solve_mcolin = minf(_solve_mcolin, hull_y[k] - ch)
-
-	# Fill each sub-span between consecutive hull vertices with bounded natural sag and exact
-	# first-order croup-bob sensitivity `lwc` (including clamped sub-span sag amplification).
+	# Fill each sub-span between consecutive hull vertices with bounded natural sag.
 	var src: Array[float] = _ys
 	var dst: Array[float] = _prev_y
-	lwc[0] = 0.0; lwc[BACK_SEGMENTS] = 0.0
 	for seg in h_len - 1:
 		var ia := hull_i[seg]
 		var ib := hull_i[seg + 1]
@@ -1496,52 +1276,30 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 		var yb := hull_y[seg + 1]
 		src[ia] = ya
 		src[ib] = yb
-		var wca := minf(1.0, float(ia) * 0.25) if ceil_src[ia] == 1 else 0.0
-		var wcb := minf(1.0, float(ib) * 0.25) if ceil_src[ib] == 1 else 0.0
-		lwc[ia] = wca; lwc[ib] = wcb
 		var span_i := ib - ia
 		if span_i <= 1: continue
 		var span_frac := float(span_i) * inv_bs
-		var max_sub_sag := sag * span_frac * span_frac
-		var sub_sag := max_sub_sag
+		var sub_sag := sag * span_frac * span_frac
 		var inv_span := 1.0 / float(span_i)
 		var dy_s := yb - ya
-		var clamp_j := -1
-		var clamp_arch := 1.0
-		var clamp_u := 0.0
 		if ib > first_ceil and ia < last_ceil:
 			for j in range(maxi(ia + 1, first_ceil), mini(ib, last_ceil + 1)):
 				var cy := ceil_y[j]
 				if cy > -INF:
 					var u := float(j - ia) * inv_span
 					var chord := ya + dy_s * u
-					if span_i >= 5 and cy > free_y[j]:
-						_solve_mcolin = minf(_solve_mcolin, chord - cy)
-					var arch_u := maxf(4.0 * u * (1.0 - u), 0.01)
-					var cand := maxf(0.0, (chord - cy) / arch_u)
-					if cand < sub_sag:
-						sub_sag = cand
-						clamp_j = j
-						clamp_arch = arch_u
-						clamp_u = u
-						if sub_sag <= 0.0: break
-		var clamp_gain := 0.0
-		if clamp_j >= 0 and ceil_src[clamp_j] == 1 and sub_sag > 1e-6:
-			var wc_j := minf(1.0, float(clamp_j) * 0.25)
-			clamp_gain = clampf((wc_j - lerpf(wca, wcb, clamp_u)) / clamp_arch, -3.5, 3.5)
+					sub_sag = minf(sub_sag, maxf(0.0, (chord - cy) / maxf(4.0 * u * (1.0 - u), 0.01)))
+					if sub_sag <= 0.0: break
 		if sub_sag <= 1e-6:
 			var dy_step := dy_s * inv_span
 			var y_cur := ya
 			for j in range(ia + 1, ib):
 				y_cur += dy_step
 				src[j] = y_cur
-				lwc[j] = lerpf(wca, wcb, float(j - ia) * inv_span)
 		else:
 			for j in range(ia + 1, ib):
 				var u := float(j - ia) * inv_span
-				var arch_u := 4.0 * u * (1.0 - u)
-				src[j] = ya + dy_s * u - sub_sag * arch_u
-				lwc[j] = lerpf(wca, wcb, u) + clamp_gain * arch_u
+				src[j] = ya + dy_s * u - sub_sag * (4.0 * u * (1.0 - u))
 
 	# Four exact [1,2,1]/4 passes round the corners (3 passes + 4th fused into vertex emission),
 	# using typed Array[float] (zero COW), scalar sliding window, and skipping ceiling checks outside c_lo..c_hi.
@@ -1582,7 +1340,6 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 			var s2 := src[i + 1]
 			var yv := 0.25 * (s0 + s2) + 0.5 * s1
 			s0 = s1; s1 = s2
-			ly[i] = yv - free_y[i]
 			var p := Vector3(base.x, yv - oy_shift, base.z)
 			_verts[vi] = p - off; _verts[vi + 1] = p + off
 			vi += 2
@@ -1596,7 +1353,6 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 			elif ceil_y[i - 1] > -INF or ceil_y[i + 1] > -INF:
 				yv = maxf(s1, yv)
 			s0 = s1; s1 = s2
-			ly[i] = yv - free_y[i]
 			var p := Vector3(base.x, yv - oy_shift, base.z)
 			_verts[vi] = p - off; _verts[vi + 1] = p + off
 			vi += 2
@@ -1605,7 +1361,6 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 			var s2 := src[i + 1]
 			var yv := 0.25 * (s0 + s2) + 0.5 * s1
 			s0 = s1; s1 = s2
-			ly[i] = yv - free_y[i]
 			var p := Vector3(base.x, yv - oy_shift, base.z)
 			_verts[vi] = p - off; _verts[vi + 1] = p + off
 			vi += 2
@@ -1623,9 +1378,7 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 				elif ceil_y[i - 1] > -INF or ceil_y[i + 1] > -INF:
 					yv = maxf(s1, yv)
 			s0 = s1; s1 = s2
-			var lift := yv - free_y[i]
-			ly[i] = lift
-			var p := base + up_loc * (-sag * _back_arch[i] + lift)
+			var p := base + up_loc * (-sag * _back_arch[i] + (yv - free_y[i]))
 			_verts[vi] = p - off; _verts[vi + 1] = p + off
 			vi += 2
 		base += step
@@ -1633,7 +1386,7 @@ func _build_long_strand(slot: int, h: Node3D, s: int, a: Vector3, ring: Vector3,
 	return f_count
 
 
-func _fill_horse_clear(h: Node3D, hc: HorseClear, need_spine := true) -> void:
+func _fill_horse_clear(h: Node3D, hc: HorseClear) -> void:
 	if hc.horse != h:
 		hc.horse = h
 		hc.has_driving_data = h.has_method("fill_driving_data")
@@ -1665,7 +1418,7 @@ func _fill_horse_clear(h: Node3D, hc: HorseClear, need_spine := true) -> void:
 	hc.inv = _rigid_inv(xf)
 	hc.fallback_y = xf.origin.y + maxf(float(h.size.get("height", 1.2)), hc.withers) + 0.04
 	if hc.has_driving_data:
-		h.fill_driving_data(xf, hc, need_spine)
+		h.fill_driving_data(xf, hc)
 		return
 	hc.anchors[0] = h.bit(-1)
 	hc.anchors[1] = h.bit(1)

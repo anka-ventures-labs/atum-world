@@ -112,6 +112,7 @@ func run() -> void:
 		test_long_reins("pony", "cart", hz)
 		test_long_reins("ox", "carriage", hz)
 	test_long_reins_team()
+	test_reins_camera_culling()
 	test_spawned_driver()
 	test_road_troop()
 	check(worst_rein_err < 0.002, "reins endpoint missed bit or palm by %.3f mm" % (worst_rein_err * 1000.0))
@@ -1406,6 +1407,66 @@ func test_long_reins_team() -> void:
 	cart.free()
 	left_m.free()
 	right_m.free()
+
+
+# Camera culling hides straps when behind the active camera or past `cull_distance`,
+# and restores them cleanly as soon as the camera looks back or moves closer.
+func test_reins_camera_culling() -> void:
+	var dt := 1.0 / 60.0
+	var flat_floor := func(_at: Vector3) -> float: return 0.0
+	var m := Mount.new()
+	m.use_physics = false
+	m.floor_at = flat_floor
+	root.add_child(m)
+	m.setup("pony", 5)
+	m.put(Vector3.ZERO, 0.0)
+	var cart := Cart.new()
+	root.add_child(cart)
+	cart.setup("cart")
+	cart.hitch(m)
+	var p := make_person(root, 1.0, flat_floor)
+	var rider := Rider.new(m, p)
+	var reins := Reins.new(m.body, p, cart)
+	root.add_child(reins)
+	rider.mount(-1.0)
+	for _i in 90:
+		m.step(dt)
+		rider.step(dt)
+		reins.update()
+	check(reins.active(), "cull: expected active reins before adding camera")
+
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	# Looking directly at the cart at 10 m -> active.
+	cam.global_position = Vector3(0.0, 2.0, 10.0)
+	cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
+	reins.update()
+	check(reins.active(), "cull: reins should stay visible when in front of camera")
+	# Looking directly away (behind camera) -> culled.
+	cam.look_at(Vector3(0.0, 2.0, 30.0), Vector3.UP)
+	reins.update()
+	check(not reins.active(), "cull: reins behind camera should be culled")
+	# Looking back -> restored.
+	cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
+	reins.update()
+	check(reins.active(), "cull: reins should recover when back in view")
+	# Far beyond cull_distance (50 m) -> culled.
+	cam.global_position = Vector3(0.0, 2.0, 80.0)
+	cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
+	reins.update()
+	check(not reins.active(), "cull: reins beyond cull_distance should be culled")
+	# Back within range -> restored.
+	cam.global_position = Vector3(0.0, 2.0, 10.0)
+	cam.look_at(Vector3(0.0, 1.0, 0.0), Vector3.UP)
+	reins.update()
+	check(reins.active(), "cull: reins should recover when moving back within cull_distance")
+
+	cam.free()
+	reins.free()
+	p.free()
+	cart.free()
+	m.free()
 
 
 # Somebody from spawn() has no rig of their own yet. In the saddle and on the bench they must sit, not stand in the animal.

@@ -343,10 +343,9 @@ func fill_riding_bones(bones_out: Array[Transform3D]) -> Array:
 	return _reins_bundle.ride_sides
 
 
-## Reads driving bones once (Head, Pelvis, Neck1..3, terrets, plus dorsal spine when `need_spine`
-## and front-line bones when refreshed) and fills anchors, neck spheres, front lines, and dorsal
-## spine profile into `hc` with zero per-frame allocations.
-func fill_driving_data(h_xf: Transform3D, hc: Object, need_spine := true) -> void:
+## Reads all driving bones once (Head, Neck1..3, unique terret + spine bones, plus front-line bones
+## when refreshed) and fills anchors, neck spheres, front lines, and exact dorsal spine profile into `hc`.
+func fill_driving_data(h_xf: Transform3D, hc: Object) -> void:
 	if _reins_bundle.is_empty(): _reins_bundle = _tack_parts().reins_bundle
 	var rb := _reins_bundle
 	var u_bones: PackedInt32Array = rb.drive_bones
@@ -361,19 +360,9 @@ func fill_driving_data(h_xf: Transform3D, hc: Object, need_spine := true) -> voi
 		or (hc.front_head_pos as Vector3).distance_squared_to(head_l.origin) > 9e-6
 		or (hc.front_head_z as Vector3).dot(head_l.basis.z) < 0.9994
 	)
-	var fc: int = rb.fast_count
-	var cc: int = rb.core_count
-	var total_b := u_bones.size()
-	if need_spine:
-		var nb := total_b if need_front else cc
-		for k in range(1, nb):
-			lb[k] = _bones.get_bone_global_pose(u_bones[k])
-	else:
-		for k in range(1, fc):
-			lb[k] = _bones.get_bone_global_pose(u_bones[k])
-		if need_front:
-			for k in range(cc, total_b):
-				lb[k] = _bones.get_bone_global_pose(u_bones[k])
+	var nb: int = u_bones.size() if need_front else int(rb.core_count)
+	for k in range(1, nb):
+		lb[k] = _bones.get_bone_global_pose(u_bones[k])
 	var bl_loc := head_l * _bit_local_l
 	var br_loc := head_l * _bit_local_r
 	var anchors: Array = hc.anchors
@@ -397,8 +386,6 @@ func fill_driving_data(h_xf: Transform3D, hc: Object, need_spine := true) -> voi
 	anchors[3] = h_xf * tr
 	anchors[6] = tl
 	anchors[7] = tr
-	var cp := lb[4].origin
-	hc.croup_y = h_xf.origin.y + h_xf.basis.x.y * cp.x + h_xf.basis.y.y * cp.y + h_xf.basis.z.y * cp.z
 	var neck: Array[Vector3] = hc.neck
 	if neck.size() != 3: neck.resize(3)
 	neck[0] = lb[1].origin
@@ -426,10 +413,6 @@ func fill_driving_data(h_xf: Transform3D, hc: Object, need_spine := true) -> voi
 		hc.front_age = 1
 	else:
 		hc.front_age = int(hc.front_age) + 1
-	if not need_spine:
-		hc.last_pose_rev = _pose_rev
-		return
-	# Exact dorsal spine profile (zero COW via typed Array[float] storage on HorseClear).
 	var sf: Dictionary = rb.spine
 	var sn: int = sf.n
 	var px: Array[float] = hc.prof_x
@@ -478,65 +461,6 @@ func fill_driving_data(h_xf: Transform3D, hc: Object, need_spine := true) -> voi
 	hc.prof_min_x = mn
 	hc.prof_max_x = mx
 	hc.last_pose_rev = _pose_rev
-
-
-## Completes the dorsal spine profile after a `fill_driving_data(..., false)` call if a fast back-span
-## reuse check falls back to a full solve.
-func fill_driving_spine(h_xf: Transform3D, hc: Object) -> void:
-	var rb := _reins_bundle
-	var u_bones: PackedInt32Array = rb.drive_bones
-	var lb: Array[Transform3D] = hc.w_bones
-	var fc: int = rb.fast_count
-	var cc: int = rb.core_count
-	for k in range(fc, cc):
-		lb[k] = _bones.get_bone_global_pose(u_bones[k])
-	var sf: Dictionary = rb.spine
-	var sn: int = sf.n
-	var px: Array[float] = hc.prof_x
-	var pz: Array[float] = hc.prof_z
-	var py: Array[float] = hc.prof_y
-	var phw: Array[float] = hc.prof_hw
-	var inv_sp: Array[float] = hc.prof_inv_span
-	var dpx: Array[float] = hc.prof_dpx
-	var dpy: Array[float] = hc.prof_dpy
-	var dhw: Array[float] = hc.prof_dhw
-	if px.size() != sn:
-		px.resize(sn); pz.resize(sn); py.resize(sn); phw.resize(sn)
-		var sm := maxi(sn - 1, 1)
-		inv_sp.resize(sm); dpx.resize(sm); dpy.resize(sm); dhw.resize(sm)
-		var hws_src: PackedFloat32Array = sf.hws
-		for i in sn: phw[i] = hws_src[i]
-		for i in sn - 1: dhw[i] = phw[i + 1] - phw[i]
-	var oy := h_xf.origin.y
-	var bxy := h_xf.basis.x.y
-	var byy := h_xf.basis.y.y
-	var bzy := h_xf.basis.z.y
-	var flat_rot := absf(bxy) < 1e-4 and absf(bzy) < 1e-4
-	var offsets: PackedInt32Array = sf.offsets
-	var b_idx: PackedInt32Array = sf.b_idx
-	var pts: PackedVector3Array = sf.pts
-	var ws: PackedFloat32Array = sf.ws
-	var mn := INF
-	var mx := -INF
-	for i in sn:
-		var a := offsets[i]
-		var z := offsets[i + 1]
-		var loc := Vector3.ZERO
-		for k in range(a, z):
-			loc += lb[b_idx[k]] * pts[k] * ws[k]
-		px[i] = loc.x
-		pz[i] = loc.z
-		py[i] = (oy + loc.y) if flat_rot else (oy + bxy * loc.x + byy * loc.y + bzy * loc.z)
-		var pad := phw[i] + 0.055
-		mn = minf(mn, loc.x - pad)
-		mx = maxf(mx, loc.x + pad)
-	for i in sn - 1:
-		inv_sp[i] = 1.0 / maxf(pz[i + 1] - pz[i], 1e-4)
-		dpx[i] = px[i + 1] - px[i]
-		dpy[i] = py[i + 1] - py[i]
-	hc.prof_n = sn
-	hc.prof_min_x = mn
-	hc.prof_max_x = mx
 
 
 static func _dp_keep(pts: PackedVector3Array, a: int, b: int, tol_sq: float, keep: PackedByteArray) -> void:
@@ -675,8 +599,8 @@ func _bake_reins_bundle(lines: Array, harness: Dictionary, skin: Skin) -> Dictio
 		_bake_line_table(lines[0], skin, ride_bones, ride_map, 0.0015, 0.08),
 		_bake_line_table(lines[1], skin, ride_bones, ride_map, 0.0015, 0.08),
 	]
-	# Driving bundle: [Head, Neck1, Neck2, Neck3, Pelvis, unique terret bones] (= fast_count)
-	# followed by unique spine bones (= core_count) and any extra front-line bones.
+	# Driving bundle: [Head, Neck1, Neck2, Neck3, unique terret + spine bones] (= core_count)
+	# followed by any extra front-line bones so every needed bone is queried at most once per step.
 	var drive_bones := PackedInt32Array()
 	var drive_map := {}
 	var add_bone := func(bid: int) -> int:
@@ -688,7 +612,6 @@ func _bake_reins_bundle(lines: Array, harness: Dictionary, skin: Skin) -> Dictio
 	add_bone.call(_neck1_id)
 	add_bone.call(_neck2_id)
 	add_bone.call(_neck3_id)
-	add_bone.call(_croup)
 	var tl_b := PackedInt32Array(); var tl_p := PackedVector3Array(); var tl_w := PackedFloat32Array()
 	for entry in (harness.terret_center_fast[0] as Array):
 		tl_b.append(add_bone.call(int(entry[0])))
@@ -699,7 +622,6 @@ func _bake_reins_bundle(lines: Array, harness: Dictionary, skin: Skin) -> Dictio
 		tr_b.append(add_bone.call(int(entry[0])))
 		tr_p.append(entry[1] as Vector3)
 		tr_w.append(float(entry[2]))
-	var fast_count := drive_bones.size()
 	var spine_rows: Array = harness.spine
 	var sn := spine_rows.size()
 	var offsets := PackedInt32Array()
@@ -720,12 +642,12 @@ func _bake_reins_bundle(lines: Array, harness: Dictionary, skin: Skin) -> Dictio
 	offsets[sn] = b_idx.size()
 	var core_count := drive_bones.size()
 	var drive_sides := [
-		_bake_line_table(lines[0], skin, drive_bones, drive_map, 0.0015, 0.001),
-		_bake_line_table(lines[1], skin, drive_bones, drive_map, 0.0015, 0.001),
+		_bake_line_table(lines[0], skin, drive_bones, drive_map, 0.0, 0.001),
+		_bake_line_table(lines[1], skin, drive_bones, drive_map, 0.0, 0.001),
 	]
 	return {
 		"ride_bones": ride_bones, "ride_sides": ride_sides,
-		"drive_bones": drive_bones, "fast_count": fast_count, "core_count": core_count,
+		"drive_bones": drive_bones, "core_count": core_count,
 		"drive_sides": drive_sides,
 		"tl_b": tl_b, "tl_p": tl_p, "tl_w": tl_w,
 		"tr_b": tr_b, "tr_p": tr_p, "tr_w": tr_w,

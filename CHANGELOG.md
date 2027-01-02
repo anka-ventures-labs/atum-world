@@ -1,5 +1,17 @@
 # Change log
 
+## Faster live reins and camera culling · 2 January 2027
+
+`addons/anka_world/horses/reins.gd` and `horse.gd` rebuilt the posed dorsal spine profile through per-step dictionary allocations, queried shared skeleton bones repeatedly, and re-emitted an `ImmediateMesh` point by point every step even when the rig was behind the camera or far away.
+
+- Deduplicated skeleton reads in `horse.gd` (`fill_head_bits()`, `fill_riding_bones()`, `fill_driving_data()`) and cached rest-space palm offsets in `reins.gd` so each bone is queried once per step; simplified riding model rein polylines (`1.5 mm` chord tolerance) and cached local front/riding skinning for up to 3 steps while the head stays still.
+- Replaced per-step `ImmediateMesh` emission and `Packed*Array` copy-on-write scratch buffers with typed `Array[float]` / `Array[Vector3]` buffers, a persistent `ArrayMesh` updated via `RenderingServer.mesh_surface_update_vertex_region()` with a fragment-derivative flat shader, and bounded exact 4-pass `[1,2,1]/4` smoothing.
+- Added camera culling (`cull_distance = 50.0`, `cull_offscreen = true`, `far_distance = 22.0` half-rate throttle) and a regression check (`test_reins_camera_culling`) in `tests/anka_horses.gd`.
+- Cost on a shared Linux host (Godot 4.7.2, 4 alternating turns × 800 steps): riding reins `118.5–273.6` -> `35.4–43.0 µs/step` (`4.7×`, `21.2%`); pony cart `348.9–420.9` -> `149.7–175.0 µs/step` (`2.4×`, `42.0%`); ox carriage `259.8–293.0` -> `119.7–133.5 µs/step` (`2.2×`, `46.3%`); pair team `771.1–864.2` -> `295.6–308.3 µs/step` (`2.7×`, `37.5%`); pair behind camera `951.9` -> `10.4 µs/step` (`91×`) and beyond `50 m` `1006.4` -> `13.4 µs/step` (`75×`). Driving reins did not reach the `1/3` target without sacrificing exactness on hull-clamping transitions, so the simpler exact solver was kept.
+- Greatest Hausdorff strap distance against the previous rebuild over whole gaits of all five stock animals (1,070 frames, turns, low hands, high board): `4.01 mm` riding (`2.44–4.01 mm`) and `0.02–1.54 mm` driving. Six side-by-side OLD/NEW JPGs (`212.7 KiB`, horse/cart/pair from side and seat, mean abs pixel diff `0.09–0.46 / 255`) are on orphan branch `pictures/small-leftovers`. Checked with `tests/anka_horses.gd` (4,833 checks, 0 failures, 0 skips).
+
+Everything went into Atum World.
+
 ## Fourth round review · 2 January 2027
 
 - Place updates verify a changed engine requirement again. A stale mount in the lock cannot redirect an update or removal into game data.
