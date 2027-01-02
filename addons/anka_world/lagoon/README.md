@@ -21,6 +21,8 @@ Off by default so `still.gdshader` and `strand.gdshader` compile unchanged unles
 ```gdscript
 lakes.reflections = true       # before open(): planar mirror + skyline/lamp open-air fallback, Cox-Munk sun/moon path, daylight-gated caustics, night desaturation
 lakes.detailed_shore = true    # before open(): uneven wet-wash waterline, shining film, optional trodden sand & shell/foam line
+lakes.ripple_octaves = 7       # optional before open(): wave octaves (default 13, clamped 3..13) with amplitude scaled to match slope/glitter
+lakes.sky_rays = 3             # optional before open(): open-air reflection rays when reflections=true (default 5, clamped 1..5)
 lakes.open("res://data/shores.glb.bin", kinds, "res://assets/scans")
 lakes.set_water_layer(Mirror.SELF)
 lakes.bind_rig(rig)

@@ -71,6 +71,24 @@ func _initialize() -> void:
 	Pictures.one([source], make)
 	check(Pictures.tidy() == 1 and Array(DirAccess.get_files_at(Pictures.folder)).filter(func(f): return f.ends_with(".bin")).size() == 1, "old files stay")
 	check(JSON.parse_string(FileAccess.get_file_as_string(Pictures.folder.path_join("packed.json"))).from == {source: FileAccess.get_md5(source)}, "nobody knows what it was made from")
+	# When raw source files are stripped from a Web export, packed.json supplies the recorded MD5 so the packed .bin still loads.
+	var raw_backup := FileAccess.get_file_as_bytes(source)
+	DirAccess.remove_absolute(source)
+	Pictures.packing = false
+	asked[0] = 0
+	var stripped := Pictures.one([source], make)
+	check(stripped != null and asked[0] == 0 and stripped.get_image().get_format() == Image.FORMAT_BPTC_RGBA, "packed.json MD5 fallback did not find packed .bin when raw source was stripped")
+	stripped = null
+	# Switching Pictures.folder must invalidate the cached manifest rather than reusing the previous folder's hashes.
+	var other_folder := work.path_join("pictures_empty")
+	DirAccess.make_dir_recursive_absolute(other_folder)
+	var prev_folder := Pictures.folder
+	Pictures.folder = other_folder
+	check(Pictures._source_md5(source) == "", "stale packed.json manifest survived folder switch")
+	Pictures.folder = prev_folder
+	var restore_f := FileAccess.open(source, FileAccess.WRITE)
+	restore_f.store_buffer(raw_backup)
+	restore_f.close()
 	# A page puts a pack away as soon as all in it is read. Whoever asks again gets what is held, and nobody looks for the file.
 	var packer := PCKPacker.new()
 	packer.pck_start(work.path_join("leaves.pck"))

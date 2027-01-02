@@ -5,8 +5,8 @@
 // cache (which iOS evicts aggressively on >300 MB packs).
 // Active only when window.atumMobile is truthy; desktop keeps packs in memory.
 (() => {
-  if (!window.atumMobile) return
   const opts = window.atumWeb || {}
+  if (!window.atumMobile && !opts.shelf) return
   const ROOM = opts.shelfRoom ?? 80 * 1024 * 1024
   const DB_NAME = opts.shelfDb || 'atum-shelf'
   const TOGETHER = 6, TRIES = 5, PREFETCH_MAX = 1

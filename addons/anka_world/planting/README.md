@@ -23,6 +23,8 @@ Opt-in profile keys on `grove.open(folder, more)`, all `false` by default so exi
 - `"foliage_bunches": true`: far crown clump contrast, night saturation drop and AO (leave `false` on low-cost tiers).
 - `"round_crowns": true`: volumetric depth, bunch-by-bunch transitions across the diagonal, and world-space `LIGHT_VERTEX` lighting on far tree panes (skips bunch math in `IN_SHADOW_PASS` and uses explicit `textureLod`; leave `false` on low-cost tiers).
 - `"temporal_dither": true`: per-frame dither phase and camera-speed calm factor (`grove.set_temporal(turn, Grove.calm_for_speed(speed))`) for temporal upscalers. Adds zero samplers; works in both Forward+ and Compatibility.
+- `"far_shadows": false`: skips creating `SHADOWS_ONLY` duplicates of 320 m far billboard blocks past `shade` (default `true`; cuts shadow draws on WebGL 2).
+- `"min_shadow_height": 0.65`: plants shorter than this height (m) cast no sun shadow, in both `shade > 0` shadow-only nodes and `shade <= 0` mid forms (default `0.0`).
 
 ```gdscript
 var grove := Grove.new()

@@ -181,6 +181,7 @@ func town_errand_loc(work: String) -> void:
 		"save.partial": "Part of the last save was missing",
 		"save.locked": "Last save is unreadable and kept safe",
 		"save.newer": "Save belongs to a newer release",
+		"save.blocked": "Browser storage blocked saving",
 	})
 	_write_json(dir.path_join("ui_vi.json"), {
 		"money": "{amount} xu",
@@ -194,6 +195,7 @@ func town_errand_loc(work: String) -> void:
 		"save.partial": "Một phần bản lưu không đọc được",
 		"save.locked": "Bản lưu bị khoá và được giữ nguyên",
 		"save.newer": "Bản lưu thuộc phiên bản mới hơn",
+		"save.blocked": "Trình duyệt chặn việc lưu trò chơi",
 	})
 	var saving_keys := {
 		"Could not save": "save.failed",
@@ -201,6 +203,7 @@ func town_errand_loc(work: String) -> void:
 		"Part of the last save could not be read": "save.partial",
 		Keep.SHUT: "save.locked",
 		Keep.NEWER: "save.newer",
+		Keep.STORAGE_BLOCKED: "save.blocked",
 	}
 	var loc := Loc.new({
 		"languages": ["en", "vi"],
@@ -249,7 +252,7 @@ func town_errand_loc(work: String) -> void:
 
 	# Every message keep.gd can emit maps through saving() in both languages.
 	var keep_src := FileAccess.get_file_as_string("res://addons/anka_world/interface/keep.gd")
-	var found := RegEx.create_from_string('(?:trouble = |why := |const (?:SHUT|NEWER) := )"([^"]{2,})"').search_all(keep_src)
+	var found := RegEx.create_from_string('(?:trouble = |why := |const (?:SHUT|NEWER|STORAGE_BLOCKED) := )"([^"]{2,})"').search_all(keep_src)
 	check(found.size() == saving_keys.size(), "town loc: matches every Keep trouble string")
 	for lang in ["en", "vi"]:
 		loc.set_language(lang)

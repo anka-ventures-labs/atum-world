@@ -211,6 +211,8 @@ static var _asked := {}
 static var _told := false
 # What somebody holds now, by its name: whoever asks for the same gets the same, and it goes with the last of them.
 static var _held := {}
+static var _manifest := {}
+static var _manifest_folder := ""
 static var _lock := Mutex.new()
 
 
@@ -274,9 +276,27 @@ static func _by(sources: Array, how: String) -> String:
 	return "%s %s" % [how, " ".join(sources)] if sources.all(func(path): return FileAccess.get_modified_time(path) == 0) else ""
 
 
+static func _source_md5(path: String) -> String:
+	var digest := FileAccess.get_md5(path)
+	if not digest.is_empty(): return digest
+	var cur := folder
+	_lock.lock()
+	if _manifest_folder != cur:
+		_manifest = {}
+		_manifest_folder = cur
+		var manifest_path := cur.path_join("packed.json")
+		if FileAccess.file_exists(manifest_path):
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
+			if parsed is Dictionary and parsed.get("from") is Dictionary:
+				_manifest = parsed.from
+	var out := str(_manifest.get(path, ""))
+	_lock.unlock()
+	return out
+
+
 static func _name(sources: Array, how: String) -> String:
 	var said := "%d %s" % [VERSION, how]
-	for path in sources: said += " " + FileAccess.get_md5(path)
+	for path in sources: said += " " + _source_md5(path)
 	return folder.path_join(said.md5_text() + ".bin")
 
 
@@ -328,4 +348,8 @@ static func tidy() -> int:
 	for name in _asked:
 		for path in _asked[name]: from[path] = FileAccess.get_md5(path)
 	if stay: FileAccess.open(folder.path_join("packed.json"), FileAccess.WRITE).store_string(JSON.stringify({"about": "Written by tools/play/pack.gd: what the pictures here were made from", "from": from}, " "))
+	_lock.lock()
+	_manifest = {}
+	_manifest_folder = ""
+	_lock.unlock()
 	return stay

@@ -12,7 +12,7 @@ import { runInNewContext } from 'node:vm'
 import { brotliDecompressSync } from 'node:zlib'
 import { cap, lighten, md5 } from '../tools/play/web/lighten.mjs'
 import { blocks, volumes } from '../tools/play/web/regions.mjs'
-import { pack } from '../tools/play/web/pack.mjs'
+import { pack, patchEngine, serializeSync, syncedFS } from '../tools/play/web/pack.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const web = join(root, 'tools/play/web')
@@ -230,6 +230,36 @@ function readPckEntries(buf) {
   const desk = {}; desk.window = desk
   runInNewContext(source, desk)
   assert.equal(desk.atumShelf, undefined, 'shelf.js must stay off on desktop')
+
+  // Wish 11: desktop can opt in explicitly via window.atumWeb = { shelf: true } without atumMobile.
+  const deskOpt = { atumWeb: { shelf: true }, console: { error() {}, warn() {} } }
+  deskOpt.window = deskOpt
+  runInNewContext(source, deskOpt)
+  assert.ok(deskOpt.atumShelf && typeof deskOpt.atumShelf.book === 'function', 'shelf.js must activate on desktop when atumWeb.shelf is true')
+
+  // Wish 08: serializeSync queues a follow-up IDBFS flush instead of dropping concurrent syncs, and exposes window.atumSyncFS.
+  const rawEngine = 'const GodotFS={_syncing:false,copy_to_fs:(path,buffer)=>{FS.writeFile(path,new Uint8Array(buffer))},sync:function(){if(GodotFS._syncing){GodotRuntime.error("Already syncing!");return Promise.resolve()}GodotFS._syncing=true;return new Promise(function(resolve,reject){FS.syncfs(false,function(error){if(error){GodotRuntime.error(`Failed to save IDB file system: ${error.message}`)}GodotFS._syncing=false;resolve(error)})})}};const Module={};Module["copyToFS"]=GodotFS.copy_to_fs;return {GodotFS,Module};'
+  assert.ok(!syncedFS(rawEngine))
+  const patchedEngine = patchEngine(rawEngine)
+  assert.ok(syncedFS(patchedEngine))
+  assert.equal(patchEngine(patchedEngine), patchedEngine, 'serializeSync must be idempotent')
+  assert.throws(() => serializeSync('no match'), /GodotFS\.sync/)
+  const pendingCallbacks = []
+  const errorsSync = []
+  const fakeWin = {}
+  const runtime = { error: (m) => errorsSync.push(m) }
+  const fakeFS = { syncfs(populate, cb) { assert.equal(populate, false); pendingCallbacks.push(cb) } }
+  const { GodotFS } = new Function('FS', 'GodotRuntime', 'window', patchedEngine)(fakeFS, runtime, fakeWin)
+  assert.equal(typeof fakeWin.atumSyncFS, 'function', 'window.atumSyncFS must be exposed')
+  const p1 = fakeWin.atumSyncFS()
+  const p2 = GodotFS.sync()
+  assert.equal(pendingCallbacks.length, 1, 'second concurrent sync waits for first')
+  assert.equal(errorsSync.length, 0, 'no Already syncing! error on concurrent call')
+  pendingCallbacks.shift()(null)
+  assert.equal(pendingCallbacks.length, 1, 'queued follow-up sync runs immediately after first completes')
+  pendingCallbacks.shift()(null)
+  await Promise.all([p1, p2])
+  assert.equal(pendingCallbacks.length, 0)
 
   const MB = 1024 * 1024
   let asked = 0, gone = false, flaky = 1, fetched = [], openedUrls = []

@@ -221,6 +221,30 @@ func _check_part_b(place_dir: String, label: String) -> void:
 	lakes.set_water_layer(Mirror.SELF)
 	lakes.bind_rig(rig)
 
+	# Wish 07: Lagoon ripple_octaves & sky_rays browser budgets.
+	var lakes_lite := Lagoon.new()
+	root.add_child(lakes_lite)
+	lakes_lite.reflections = true
+	lakes_lite.ripple_octaves = 7
+	lakes_lite.sky_rays = 3
+	check(lakes_lite.open(place_dir.path_join("shores.glb.bin"), meta.water, "res://assets/finish/common"), "%s: lite lagoon open failed" % label)
+	var lite_code: String = (lakes_lite.materials["lake"] as ShaderMaterial).shader.code
+	check(lite_code.contains("#define ANKA_WATER_RIPPLES 7") and lite_code.contains("#define ANKA_WATER_RAYS 3"), "%s: lagoon budget defines missing" % label)
+	lakes_lite.free()
+	var lakes_noref := Lagoon.new()
+	root.add_child(lakes_noref)
+	lakes_noref.reflections = false
+	lakes_noref.sky_rays = 2
+	check(lakes_noref.open(place_dir.path_join("shores.glb.bin"), meta.water, "res://assets/finish/common"), "%s: noref lagoon open failed" % label)
+	check(not (lakes_noref.materials["lake"] as ShaderMaterial).shader.code.contains("ANKA_WATER_RAYS"), "%s: sky_rays must not emit define when reflections is false" % label)
+	lakes_noref.free()
+
+	# Wish 09: anka_bills() stays unrolled (no `for` loop that breaks Chrome ANGLE/NVIDIA depth prepass).
+	var front_inc := FileAccess.get_file_as_string("res://addons/anka_world/fronts/front.gdshaderinc")
+	var bills_at := front_inc.find("void anka_bills(")
+	var bills_body := front_inc.substr(bills_at, 320) if bills_at >= 0 else ""
+	check(bills_at >= 0 and not bills_body.contains("for (") and bills_body.contains("anka_bill("), "%s: anka_bills() must stay unrolled without a for loop" % label)
+
 	# Skyline ring + lamp rings
 	var skyline := Skyline.new()
 	skyline.open(place_dir.path_join("town/buildings.json"))

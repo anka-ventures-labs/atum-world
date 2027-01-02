@@ -30,6 +30,10 @@ const DEFAULTS := {
 	"mid_shadows": true,
 	# Metres to which plants throw the shade of their simple form, and past that of the panes. 0: as far as that form is drawn.
 	"shade": 0.0,
+	# Whether far billboard panes throw sun shadows past `shade`.
+	"far_shadows": true,
+	# Shortest plant height (m) that throws a sun shadow.
+	"min_shadow_height": 0.0,
 	# Whether far plants stand in the fog of the scene's Environment. Else in lighting/air.gdshaderinc, for which their materials have to be bound.
 	"scene_fog": false,
 	# Opt-in evening/detail foliage settings (all false by default so existing shaders compile unchanged):
@@ -225,7 +229,8 @@ func _open_kind(kind: String) -> Dictionary:
 			var mesh: ArrayMesh = (scene.find_child(["near", "mid"][i]) as MeshInstance3D).mesh
 			if i == 0: made.trunks.append(Foot.upright_as(mesh, "wood") if variant.height >= TREE else {})
 			for s in mesh.get_surface_count(): mesh.surface_set_material(s, looks[i][mesh.surface_get_material(s).resource_name])
-			made.forms.append(_many(mesh, GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i == 1 and profile.mid_shadows and profile.shade <= 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+			var tall_enough := float(variant.height) >= float(profile.min_shadow_height)
+			made.forms.append(_many(mesh, GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i == 1 and profile.mid_shadows and profile.shade <= 0.0 and tall_enough else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
 			if i == 0: continue
 			# Near plants throw the shade of the simpler form: nobody can tell, and it is a tenth of the triangles in each of four shadow maps.
 			var shade: ArrayMesh = mesh.duplicate()
@@ -234,7 +239,9 @@ func _open_kind(kind: String) -> Dictionary:
 				look.set_shader_parameter("span", Vector2(0.0, _shade()))
 				_materials.append(look)
 				shade.surface_set_material(s, look)
-			made.shades.append(_many(shade, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY))
+			var sh_node := _many(shade, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+			if not tall_enough: sh_node.layers = 0
+			made.shades.append(sh_node)
 		scene.free()
 	_kinds[kind] = made
 	return made
@@ -290,7 +297,7 @@ func finish() -> void:
 	look.set_shader_parameter("cells", Vector2(book.far.across * 3, book.far.down))
 	# Where leaves stop throwing shade the panes begin, or a ring of trees would stand without any.
 	var throws: ShaderMaterial
-	if profile.shade > 0.0:
+	if profile.shade > 0.0 and bool(profile.far_shadows):
 		throws = _material(_shader("far.gdshader"), profile.shade, 1e7)
 		for key in ["map", "faces", "cells"]: throws.set_shader_parameter(key, look.get_shader_parameter(key))
 	for block in _far_rows:

@@ -18,6 +18,121 @@ const MARK := "ATUMKEEP"
 const WHEN := "keep saved at"
 const SHUT := "The last save cannot be opened. It is left as it is, and nothing is saved over it"
 const NEWER := "This save belongs to a newer version of the game"
+const STORAGE_BLOCKED := "This browser blocked saving"
+const _WEB_PREFIX := "atum-keep:"
+
+const _WEB_HELPER_JS := """(() => {
+if (window.__atumKeep) return;
+const st = { requested: 0, completed: 0, syncing: false, dirty: false, lastError: '', lastDoneMs: 0, idbOk: true };
+let forceCb = null, errCb = null, hooked = false;
+function hookIDB() {
+  if (hooked || typeof IDBDatabase === 'undefined') return;
+  hooked = true;
+  const origTx = IDBDatabase.prototype.transaction;
+  IDBDatabase.prototype.transaction = function(names, mode, ...rest) {
+    const list = Array.isArray(names) ? names : [names];
+    const isIdbfsWrite = mode === 'readwrite' && list.includes('FILE_DATA');
+    let tx;
+    try {
+      tx = origTx.call(this, names, mode, ...rest);
+    } catch (e) {
+      if (isIdbfsWrite) {
+        st.syncing = false;
+        const msg = String(e?.name || e?.message || 'IDBTransactionFailed');
+        st.lastError = msg;
+        st.idbOk = false;
+        if (errCb) { try { errCb(msg); } catch {} }
+      }
+      throw e;
+    }
+    try {
+      if (isIdbfsWrite) {
+        const gen = st.requested;
+        st.syncing = true;
+        tx.addEventListener('complete', () => {
+          st.syncing = false;
+          st.completed = Math.max(st.completed, gen);
+          st.lastError = '';
+          st.lastDoneMs = Date.now();
+          st.idbOk = true;
+          if (errCb) { try { errCb(''); } catch {} }
+          if (st.requested > st.completed || st.dirty) { st.dirty = false; followUp(); }
+        });
+        const onFail = () => {
+          st.syncing = false;
+          const msg = String(tx.error?.name || tx.error?.message || 'IDBTransactionFailed');
+          st.lastError = msg;
+          if (msg === 'QuotaExceededError' || msg === 'SecurityError' || msg === 'InvalidStateError') st.idbOk = false;
+          if (errCb) { try { errCb(msg); } catch {} }
+        };
+        tx.addEventListener('abort', onFail);
+        tx.addEventListener('error', onFail);
+      }
+    } catch {}
+    return tx;
+  };
+}
+function runAtum() {
+  st.syncing = true;
+  const gen = st.requested;
+  Promise.resolve(window.atumSyncFS()).then((err) => {
+    st.syncing = false;
+    if (err) {
+      const msg = String(err?.name || err?.message || err);
+      st.lastError = msg;
+      if (msg.includes('Quota') || msg.includes('Security')) st.idbOk = false;
+      if (errCb) { try { errCb(msg); } catch {} }
+    } else {
+      st.completed = Math.max(st.completed, gen);
+      st.lastError = '';
+      st.lastDoneMs = Date.now();
+      st.idbOk = true;
+      if (errCb) { try { errCb(''); } catch {} }
+      if (st.requested > st.completed || st.dirty) { st.dirty = false; runAtum(); }
+    }
+  });
+}
+function followUp() {
+  if (typeof window.atumSyncFS === 'function') runAtum();
+  else if (forceCb) setTimeout(() => { try { forceCb(); } catch {} }, 0);
+}
+function triggerSync() {
+  st.requested++;
+  if (typeof window.atumSyncFS === 'function') {
+    if (st.syncing) { st.dirty = true; return 'queued'; }
+    runAtum();
+    return 'started';
+  }
+  if (st.syncing) { st.dirty = true; return 'queued'; }
+  if (forceCb) { try { forceCb(); } catch {} }
+  return 'requested';
+}
+hookIDB();
+try { navigator.storage?.persist?.().catch(() => {}); } catch {}
+window.__atumKeep = {
+  setCallbacks(f, e) { forceCb = f; errCb = e; },
+  readItem(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  writeItem(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
+  removeItem(k) { try { localStorage.removeItem(k); return true; } catch { return false; } },
+  saveAndSync(k, v, persistent) {
+    let lsOk = false;
+    try { localStorage.setItem(k, v); lsOk = true; } catch {
+      try { localStorage.removeItem(k); } catch {}
+    }
+    const idbOk = Boolean(persistent) && st.idbOk && !st.lastError;
+    if (idbOk) triggerSync();
+    return lsOk ? 1 : (idbOk ? 2 : 0);
+  },
+  requestSync() { return triggerSync(); },
+  statusJson() {
+    return JSON.stringify({
+      requested: st.requested, completed: st.completed, syncing: st.syncing,
+      dirty: st.dirty, synced: st.requested <= st.completed && !st.syncing && !st.dirty,
+      lastError: st.lastError, lastDoneMs: st.lastDoneMs, idbOk: st.idbOk,
+    });
+  },
+};
+})()"""
 
 var every := 12.0
 ## Reads a file from before the game used this: takes its path and gives a Dictionary, or null if it is no such file. What it gives counts as version 0.
@@ -34,6 +149,14 @@ var _upgrade: Callable
 var _since := 0.0
 # Slots with something in them that this game has not got to see, and why.
 var _shut := {}
+var _reconciled := {}
+var _warned_blocked := false
+# Optional browser-store override for headless tests; on Web, defaults to window.__atumKeep.
+var _web_store: Variant = null
+static var _web_helper: JavaScriptObject = null
+static var _web_force_cb: Variant = null
+static var _web_err_cb: Variant = null
+static var _web_idb_error := ""
 static var _last := 0.0
 
 
@@ -41,6 +164,7 @@ func _init(path: String, version := 1, upgrade := Callable()) -> void:
 	_path = path
 	_version = version
 	_upgrade = upgrade
+	if OS.has_feature("web"): _bridge()
 
 
 ## Registers a numbered migration step bringing a save into `to_version`.
@@ -84,6 +208,7 @@ func file(slot: String) -> String: return "%s.%s" % [_path, slot]
 
 
 func write(slot: String, data: Dictionary) -> bool:
+	_reconcile(slot)
 	trouble = ""
 	var path := file(slot)
 	# Nothing is put in the place of what this game could not read, not even once it could: whoever plays began without it. Read it first.
@@ -109,7 +234,38 @@ func write(slot: String, data: Dictionary) -> bool:
 	if not fine or _look(path + ".tmp").get("data") == null: return _fail()
 	# A damaged one is no reserve, but somebody may still get something out of it.
 	if FileAccess.file_exists(path) and DirAccess.rename_absolute(path, path + (".old" if _look(path).get("data") != null else ".damaged")) != OK: return _fail()
-	return DirAccess.rename_absolute(path + ".tmp", path) == OK or _fail()
+	if DirAccess.rename_absolute(path + ".tmp", path) != OK: return _fail()
+	return _mirror_web(path, "b64:" + Marshalls.raw_to_base64(FileAccess.get_file_as_bytes(path)))
+
+
+## Deletes a slot and its .old backup. On Web, records a tombstone in localStorage and flushes IDBFS so a reload cannot resurrect it.
+func erase(slot: String) -> bool:
+	_reconcile(slot)
+	trouble = ""
+	if _shut.has(slot): return _fail(_shut[slot])
+	var path := file(slot)
+	for name in [path, path + ".old"]:
+		var there := _look(name)
+		if there.get("locked", false): return _bar(slot, SHUT)
+		if there.get("version", 0) > _version: return _bar(slot, NEWER)
+	for name in [path, path + ".old", path + ".tmp"]:
+		if FileAccess.file_exists(name) and DirAccess.remove_absolute(name) != OK:
+			return _fail()
+	if _store() == null and not OS.has_feature("web"): return true
+	_last = maxf(Time.get_unix_time_from_system(), _last + 1e-5)
+	return _mirror_web(path, "del:%.6f" % _last)
+
+
+## Browser persistence status ({supported, persistent, synced, syncing, requested, completed, lastError, ...}).
+func sync_status() -> Dictionary:
+	var h: Variant = _store()
+	if h == null:
+		return {"supported": false, "persistent": OS.is_userfs_persistent() if OS.has_feature("web") else false}
+	var parsed = JSON.parse_string(str(h.statusJson()))
+	var out: Dictionary = parsed if parsed is Dictionary else {}
+	out["supported"] = true
+	out["persistent"] = OS.is_userfs_persistent() if OS.has_feature("web") else true
+	return out
 
 
 ## The game cannot use what it has read, such as a place that is not there today. Nothing is saved over it until somebody reads it again.
@@ -129,6 +285,7 @@ func _fail(why := "Could not save") -> bool:
 ## What was saved, or {}. `like` is what the game would save now: whatever the file lacks, or has as something else, is taken from there, so that a game which
 ## has learned to keep more still reads its old saves. What the file has besides is kept.
 func read(slot: String, like := {}) -> Dictionary:
+	_reconcile(slot)
 	trouble = ""
 	_shut.erase(slot)
 	var path := file(slot)
@@ -182,6 +339,7 @@ static func _same_kind(a, b) -> bool:
 ## All that can be read in these slots, [{"slot", "data", "file", "when"}, ...], the newest first, whether it is a slot's last one or the one before. For a game that finds out only when it tries
 ## whether a place is still there, and goes on with the first that will do. A failed migration of the current save bars overwriting it, just as in read().
 func all(slots: Array) -> Array:
+	for slot in slots: _reconcile(str(slot))
 	var out := []
 	for slot in slots:
 		var read_current := false
@@ -213,6 +371,7 @@ func aside(save: Dictionary) -> bool:
 
 
 func has(slot: String) -> bool:
+	_reconcile(slot)
 	return FileAccess.file_exists(file(slot)) or FileAccess.file_exists(file(slot) + ".old")
 
 
@@ -221,7 +380,13 @@ func tick(dt: float, make: Callable, slot := "auto") -> bool:
 	_since += dt
 	if _since < every: return true
 	_since = 0.0
-	return write(slot, make.call())
+	var ok := write(slot, make.call())
+	if not ok and trouble == STORAGE_BLOCKED:
+		if _warned_blocked:
+			trouble = ""
+			return true
+		_warned_blocked = true
+	return ok
 
 
 static func _sum(body: PackedByteArray) -> PackedByteArray:
@@ -298,3 +463,145 @@ func _look(path: String) -> Dictionary:
 		data.erase(WHEN)
 		out.data = data
 	return out
+
+
+static func _bridge() -> JavaScriptObject:
+	if not OS.has_feature("web"): return null
+	if _web_helper != null: return _web_helper
+	JavaScriptBridge.eval(_WEB_HELPER_JS, true)
+	_web_helper = JavaScriptBridge.get_interface("__atumKeep")
+	if _web_helper:
+		_web_force_cb = JavaScriptBridge.create_callback(func(_args): JavaScriptBridge.force_fs_sync())
+		_web_err_cb = JavaScriptBridge.create_callback(func(args): _web_idb_error = str(args[0]) if args.size() > 0 else "IDBError")
+		_web_helper.setCallbacks(_web_force_cb, _web_err_cb)
+	return _web_helper
+
+
+func _store() -> Variant:
+	if _web_store != null: return _web_store
+	return _bridge() if OS.has_feature("web") else null
+
+
+static func _web_key(path: String) -> String:
+	return _WEB_PREFIX + path
+
+
+func _request_sync() -> void:
+	var h: Variant = _store()
+	if h != null:
+		if not OS.has_feature("web") or OS.is_userfs_persistent(): h.requestSync()
+	elif OS.has_feature("web") and OS.is_userfs_persistent():
+		JavaScriptBridge.force_fs_sync()
+
+
+func _mirror_web(path: String, value: String) -> bool:
+	var h: Variant = _store()
+	if h == null and not OS.has_feature("web"): return true
+	var persistent := (OS.is_userfs_persistent() if OS.has_feature("web") else true) and _web_idb_error.is_empty()
+	var saved := 0
+	if h != null and not value.is_empty():
+		saved = int(h.saveAndSync(_web_key(path), value, persistent))
+	elif persistent and OS.has_feature("web"):
+		JavaScriptBridge.force_fs_sync()
+		saved = 2
+	if saved > 0:
+		_warned_blocked = false
+		return true
+	return _fail(STORAGE_BLOCKED)
+
+
+func _reconcile(slot: String) -> void:
+	if _reconciled.has(slot): return
+	var h: Variant = _store()
+	if h == null: return
+	_reconciled[slot] = true
+	var path := file(slot)
+	var raw := str(h.readItem(_web_key(path)))
+	if raw.is_empty(): return
+	if raw.begins_with("del:"):
+		_reconcile_delete(path, raw.substr(4), h)
+	elif raw.begins_with("b64:"):
+		_reconcile_bytes(path, raw.substr(4))
+
+
+func _reconcile_delete(path: String, when_str: String, h: Variant) -> void:
+	if not when_str.is_valid_float(): return
+	var del_when := float(when_str)
+	if not is_finite(del_when) or del_when <= 0.0: return
+	_last = maxf(_last, del_when)
+	var primary := _look(path)
+	var backup := _look(path + ".old")
+	if primary.get("locked", false) or backup.get("locked", false): return
+	if primary.get("version", 0) > _version or backup.get("version", 0) > _version: return
+	if primary.get("data") != null and float(primary.get("when", -INF)) > del_when:
+		h.removeItem(_web_key(path))
+		return
+	var removed := false
+	for name in [path, path + ".old"]:
+		if FileAccess.file_exists(name):
+			var info := primary if name == path else backup
+			if info.get("data") == null or float(info.get("when", -INF)) <= del_when:
+				if DirAccess.remove_absolute(name) == OK: removed = true
+	if removed: _request_sync()
+
+
+func _reconcile_bytes(path: String, b64: String) -> void:
+	var bytes := Marshalls.base64_to_raw(b64)
+	var ls_info := _inspect_bytes(bytes)
+	if ls_info.is_empty(): return
+	var file_info := _look(path)
+	if file_info.get("locked", false): return
+	if file_info.get("version", 0) > _version: return
+	var ls_ver: int = int(ls_info.version)
+	if ls_ver > _version:
+		_install_bytes(path, bytes, file_info, ls_ver)
+		return
+	var ls_when: float = float(ls_info.when)
+	_last = maxf(_last, ls_when)
+	if file_info.get("data") != null and float(file_info.get("when", -INF)) >= ls_when:
+		return
+	_install_bytes(path, bytes, file_info, ls_ver)
+
+
+func _install_bytes(path: String, bytes: PackedByteArray, file_info: Dictionary, expect_ver: int) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var tmp := path + ".tmp"
+	var out := FileAccess.open(tmp, FileAccess.WRITE)
+	if not out: return
+	out.store_buffer(bytes)
+	out.flush()
+	var fine := out.get_error() == OK
+	out.close()
+	if not fine:
+		DirAccess.remove_absolute(tmp)
+		return
+	var check := _look(tmp)
+	var valid := (int(check.get("version", 0)) == expect_ver) if expect_ver > _version else (check.get("data") != null)
+	if not valid:
+		DirAccess.remove_absolute(tmp)
+		return
+	if FileAccess.file_exists(path):
+		var dest := path + (".old" if file_info.get("data") != null else ".damaged")
+		if DirAccess.rename_absolute(path, dest) != OK:
+			DirAccess.remove_absolute(tmp)
+			return
+	if DirAccess.rename_absolute(tmp, path) == OK:
+		_request_sync()
+	else:
+		DirAccess.remove_absolute(tmp)
+
+
+# Verify raw ATUMKEEP bytes in memory with the same magic, version, SHA-256 and WHEN checks as _look().
+func _inspect_bytes(bytes: PackedByteArray) -> Dictionary:
+	if bytes.size() < MARK.length() + 36: return {}
+	if bytes.slice(0, MARK.length()).get_string_from_ascii() != MARK: return {}
+	var ver: int = bytes.decode_u32(MARK.length())
+	var sum := bytes.slice(MARK.length() + 4, MARK.length() + 36)
+	var body := bytes.slice(MARK.length() + 36)
+	if sum != _sum(body): return {}
+	if ver > _version: return {"version": ver, "data": null, "when": INF}
+	var data = bytes_to_var(body)
+	if not data is Dictionary: return {}
+	var when: Variant = data.get(WHEN)
+	if not (when is float and is_finite(when)): return {}
+	return {"version": ver, "data": data, "when": when}
