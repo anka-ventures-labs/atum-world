@@ -127,6 +127,16 @@ var _tails := PackedInt32Array()
 var _harnessed := false
 var _harness_pair := false
 var _own_reins_on := true
+var _parts := {}
+var _reins_bundle := {}
+var _pose_rev := 0
+var _head_id := -1
+var _neck1_id := -1
+var _neck2_id := -1
+var _neck3_id := -1
+var _bit_local_l := Vector3.ZERO
+var _bit_local_r := Vector3.ZERO
+var _bone_xf_cache: Array[Transform3D] = []
 
 
 ## One leg: what it is made of, in the plane it walks in (x ahead, y up), and where it is.
@@ -276,24 +286,479 @@ func own_reins(on: bool) -> void:
 	_refresh_tack()
 ## Where the rein of this side lies along the neck now, from the bit to the hand. Empty without a bridle.
 func rein_line(side: Variant) -> PackedVector3Array:
+	var lf: Dictionary = _tack_parts().lines_fast[_side_idx(side)]
+	var n: int = lf.n
 	var out := PackedVector3Array()
-	var skin: Skin = _meshes.tack.skin
-	for row: Dictionary in _tack_parts().lines[0 if _sided([1.0, 0.0, 0.0], side).x < 0.0 else 1]:
-		var at := Vector3.ZERO
-		for k in row.bones.size():
-			var bind: int = row.bones[k]
-			var bone := skin.get_bind_bone(bind)
-			if bone < 0: bone = _bones.find_bone(skin.get_bind_name(bind))
-			at += _bones.get_bone_global_pose(bone) * skin.get_bind_pose(bind) * (row.at as Vector3) * float(row.weights[k])
-		out.append(_bones.global_transform * at)
+	if n == 0: return out
+	out.resize(n)
+	var u_bones: PackedInt32Array = lf.bones
+	var nb := u_bones.size()
+	if _bone_xf_cache.size() < nb: _bone_xf_cache.resize(nb)
+	var bxf := _bones.global_transform
+	for k in nb:
+		_bone_xf_cache[k] = _bones.get_bone_global_pose(u_bones[k])
+	var b0: PackedInt32Array = lf.b0
+	var b1: PackedInt32Array = lf.b1
+	var p0: PackedVector3Array = lf.p0
+	var p1: PackedVector3Array = lf.p1
+	var w0: PackedFloat32Array = lf.w0
+	var w1: PackedFloat32Array = lf.w1
+	var has_extra: bool = lf.has_extra
+	var extra: Dictionary = lf.extra
+	for i in n:
+		var bi1 := b1[i]
+		var pt: Vector3
+		if bi1 < 0:
+			pt = _bone_xf_cache[b0[i]] * p0[i]
+		else:
+			pt = _bone_xf_cache[b0[i]] * p0[i] * w0[i] + _bone_xf_cache[bi1] * p1[i] * w1[i]
+			if has_extra and extra.has(i):
+				for row in extra[i]:
+					pt += _bone_xf_cache[int(row[0])] * (row[1] as Vector3) * float(row[2])
+		out[i] = bxf * pt
 	return out
+
+
+## Reads only the Head bone pose (1 skeleton query) and returns its horse-local Transform3D
+## while filling `bits_out` (world [0,1] and horse-local [2,3]).
+func fill_head_bits(h_xf: Transform3D, bits_out: Array) -> Transform3D:
+	var head_l := _bones.get_bone_global_pose(_head_id)
+	var bl_loc := head_l * _bit_local_l
+	var br_loc := head_l * _bit_local_r
+	bits_out[0] = h_xf * bl_loc
+	bits_out[1] = h_xf * br_loc
+	bits_out[2] = bl_loc
+	bits_out[3] = br_loc
+	return head_l
+
+
+## Fills horse-local riding bone poses into typed `bones_out` and returns baked `[left_tab, right_tab]`.
+func fill_riding_bones(bones_out: Array[Transform3D]) -> Array:
+	if _reins_bundle.is_empty(): _reins_bundle = _tack_parts().reins_bundle
+	var u_bones: PackedInt32Array = _reins_bundle.ride_bones
+	var nb := u_bones.size()
+	if bones_out.size() < nb: bones_out.resize(nb)
+	for k in nb:
+		bones_out[k] = _bones.get_bone_global_pose(u_bones[k])
+	return _reins_bundle.ride_sides
+
+
+## Reads driving bones once (Head, Pelvis, Neck1..3, terrets, plus dorsal spine when `need_spine`
+## and front-line bones when refreshed) and fills anchors, neck spheres, front lines, and dorsal
+## spine profile into `hc` with zero per-frame allocations.
+func fill_driving_data(h_xf: Transform3D, hc: Object, need_spine := true) -> void:
+	if _reins_bundle.is_empty(): _reins_bundle = _tack_parts().reins_bundle
+	var rb := _reins_bundle
+	var u_bones: PackedInt32Array = rb.drive_bones
+	var lb: Array[Transform3D] = hc.w_bones
+	if lb.size() < u_bones.size(): lb.resize(u_bones.size())
+	var head_l := _bones.get_bone_global_pose(_head_id)
+	lb[0] = head_l
+	var dn_l: int = rb.dn_l
+	var need_front: bool = dn_l > 0 and (
+		int(hc.front_age) >= 3
+		or (hc.front_loc_l as Array[Vector3]).size() != dn_l
+		or (hc.front_head_pos as Vector3).distance_squared_to(head_l.origin) > 9e-6
+		or (hc.front_head_z as Vector3).dot(head_l.basis.z) < 0.9994
+	)
+	var fc: int = rb.fast_count
+	var cc: int = rb.core_count
+	var total_b := u_bones.size()
+	if need_spine:
+		var nb := total_b if need_front else cc
+		for k in range(1, nb):
+			lb[k] = _bones.get_bone_global_pose(u_bones[k])
+	else:
+		for k in range(1, fc):
+			lb[k] = _bones.get_bone_global_pose(u_bones[k])
+		if need_front:
+			for k in range(cc, total_b):
+				lb[k] = _bones.get_bone_global_pose(u_bones[k])
+	var bl_loc := head_l * _bit_local_l
+	var br_loc := head_l * _bit_local_r
+	var anchors: Array = hc.anchors
+	anchors[0] = h_xf * bl_loc
+	anchors[1] = h_xf * br_loc
+	anchors[4] = bl_loc
+	anchors[5] = br_loc
+	var tlb: PackedInt32Array = rb.tl_b
+	var tlp: PackedVector3Array = rb.tl_p
+	var tlw: PackedFloat32Array = rb.tl_w
+	var tl := Vector3.ZERO
+	for k in tlb.size():
+		tl += lb[tlb[k]] * tlp[k] * tlw[k]
+	var trb: PackedInt32Array = rb.tr_b
+	var trp: PackedVector3Array = rb.tr_p
+	var trw: PackedFloat32Array = rb.tr_w
+	var tr := Vector3.ZERO
+	for k in trb.size():
+		tr += lb[trb[k]] * trp[k] * trw[k]
+	anchors[2] = h_xf * tl
+	anchors[3] = h_xf * tr
+	anchors[6] = tl
+	anchors[7] = tr
+	var cp := lb[4].origin
+	hc.croup_y = h_xf.origin.y + h_xf.basis.x.y * cp.x + h_xf.basis.y.y * cp.y + h_xf.basis.z.y * cp.z
+	var neck: Array[Vector3] = hc.neck
+	if neck.size() != 3: neck.resize(3)
+	neck[0] = lb[1].origin
+	neck[1] = lb[2].origin
+	neck[2] = lb[3].origin
+	hc.drive_sides = rb.drive_sides
+	hc.front_n = dn_l
+	if need_front:
+		for si in 2:
+			var lf: Dictionary = rb.drive_sides[si]
+			var n: int = lf.n
+			var out: Array[Vector3] = hc.front_loc_l if si == 0 else hc.front_loc_r
+			if out.size() != n: out.resize(n)
+			var b0: PackedInt32Array = lf.b0
+			var b1: PackedInt32Array = lf.b1
+			var p0: PackedVector3Array = lf.p0
+			var p1: PackedVector3Array = lf.p1
+			var w0: PackedFloat32Array = lf.w0
+			var w1: PackedFloat32Array = lf.w1
+			for i in n:
+				var bi1 := b1[i]
+				out[i] = lb[b0[i]] * p0[i] if bi1 < 0 else (lb[b0[i]] * p0[i] * w0[i] + lb[bi1] * p1[i] * w1[i])
+		hc.front_head_pos = head_l.origin
+		hc.front_head_z = head_l.basis.z
+		hc.front_age = 1
+	else:
+		hc.front_age = int(hc.front_age) + 1
+	if not need_spine:
+		hc.last_pose_rev = _pose_rev
+		return
+	# Exact dorsal spine profile (zero COW via typed Array[float] storage on HorseClear).
+	var sf: Dictionary = rb.spine
+	var sn: int = sf.n
+	var px: Array[float] = hc.prof_x
+	var pz: Array[float] = hc.prof_z
+	var py: Array[float] = hc.prof_y
+	var phw: Array[float] = hc.prof_hw
+	var inv_sp: Array[float] = hc.prof_inv_span
+	var dpx: Array[float] = hc.prof_dpx
+	var dpy: Array[float] = hc.prof_dpy
+	var dhw: Array[float] = hc.prof_dhw
+	if px.size() != sn:
+		px.resize(sn); pz.resize(sn); py.resize(sn); phw.resize(sn)
+		var sm := maxi(sn - 1, 1)
+		inv_sp.resize(sm); dpx.resize(sm); dpy.resize(sm); dhw.resize(sm)
+		var hws_src: PackedFloat32Array = sf.hws
+		for i in sn: phw[i] = hws_src[i]
+		for i in sn - 1: dhw[i] = phw[i + 1] - phw[i]
+	var oy := h_xf.origin.y
+	var bxy := h_xf.basis.x.y
+	var byy := h_xf.basis.y.y
+	var bzy := h_xf.basis.z.y
+	var flat_rot := absf(bxy) < 1e-4 and absf(bzy) < 1e-4
+	var offsets: PackedInt32Array = sf.offsets
+	var b_idx: PackedInt32Array = sf.b_idx
+	var pts: PackedVector3Array = sf.pts
+	var ws: PackedFloat32Array = sf.ws
+	var mn := INF
+	var mx := -INF
+	for i in sn:
+		var a := offsets[i]
+		var z := offsets[i + 1]
+		var loc := Vector3.ZERO
+		for k in range(a, z):
+			loc += lb[b_idx[k]] * pts[k] * ws[k]
+		px[i] = loc.x
+		pz[i] = loc.z
+		py[i] = (oy + loc.y) if flat_rot else (oy + bxy * loc.x + byy * loc.y + bzy * loc.z)
+		var pad := phw[i] + 0.055
+		mn = minf(mn, loc.x - pad)
+		mx = maxf(mx, loc.x + pad)
+	for i in sn - 1:
+		inv_sp[i] = 1.0 / maxf(pz[i + 1] - pz[i], 1e-4)
+		dpx[i] = px[i + 1] - px[i]
+		dpy[i] = py[i + 1] - py[i]
+	hc.prof_n = sn
+	hc.prof_min_x = mn
+	hc.prof_max_x = mx
+	hc.last_pose_rev = _pose_rev
+
+
+## Completes the dorsal spine profile after a `fill_driving_data(..., false)` call if a fast back-span
+## reuse check falls back to a full solve.
+func fill_driving_spine(h_xf: Transform3D, hc: Object) -> void:
+	var rb := _reins_bundle
+	var u_bones: PackedInt32Array = rb.drive_bones
+	var lb: Array[Transform3D] = hc.w_bones
+	var fc: int = rb.fast_count
+	var cc: int = rb.core_count
+	for k in range(fc, cc):
+		lb[k] = _bones.get_bone_global_pose(u_bones[k])
+	var sf: Dictionary = rb.spine
+	var sn: int = sf.n
+	var px: Array[float] = hc.prof_x
+	var pz: Array[float] = hc.prof_z
+	var py: Array[float] = hc.prof_y
+	var phw: Array[float] = hc.prof_hw
+	var inv_sp: Array[float] = hc.prof_inv_span
+	var dpx: Array[float] = hc.prof_dpx
+	var dpy: Array[float] = hc.prof_dpy
+	var dhw: Array[float] = hc.prof_dhw
+	if px.size() != sn:
+		px.resize(sn); pz.resize(sn); py.resize(sn); phw.resize(sn)
+		var sm := maxi(sn - 1, 1)
+		inv_sp.resize(sm); dpx.resize(sm); dpy.resize(sm); dhw.resize(sm)
+		var hws_src: PackedFloat32Array = sf.hws
+		for i in sn: phw[i] = hws_src[i]
+		for i in sn - 1: dhw[i] = phw[i + 1] - phw[i]
+	var oy := h_xf.origin.y
+	var bxy := h_xf.basis.x.y
+	var byy := h_xf.basis.y.y
+	var bzy := h_xf.basis.z.y
+	var flat_rot := absf(bxy) < 1e-4 and absf(bzy) < 1e-4
+	var offsets: PackedInt32Array = sf.offsets
+	var b_idx: PackedInt32Array = sf.b_idx
+	var pts: PackedVector3Array = sf.pts
+	var ws: PackedFloat32Array = sf.ws
+	var mn := INF
+	var mx := -INF
+	for i in sn:
+		var a := offsets[i]
+		var z := offsets[i + 1]
+		var loc := Vector3.ZERO
+		for k in range(a, z):
+			loc += lb[b_idx[k]] * pts[k] * ws[k]
+		px[i] = loc.x
+		pz[i] = loc.z
+		py[i] = (oy + loc.y) if flat_rot else (oy + bxy * loc.x + byy * loc.y + bzy * loc.z)
+		var pad := phw[i] + 0.055
+		mn = minf(mn, loc.x - pad)
+		mx = maxf(mx, loc.x + pad)
+	for i in sn - 1:
+		inv_sp[i] = 1.0 / maxf(pz[i + 1] - pz[i], 1e-4)
+		dpx[i] = px[i + 1] - px[i]
+		dpy[i] = py[i + 1] - py[i]
+	hc.prof_n = sn
+	hc.prof_min_x = mn
+	hc.prof_max_x = mx
+
+
+static func _dp_keep(pts: PackedVector3Array, a: int, b: int, tol_sq: float, keep: PackedByteArray) -> void:
+	if b <= a + 1: return
+	var pa := pts[a]
+	var ab := pts[b] - pa
+	var ab_sq := ab.length_squared()
+	var best_i := -1
+	var best_d2 := tol_sq
+	for i in range(a + 1, b):
+		var ap := pts[i] - pa
+		var d2: float
+		if ab_sq <= 1e-10:
+			d2 = ap.length_squared()
+		else:
+			var u := clampf(ap.dot(ab) / ab_sq, 0.0, 1.0)
+			d2 = (ap - ab * u).length_squared()
+		if d2 > best_d2:
+			best_d2 = d2
+			best_i = i
+	if best_i >= 0:
+		keep[best_i] = 1
+		_dp_keep(pts, a, best_i, tol_sq, keep)
+		_dp_keep(pts, best_i, b, tol_sq, keep)
+
+
+static func _simplify_line_indices(side_rows: Array, tol: float) -> PackedInt32Array:
+	var n := side_rows.size()
+	var out := PackedInt32Array()
+	if n <= 3 or tol <= 0.0:
+		out.resize(n)
+		for i in n: out[i] = i
+		return out
+	var pts := PackedVector3Array()
+	pts.resize(n)
+	for i in n: pts[i] = (side_rows[i] as Dictionary).at
+	var keep := PackedByteArray()
+	keep.resize(n)
+	keep[0] = 1
+	keep[n - 1] = 1
+	_dp_keep(pts, 0, n - 1, tol * tol, keep)
+	for i in n:
+		if keep[i] != 0: out.append(i)
+	return out
+
+
+func _bake_line_table(side_rows: Array, skin: Skin, u_bones: PackedInt32Array, bone_map: Dictionary, simplify_tol := 0.0, min_weight := 0.0) -> Dictionary:
+	var orig_n := side_rows.size()
+	var kept := _simplify_line_indices(side_rows, simplify_tol)
+	var n := kept.size()
+	var b0 := PackedInt32Array()
+	var b1 := PackedInt32Array()
+	var p0 := PackedVector3Array()
+	var p1 := PackedVector3Array()
+	var w0 := PackedFloat32Array()
+	var w1 := PackedFloat32Array()
+	var om2 := PackedFloat32Array()
+	var t2 := PackedFloat32Array()
+	var t12 := PackedFloat32Array()
+	var sinp := PackedFloat32Array()
+	b0.resize(n); b1.resize(n); p0.resize(n); p1.resize(n); w0.resize(n); w1.resize(n)
+	om2.resize(n); t2.resize(n); t12.resize(n); sinp.resize(n)
+	var extra := {}
+	var inv_m := 1.0 / float(maxi(orig_n - 1, 1))
+	for i in n:
+		var orig_i := kept[i]
+		var t := float(orig_i) * inv_m
+		var om := 1.0 - t
+		om2[i] = om * om
+		var sq := t * t
+		t2[i] = sq
+		var p4 := sq * sq
+		t12[i] = p4 * p4 * p4
+		sinp[i] = sin(PI * t)
+		var row: Dictionary = side_rows[orig_i]
+		var at: Vector3 = row.at
+		var rb: Array = row.bones
+		var rw: Array = row.weights
+		b0[i] = 0; b1[i] = -1; p0[i] = Vector3.ZERO; p1[i] = Vector3.ZERO; w0[i] = 1.0; w1[i] = 0.0
+		if min_weight > 0.0:
+			var pairs := []
+			for k in rb.size():
+				var bind: int = rb[k]
+				var bone := skin.get_bind_bone(bind)
+				if bone < 0: bone = _bones.find_bone(skin.get_bind_name(bind))
+				if bone < 0: continue
+				pairs.append([float(rw[k]), bone, skin.get_bind_pose(bind) * at])
+			pairs.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+			if not pairs.is_empty():
+				var b_a: int = int(pairs[0][1])
+				if not bone_map.has(b_a):
+					bone_map[b_a] = u_bones.size()
+					u_bones.append(b_a)
+				b0[i] = int(bone_map[b_a]); p0[i] = pairs[0][2] as Vector3; w0[i] = 1.0
+				if pairs.size() >= 2 and float(pairs[1][0]) >= min_weight:
+					var b_b: int = int(pairs[1][1])
+					if not bone_map.has(b_b):
+						bone_map[b_b] = u_bones.size()
+						u_bones.append(b_b)
+					var ssum := float(pairs[0][0]) + float(pairs[1][0])
+					b1[i] = int(bone_map[b_b]); p1[i] = pairs[1][2] as Vector3
+					w0[i] = float(pairs[0][0]) / ssum; w1[i] = float(pairs[1][0]) / ssum
+		else:
+			var slot := 0
+			for k in rb.size():
+				var bind: int = rb[k]
+				var bone := skin.get_bind_bone(bind)
+				if bone < 0: bone = _bones.find_bone(skin.get_bind_name(bind))
+				if bone < 0: continue
+				if not bone_map.has(bone):
+					bone_map[bone] = u_bones.size()
+					u_bones.append(bone)
+				var ui: int = bone_map[bone]
+				var pt: Vector3 = skin.get_bind_pose(bind) * at
+				var w := float(rw[k])
+				if slot == 0: b0[i] = ui; p0[i] = pt; w0[i] = w
+				elif slot == 1: b1[i] = ui; p1[i] = pt; w1[i] = w
+				else:
+					if not extra.has(i): extra[i] = []
+					extra[i].append([ui, pt, w])
+				slot += 1
+	return {
+		"n": n, "b0": b0, "b1": b1, "p0": p0, "p1": p1, "w0": w0, "w1": w1,
+		"om2": om2, "t2": t2, "t12": t12, "sinp": sinp,
+		"has_extra": not extra.is_empty(), "extra": extra,
+	}
+
+
+func _bake_reins_bundle(lines: Array, harness: Dictionary, skin: Skin) -> Dictionary:
+	# Riding bundle: Head + simplified rein line (1.5 mm chord tolerance, top-2 weights).
+	var ride_bones := PackedInt32Array()
+	var ride_map := {}
+	ride_map[_head_id] = 0
+	ride_bones.append(_head_id)
+	var ride_sides := [
+		_bake_line_table(lines[0], skin, ride_bones, ride_map, 0.0015, 0.08),
+		_bake_line_table(lines[1], skin, ride_bones, ride_map, 0.0015, 0.08),
+	]
+	# Driving bundle: [Head, Neck1, Neck2, Neck3, Pelvis, unique terret bones] (= fast_count)
+	# followed by unique spine bones (= core_count) and any extra front-line bones.
+	var drive_bones := PackedInt32Array()
+	var drive_map := {}
+	var add_bone := func(bid: int) -> int:
+		if not drive_map.has(bid):
+			drive_map[bid] = drive_bones.size()
+			drive_bones.append(bid)
+		return int(drive_map[bid])
+	add_bone.call(_head_id)
+	add_bone.call(_neck1_id)
+	add_bone.call(_neck2_id)
+	add_bone.call(_neck3_id)
+	add_bone.call(_croup)
+	var tl_b := PackedInt32Array(); var tl_p := PackedVector3Array(); var tl_w := PackedFloat32Array()
+	for entry in (harness.terret_center_fast[0] as Array):
+		tl_b.append(add_bone.call(int(entry[0])))
+		tl_p.append(entry[1] as Vector3)
+		tl_w.append(float(entry[2]))
+	var tr_b := PackedInt32Array(); var tr_p := PackedVector3Array(); var tr_w := PackedFloat32Array()
+	for entry in (harness.terret_center_fast[1] as Array):
+		tr_b.append(add_bone.call(int(entry[0])))
+		tr_p.append(entry[1] as Vector3)
+		tr_w.append(float(entry[2]))
+	var fast_count := drive_bones.size()
+	var spine_rows: Array = harness.spine
+	var sn := spine_rows.size()
+	var offsets := PackedInt32Array()
+	offsets.resize(sn + 1)
+	var b_idx := PackedInt32Array()
+	var pts := PackedVector3Array()
+	var ws := PackedFloat32Array()
+	var hws := PackedFloat32Array()
+	hws.resize(sn)
+	for i in sn:
+		offsets[i] = b_idx.size()
+		var row: Dictionary = spine_rows[i]
+		hws[i] = float(row.hw)
+		for entry in (row.fast as Array):
+			b_idx.append(add_bone.call(int(entry[0])))
+			pts.append(entry[1] as Vector3)
+			ws.append(float(entry[2]))
+	offsets[sn] = b_idx.size()
+	var core_count := drive_bones.size()
+	var drive_sides := [
+		_bake_line_table(lines[0], skin, drive_bones, drive_map, 0.0015, 0.001),
+		_bake_line_table(lines[1], skin, drive_bones, drive_map, 0.0015, 0.001),
+	]
+	return {
+		"ride_bones": ride_bones, "ride_sides": ride_sides,
+		"drive_bones": drive_bones, "fast_count": fast_count, "core_count": core_count,
+		"drive_sides": drive_sides,
+		"tl_b": tl_b, "tl_p": tl_p, "tl_w": tl_w,
+		"tr_b": tr_b, "tr_p": tr_p, "tr_w": tr_w,
+		"spine": {"n": sn, "offsets": offsets, "b_idx": b_idx, "pts": pts, "ws": ws, "hws": hws},
+		"n_l": ride_sides[0].n, "n_r": ride_sides[1].n,
+		"dn_l": drive_sides[0].n, "dn_r": drive_sides[1].n,
+	}
+
+
+func _bake_lines_fast(lines: Array, skin: Skin) -> Array:
+	var out := []
+	for side_rows: Array in lines:
+		var u_bones := PackedInt32Array()
+		var bone_map := {}
+		var tab := _bake_line_table(side_rows, skin, u_bones, bone_map)
+		tab["bones"] = u_bones
+		out.append(tab)
+	return out
+
+
 func _tack_parts() -> Dictionary:
+	if not _parts.is_empty(): return _parts
 	var of := _shared(kind, assets_dir)
 	if not of.has("bare"):
 		of["whole"] = _meshes.tack.mesh
 		of.merge(_part_reins(of.whole, _me.rein, _me.bit))
 	if not of.has("harness"):
 		of["harness"] = Harness.build(kind, _meshes.hide.mesh, _meshes.hide.skin, of.whole, _meshes.tack.skin, _bones, _me)
+	if not of.has("lines_fast"):
+		of["lines_fast"] = _bake_lines_fast(of.lines, _meshes.tack.skin)
+	if not of.has("reins_bundle"):
+		of["reins_bundle"] = _bake_reins_bundle(of.lines, of.harness, _meshes.tack.skin)
+	_parts = of
 	return of
 
 
@@ -347,7 +812,9 @@ func spine_profile() -> Array:
 	for row: Dictionary in h.spine:
 		out.append({"at": _skin_fast(row.fast), "hw": float(row.hw)})
 	return out
-func bit(side: Variant) -> Vector3: return _bone("Head") * (_sided(_me.bit, side) - _rest[_id.Head])
+func bit(side: Variant) -> Vector3:
+	var local := _bit_local_l if _side_idx(side) == 0 else _bit_local_r
+	return (_world() * _bones.get_bone_global_pose(_head_id)) * local
 func mouth() -> Vector3: return _bone("Head") * (_vec(_me.mouth) - _rest[_id.Head])
 ## Live posed spine/neck points in world space for rein clearance checks.
 func body_clearance() -> Dictionary:
@@ -534,7 +1001,13 @@ func _build() -> void:
 	_body = _id.Body
 	_chest = _id.Chest
 	_croup = _id.Pelvis
-	_spine = [_id.Neck1, _id.Neck2, _id.Neck3, _id.Head]
+	_head_id = _id.Head
+	_neck1_id = _id.Neck1
+	_neck2_id = _id.Neck2
+	_neck3_id = _id.Neck3
+	_bit_local_l = _sided(_me.bit, -1.0) - _rest[_head_id]
+	_bit_local_r = _sided(_me.bit, 1.0) - _rest[_head_id]
+	_spine = [_neck1_id, _neck2_id, _neck3_id, _head_id]
 	_tails = [_id.Tail1, _id.Tail2, _id.Tail3, _id.Tail4, _id.Tail5]
 	wear(coat)
 	for f in FEET: _legs.append(_leg(f))
@@ -651,6 +1124,7 @@ func _process(dt: float) -> void:
 
 
 func _place(dt: float) -> void:
+	_pose_rev += 1
 	_time += dt
 	_here = _world().orthonormalized()
 	_out = _here.affine_inverse()
