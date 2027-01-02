@@ -1,5 +1,18 @@
 # Change log
 
+## Game playbook verified against the code, and a second story game · 2 January 2027
+
+Rewrote `GAME_PLAYBOOK.md` (after merging pull request 133 to preserve its history) to describe only what exists in Atum World today, and proved it end to end by building a second unlike story game (*Salt Watch* / *Veille du Sel*) outside the repository from the document alone.
+
+- `GAME_PLAYBOOK.md` (282 lines): 14 steps from a one-page idea to export and measurement, a 21-row mechanic switchboard ("I want / Use / Switched on by / Example that runs / Not proven yet") with honest limits from the change log and backlog, a 7-point ownership and give-back guide, and a short "Not here yet" list for unbuilt ideas from PR 133 (Playable Show / `film.gd` / Jump-In links, shared minigames, voice-over runner). Updated one-line links in `README.md`, `PLAYBOOK.md`, `AGENTS.md`, `starter/place/AGENTS.md` and `starter/story/AGENTS.md`.
+- `addons/anka_world/story/story_game.gd`: repaired `build_place()` so `place.json` `blocks` preserve `low`, `high`, `rotation` and `kind` (and `floors`/`blocks` apply `rotation.y` to boxes), enabling stacked storeys (`Ground.STOREYS`) in data-driven story places. Regression test `_test_stacked_storey_blocks` in `tests/anka_story_host.gd` was seen failing on the old code (3 failures) and passes after the repair (`22,553` checks).
+- `starter/examples/salt_watch/` (69.4 KiB, text and JSON data only) and `tests/example_salt_watch.py` (wired into `tests/run.sh light`): second story game unlike `starter/story/` (north-sea stone pier, EN/FR, maritime slate/brass palette, 3 NPCs with schedule shift, 2 missions, choice with consequence, opening hours `08:00–13:00`, structured tide-ledger paper with table and stamp, 3 scenes with moods/gestures, and real iron-ladder climbing onto a stacked 3.2 m deck via `walking/climb.gd`, 141 lines of game code + 100 lines of `--capture`). Visual captures at desktop (`1280×720`), lying phone (`1688×780`, 2×) and standing phone (`780×1688`, 2×, French) published as 12 JPGs on orphan branch `pictures/second-game` (never merged).
+- `tests/game_playbook.py` (wired into `tests/run.sh light`): fails when `GAME_PLAYBOOK.md` names a missing file, folder, link target, tool `--flag` or `name.gd` function; verified against 5 hand-injected faults.
+- Checks: `tests/game_playbook.py`, `tests/circles.py`, `tests/story_check.py` (84 faults), `tools/play/lint.py --include-addons .` (732 scripts), `tests/example_salt_watch.py`, `tests/anka_story_host.gd` (22,553 checks, 42 window shapes), and `tests/starter.py` all passed with 0 errors and 0 skips.
+- Not proven: real phone/gamepad hardware in hand, real GPU frame timing (all pictures drawn on software Vulkan `llvmpipe`), and browser/Mac binary export of *Salt Watch*.
+
+Everything went into Atum World.
+
 ## Far vehicles one by one in the picture that paint mirrors · 2 January 2027
 
 Found by *Novino* on its ride (`feat/living-town-7`, 22cdcff): every new picture for paint cost 18 to 24 ms more than the frame before. Godot 4.7 draws all six sides of such a picture in one frame, and a batch of far vehicles had a box as large as the world, so each side drew all of them.

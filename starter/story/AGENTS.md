@@ -3,8 +3,9 @@
 This story game is built on Atum World. Read these before planning:
 
 1. [atum/AGENTS.md](atum/AGENTS.md): standing rules.
-2. [atum/PLAYBOOK.md](atum/PLAYBOOK.md): shared systems and how places and stories are built.
-3. [README.md](README.md): how this story game is structured.
+2. [atum/GAME_PLAYBOOK.md](atum/GAME_PLAYBOOK.md): from one page of idea to a playable story game.
+3. [atum/PLAYBOOK.md](atum/PLAYBOOK.md): shared systems and how places are built.
+4. [README.md](README.md): how this story game is structured.
 
 `atum/` and `game/addons/anka_world/` are pinned by `atum.lock.json`. Never edit them here; check with `python3 engine.py`.
 

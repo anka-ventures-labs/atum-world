@@ -222,13 +222,21 @@ func build_place() -> void:
 	ground.floors = place.get("floors", [])
 	for f in ground.floors:
 		if not f is Dictionary: continue
-		make_box(Vector3((float(f.min_x) + float(f.max_x)) * 0.5, float(f.y) - 0.1, (float(f.min_z) + float(f.max_z)) * 0.5),
+		var fbox := make_box(Vector3((float(f.min_x) + float(f.max_x)) * 0.5, float(f.y) - 0.1, (float(f.min_z) + float(f.max_z)) * 0.5),
 			Vector3(float(f.max_x) - float(f.min_x), 0.2, float(f.max_z) - float(f.min_z)), Color(str(f.get("color", "#8b8579"))))
+		if f.has("rotation"): fbox.rotation.y = float(f.rotation)
 	var blocks: Dictionary = place.get("blocks", {})
 	for id in blocks:
 		var b: Dictionary = blocks[id]
-		ground.blocks[id] = {"at": vec3(b.at), "size": vec3(b.size)}
-		make_box(vec3(b.at), vec3(b.size), Color(str(b.get("color", "#b8a890"))))
+		var entry := {"at": vec3(b.at), "size": vec3(b.size)}
+		if b.has("low") and b.has("high"):
+			entry["low"] = float(b.low)
+			entry["high"] = float(b.high)
+		if b.has("rotation"): entry["rotation"] = float(b.rotation)
+		if b.has("kind"): entry["kind"] = str(b.kind)
+		ground.blocks[id] = entry
+		var bbox := make_box(entry.at, entry.size, Color(str(b.get("color", "#b8a890"))))
+		if entry.has("rotation"): bbox.rotation.y = float(entry.rotation)
 	sync_light(true)
 
 

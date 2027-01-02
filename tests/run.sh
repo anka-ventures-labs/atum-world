@@ -853,9 +853,11 @@ else
 fi
 fi
 if part light; then
+python3 tests/game_playbook.py
 python3 tests/store.py
 python3 tests/place.py
 python3 tests/starter.py
+python3 tests/example_salt_watch.py
 python3 tools/play/lint.py --include-addons .
 python3 tests/play_tools.py
 if [ -n "$light" ]; then
