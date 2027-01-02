@@ -11,7 +11,7 @@ from pathlib import Path
 from shader_names import ROOT, text_of
 
 # paving/laid.gdshader bounds its pixel and catches its colour at the end itself.
-LONG = [*sorted(ROOT.glob('lagoon/*.gdshader')), ROOT / 'water/sea.gdshader', ROOT / 'paving/seam.gdshader', ROOT / 'landscape/fields.gdshader']
+LONG = [*sorted(ROOT.glob('lagoon/*.gdshader')), ROOT / 'water/sea.gdshader', ROOT / 'paving/seam.gdshader', ROOT / 'landscape/fields.gdshader', ROOT / 'landscape/far_band.gdshader']
 
 
 def loose(text):
