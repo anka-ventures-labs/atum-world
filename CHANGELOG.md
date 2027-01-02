@@ -1,5 +1,32 @@
 # Change log
 
+## Compatibility (WebGL 2) linear-to-sRGB sky conversion · 2 January 2027
+
+From *Veil*'s browser investigation (`fix/web-skin-and-squad-cast`, `2c6eb05`): in `gl_compatibility` (WebGL 2 / desktop Compatibility), `lighting/sky.gdshader` previously wrote linear radiance directly to `COLOR` and `lighting/sky.gdshaderinc` sampled `anka_overcast_map` (`source_color`) without converting sRGB to linear, turning the daytime sky dark blue and crushing ambient shadow fill for any project that did not rewrite shaders with `display/simple_files.gd`.
+
+- **`lighting/sky.gdshaderinc`** now includes `display/simple.gdshaderinc` under `CURRENT_RENDERER == RENDERER_COMPATIBILITY`, defines `SKY_IN(c)` / `SKY_OUT(c)` (no-ops in Forward+/Mobile), and wraps `anka_deck_texel()` in `SKY_IN()`.
+- **Night and dusk.** The exact sRGB curve was not enough near black, where the engine reads colours with a rounded one: a night sky came out as 2, 9, 25 of 255 where Forward+ shows 9, 15, 29, and white under an even sky of 0.004 was black. `SKY_OUT` now hands over the number that the engine reads as the light meant, and for the pass that lights the scene makes up for the two further rounds it goes through. Games that used `simple_files.gd` get the brighter night too. By day their sky moves by 1 of 255 at most.
+- **`lighting/sky.gdshader`** wraps its output `COLOR` in `SKY_OUT(...)` and marks `OUTPUT_IS_SRGB` handling so `display/simple.gd` / `simple_files.gd` leave both files untouched — preventing double-gamma in games like *Novino* and *Wanderlust* that run `Simple.adapt()` or `simple_files.gd`.
+
+Measured on an M2 in 4.7.2, 480×300, linear tone curve, of 255 (Forward+ / Compatibility before / now):
+
+| | Forward+ | before | now |
+| --- | --- | --- | --- |
+| Clear day, sky overhead | 88, 119, 178 | 22, 46, 113 | 88, 119, 178 |
+| Clear day, underside of a white ball | 184, 168, 151 | 137, 119, 106 | 184, 170, 156 |
+| Closed sky from a picture | 199, 209, 220 | 235, 255, 255 | 199, 209, 220 |
+| Closed sky, underside of the ball | 92, 91, 88 | 64, 67, 68 | 97, 97, 95 |
+| Dusk with `grade`, sky | 145, 166, 224 | 64, 87, 169 | 145, 167, 224 |
+| Night sky | 9, 15, 29 | 0, 0, 0 | 9, 15, 28 |
+
+Forward+ is the same to the byte in all ten views. `Simple.adapt()` changes no pixel. Left as it is: the shaded side of a ball under a low sun is about 10 of 255 brighter than in Forward+ and its underside 20, and level ground in a low sun far brighter (227, 214, 235 for 142, 144, 190), since Godot's simple renderer adds sun and sky as screen colours, which `tools/play/web/renderer.js` mends in a browser. With AgX whatever is brighter than white stops at 206.
+
+`tests/anka_sky_compatibility.gd`, in the light part of `tests/run.sh`, checks even skies and a white ball within 2 of 255. For a clear day, a closed sky, dusk and night it checks the sky against `atmosphere.gd` within 4 of 255 and the shaded side of the ball between 75% and 130% of the predicted luminance. It compiles all 15 spatial shaders that include the sky, as written and as turned. It fails in Compatibility on the sky of `bc7e816d`, without `SKY_IN`, without the guard and with the exact curve alone, and on a name defined twice. Not seen in a browser or on Linux from here. The cost was not measured.
+
+On 3 January the test also caught light in a black reflection. Godot 4.7.2 copies the first cubemap level directly and filters the others through another colour conversion. The correction for matt surfaces now fades to zero per channel below one sRGB byte step. Reading the first level with red and green magnified eight times, a sky of (0, 0.000001, 0.2) went from (55, 55, 123) to (0, 0, 123) of 255 in Compatibility. All eight 320 × 200 day, overcast, dusk and night pictures on the M2 stayed byte-identical to `cf61da30` across both renderers.
+
+Everything went into Atum World.
+
 ## Roadside foliage exclusions and low-beam shadow opt-out · 2 January 2027
 
 From *Wanderlust*'s PR #134 workarounds (`places/bixby`):

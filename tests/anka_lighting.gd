@@ -51,7 +51,7 @@ func run():
 		var text := FileAccess.get_file_as_string(DIR + file)
 		var cursor := text.find("res://")
 		while cursor >= 0:
-			check(text.substr(cursor).begins_with(DIR), file + " reaches outside the addon")
+			check(text.substr(cursor).begins_with("res://addons/anka_world/"), file + " reaches outside the addon")
 			cursor = text.find("res://", cursor + 1)
 		for word in ["pacific", "malibu", "pac1", "user://", "javascript"]:
 			check(not text.to_lower().contains(word), file + " mentions " + word)

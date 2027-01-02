@@ -1,3 +1,35 @@
+// Compatibility (the browser) hands colours over as a screen shows them, and takes them so.
+// Sees to OUTPUT_IS_SRGB itself: display/simple_files.gd of the engine is to leave it alone.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#include "res://addons/anka_world/display/simple.gdshaderinc"
+#define SKY_IN(c) anka_to_light(c)
+// For COLOR in sky() alone: it asks which pass is drawn.
+#define SKY_OUT(c) anka_sky_out(c, AT_CUBEMAP_PASS)
+// What the engine reads as c. It reads a sky's COLOR with the rounded curve of anka_to_light(), which near black is not the inverse of anka_to_screen(): a night sky lost half its
+// light and its red. Two steps of Newton's method, written out, since small loops have failed in browsers.
+vec3 anka_sky_code(vec3 c) {
+	vec3 s = anka_to_screen(c);
+	s -= (anka_to_light(s) - c) / (s * (s * 0.915918033 + 1.364342222) + 0.012522878);
+	return s - (anka_to_light(s) - c) / (s * (s * 0.915918033 + 1.364342222) + 0.012522878);
+}
+// The light that matt things gather from the sky is written and read twice more on its way, and each time cut off near black: white under an even sky of 0.004 was black.
+// So that pass is given what is left as c after both. A mirror, for which it is read once less, sees a dark sky a little too bright.
+vec3 anka_sky_out(vec3 c, bool probe) {
+	c = max(c, vec3(0.0));
+	if (probe) {
+		// The inverse of the clipped power below gives even black some light. Fade it out below one sRGB byte step
+		// so the unfiltered cubemap, which skips the second round, stays black too.
+		vec3 probe_weight = smoothstep(vec3(0.0), vec3(1.0 / (255.0 * 12.92)), c);
+		c = pow((anka_sky_code(c) + 0.055) / 1.055, vec3(2.4));
+		c = pow((anka_sky_code(c) + 0.055) / 1.055, vec3(2.4));
+		c *= probe_weight;
+	}
+	return anka_sky_code(c);
+}
+#else
+#define SKY_IN(c) (c)
+#define SKY_OUT(c) (c)
+#endif
 // Shared sky lookups for sky and spatial shaders. light_rig.gd sets every
 // anka_ uniform on the sky material and on materials passed to bind().
 // World space, Y up, metres. Radiance is display referred: a white surface
@@ -142,7 +174,7 @@ vec3 anka_stars(vec3 dir) {
 vec3 anka_deck_texel(sampler2D map, vec3 frame, float yaw, vec3 dir) {
 	float elevation = asin(clamp(dir.y, 0.0, 1.0));
 	vec2 uv = vec2(frame.x - (atan(dir.x, dir.z) - yaw) / (2.0 * ANKA_PI), frame.y + frame.z * elevation);
-	return textureLod(map, uv, 0.0).rgb;
+	return SKY_IN(textureLod(map, uv, 0.0).rgb);
 }
 
 // x coverage, y shade. Both zero to one.

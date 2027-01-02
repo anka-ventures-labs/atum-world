@@ -890,6 +890,9 @@ python3 tests/play_tools.py
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_sloped_lawn.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA SLOPED LAWN OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_sky_compatibility.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA SKY COMPATIBILITY OK' "$log"
+if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_web_budgets.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA WEB BUDGETS OK' "$log"
 if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
@@ -902,9 +905,12 @@ if [ "$(uname)" = Darwin ] || [ "${GITHUB_ACTIONS:-}" = true ] || { command -v x
     python3 tools/play/draw.py --path . --rendering-method "$way" --resolution 320x200 --script tests/anka_sloped_lawn.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
     grep "^ANKA SLOPED LAWN OK $way\$" "$log" || { cat "$log"; exit 1; }
     if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
+    python3 tools/play/draw.py --path . --rendering-method "$way" --resolution 320x200 --script tests/anka_sky_compatibility.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+    grep "^ANKA SKY COMPATIBILITY OK $way\$" "$log" || { cat "$log"; exit 1; }
+    if grep -q 'ERROR:' "$log"; then cat "$log"; exit 1; fi
   done
 else
-  echo 'SKIP grass on a hill, drawn: xvfb or mesa-vulkan-drivers is not installed'
+  echo 'SKIP grass on a hill and the sky, drawn: xvfb or mesa-vulkan-drivers is not installed'
 fi
 if [ -n "$light" ]; then
   wait "$light" || { light=; cat "$work/light.log"; exit 1; }
