@@ -34,6 +34,9 @@ const Tufts := preload("../planting/tufts.gd")
 const Pits := preload("../roadside/pits.gd")
 const StreetFurniture := preload("../streets/furniture.gd")
 const Fences := preload("../streets/fences.gd")
+const Landmarks := preload("../architecture/landmarks.gd")
+const Boards := preload("../fronts/boards.gd")
+const FarCountry := preload("../landscape/far_country.gd")
 
 const KNOWN_PARTS := [
 	"rig", "town", "finish", "ground", "plants",
@@ -72,11 +75,14 @@ var tufts: Tufts
 var pits: Pits
 var furniture: StreetFurniture
 var fences: Fences
+var landmarks: Landmarks
+var far_country: FarCountry
 
 var _owns_rig := false
 var _owns_world_env := false
 var _owns_wet := false
 var _world_env: WorldEnvironment
+var _saved_cam_far := 0.0
 var _parts := {}          # part_name -> Node or RefCounted (or custom replacement)
 var _disabled := {}       # part_name -> true
 var _part_opts := {}      # part_name -> Dictionary
@@ -173,7 +179,7 @@ func stand(place_id: String, opts: Dictionary = {}) -> bool:
 	_stages_done = 1
 
 	_stage_label = "finish"
-	_stages_total = 7
+	_stages_total = 9
 	var surf_raw: Variant = _load_place_json("data/surfaces.json", "surfaces")
 	_surfaces = surf_raw if surf_raw is Dictionary else {}
 	_ground_dir = _resolve_dir("ground", ["built/ground", "data/ground"])
@@ -194,9 +200,17 @@ func stand(place_id: String, opts: Dictionary = {}) -> bool:
 	_setup_furniture_and_fences()
 	_stages_done = 5
 
+	_stage_label = "landmarks"
+	_setup_landmarks()
+	_stages_done = 6
+
+	_stage_label = "far_country"
+	_setup_far_country()
+	_stages_done = 7
+
 	_stage_label = "places"
 	_load_places_catalog()
-	_stages_done = 6
+	_stages_done = 8
 
 	_stage_label = "fill"
 	var start := start_pose()
@@ -673,6 +687,9 @@ func _setup_canyon_lawn_pits() -> void:
 					var mask_tex := Paving.map(finish.lawns_path)
 					if mask_tex != null: Lawn.clear_mask(lawn_img, mask_tex.get_image())
 				_clear_courts_on_lawn(lawn_img, at)
+				var lm_raw: Variant = _load_place_json("data/landmarks.json", "landmarks")
+				if lm_raw is Dictionary and lm_raw.get("rows") is Array:
+					Landmarks.bare_colonnades(lm_raw.rows, lawn_img, at)
 				var grass_row: Dictionary = finish.how.ground.rows.get("grass", {"low": [0.17, 0.25, 0.08], "high": [0.38, 0.45, 0.17]})
 				var lawn_opts := {
 					"ground": float(town.plan.get("kerb", 0.125)) if town != null else 0.125,
@@ -776,6 +793,104 @@ func _setup_furniture_and_fences() -> void:
 		_parts["shopfronts"] = finish.shopfronts
 
 
+func _setup_landmarks() -> void:
+	if _replacements.has("landmarks"):
+		_mount_replacement("landmarks")
+		return
+	if not _part_enabled("landmarks"): return
+	var lm_raw: Variant = _load_place_json("data/landmarks.json", "landmarks")
+	var rows: Array = []
+	if lm_raw is Dictionary and lm_raw.get("rows") is Array:
+		rows = lm_raw.rows
+	elif lm_raw is Array:
+		rows = lm_raw
+	var porches_raw: Variant = _load_place_json("data/porches.json", "porches") if _part_enabled("porches") else {}
+	var porches_cfg: Dictionary = porches_raw if porches_raw is Dictionary else {}
+	if rows.is_empty() and not (porches_cfg.get("rows") is Array and not porches_cfg.rows.is_empty()):
+		return
+	landmarks = Landmarks.new()
+	add_child(landmarks)
+	var points_path := _finish_dir.path_join("points.json") if not _finish_dir.is_empty() else ""
+	var lm_opts := {
+		"footing": ground(),
+		"fonts": Boards.fonts(_finish_assets.path_join("common/fonts")),
+		"points_path": points_path,
+		"porches": porches_cfg,
+		"show": finish.show if finish != null else str(options.get("show", "")),
+		"cheap": quality == "cheap" or not _part_enabled("porches"),
+	}.merged(_part_opts.get("landmarks", {}), true)
+	landmarks.setup(rows, lm_opts)
+	if finish != null and finish.still != null:
+		for mat in landmarks.materials(): finish.still.bind(mat)
+	if canyon != null:
+		canyon.bind(landmarks.materials())
+	if furniture != null and _part_enabled("lamps") and not furniture.lamps.heads().is_empty():
+		furniture.lamps.reach(landmarks.materials())
+	_parts["landmarks"] = landmarks
+	if _part_enabled("porches") and landmarks.porch.light_count() > 0:
+		_parts["porches"] = landmarks.porch
+
+
+func _setup_far_country() -> void:
+	if _replacements.has("far_country"):
+		_mount_replacement("far_country")
+		return
+	if not _part_enabled("far_country"): return
+	var cfg := {}
+	if facts.get("far_country") is Dictionary and not facts.far_country.is_empty():
+		cfg = facts.far_country.duplicate(true)
+	elif finish != null and _surfaces.get("villages") is Dictionary and not _ground_dir.is_empty() and FileAccess.file_exists(_ground_dir.path_join("land.bin")):
+		var t_arr: Array = finish.book.get("maps", {}).get("town", [-1600.0, -1200.0, 3200.0, 2400.0])
+		var town_rect := Rect2(float(t_arr[0]) - 24.0, float(t_arr[1]) - 24.0, float(t_arr[2]) + 48.0, float(t_arr[3]) + 48.0)
+		var half_max := maxf(float(t_arr[2]), float(t_arr[3])) * 0.5
+		var v: Dictionary = _surfaces.villages
+		var villages_cfg := {
+			"seed": int(v.get("seed", 11)),
+			"count": int(v.get("count", 46)),
+			"density": float(v.get("houses", 0.55)),
+			"inner_radius": maxf(half_max + 220.0, 1200.0),
+			"outer_radius": maxf(half_max * 4.3, 6000.0),
+			"srgb_tones": true,
+			"avoid_water": true,
+		}
+		if v.has("kinds") and v.kinds is Array: villages_cfg["kinds"] = v.kinds
+		elif v.has("tones") and v.tones is Array: villages_cfg["wall_tones"] = v.tones
+		cfg = {
+			"ground_y": -0.04,
+			"extent": 40000.0,
+			"exclude": [town_rect],
+			"depth_safe": true,
+			"graded_air": true,
+			"wet": true,
+			"still": finish.still,
+			"canyon": canyon,
+			"town": {
+				"finish": finish,
+				"land": _ground_dir.path_join("land.bin"),
+				"row_of": ["grass", "road", "pavement", "path", "kerb", "yard", "grass", "leaves", "sand", "grass", "concrete"],
+				"water": "discard",
+				"blend": 140.0,
+			},
+			"fields": {"block": [330.0, 250.0], "widths": [0.5, 6.0, 3.0], "detail": true, "furrows": 0.55},
+			"villages": villages_cfg,
+			"trees": {"varied": true, "along_fields": 28, "spacing": 16.0},
+			"rim": {"radius": 19000.0, "graded": true},
+		}
+	else:
+		return
+	var extra_fc: Dictionary = _part_opts.get("far_country", {})
+	if not extra_fc.is_empty(): cfg = Place.merge(cfg, extra_fc)
+	far_country = FarCountry.new()
+	add_child(far_country)
+	far_country.setup(rig, cfg)
+	if wet != null and cfg.get("wet", false):
+		far_country.adopt_wet(wet)
+	if camera != null and camera.far < 20000.0:
+		_saved_cam_far = camera.far
+		camera.far = 20000.0
+	_parts["far_country"] = far_country
+
+
 func _clear_courts_on_lawn(image: Image, town_rect: Array) -> void:
 	var set_path := _ground_dir.path_join("set.json") if not _ground_dir.is_empty() else ""
 	if set_path.is_empty() or not FileAccess.file_exists(set_path): return
@@ -875,6 +990,8 @@ func step(dt: float, eye: Vector3) -> void:
 		tufts.update(local_eye)
 	if furniture != null:
 		furniture.step(dt, local_eye)
+	if far_country != null:
+		far_country.follow(local_eye)
 	if skyline != null:
 		skyline.step(local_eye)
 	if mirror != null:
@@ -895,6 +1012,8 @@ func fill(eye: Vector3) -> void:
 		tufts.update(local_eye)
 	if furniture != null:
 		furniture.fill(local_eye)
+	if far_country != null:
+		far_country.follow(local_eye)
 	if skyline != null:
 		skyline.step(local_eye, true)
 	if mirror != null:
@@ -921,11 +1040,15 @@ func light(redraw_sky := false, force_hour := -1.0) -> void:
 			if redraw_sky:
 				rig.update_sky()
 		var night_share := smoothstep(0.03, -0.06, rig.sun_direction.y)
+		var show_share := night_share
+		var trading_share := Finish.between(Finish.TRADING, cur_hour)
 		if finish != null and not finish.how.is_empty():
 			finish.light(rig, cur_hour)
 			finish.set_trading(cur_hour, rig)
 			finish.paving.set_lamplit(night_share)
 			if finish.lawn.is_inside_tree(): finish.lawn.set_lamplit(night_share)
+			if finish.how.get("night") is Dictionary and finish.how.night.has("show"):
+				show_share = Finish.between(finish.how.night.show, cur_hour)
 			if mirror == null and skyline != null and furniture != null and _part_enabled("lamps"):
 				var lamp_col := Color(str(furniture.lamps.profile.get("tone", "ffd9a8"))).srgb_to_linear() * night_share
 				finish.paving.street_lamps(skyline.over_streets, Vector3(lamp_col.r, lamp_col.g, lamp_col.b), 1.0)
@@ -933,8 +1056,12 @@ func light(redraw_sky := false, force_hour := -1.0) -> void:
 			tufts.set_lamplit(night_share)
 		if furniture != null:
 			furniture.lit(rig.sun_direction.y, wet_amt, _rain)
+		if landmarks != null:
+			landmarks.lit(rig.sun_direction.y, show_share, trading_share, wet_amt)
 		if canyon != null:
 			canyon.light(rig)
+		if far_country != null:
+			far_country.sync_light(rig)
 		if beach != null:
 			beach.set_shader_parameter("sun", rig.sun_direction)
 			beach.set_shader_parameter("wet", wet_amt)
@@ -979,8 +1106,13 @@ func ground() -> RefCounted:
 func hulls() -> Dictionary:
 	var g := ground()
 	if g == null:
-		return {"blocks": {}, "floors": [], "walls": []}
-	var out := {"blocks": g.blocks, "floors": g.floors, "walls": fences.rows() if fences != null else []}
+		return {"blocks": {}, "floors": [], "walls": [], "landmarks": {}}
+	var out := {
+		"blocks": g.blocks,
+		"floors": g.floors,
+		"walls": fences.rows() if fences != null else [],
+		"landmarks": landmarks.solids if landmarks != null else {},
+	}
 	if "outlines" in g: out["outlines"] = g.outlines
 	return out
 
@@ -1070,10 +1202,15 @@ func teardown() -> void:
 	canyon = null
 	relief = null
 	beach = null
+	if _saved_cam_far > 0.0 and is_instance_valid(camera):
+		camera.far = _saved_cam_far
+	_saved_cam_far = 0.0
 	tufts = null
 	pits = null
 	furniture = null
 	fences = null
+	landmarks = null
+	far_country = null
 	clock = null
 	camera = null
 	_parts.clear()
