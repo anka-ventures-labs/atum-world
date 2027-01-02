@@ -160,6 +160,24 @@ func _test_mountain_inn_acoustics(work: String) -> void:
 	var shut_bus := ext_player.bus
 	check(shut_bus != &"AcousticsOcc0" and shut_bus != &"Master", "tracked outdoor voice routed to muffled occlusion band (%s)" % String(shut_bus))
 
+	# The wall counts once, for what goes on and for what is heard now and then.
+	var wind: Dictionary = ps._beds.filter(func(one): return one.row.clip == "wind")[0]
+	for _i in 60:
+		acoustics.sync(0.05, lobby)
+		ps.sync(0.05, lobby)
+	var once := db_to_linear(Bank.gain(PlaceSound.heard(wind.row, wind.at.distance_to(lobby), 26.0)))
+	check(once > 0.001 and absf(wind.bed.level - once) < once * 0.06, "The wall is taken off the wind once (%.4f, not %.4f)" % [once, wind.bed.level])
+	var passing := {}
+	voices.arrived.connect(func(clip, at, player): if clip == "pass": passing.merge({"at": at, "db": player.volume_db}, true))
+	for _i in 60:
+		acoustics.sync(0.05, lobby)
+		ps.sync(0.05, lobby)
+		if passing: break
+	var car_once: float = Bank.gain(76.0 - Bank.spread(passing.at.distance_to(lobby)) - 26.0) if passing else INF
+	check(passing and absf(passing.db - car_once) < 1.5, "and off a car that goes by (%s, not %.1f dB)" % [passing, car_once])
+	var steps: Node = voices.play("cup", 56.0, road_pt, &"Master", 0.0, 0.0, {"inside": true})
+	check(steps != null and absf(acoustics.loss_of(steps)) < 0.1, "What is said to be inside is not behind the wall")
+
 	# In a car at the kerb its glass lies before everything, whatever rooms there are.
 	var bed: Dictionary = ps._beds.filter(func(one): return one.row.clip == "fridge")[0]
 	for _i in 60: ps.sync(0.05, lobby)

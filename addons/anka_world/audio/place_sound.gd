@@ -140,6 +140,7 @@ func _attach_rows(bank: Bank, voices, rows: Array, where: Callable) -> void:
 		var bed := Bed.new(bank, row.clip, player)
 		if voices != null and voices.get("acoustics") != null:
 			bed.acoustics = voices.acoustics
+			bed.inside = is_in
 		_beds.append({"row": row, "at": spots[0], "spots": spots, "line": is_line, "bed": bed, "inside": is_in})
 
 
@@ -159,6 +160,7 @@ func sync(dt: float, ear: Vector3, loss := NAN, glass := 0.0) -> void:
 		if _retry_clock <= 0.0:
 			_retry_clock = maxf(0.1, retry_interval)
 			_try_pending_banks()
+	var walls_by_voice: bool = ac != null and ac.has_method("has_rooms") and ac.has_rooms() and ac.enabled and ac.occlusion_enabled
 	for one in _beds:
 		var pos: Vector3 = one.at
 		if bool(one.line) and one.spots.size() >= 2:
@@ -172,6 +174,8 @@ func sync(dt: float, ear: Vector3, loss := NAN, glass := 0.0) -> void:
 			exempt_in = false
 		elif bool(one.inside):
 			bed_loss = 0.0
+		# What stands in the world has the walls taken off by the acoustics themselves.
+		if walls_by_voice: bed_loss = 0.0
 		one.bed.set_level(heard(one.row, pos.distance_to(ear), bed_loss, exempt_in) - glass, dt)
 	for one in _single:
 		one.wait -= dt
@@ -193,7 +197,8 @@ func sync(dt: float, ear: Vector3, loss := NAN, glass := 0.0) -> void:
 			s_loss = 0.0
 		var level := heard(one.row, spot.distance_to(ear), s_loss, exempt_s) - glass
 		if level > 0.0 and one.voices != null:
-			one.voices.play(one.row.clip, level + Bank.spread(spot.distance_to(ear)), spot, &"Master" if is_in else Outdoors.BUS)
+			if walls_by_voice: level += s_loss
+			one.voices.play(one.row.clip, level + Bank.spread(spot.distance_to(ear)), spot, &"Master" if is_in else Outdoors.BUS, 0.04, 0.0, {"inside": is_in})
 
 
 func bed_count() -> int:

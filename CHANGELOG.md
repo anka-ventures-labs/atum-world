@@ -2,10 +2,11 @@
 
 ## What the Californian coast found in the sixth round · 2 January 2027
 
-*Wanderlust* compared its own code with the newest engine, one system at a time, before giving its own up. Five things were worse here, and would have been heard or seen.
+*Wanderlust* compared its own code with the newest engine, one system at a time, before giving its own up. Six things were worse here, and would have been heard or seen.
 
 - A fast car, or one that stopped just behind the circle of an exit, stayed on a road that had ended. `onward/corridor.gd` now counts it as crossing up to `past_end` metres behind, 90 to begin with, or an exit's own `"beyond"`.
 - `place_sound.gd` forgot the closed windows of a car as soon as a place had rooms. `sync(dt, ear, loss, glass)` takes them off everything outside.
+- With rooms registered, a wall was taken off twice: once by the list of a place and once by the acoustics. The street was almost silent from a bed by the window. It is now taken off once, and `voices.play(…, {"inside": true})` says that a sound is in the same room.
 - After the car had driven itself to its goal with a speed held, it went on by itself. `streets/driver.gd` lets go of the speed on arrival.
 - `interior/rooms.gd` built a whole house in one frame, even when asked to do it gently. It now takes the scene file, the building and the outside in turn, and gives the file back when the house is far away.
 - The wall over a door could only be told in numbers. A shell made as a scene now has a group `Overheads`, so the eye stays below it, and a door knows its anchor.
