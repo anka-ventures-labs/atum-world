@@ -885,13 +885,14 @@ func mirrored(work: String) -> void:
 	for node in fleet.cars[0].find_children("*", "MeshInstance3D", true, false): layers[node.layers] = true
 	check(layers.size() == 1 and layers.keys()[0] & mirror.cull_mask == 0 and layers.keys()[0] & Fleet.Car.Surroundings.LAYER and layers.keys()[0] & ~Fleet.Car.Surroundings.LAYER, "layers of a whole one %s" % [layers.keys()])
 	var far: MultiMeshInstance3D = fleet.distant.models.values()[0].node
-	check(far.layers & mirror.cull_mask and far.layers & Fleet.Car.Surroundings.LAYER, "layers of a light one %d" % far.layers)
-	# A richer copy mirrors the street and is not in the picture. The light one stands there for it, and no camera sees that.
+	# A batch is as large as the street, so each side of the picture would draw all of it. In its place the light copies stand there one by one, and no camera sees those (tests/anka_far_vehicles.gd).
+	check(far.layers & mirror.cull_mask == 0 and far.layers & Fleet.Car.Surroundings.LAYER and far.layers & Fleet.Car.Surroundings.OTHERS, "layers of a light one %d" % far.layers)
 	for model in fleet.distant.models.values():
+		var there: Array = model.single.filter(func(one): return one.visible)
+		check(there.size() == model.rows.size() + model.mids.size() + model.kept.rows.size() + model.kept.mids.size(), "%d light ones for the paint" % there.size())
+		check(there.all(func(one): return one.layers & mirror.cull_mask and one.layers & 0xFFFFF == 0), "layers of what stands for them")
 		if model.mid == null: continue
 		check(model.mid.layers & mirror.cull_mask == 0 and model.mid.layers & Fleet.Car.Surroundings.LAYER and model.mid.layers & 0xFFFFF, "layers of a richer one %d" % model.mid.layers)
-		check(model.low.layers & mirror.cull_mask and model.low.layers & 0xFFFFF == 0, "layers of what stands for it %d" % model.low.layers)
-		check(model.low.multimesh.visible_instance_count == model.mid.multimesh.visible_instance_count, "%d richer ones, %d for the paint" % [model.mid.multimesh.visible_instance_count, model.low.multimesh.visible_instance_count])
 	for node in [fleet, eye, mirror]: node.free()
 
 
@@ -969,7 +970,7 @@ func crowded(town: Town, work: String) -> void:
 	var draws := fleet.find_children("*", "MultiMeshInstance3D", true, false)
 	var thrown := draws.filter(func(node): return node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 	var richer: int = fleet.distant.models.values().filter(func(model): return model.mid != null).size()
-	check(draws.size() == 8 + richer * 2 and thrown.size() == 4 and draws.filter(func(node): return node.layers & 0xFFFFF).size() == 8 + richer, "one draw for each shape and one for its richer copy, with one more that only paint sees, one for its shadow, one for that of its hull, one for the plates and one for the dark under all of them")
+	check(draws.size() == 8 + richer and thrown.size() == 4 and draws.filter(func(node): return node.layers & 0xFFFFF).size() == 8 + richer, "one draw for each shape and one for its richer copy, one for its shadow, one for that of its hull, one for the plates and one for the dark under all of them")
 	check(lean > 0.02 and lean < 0.61, "riders lean into bends, %.2f" % lean)
 	var riding := traffic.vehicles.filter(func(v): return v.kind.model == 2 and not v.away)
 	check(fleet.riders.size() >= riding.size() and fleet.riders.size() < riding.size() * 2, "%d people on %d scooters, and nobody on the one at the kerb" % [fleet.riders.size(), riding.size()])

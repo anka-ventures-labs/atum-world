@@ -1,0 +1,702 @@
+"""Place packages: place.package.json, tools/play/place.py, Godot read-only loading, overlays, and Mac/Web exports.
+
+    GODOT="/Applications/Godot 4.7.2.app/Contents/MacOS/Godot" python3 tests/place.py
+"""
+import io
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zlib
+from contextlib import redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools/play"))
+
+import engine  # noqa: E402
+import package_mac  # noqa: E402
+import place  # noqa: E402
+import store  # noqa: E402
+
+GODOT = os.environ.get("GODOT", "godot")
+
+
+def run(*words, cwd=None, env=None, bad=None):
+    done = subprocess.run([str(w) for w in words], cwd=cwd, env=env, capture_output=True, text=True)
+    text = done.stdout + done.stderr
+    assert (done.returncode != 0) == (bad is not None), (words, done.returncode, text)
+    assert bad is None or bad in text, f"expected {bad!r} in:\n{text}"
+    return text
+
+
+def git(folder, *words):
+    return run(
+        "git", "-C", folder,
+        "-c", "user.name=tester", "-c", "user.email=tester@example.invalid",
+        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+        *words,
+    ).strip()
+
+
+def commit_all(folder, message="test", branch=None):
+    git(folder, "add", "-A")
+    git(folder, "commit", "-qm", message)
+    sha = git(folder, "rev-parse", "HEAD")
+    if branch:
+        git(folder, "update-ref", "refs/remotes/origin/" + branch, sha)
+    return sha
+
+
+def tiny_png(w=8, h=8, rgb=(30, 120, 190)):
+    raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+
+
+def pck_entries(pck_bytes):
+    """Parse a Godot 4.7.2 GDPC v4 PCK directory and return the set of stored paths."""
+    assert pck_bytes[:4] == b"GDPC", "not a GDPC pack"
+    version = struct.unpack_from("<I", pck_bytes, 4)[0]
+    assert version in (2, 3, 4), f"unexpected PCK version {version}"
+    flags = struct.unpack_from("<I", pck_bytes, 20)[0]
+    if version >= 3:
+        dir_offset = struct.unpack_from("<Q", pck_bytes, 32)[0]
+    else:
+        dir_offset = 104
+    assert flags in (0, 2), f"unexpected PCK flags {flags}"
+    count = struct.unpack_from("<I", pck_bytes, dir_offset)[0]
+    at = dir_offset + 4
+    names = set()
+    for _ in range(count):
+        nlen = struct.unpack_from("<I", pck_bytes, at)[0]
+        at += 4
+        name = pck_bytes[at:at + nlen].rstrip(b"\x00").decode("utf-8")
+        at += nlen + 36  # offset(8) + size(8) + md5(16) + flags(4)
+        names.add(name)
+    return names
+
+
+def write_atum_lock(game_root, commit_sha):
+    (game_root / "atum.lock.json").write_text(
+        json.dumps({
+            "version": 2,
+            "repository": engine.REPOSITORY,
+            "commit": commit_sha,
+            "trees": {"addons/anka_world": "game/addons/anka_world", "tools": "atum/tools"},
+            "files": {},
+        }, indent=1) + "\n"
+    )
+
+
+def say_place(*words):
+    with redirect_stdout(io.StringIO()) as out:
+        code = place.main([str(w) for w in words])
+    return code, out.getvalue()
+
+
+def refused_place(expected, *words):
+    try:
+        say_place(*words)
+    except (place.PlaceError, engine.Pin, store.Trouble, OSError) as err:
+        assert expected in str(err), (expected, str(err))
+    else:
+        raise AssertionError(f"Expected failure containing {expected!r} for {words}")
+
+
+def make_godot_project(proj_dir, name="place-test"):
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    (proj_dir / "project.godot").write_text(
+        'config_version=5\n\n'
+        '[application]\n'
+        f'config/name="{name}"\n'
+        'run/main_scene="res://main.tscn"\n\n'
+        '[display]\n'
+        'window/size/viewport_width=640\n'
+        'window/size/viewport_height=360\n'
+        'window/dpi/allow_hidpi=true\n\n'
+        '[rendering]\n'
+        'renderer/rendering_method="gl_compatibility"\n'
+        'renderer/rendering_method.mobile="gl_compatibility"\n'
+        'textures/vram_compression/import_etc2_astc=true\n'
+        'textures/vram_compression/import_s3tc_bptc=true\n'
+    )
+    (proj_dir / "main.tscn").write_text('[gd_scene format=3]\n\n[node name="Main" type="Node3D"]\n')
+    (proj_dir / "addons" / "anka_world").mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / "addons/anka_world/place.gd", proj_dir / "addons/anka_world/place.gd")
+    shutil.copy(ROOT / "addons/anka_world/LICENSE", proj_dir / "addons/anka_world/LICENSE")
+    shell_html = (ROOT / "tools/play/web/shell.html").resolve()
+    (proj_dir / "export_presets.cfg").write_text(
+        '[preset.0]\n'
+        'name="macOS"\n'
+        'platform="macOS"\n'
+        'runnable=true\n'
+        'export_filter="all_resources"\n'
+        'include_filter="data/*.bin,data/*.txt,places/*.bin,places/*.txt,*CREDITS.md"\n'
+        'exclude_filter="tests/*"\n'
+        'export_path=""\n'
+        '[preset.0.options]\n'
+        'custom_template/release=""\n'
+        'binary_format/architecture="universal"\n'
+        'application/bundle_identifier="world.atum.place-test"\n'
+        'application/short_version="0.1.0"\n'
+        'application/version="1"\n'
+        'application/high_res=true\n'
+        'codesign/codesign=1\n'
+        'notarization/notarization=0\n'
+        'texture_format/s3tc_bptc=true\n'
+        'texture_format/etc2_astc=true\n\n'
+        '[preset.1]\n'
+        'name="Web"\n'
+        'platform="Web"\n'
+        'runnable=true\n'
+        'export_filter="all_resources"\n'
+        'include_filter="data/*.bin,data/*.txt,places/*.bin,places/*.txt,*CREDITS.md"\n'
+        'exclude_filter="tests/*"\n'
+        'export_path=""\n'
+        '[preset.1.options]\n'
+        'variant/thread_support=false\n'
+        'vram_texture_compression/for_desktop=true\n'
+        'vram_texture_compression/for_mobile=true\n'
+        f'html/custom_html_shell="{shell_html}"\n'
+    )
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="atum-place-test-") as tmp:
+        work = Path(tmp).resolve()
+
+        # --- Synthetic Atum World history: eng_v1 -> eng_v2, plus unrelated eng_other ---
+        eng_repo = work / "atum-world"
+        run("git", "init", "-q", eng_repo)
+        (eng_repo / "README.md").write_text("v1\n")
+        eng_v1 = commit_all(eng_repo, "eng v1", branch="main")
+        (eng_repo / "README.md").write_text("v2\n")
+        eng_v2 = commit_all(eng_repo, "eng v2", branch="main")
+        git(eng_repo, "checkout", "--orphan", "other-engine")
+        git(eng_repo, "rm", "-rfq", ".")
+        (eng_repo / "README.md").write_text("unrelated\n")
+        eng_other = commit_all(eng_repo, "eng other")
+
+        shelf = work / "store-shelf"
+        shelf.mkdir()
+
+        # --- Invented Place A: salt_bay (Git text/scene/texture + store.py binary pack) ---
+        salt_repo = work / "place-salt-bay"
+        run("git", "init", "-q", salt_repo)
+        git(salt_repo, "remote", "add", "origin", "https://github.com/example/place-salt-bay.git")
+        for sub in ("data", "assets", "scenes", "built", "built_props", "sources", "tests"):
+            (salt_repo / sub).mkdir(parents=True)
+        (salt_repo / "CREDITS.md").write_text("# Salt Bay Credits\n\nInvented harbour fixture (CC0).\n")
+        (salt_repo / "data/info.json").write_text(json.dumps({"name": "Salt Bay", "tide_m": 1.4, "rev": 1}) + "\n")
+        (salt_repo / "data/doors.json").write_text(json.dumps({
+            "north_gate": {"open": True, "width_m": 2.4},
+            "boathouse": {"open": True, "note": "public slipway"},
+            "old_shed": {"open": True},
+        }) + "\n")
+        (salt_repo / "assets/swatch.png").write_bytes(tiny_png(8, 8, (40, 150, 210)))
+        (salt_repo / "assets/banner.png").write_bytes(tiny_png(8, 8, (200, 60, 40)))
+        (salt_repo / "assets/old.png").write_bytes(tiny_png(8, 8, (90, 90, 90)))
+        (salt_repo / "scenes/beacon.tscn").write_text(
+            '[gd_scene format=3]\n\n'
+            '[ext_resource type="Texture2D" path="res://places/salt_bay/assets/swatch.png" id="1"]\n\n'
+            '[sub_resource type="StandardMaterial3D" id="2"]\n'
+            'albedo_texture = ExtResource("1")\n\n'
+            '[sub_resource type="BoxMesh" id="3"]\n'
+            'material = SubResource("2")\n\n'
+            '[node name="Beacon" type="MeshInstance3D"]\n'
+            'mesh = SubResource("3")\n'
+        )
+        # Dev-only files NOT listed in holds (must stay out of games).
+        (salt_repo / "sources/survey.raw").write_bytes(b"RAW-SURVEY-NOT-IN-GAME")
+        (salt_repo / "tests/check_salt.txt").write_text("place-only test\n")
+        # Heavy built files packed through store.py in two separate packs and kept out of Git.
+        (salt_repo / ".gitignore").write_text("built/\nbuilt_props/\n")
+        (salt_repo / "built/height.bin").write_bytes(b"SALT-HEIGHT-V1" * 64)
+        (salt_repo / "built/tiles.txt").write_text("tile_0_0\ntile_0_1\n")
+        (salt_repo / "built_props/lamp.bin").write_bytes(b"SALT-LAMP-STABLE" * 64)
+        with redirect_stdout(io.StringIO()):
+            assert store.main(["put", str(salt_repo / "store.json"), "terrain", "built", "--store", str(shelf)]) == 0
+            assert store.main(["put", str(salt_repo / "store.json"), "props", "built_props", "--store", str(shelf)]) == 0
+        (salt_repo / "place.package.json").write_text(json.dumps({
+            "format": 1,
+            "id": "salt_bay",
+            "holds": ["data", "assets", "scenes"],
+            "engine": eng_v1,
+            "credits": "CREDITS.md",
+            "store": "store.json",
+        }, indent=1) + "\n")
+        salt_c1 = commit_all(salt_repo, "salt bay v1", branch="main")
+
+        # Salt Bay commit 2: updated JSON/asset/terrain pack, removed old.png, UNCHANGED props pack, needs eng_v2.
+        (salt_repo / "data/info.json").write_text(json.dumps({"name": "Salt Bay", "tide_m": 1.8, "rev": 2}) + "\n")
+        (salt_repo / "data/doors.json").write_text(json.dumps({
+            "north_gate": {"open": True, "width_m": 2.4},
+            "boathouse": {"open": True, "note": "repaired slipway"},
+            "old_shed": {"open": True},
+            "south_gate": {"open": True, "width_m": 3.0},
+        }) + "\n")
+        (salt_repo / "data/extra_v2.json").write_text('{"buoys": 3}\n')
+        (salt_repo / "assets/banner.png").write_bytes(tiny_png(8, 8, (20, 180, 70)))
+        (salt_repo / "assets/old.png").unlink()
+        (salt_repo / "built/height.bin").write_bytes(b"SALT-HEIGHT-V2" * 64)
+        with redirect_stdout(io.StringIO()):
+            assert store.main(["put", str(salt_repo / "store.json"), "terrain", "built", "--store", str(shelf)]) == 0
+        (salt_repo / "place.package.json").write_text(json.dumps({
+            "format": 1,
+            "id": "salt_bay",
+            "holds": ["data", "assets", "scenes"],
+            "engine": eng_v2,
+            "credits": "CREDITS.md",
+            "store": "store.json",
+        }, indent=1) + "\n")
+        salt_c2 = commit_all(salt_repo, "salt bay v2", branch="main")
+
+        # Working-tree dirty edit in place repo must NEVER leak into a take of salt_c1 or salt_c2.
+        (salt_repo / "data/info.json").write_text('{"dirty": true}\n')
+
+        # --- Invented Place B: chalk_ridge (text-only, no store.json) ---
+        chalk_repo = work / "place-chalk-ridge"
+        run("git", "init", "-q", chalk_repo)
+        git(chalk_repo, "remote", "add", "origin", "https://github.com/example/place-chalk-ridge.git")
+        (chalk_repo / "data").mkdir()
+        (chalk_repo / "CREDITS.md").write_text("# Chalk Ridge Credits\n\nInvented ridge fixture (CC0).\n")
+        (chalk_repo / "data/trail.json").write_text('{"length_m": 820, "surface": "chalk"}\n')
+        (chalk_repo / "place.package.json").write_text(json.dumps({
+            "format": 1,
+            "id": "chalk_ridge",
+            "holds": ["data"],
+            "engine": eng_v1,
+            "credits": "CREDITS.md",
+        }, indent=1) + "\n")
+        chalk_c1 = commit_all(chalk_repo, "chalk v1", branch="main")
+        (chalk_repo / "data/trail.json").write_text('{"length_m": 940, "surface": "chalk"}\n')
+        chalk_c2 = commit_all(chalk_repo, "chalk v2", branch="main")
+
+        # --- Game 1: lantern_watch (standard game/ layout, engine eng_v2) ---
+        game1 = work / "lantern-watch"
+        make_godot_project(game1 / "game", "Lantern Watch")
+        (game1 / "CREDITS.md").write_text("# Lantern Watch\n\nGame credits.\n")
+        write_atum_lock(game1, eng_v2)
+
+        # Taking salt_c1 (needs eng_v1) on game1 (eng_v2): without --engine must refuse (cannot prove ancestry).
+        refused_place(
+            "Pass --engine",
+            "take", salt_repo, salt_c1, "--store", shelf, "--root", game1,
+        )
+        # With --engine, ancestry eng_v1 <= eng_v2 succeeds.
+        code, out = say_place(
+            "take", salt_repo, salt_c1, "--branch", "main", "--store", shelf, "--engine", eng_repo, "--root", game1,
+        )
+        assert code == 0 and "mounted" in out, out
+        mount1 = game1 / "game/places/salt_bay"
+        assert (mount1 / "data/info.json").is_file()
+        assert json.loads((mount1 / "data/info.json").read_text())["rev"] == 1
+        assert (mount1 / "built/height.bin").read_bytes() == b"SALT-HEIGHT-V1" * 64
+        assert not (mount1 / "sources").exists() and not (mount1 / "tests").exists()
+        # Files are read-only (0444), directories writable (0755) for Godot .import sidecars.
+        assert (mount1 / "data/info.json").stat().st_mode & 0o777 == 0o444
+        assert (mount1 / "built/height.bin").stat().st_mode & 0o777 == 0o444
+        assert mount1.stat().st_mode & 0o777 == 0o755
+        # Offline check works after take without --engine.
+        assert say_place("check", "--root", game1)[0] == 0
+
+        # Idempotence: taking same commit again changes nothing (mtimes, inodes, lock file untouched, store not needed).
+        info_stat = (mount1 / "data/info.json").stat()
+        lock_stat = (game1 / "places.lock.json").stat()
+        code, out = say_place(
+            "take", salt_repo, salt_c1, "--branch", "main", "--store", work / "nonexistent-store",
+            "--engine", eng_repo, "--root", game1,
+        )
+        assert code == 0 and "already up to date" in out, out
+        assert (mount1 / "data/info.json").stat().st_mtime_ns == info_stat.st_mtime_ns
+        assert (mount1 / "data/info.json").stat().st_ino == info_stat.st_ino
+        assert (game1 / "places.lock.json").stat().st_mtime_ns == lock_stat.st_mtime_ns
+
+        # Mount text-only Place B beside Place A.
+        code, out = say_place("take", chalk_repo, chalk_c1, "--engine", eng_repo, "--root", game1)
+        assert code == 0 and "mounted" in out
+        assert say_place("check", "--root", game1)[0] == 0
+        _, listed = say_place("list", "--root", game1)
+        assert "salt_bay" in listed and "chalk_ridge" in listed
+
+        # --- Game 2: ridge_survey (root-level project --project ., engine eng_v1, different commits) ---
+        game2 = work / "ridge-survey"
+        make_godot_project(game2, "Ridge Survey")
+        write_atum_lock(game2, eng_v1)
+        # Exact engine match (eng_v1 == eng_v1) needs no --engine flag.
+        assert say_place("take", salt_repo, salt_c1, "--store", shelf, "--project", ".", "--root", game2)[0] == 0
+        assert say_place("take", chalk_repo, chalk_c2, "--project", ".", "--root", game2)[0] == 0
+        assert json.loads((game2 / "places/chalk_ridge/data/trail.json").read_text())["length_m"] == 940
+        assert say_place("check", "--root", game2)[0] == 0
+        # Fault 1 (wrong engine): game2 on eng_v1 cannot take salt_c2 (which needs eng_v2).
+        old_pin = (game2 / "places.lock.json").read_bytes()
+        refused_place("Pass --engine", "take", salt_repo, salt_c2, "--store", shelf, "--root", game2)
+        assert (game2 / "places.lock.json").read_bytes() == old_pin
+        # A stale or hand-edited lock must never authorize removal outside places/<id>.
+        wrong = json.loads(old_pin)
+        wrong["places"]["chalk_ridge"]["mount"] = "data"
+        shutil.copytree(game2 / "places/chalk_ridge", game2 / "data")
+        (game2 / "places.lock.json").write_text(json.dumps(wrong))
+        refused_place("mount", "drop", "chalk_ridge", "--root", game2)
+        assert (game2 / "data/data/trail.json").is_file()
+        (game2 / "places.lock.json").write_bytes(old_pin)
+        refused_place(
+            "needs Atum World",
+            "take", salt_repo, salt_c2, "--store", shelf, "--engine", eng_repo, "--root", game2,
+        )
+        # Unrelated engine branch is also refused.
+        write_atum_lock(game2, eng_other)
+        refused_place("needs Atum World", "check", "--engine", eng_repo, "--root", game2)
+        write_atum_lock(game2, eng_v1)
+        assert say_place("check", "--root", game2)[0] == 0
+        print("PASS two unlike places in two unlike games at different commits, idempotence, and wrong-engine rejection")
+
+        # --- Fault 2: changed, missing, extra files, orphan .import, and symlinks ---
+        # Changed file
+        info_file = mount1 / "data/info.json"
+        orig_info = info_file.read_bytes()
+        os.chmod(info_file, 0o644)
+        info_file.write_bytes(orig_info + b" ")
+        refused_place("changed: data/info.json", "check", "salt_bay", "--root", game1)
+        # Refuses updating over locally edited place.
+        refused_place("changed: data/info.json", "take", salt_repo, salt_c2, "--store", shelf, "--root", game1)
+        info_file.write_bytes(orig_info)
+        os.chmod(info_file, 0o444)
+
+        # Missing file
+        swatch = mount1 / "assets/swatch.png"
+        orig_swatch = swatch.read_bytes()
+        swatch.unlink()
+        refused_place("missing: assets/swatch.png", "check", "salt_bay", "--root", game1)
+        swatch.write_bytes(orig_swatch)
+        os.chmod(swatch, 0o444)
+
+        # Extra file and orphan .import
+        (mount1 / "data/hack.json").write_text("{}\n")
+        refused_place("extra: data/hack.json", "check", "salt_bay", "--root", game1)
+        (mount1 / "data/hack.json").unlink()
+        (mount1 / "data/orphan.png.import").write_text("bogus\n")
+        refused_place("extra: data/orphan.png.import", "check", "salt_bay", "--root", game1)
+        (mount1 / "data/orphan.png.import").unlink()
+
+        # Symlink inside mounted place
+        (mount1 / "data/link.json").symlink_to(game1 / "CREDITS.md")
+        refused_place("is a link", "check", "salt_bay", "--root", game1)
+        (mount1 / "data/link.json").unlink()
+        assert say_place("check", "--root", game1)[0] == 0
+
+        # Refuses overwriting a game's own unmanaged directory at game/places/<id>.
+        own_dir = game1 / "game/places/own_town"
+        own_dir.mkdir(parents=True)
+        (own_dir / "keep.txt").write_text("mine\n")
+        own_repo = work / "place-own"
+        run("git", "init", "-q", own_repo)
+        (own_repo / "data").mkdir()
+        (own_repo / "data/a.json").write_text("{}\n")
+        (own_repo / "CREDITS.md").write_text("ok\n")
+        (own_repo / "place.package.json").write_text(json.dumps({
+            "format": 1, "id": "own_town", "holds": ["data"], "engine": eng_v2, "credits": "CREDITS.md",
+        }))
+        own_c = commit_all(own_repo, "own")
+        refused_place("not managed by places.lock.json", "take", own_repo, own_c, "--root", game1)
+        assert (own_dir / "keep.txt").read_text() == "mine\n"
+        shutil.rmtree(own_dir)
+
+        # --- Fault 3: paths with .., links in repo, and bad manifest ---
+        bad_repo = work / "place-bad"
+        run("git", "init", "-q", bad_repo)
+        (bad_repo / "data").mkdir()
+        (bad_repo / "data/x.json").write_text("{}\n")
+        (bad_repo / "CREDITS.md").write_text("ok\n")
+        (bad_repo / "place.package.json").write_text(json.dumps({
+            "format": 1, "id": "bad_place", "holds": ["../escape"], "engine": eng_v2, "credits": "CREDITS.md",
+        }))
+        bad_dotdot = commit_all(bad_repo, "dotdot")
+        refused_place("no path below", "take", bad_repo, bad_dotdot, "--root", game1)
+
+        (bad_repo / "place.package.json").write_text(json.dumps({
+            "format": 1, "id": "../bad", "holds": ["data"], "engine": eng_v2, "credits": "CREDITS.md",
+        }))
+        bad_id = commit_all(bad_repo, "bad id")
+        refused_place("invalid place id", "take", bad_repo, bad_id, "--root", game1)
+
+        (bad_repo / "place.package.json").write_text(json.dumps({
+            "format": 1, "id": "bad_place", "holds": ["data"], "engine": eng_v2, "credits": "CREDITS.md",
+        }))
+        (bad_repo / "data/sym").symlink_to("/etc/hosts")
+        bad_sym = commit_all(bad_repo, "symlink in git")
+        refused_place("Refused data/sym", "take", bad_repo, bad_sym, "--root", game1)
+        (bad_repo / "data/sym").unlink()
+
+        # Wrong origin repo on re-take of existing locked place.
+        (bad_repo / "place.package.json").write_text(json.dumps({
+            "format": 1, "id": "salt_bay", "holds": ["data"], "engine": eng_v2, "credits": "CREDITS.md",
+        }))
+        git(bad_repo, "remote", "add", "origin", "https://github.com/evil/place-salt-bay.git")
+        spoof_c = commit_all(bad_repo, "spoof")
+        refused_place("is a clone of", "take", bad_repo, spoof_c, "--root", game1)
+        print("PASS changed/missing/extra detection, unmanaged refusal, path traversal, symlink and repo checks")
+
+        # --- Fault 4: broken download AND interrupted take leave old mounted place whole ---
+        pack_v2_name = json.loads(git(salt_repo, "show", f"{salt_c2}:store.json"))["packs"]["terrain"]["file"]
+        pack_v2_path = shelf / pack_v2_name
+        pack_v2_good = pack_v2_path.read_bytes()
+        # Corrupt pack on shelf (simulates broken download / bit flip).
+        pack_v2_path.write_bytes(pack_v2_good[:-1] + bytes([pack_v2_good[-1] ^ 0xFF]))
+        old_lock_text = (game1 / "places.lock.json").read_text()
+        refused_place("not the file of the list", "take", salt_repo, salt_c2, "--store", shelf, "--root", game1)
+        assert (game1 / "places.lock.json").read_text() == old_lock_text
+        assert (mount1 / "built/height.bin").read_bytes() == b"SALT-HEIGHT-V1" * 64
+        assert say_place("check", "--root", game1)[0] == 0
+        # Restore valid pack.
+        pack_v2_path.write_bytes(pack_v2_good)
+
+        # Simulated interruption right when writing places.lock.json after swap: must roll back to v1!
+        real_write_lock = place.write_lock
+
+        def interrupted_lock(lock_file, data):
+            raise OSError("simulated power loss during lock write")
+
+        place.write_lock = interrupted_lock
+        try:
+            refused_place("simulated power loss", "take", salt_repo, salt_c2, "--store", shelf, "--root", game1)
+        finally:
+            place.write_lock = real_write_lock
+        assert (game1 / "places.lock.json").read_text() == old_lock_text
+        assert json.loads((mount1 / "data/info.json").read_text())["rev"] == 1
+        assert (mount1 / "built/height.bin").read_bytes() == b"SALT-HEIGHT-V1" * 64
+        assert not list((game1 / "game/places").glob(".*")), "leftover staging/backup dirs after rollback"
+        assert say_place("check", "--root", game1)[0] == 0
+
+        # Import v1 assets in Godot BEFORE updating v1 -> v2 so we verify .import sidecar preservation!
+        imp_v1 = run(GODOT, "--headless", "--path", game1 / "game", "--import")
+        assert "ERROR:" not in imp_v1, imp_v1
+        assert (mount1 / "assets/swatch.png.import").is_file()
+        assert (mount1 / "assets/banner.png.import").is_file()
+        assert (mount1 / "assets/old.png.import").is_file()
+        swatch_import_before = (mount1 / "assets/swatch.png.import").read_bytes()
+        lamp_stat_before = (mount1 / "built_props/lamp.bin").stat()
+        # Temporarily remove unchanged `props` archive from shelf: update v1 -> v2 MUST reuse it from existing mount!
+        props_pack_name = json.loads(git(salt_repo, "show", f"{salt_c1}:store.json"))["packs"]["props"]["file"]
+        props_pack_bytes = (shelf / props_pack_name).read_bytes()
+        (shelf / props_pack_name).unlink()
+
+        # Real update salt_c1 -> salt_c2 now succeeds cleanly without re-fetching unchanged `props` pack!
+        code, out = say_place("take", salt_repo, salt_c2, "--store", shelf, "--root", game1)
+        (shelf / props_pack_name).write_bytes(props_pack_bytes)
+        assert code == 0 and "mounted" in out
+        assert json.loads((mount1 / "data/info.json").read_text())["rev"] == 2
+        assert (mount1 / "data/extra_v2.json").is_file()
+        assert (mount1 / "built/height.bin").read_bytes() == b"SALT-HEIGHT-V2" * 64
+        # Unchanged pack file was reused cleanly (same inode, still 0444, nlink == 1 after backup cleanup).
+        lamp_stat_after = (mount1 / "built_props/lamp.bin").stat()
+        assert lamp_stat_after.st_ino == lamp_stat_before.st_ino, "unchanged pack was not reused"
+        assert lamp_stat_after.st_mode & 0o777 == 0o444, "reused file lost read-only permissions"
+        assert lamp_stat_after.st_nlink == 1, "reused file retained extra hard link after swap"
+        # Sidecar preservation: unchanged swatch.png keeps .import; changed banner.png & removed old.png drop stale .import!
+        assert (mount1 / "assets/swatch.png.import").is_file(), "unchanged asset lost its .import sidecar on update"
+        assert (mount1 / "assets/swatch.png.import").read_bytes() == swatch_import_before
+        assert not (mount1 / "assets/banner.png.import").exists(), "changed asset kept stale .import sidecar"
+        assert not (mount1 / "assets/old.png.import").exists(), "removed asset left orphan .import sidecar"
+        assert say_place("check", "--root", game1)[0] == 0
+        print("PASS broken download rollback, unchanged pack reuse, and .import sidecar preservation on update")
+
+        # --- Mirror, cache, and offline mount without --store ---
+        pack_cache = work / "place-pack-cache"
+        game3 = work / "mirror-watch"
+        make_godot_project(game3 / "game", "Mirror Watch")
+        write_atum_lock(game3, eng_v2)
+        assert say_place("take", salt_repo, salt_c2, "--mirror", shelf, "--cache", pack_cache, "--root", game3)[0] == 0
+        assert (pack_cache / pack_v2_name).is_file() and (pack_cache / props_pack_name).is_file()
+        game4 = work / "offline-watch"
+        make_godot_project(game4 / "game", "Offline Watch")
+        write_atum_lock(game4, eng_v2)
+        assert say_place("take", salt_repo, salt_c2, "--offline", "--cache", pack_cache, "--root", game4)[0] == 0
+        assert say_place("check", "--root", game4)[0] == 0
+        print("PASS place.py take with --mirror, --cache, and --offline without --store")
+
+        # --- Godot 4.7.2: import, read-only loading, and game overlay layer (addons/anka_world/place.gd) ---
+        overlay_dir = game1 / "game/data/overlays/salt_bay"
+        overlay_dir.mkdir(parents=True)
+        (overlay_dir / "doors.json").write_text(json.dumps({
+            "north_gate": {"locked": True, "key": "harbour_key"},
+            "old_shed": None,
+            "guard_post": {"who": "watchman", "hour": 21},
+        }) + "\n")
+        (overlay_dir / "doors_night.json").write_text(json.dumps({
+            "south_gate": {"open": False},
+        }) + "\n")
+        (overlay_dir / "broken.json").write_text("{not valid json")
+        (overlay_dir / "alt.txt").write_text("overlay file\n")
+        (game1 / "game/verify_place.gd").write_text(
+            'extends SceneTree\n'
+            'const Place := preload("res://addons/anka_world/place.gd")\n'
+            'func _initialize() -> void:\n'
+            '\tassert(Place.has("salt_bay") and not Place.has("no_such_place"))\n'
+            '\tassert(Place.exists("salt_bay", "built_props/lamp.bin") and not Place.exists("salt_bay", "missing.bin"))\n'
+            '\tassert(Place.resolve("salt_bay", "assets/swatch.png", "res://data/overlays/salt_bay/alt.txt") == "res://data/overlays/salt_bay/alt.txt")\n'
+            '\tassert(Place.resolve("salt_bay", "assets/swatch.png", "res://data/overlays/salt_bay/absent.txt") == "res://places/salt_bay/assets/swatch.png")\n'
+            '\tvar mf := Place.manifest("salt_bay")\n'
+            '\tassert(mf.get("id") == "salt_bay" and int(mf.get("format", 0)) == 1)\n'
+            '\tvar info = Place.load_data("salt_bay", "data/info.json")\n'
+            '\tassert(info is Dictionary and int(info.rev) == 2)\n'
+            '\t# Overlay survives v1 -> v2 place update: v2 south_gate & boathouse.note appear alongside game overrides.\n'
+            '\tvar doors = Place.load_data("salt_bay", "data/doors.json", "res://data/overlays/salt_bay/doors.json")\n'
+            '\tassert(doors.north_gate.open == true and doors.north_gate.locked == true and doors.north_gate.key == "harbour_key")\n'
+            '\tassert(doors.boathouse.note == "repaired slipway")\n'
+            '\tassert(doors.south_gate.open == true and float(doors.south_gate.width_m) == 3.0)\n'
+            '\tassert(not doors.has("old_shed"))\n'
+            '\tassert(doors.guard_post.who == "watchman")\n'
+            '\tvar layered = Place.load_layers("salt_bay", "data/doors.json", ["res://data/overlays/salt_bay/doors.json", "res://data/overlays/salt_bay/doors_night.json"])\n'
+            '\tassert(layered.south_gate.open == false and layered.north_gate.locked == true)\n'
+            '\t# Base file in place package was not mutated.\n'
+            '\tvar raw = Place.read_json("res://places/salt_bay/data/doors.json")\n'
+            '\tassert(raw.has("old_shed") and not raw.north_gate.has("locked"))\n'
+            '\t# Overlay-only data works when place has no base file.\n'
+            '\tvar only_over = Place.load_data("salt_bay", "data/no_such.json", "res://data/overlays/salt_bay/doors.json")\n'
+            '\tassert(only_over.guard_post.who == "watchman")\n'
+            '\t# Binary pack file, texture, and scene load from read-only mount.\n'
+            '\tvar bin := FileAccess.get_file_as_bytes("res://places/salt_bay/built/height.bin")\n'
+            '\tassert(bin.size() == 14 * 64)\n'
+            '\tvar tex := load("res://places/salt_bay/assets/swatch.png") as Texture2D\n'
+            '\tassert(tex != null and tex.get_size() == Vector2(8, 8))\n'
+            '\tvar packed := load("res://places/salt_bay/scenes/beacon.tscn") as PackedScene\n'
+            '\tassert(packed != null)\n'
+            '\tvar inst := packed.instantiate()\n'
+            '\tassert(inst != null and inst.name == "Beacon")\n'
+            '\tinst.free()\n'
+            '\tprint("PLACE GODOT OK")\n'
+            '\tquit(0)\n'
+        )
+        imp_out = run(GODOT, "--headless", "--path", game1 / "game", "--import")
+        assert "ERROR:" not in imp_out, imp_out
+        assert (mount1 / "assets/swatch.png.import").is_file(), "Godot did not write .import sidecar"
+        assert any((game1 / "game/.godot/imported").glob("swatch.png-*.ctex")), "missing .godot/imported ctex"
+        # Lock check still passes after Godot writes .import/.uid sidecars!
+        assert say_place("check", "--root", game1)[0] == 0
+
+        gd_out = run(GODOT, "--headless", "--path", game1 / "game", "--script", "verify_place.gd")
+        assert "PLACE GODOT OK" in gd_out and "ERROR:" not in gd_out, gd_out
+        # Unsafe paths and invalid IDs in place.gd are refused.
+        (game1 / "game/verify_place_bad.gd").write_text(
+            'extends SceneTree\n'
+            'const Place := preload("res://addons/anka_world/place.gd")\n'
+            'func _initialize() -> void:\n'
+            '\tassert(Place.root("../bad") == "")\n'
+            '\tassert(Place.path("salt_bay", "../secret.json") == "")\n'
+            '\tassert(Place.path("salt_bay", "/abs.json") == "")\n'
+            '\tassert(Place.read_json("res://data/overlays/salt_bay/broken.json") == null)\n'
+            '\tprint("PLACE BAD PATHS REFUSED OK")\n'
+            '\tquit(0)\n'
+        )
+        bad_gd = run(GODOT, "--headless", "--path", game1 / "game", "--script", "verify_place_bad.gd")
+        assert "PLACE BAD PATHS REFUSED OK" in bad_gd and "invalid place id" in bad_gd and "unsafe place path" in bad_gd and "invalid JSON" in bad_gd, bad_gd
+        (game1 / "game/verify_place_bad.gd").unlink()
+        assert say_place("check", "--root", game1)[0] == 0
+        print("PASS Godot 4.7.2 import, read-only scene/texture/data/bin load, and Place overlay")
+
+        # --- Export checks (left_out + notices) for both Mac and Web presets ---
+        preset_text = (game1 / "game/export_presets.cfg").read_text()
+        assert package_mac.left_out(game1 / "game", preset_text, "macOS") == []
+        assert package_mac.left_out(game1 / "game", preset_text, "Web") == []
+        # Leaving out places/*.bin or *CREDITS.md is caught loudly!
+        assert "places/salt_bay/built/height.bin" in package_mac.left_out(
+            game1 / "game", preset_text.replace("places/*.bin,", ""), "Web",
+        )
+        assert "places/salt_bay/CREDITS.md" in package_mac.left_out(
+            game1 / "game", preset_text.replace(",*CREDITS.md", ""), "macOS",
+        )
+        notice_text = package_mac.notices(game1 / "game")
+        assert "Salt Bay Credits" in notice_text and "Chalk Ridge Credits" in notice_text and "Game credits." in notice_text
+        run(sys.executable, ROOT / "tools/play/package_mac.py", game1 / "game", "--check", "Web")
+        print("PASS Mac and Web preset left_out checks and combined notices")
+
+        # Remove verify_place.gd before export checks? No, .gd is packed cleanly.
+        templates_dir = Path.home() / "Library/Application Support/Godot/export_templates/4.7.2.stable"
+        expected_pck = {
+            "places/salt_bay/place.package.json",
+            "places/salt_bay/CREDITS.md",
+            "places/salt_bay/data/info.json",
+            "places/salt_bay/built/height.bin",
+            "places/salt_bay/assets/swatch.png.import",
+            "places/chalk_ridge/CREDITS.md",
+            "places/chalk_ridge/data/trail.json",
+        }
+
+        def check_pck(entries, label):
+            missing = expected_pck - entries
+            assert not missing, f"{label} PCK missing place files: {sorted(missing)}"
+            assert (
+                "places/salt_bay/scenes/beacon.tscn" in entries
+                or "places/salt_bay/scenes/beacon.tscn.remap" in entries
+            ), f"{label} PCK missing beacon scene"
+            assert any(e.startswith(".godot/imported/swatch.png-") and e.endswith(".ctex") for e in entries), (
+                f"{label} PCK missing imported swatch.png ctex"
+            )
+
+        # --- Real Web export with Godot 4.7.2 + tools/play/web/{pack,publish}.mjs ---
+        if (templates_dir / "web_nothreads_release.zip").is_file() and shutil.which("node"):
+            web_raw = work / "web-raw"
+            web_site = work / "web-site"
+            web_raw.mkdir()
+            run(sys.executable, ROOT / "tools/play/package_mac.py", game1 / "game", "--check", "Web",
+                "--notices", web_raw / "NOTICES.txt")
+            exp = run(GODOT, "--headless", "--path", game1 / "game", "--export-release", "Web", web_raw / "index.html")
+            assert "ERROR:" not in exp, exp
+            for helper in ("ahead.js", "horizon.js", "renderer.js", "courier.js", "steady.js", "shelf.js"):
+                shutil.copy(ROOT / "tools/play/web" / helper, web_raw / helper)
+            run("node", ROOT / "tools/play/web/pack.mjs", web_raw)
+            run("node", ROOT / "tools/play/web/publish.mjs", web_raw, web_site)
+            versions = json.loads((web_site / "versions.json").read_text())
+            vdir = web_site / versions[0]["page"]
+            assert (vdir / "NOTICES.txt").is_file() and "Salt Bay Credits" in (vdir / "NOTICES.txt").read_text()
+            chunks = sorted(p for p in vdir.iterdir() if p.name.startswith("index.pck.") and not p.name.endswith(".br"))
+            assert chunks, "no packed index.pck chunks"
+            entries = pck_entries(b"".join(c.read_bytes() for c in chunks))
+            check_pck(entries, "Web")
+            shutil.rmtree(web_raw)
+            shutil.rmtree(web_site)
+            print("PASS real Web export (Godot 4.7.2 + tools/play/web) carries place files and credits")
+        else:
+            print("SKIP real Web export: web_nothreads_release.zip template or node not found")
+
+        # --- Real Mac app export with tools/play/package_mac.py ---
+        if sys.platform == "darwin" and (templates_dir / "macos.zip").is_file():
+            mac_out = work / "mac-out"
+            run(sys.executable, ROOT / "tools/play/package_mac.py", game1 / "game", mac_out, "--version", "0.1.0")
+            assert (mac_out / "NOTICES.txt").is_file()
+            mac_notices = (mac_out / "NOTICES.txt").read_text()
+            assert "Salt Bay Credits" in mac_notices and "Chalk Ridge Credits" in mac_notices
+            apps = list(mac_out.glob("*.app"))
+            assert len(apps) == 1
+            pcks = list((apps[0] / "Contents/Resources").glob("*.pck"))
+            assert len(pcks) == 1, pcks
+            entries = pck_entries(pcks[0].read_bytes())
+            check_pck(entries, "Mac")
+            shutil.rmtree(mac_out)
+            print("PASS real Mac app export (package_mac.py) carries place files and credits")
+        else:
+            print("SKIP real Mac export: not macOS or macos.zip template not found")
+
+        # --- Clean drop ---
+        assert say_place("drop", "chalk_ridge", "--root", game1)[0] == 0
+        assert not (game1 / "game/places/chalk_ridge").exists()
+        assert say_place("check", "--root", game1)[0] == 0
+        print("PASS place packages end to end")
+
+
+if __name__ == "__main__":
+    main()

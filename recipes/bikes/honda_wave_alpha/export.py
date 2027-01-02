@@ -51,9 +51,18 @@ if __name__ == "__main__":
     if fast: np.savez(WORK / "none-open.npz", none=np.zeros(1))
     SHEET["ends"] = ends(G)
     fine = float(os.environ.get("FINE", 1.0))
+    options = fairings(G, dict(black=.0018, frame=.002, engine=.002, head=.002, hub=.002, pipe=.0025, spoke=.004, mark=.004, decal=.004, ink=.004, amber=.004, rim=.0025, rubber=.0025, groove=.0015, metal=.0025, alloy=.002, brake=.001, tail=.001, cover=.001, bore=.004))
+    # Keep the flap where it touches the back of the 3 mm number plate.
+    plate = SHEET["plates"][0]
+    tilt = plate["tilt"]
+    c, s = np.cos(tilt), np.sin(tilt)
+    flap = pack.join(G["body", "mat"])[0]
+    local = (flap - plate["center"]) @ np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+    half = .5 * np.array(plate["size"])
+    options["held"]["mat"] = flap[(np.abs(local) < np.r_[half + .005, .002]).all(axis=1)]
     count = pack.write(G, str(ASSET / "body.glb.bin"),
-                       error={k: e * fine for k, e in dict(paint=.00017, mat=.00032, black=.0009, frame=.0009, engine=.0005, head=.0006, hub=.0005, pipe=.0005, spoke=.0006, mark=.0006, decal=.0003, ink=.0004, amber=.0004, label=.0005, rim=.0004, rubber=.00035, groove=.0009, metal=.0009, alloy=.0007, silver=.0003, satin=.0003, seat=.00028, thread=.0005, chrome=.0004, disc=.0005, gloss=.0004, brake=.0004, tail=.0004, cover=.0003, bore=.0005).items()}, usual=.0004 * fine,
-                       **fairings(G, dict(black=.0018, frame=.002, engine=.002, head=.002, hub=.002, pipe=.0025, spoke=.004, mark=.004, decal=.004, ink=.004, amber=.004, rim=.0025, rubber=.0025, groove=.0015, metal=.0025, alloy=.002, brake=.001, tail=.001, cover=.001, bore=.004)),
+                       error={k: e * fine for k, e in dict(paint=.00021, mat=.001, black=.0015, frame=.0014, engine=.00105, head=.001, hub=.00085, pipe=.001, spoke=.0006, mark=.00075, decal=.00038, ink=.0004, amber=.0004, label=.00065, rim=.0011, rubber=.0006, groove=.00125, metal=.0012, alloy=.001, silver=.0005, satin=.00058, seat=.0004, thread=.00065, chrome=.00055, disc=.00065, gloss=.0005, brake=.0004, tail=.0004, cover=.0003, bore=.0008).items()}, usual=.0004 * fine,
+                       **options,
                        tone=dict(black=.0002, frame=.0002, engine=.0001, head=.0002, spoke=.0002, hub=.0002, brake=.0001, tail=.0001, rim=.0002, rubber=.0002, groove=.0001),
                        covered=.02, seams=dict(paint=.006), shade=dict(reach=.45, samples=int(os.environ.get("SAMPLES", 128)), ground=[-.45, -1.05, .45, 1.10], clear=["lens"], alone=["wheel-f", "wheel-r"]), kept=kept or fast, tmp=str(WORK / ("none" if fast else "pack")))
     print(sorted(count.items(), key=lambda q: -q[1])[:18])

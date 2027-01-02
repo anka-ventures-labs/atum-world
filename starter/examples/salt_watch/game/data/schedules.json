@@ -1,0 +1,21 @@
+{
+  "hours_per_day": 24,
+  "people": {
+    "claire": {
+      "schedule": [
+        {"from": 5, "to": 22, "place": "keeper_door", "do": ["talk"]}
+      ]
+    },
+    "henri": {
+      "schedule": [
+        {"from": 5, "to": 8, "place": "shelter_bench", "do": ["talk"]},
+        {"from": 8, "to": 18, "place": "jetty_end", "do": ["talk"]}
+      ]
+    },
+    "nadia": {
+      "schedule": [
+        {"from": 5, "to": 18, "place": "boathouse_desk", "do": ["talk"]}
+      ]
+    }
+  }
+}

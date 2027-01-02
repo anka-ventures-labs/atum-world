@@ -1,0 +1,17 @@
+{
+  "dawn_brief": [
+    {"who": "claire", "place": "keeper_door", "text": "dlg.brief.1", "mood": "worried", "act": "point"},
+    {"who": "player", "place": "keeper_door", "text": "dlg.brief.2"},
+    {"who": "claire", "place": "keeper_door", "text": "dlg.brief.3", "mood": "neutral", "act": "nod"}
+  ],
+  "wrap_tower": [
+    {"who": "henri", "place": "jetty_end", "text": "dlg.wrap_tower.1", "mood": "smile", "act": "wave"},
+    {"who": "player", "place": "jetty_end", "text": "dlg.wrap_tower.2"},
+    {"who": "henri", "place": "jetty_end", "text": "dlg.wrap_tower.3", "mood": "smile"}
+  ],
+  "wrap_sluice": [
+    {"who": "henri", "place": "jetty_end", "text": "dlg.wrap_sluice.1", "mood": "smile", "act": "nod"},
+    {"who": "player", "place": "jetty_end", "text": "dlg.wrap_sluice.2"},
+    {"who": "henri", "place": "jetty_end", "text": "dlg.wrap_sluice.3", "mood": "smile"}
+  ]
+}

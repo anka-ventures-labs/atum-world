@@ -6,7 +6,7 @@ const Solid := preload("res://addons/anka_world/streets/solid.gd")
 
 func _initialize() -> void:
 	var solid := Solid.new()
-	var section: Node3D
+	var section: Node3D = null
 	var old := []
 	for i in 12:
 		if section:

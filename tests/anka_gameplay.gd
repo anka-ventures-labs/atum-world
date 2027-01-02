@@ -60,6 +60,13 @@ func pursuit() -> void:
 	check(saved.described.red == 7, "restore does not share timers")
 	copy.restore({"left": 3, "peak": 2})
 	check(copy.level() == 0 and not copy.wanted("red"), "missing duration safe")
+	# A save from a higher limit must not give a game a level it cannot handle.
+	var high := {"left": 9, "duration": 9, "peak": 4}
+	var limited := Pursuit.new({"max_stars": 3})
+	limited.restore(high)
+	check(limited.level() == 3 and limited.state().peak == 3, "restored search obeys the configured limit")
+	copy.restore(high)
+	check(copy.level() == 4, "an uncapped search keeps all its stars")
 	# 3 * t / t can come out a hair above 3. Every tenth of a second up to five minutes.
 	var over := 0
 	var crept := 0
