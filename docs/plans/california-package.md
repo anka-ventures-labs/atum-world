@@ -37,12 +37,12 @@ coastal `ProfileRoad` approaches). The code and target budgets rule out one pack
 
 We therefore cut California into **four sibling packages** mounted side by side under `res://places/<id>/`:
 
-| Package repo (`~/places/...`) | Place `id` | Contents | Raw (Git + available packs) | Packed `.tar.xz` (available) | Unavailable carried-over packs |
-| --- | --- | --- | --- | --- | --- |
-| `california-big-sur` | `california_big_sur` | 3 Git stretches (`bixby`, `little_sur`, `point_sur`), 14 stretches' Git `houses/`+`roadside.json`+`swell.*`, `far.*`, `plants/big_sur`, 15 CC0 Poly Haven scans, cleaned `place/road/views/services.json`, `sources/` | ~169 MB | ~112 MB | 14 stretch packs (`big_creek`..`willow_creek`, 611.6 MB raw / 546.5 MB packed) carried byte-for-byte in `store.json` as `optional_packs` |
-| `california-santa-monica` | `california_santa_monica` | `sm` town, `sm_berkeley`, `sm_bluff`, `sm_sea`, `sm_streets`, `sm_street*`, `sm_houses*`, `sm_homes`+`sm_homes_2..7`, `sm_plants`, cleaned `sm_dewey` (house + street block, no host), cleaned `sm_bubueys` (café architecture + lane + trees + plants + scans, no guests/menu/cast), `sources/` | ~263 MB | ~160 MB | None (split into 11 `store.json` packs so games can use `--pack` to mount core streets without all 7 `sm_homes` packs) |
-| `california-san-francisco` | `california_san_francisco` | `sf_fort` (Golden Gate Bridge + Fort Point + sea wall + Marin hills), `sf_bush` (700 block + 43 row fronts + dress), cleaned `sf_golden_gate` (775 Bush St front + lobby + upper room + procedural art), `sf_bush/{plants,scans}`, `sources/` (excluding reference photos) | ~28 MB | ~18 MB | None (fits mobile/web standalone) |
-| `california-coast-approaches` | `california_coast_approaches` | `through/{south,central,north,city}`, `appearance.json`, `connections.json`, cleaned `registration.json`, cleaned `malibu_landing` (no `photo_stop`), `malibu_parking`, `malibu_road`, `plants/southern_coast`, `pacific_light.json` + `skies/{low,high}.webp`, `sources/through/` | ~142 MB | ~98 MB | None (split by leg: `south`, `central`, `north`, `city`, `malibu`, `plants`) |
+| Package repo (`~/places/...`) | Place `id` | Contents | Git size (incl. `sources/`) | Mounted size (files) | Available packs (packed / raw) | Unavailable carried-over packs |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| `california-big-sur` | `california_big_sur` | 3 Git stretches (`bixby`, `little_sur`, `point_sur`), 14 stretches' Git `houses/`+`roadside.json`+`swell.*`, `far.*`, `plants/big_sur`, 15 CC0 Poly Haven scans, cleaned `place/road/views/services.json`, `sources/` | 44.62 MB (529) | 251.90 MB (2,249) | 6 packs: 220.96 MB / 239.23 MB | 14 stretch packs (`big_creek`..`willow_creek`, 583.15 MB packed / 643.39 MB raw) carried byte-for-byte in `store.json` as `optional_packs` (`store_strip: "game/"`); 14 `*_map` packs in `sources/store.sources.json` |
+| `california-santa-monica` | `california_santa_monica` | `sm` town, `sm_berkeley`, `sm_bluff`, `sm_sea`, `sm_streets`, `sm_street*`, `sm_houses*`, `sm_homes`+`sm_homes_2..7`, `sm_plants`, cleaned `sm_dewey` (house + street block, no host), cleaned `sm_bubueys` (café architecture + lane + trees + plants + scans, no guests/menu/cast), `sources/` | 13.58 MB (462) | 282.07 MB (1,243) | 12 packs: 76.93 MB / 282.06 MB | None (split into 12 packs so games can use `--pack` to mount core streets without all 7 `sm_homes` packs) |
+| `california-san-francisco` | `california_san_francisco` | `sf_fort` (Golden Gate Bridge + Fort Point + sea wall + Marin hills), `sf_bush` (700 block + 43 row fronts + dress), cleaned `sf_golden_gate` (775 Bush St front + lobby + upper room + procedural art), `sf_bush/{plants,scans}`, `sources/` (excluding reference photos) | 2.90 MB (64) | 34.30 MB (181) | 4 packs: 21.97 MB / 34.30 MB | None (fits mobile/web standalone) |
+| `california-coast-approaches` | `california_coast_approaches` | `through/{south,central,north,city}`, `appearance.json`, `connections.json`, cleaned `registration.json`, cleaned `malibu_landing` (no `photo_stop`), `malibu_parking`, `malibu_road`, `plants/southern_coast`, `pacific_light.json` + `skies/{low,high}.webp`, `sources/through/` | 5.84 MB (72) | 150.19 MB (670) | 7 packs: 145.66 MB / 150.13 MB | None (split by leg: `through_{south,central,north,city}`, `malibu`, `plants`, `skies`) |
 
 ---
 
@@ -312,4 +312,64 @@ Any independent Godot 4.7.2 game with zero Wanderlust code can set its story on 
 
 ## 9. Built Packages & Measured Proof
 
-*(Updated after Steps 3 & 4: exact package commits, sizes, seam-crossing verification, day/night view comparisons on orphan branch `pictures/california-place`, and alternating-turn cost measurements.)*
+### 9.1 Built Local Packages (local Git repos, no remote, audited clean)
+
+Shared local store built with `tools/play/store.py put` under `~/places/california-store` (15 CC0 Poly Haven scans restored and SHA-256 verified via `tools/polyhaven.py restore`). Every repo was verified clean of `.import`, `.uid`, `.DS_Store`, `town2t00782p`, `host/`, `guests/`, `menu.json`, and `views/photos/`.
+
+| Package repo (`~/places/...`) | Place `id` | Local commit | Git size | Mounted size (files) | Available packs (packed / raw) | Optional carried-over packs |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| `california-big-sur` | `california_big_sur` | `03fc8b0ee51d` | 44.62 MB (529 f) | 251.90 MB (2,249 f) | 6 packs: 220.96 MB / 239.23 MB | 14 packs (`big_creek`..`willow_creek`): 583.15 MB packed / 643.39 MB raw, unchanged hashes (`store_strip: "game/"`) |
+| `california-santa-monica` | `california_santa_monica` | `077b614a1767` | 13.58 MB (462 f) | 282.07 MB (1,243 f) | 12 packs: 76.93 MB / 282.06 MB | None |
+| `california-san-francisco` | `california_san_francisco` | `e8234db2a9eb` | 2.90 MB (64 f) | 34.30 MB (181 f) | 4 packs: 21.97 MB / 34.30 MB | None |
+| `california-coast-approaches` | `california_coast_approaches` | `e746b90bfe4d` | 5.84 MB (72 f) | 150.19 MB (670 f) | 7 packs: 145.66 MB / 150.13 MB | None |
+| **Total (mounted / available)** | 4 packages | — | **66.94 MB (1,127 f)** | **718.46 MB (4,343 f)** | **29 packs: 465.52 MB / 705.72 MB** | **14 packs: 583.15 MB / 643.39 MB** |
+
+### 9.2 Standalone Test Game Proof (`~/california-test-game`)
+
+Built outside both repositories with zero Wanderlust code or data, pinned to Atum World `f85306d1` via `engine.py candidate`, and mounted fresh with `place.py take`:
+
+- **Mount & integrity**: all 4 packages mounted side by side (`4,343` files); the 14 unreachable Big Sur stretch packs were skipped with warnings and recorded in `places.lock.json` `missing_packs`. `godot --headless --import` succeeded, followed by `place.py check` passing with zero errors across all 4 packages.
+- **Export checks**: `package_mac.py --check macOS` and `--check Web --notices` passed, verifying that every non-Godot place file (`.bin`, `.txt`, `.land`, `.rgb`, `*CREDITS.md`) is covered by `export_presets.cfg` and combining all four `CREDITS.md` files into `NOTICES.txt`.
+- **Runtime seam crossing & Santa Monica street walk (`verify_california.gd`)**:
+  - `Place.mounted()` returned all 4 sibling package IDs.
+  - `Place.load_data()` merged an independent game overlay over `california_santa_monica/data/venues/sm_bubueys.json` without modifying the read-only package.
+  - `onward/road.gd` opened `california_big_sur` (`3` available stretches of `17`) and crossed **Seam 1 (`bixby -> little_sur`)** with origin shift `(-960, 0, -3648)` and ground height continuity diff **0.0223 m**, then crossed **Seam 2 (`little_sur -> point_sur`)** with origin shift `(-1344, 0, -4224)` and ground continuity diff **0.0086 m**.
+  - `streets/town.gd` + `streets/sheet.gd` opened `california_santa_monica/data/sm`, stood on 23rd Street (`y = 34.09 m`), and walked `4.13 m` along the street (`end y = 34.26 m`).
+
+### 9.3 Visual Comparison & Alternating-Turn Cost (Wanderlust vs Standalone Test Game)
+
+Rendered in Godot 4.7.2 Compatibility (Mesa llvmpipe software OpenGL, `960×540`, MSAA disabled on both sides, game-only cars/people disabled on Wanderlust for apples-to-apples place rendering) across **3 alternating turns** (`WL -> TG`, `TG -> WL`, `WL -> TG`). Twelve side-by-side comparison JPGs (**865.6 KiB**, `< 2.5 MB`) are published on the unmerged orphan branch **`pictures/california-place`** (`cfb8100e`).
+
+#### Fixed-View Comparison (Turn 1: 6 Views × Day & Night = 12 Pairs)
+
+| View | `compare_views.py` mean diff | Points > threshold | Draws (WL / TG) | Triangles (WL / TG) | Texture MB (WL / TG) | Buffer MB (WL / TG) | Static MB (WL / TG) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `bixby_overlook_day` | 2.21 / 255 | 2.26% | 1,167 / 1,167 | 3,934,770 / 3,934,770 | 248.7 / 733.3 | 88.3 / 88.3 | 143.0 / 144.2 |
+| `bixby_overlook_night` | 0.49 / 255 | 0.04% | 1,088 / 1,088 | 3,477,800 / 3,477,800 | 248.7 / 733.3 | 88.3 / 88.3 | 143.0 / 144.2 |
+| `bixby_road_day` | 2.29 / 255 | 1.36% | 1,262 / 1,262 | 4,516,638 / 4,516,638 | 248.7 / 733.3 | 88.4 / 88.4 | 144.2 / 145.4 |
+| `bixby_road_night` | 0.39 / 255 | 0.00% | 1,123 / 1,123 | 3,848,978 / 3,848,978 | 248.7 / 733.3 | 88.4 / 88.4 | 144.2 / 145.4 |
+| `little_sur_bridge_day` | 4.48 / 255 | 6.83% | 500 / 500 | 2,707,939 / 2,707,939 | 260.6 / 768.1 | 78.6 / 78.6 | 156.2 / 157.4 |
+| `little_sur_bridge_night` | 0.60 / 255 | 0.91% | 374 / 374 | 1,908,076 / 1,908,076 | 260.6 / 768.1 | 78.6 / 78.6 | 156.2 / 157.4 |
+| `point_sur_road_day` | 2.10 / 255 | 3.49% | 392 / 392 | 2,223,134 / 2,223,134 | 293.5 / 868.9 | 118.8 / 118.8 | 195.3 / 196.6 |
+| `point_sur_road_night` | 0.15 / 255 | 0.01% | 339 / 339 | 1,710,794 / 1,710,794 | 293.5 / 868.9 | 118.8 / 118.8 | 195.3 / 196.6 |
+| `sm_23rd_st_day` | 16.81 / 255 | 19.10% | 176 (T1) / 405 (T2–3) vs 302 | 594,868 / 993,189 vs 1,145,423 | 117.8–121.5 / 357.1 | 17.4–74.7 / 46.5 | 105.9–130.5 / 84.3–86.8 |
+| `sm_23rd_st_night` | 3.29 / 255 | 6.15% | 78 / 155 | 412,628 / 643,012 | 117.8 / 357.1 | 17.9 / 46.5 | 107.1 / 86.8 |
+| `sm_berkeley_st_day` | 10.83 / 255 | 8.16% | 169 / 99 | 336,758 / 222,895 | 116.8 / 352.3 | 65.7 / 27.3 | 131.0 / 81.1 |
+| `sm_berkeley_st_night` | 1.39 / 255 | 2.18% | 145 / 49 | 375,277 / 142,056 | 116.8 / 352.3 | 65.7 / 27.3 | 131.4 / 81.1 |
+
+#### 3-Turn Alternating Timing & Memory Ranges (Software llvmpipe, Shared 7.6 GB Host)
+
+| Metric | Wanderlust (`places/bixby`) | Standalone Test Game (mounted packages) | Interpretation |
+| --- | --- | --- | --- |
+| Time to first picture (`bixby_overlook_day`, 3 turns) | `39.8 – 99.9 s` (`39.8 / 55.3 / 99.9 s`) | `52.5 – 119.3 s` (`52.5 / 59.5 / 119.3 s`) | Wide spread is shared-host CPU contention across concurrent lanes (software llvmpipe noise, not a package-mount bottleneck; Turn 2–3 bench delta is within noise). |
+| Big Sur draws / triangles / buffer MB | Exact match across all 8 shots (`339–1,262` draws, `78.6–118.8 MB` buf) | Exact match across all 8 shots (`339–1,262` draws, `78.6–118.8 MB` buf) | Zero runtime overhead from mounting out of `res://places/california_big_sur/`. |
+| Big Sur texture memory | `248.7 – 293.5 MB` | `733.3 – 868.9 MB` | **Real difference explained**: Wanderlust's `.import` files had `compress/mode=2` (VRAM BC7/S3TC) + mipmaps; the fresh test game imported raw JPG/WebP scans uncompressed. Running `tools/play/pack.gd` or VRAM import settings removes this 3× gap. |
+| Static memory (Big Sur peak) | `143.0 – 195.3 MB` | `144.2 – 196.6 MB` | Within `+1.3 MB` (equivalent). |
+
+#### Visual Differences Seen by Eye
+- **Big Sur (8 views, Day & Night)**: Geometry, bridge arches/piers, cliffs, coastal scrub, distant `far.*` headlands, road striping, sea foam, and night moonlight silhouettes are visually identical. The `2.10–4.48 / 255` day diff (`0.15–0.60 / 255` night) comes from (1) crisp uncompressed scan micro-texture in the test game vs VRAM-compressed/mipmapped scans in Wanderlust, and (2) shader `TIME` phase on animated ocean surf, Little Sur river ripples, and foreground foliage sway.
+- **Santa Monica (4 views, Day & Night)**: Road geometry, kerbs, medians, green bike-lane markings, sidewalks, and `sm_plants` street trees align pixel-for-pixel. Differences (`10.83–16.81 / 255` day, `1.39–3.29 / 255` night) reflect Wanderlust's 864-line `sm_streets.gd` parcel streamer & dressing script (logged in the §4 mechanics backlog): on 23rd St, the test game synchronously opens `sm_homes`, `sm_homes_2`, and `sm_homes_7` so the lidar houses stand cleanly on both sides of the street (deterministic 302 draws), while Wanderlust streams parcels asynchronously over frames (176 draws in Turn 1 before houses arrived, 405 draws in Turns 2–3 with street-sign poles); on Berkeley St, Wanderlust streamed `sm_homes_5`/`sm_homes_6` commercial blocks while the minimal test game left those 4 extra packs unmounted. Night views on both sides are dark because street lamps are driven by `road_lighting.gd` (also on the backlog).
+
+### 9.4 What Is Proven and What Is Not
+- **Proven**: Clean extraction of all 4 packages (zero story, zero `.import`/`.uid`, every dataset/scan backed by Wanderlust's licence records); fresh multi-package mount, `place.py check`, Godot `--import`, and `package_mac.py --check macOS/Web --notices`; Big Sur seam crossing across `bixby -> little_sur -> point_sur` (`0.022 m` and `0.009 m` ground continuity); Santa Monica street standing/walking; exact Big Sur draw/triangle/buffer parity day & night; all engine fixes (`store_strip`, `optional_packs`, `--pack`, `Place.mounted/ref/find`, `onward/road.gd` partial mounts, `onward/stretch.gd` `Texture2D` fix) verified by failing-first invented-data tests in `tests/place.py`.
+- **Not proven**: The 14 unreachable Big Sur stretch archives (`big_creek`..`willow_creek`) could not be unpacked or driven on this machine (carried over byte-for-byte with unchanged hashes and validated structurally by `store_strip` + `optional_packs` tests on invented data); real GPU/M2/phone frame timing (only Mesa llvmpipe software rendering on a shared 7.6 GB Linux host); interactive motion playtest in a live migrated Wanderlust build; `tests/road.py` (requires `shapely`, not installed on this host).
