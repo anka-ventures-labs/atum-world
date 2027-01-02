@@ -1,5 +1,15 @@
 # Change log
 
+## Pixel-budget rendering scale in `display/panel.gd` and `display/ladder.gd` · 2 January 2027
+
+Part of row 18b of `docs/BACKLOG.md`: brought pixel-budgeted 3D sharpness (from *Mirasa* `sharp.gd`) into `addons/anka_world/display/panel.gd` and `addons/anka_world/display/ladder.gd` so one owner drives `scaling_3d_scale` with no second ladder.
+
+- `display/panel.gd`: added `PIXEL_BUDGETS` (`native` 1.0 M, `web` 2.6 M, `touch` 1.6 M), `budget_for()`, `share()` (bounded below by `1 / density` and above by `top`), and `plan_budget()` (spatial upscaling only for `0.5 <= scale < 1.0`, bilinear for supersampling).
+- `display/ladder.gd`: added opt-in `pixel_budget`, `finest`, `density_floor`, `Ladder.pixel_rungs()`, `bind_viewport()` / `unbind_viewport()`, `effective_viewport_scale()`, `apply_viewport()`, and `refine(to)` (snapshots walking adaptive state while refined and restores it cleanly on `refine(1.0)`). Off by default (`pixel_budget = 0.0`); existing callers unchanged.
+- Verified in `tests/anka_display.gd` (21 checks) and `tests/anka_phone_display.gd` (45 checks), with 3 hand-injected faults caught (`no_density_floor`, `overshoot_phone_budget`, `no_refine_restore`).
+
+Everything went into Atum World.
+
 ## Story, carts and changing places · 2 January 2027
 
 - A missing or mistyped player position now refuses the slot before defaults can replace it and disturb a live trip. The story checker rejects choices the game cannot open, including a timed choice without an open fallback. Closing the touch layout editor frees its screen.
