@@ -647,16 +647,28 @@ func _run_choice(run: int) -> void:
 	var step := host.current_step()
 	var cid := str(step.get("choice", ""))
 	if cid == "" or not choices.has(cid): return
-	_active_choice = cid
-	choice.ask(choices[cid])
-	while host.is_live(run) and _active_choice == cid:
-		if not await host.later(run): return
+	var mark: Dictionary = step.get("mark", {})
+	var more := {"car": str(step.get("car", "also"))}
+	while host.is_live(run):
+		_active_choice = cid
+		if not choice.ask(choices[cid]): return
+		while host.is_live(run) and _active_choice == cid:
+			if not await host.later(run): return
+		# Somebody who went away without an answer finds the question again where it was asked.
+		if not host.is_live(run) or not await host.later(run): return
+		var target: Variant = cast_nodes[mark.who] if mark.has("who") and cast_nodes.has(mark.who) else place_point(mark.place) if mark.has("place") else player_position()
+		if not await host.press(run, str(step.id), target, float(step.get("radius", 2.5)), str(step.get("label", "key.use")), {}, more): return
 
 
-func _on_choice_picked(id: String, _by: String) -> void:
+func _on_choice_picked(id: String, by: String) -> void:
 	var cid := _active_choice
 	_active_choice = ""
 	if cid == "" or not choices.has(cid): return
+	if id == "":
+		var out: Variant = choices[cid].get("way_out")
+		line.apply(choices[cid].get("late", []) if by == "time" else out.get("then", []) if out is Dictionary else [])
+		line.tick(0.0)
+		return
 	for opt in choices[cid].options:
 		if str(opt.id) == id:
 			line.apply(opt.get("then", []))
@@ -690,6 +702,9 @@ func _prepare_card_data(raw: Dictionary) -> Dictionary:
 	var data := raw.duplicate(true)
 	if data.has("rows"):
 		data.rows = ui.eval_card_rows(data.rows, line, regard)
+	# The cards that follow it have rows of the same kind.
+	if data.get("then") is Dictionary: data.then = _prepare_card_data(data.then)
+	elif data.get("then") is Array: data.then = data.then.map(_prepare_card_data)
 	return data
 
 

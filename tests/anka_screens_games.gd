@@ -43,6 +43,30 @@ const TABLES := {
 			"slot": "Trạm khí tượng", "slot.note": "Hồi hai, 21 giờ 40", "fortune": "Sổ tay",
 			"k.walk": "Đi", "k.look": "Nhìn", "k.run": "Chạy", "k.use": "Nhặt, mở, nói chuyện", "k.bell": "Kéo chuông", "k.map": "Mở bản đồ", "g.foot": "Đi bộ", "g.more": "Khác",
 			"s.all": "Tất cả", "s.sea": "Gió và sương", "s.talk": "Giọng nói", "s.crowd": "Độ dày của sương", "s.crowd.help": "Sương mỏng hơn thì máy yếu chạy nhẹ hơn.", "few": "Mỏng", "some": "Vừa", "many": "Dày"}}}
+# What the screens hold that a game fills from its own data: a counter with many wares, what one got, a phone, a pass, a list of accounts, and somebody to dress.
+const MORE := {
+	"beach": {
+		"order": "Un cornet pour le monsieur au chapeau de paille, et vite, la glace n’attend pas.", "o1": "Pistache", "o2": "Citron de l’île", "o3": "Fraise", "o4": "Caramel au beurre salé", "o5": "Chocolat noir et fleur de sel", "o6": "Vanille",
+		"o.leave": "Laisser le comptoir", "got.coin": "+ {n} €", "got.paper": "Le plan des marées",
+		"chat": "Le téléphone d’Inès", "chat.about": "Oublié sur le comptoir, encore allumé", "chat.thought": "Le passeur savait donc pour les citrons. Il faudra lui en parler.",
+		"me": "Inès", "other": "Passeur", "c1": "Tu as vu la caisse sur mon pont ?", "c2": "Oui, elle est à moi. Garde-la au frais.", "c3": "Trop tard, les mouettes l’ont trouvée avant nous. Il reste onze citrons et beaucoup de plumes.", "c4": "Onze, ça suffira.", "c5": "Départ avancé à 15 h 20, la mer monte.",
+		"form": "Déclaration de perte", "form.stamp": "Reçu", "f1": "Objet", "f1.v": "Une caisse de citrons, bois clair", "f2": "Lieu", "f2.v": "Cabine bleue, sous la digue", "f3": "Valeur", "f3.v": "18 €", "form.sign": "Le garde de la plage",
+		"bill": "Compte de la journée", "b.a": "Poste", "b.b": "Montant", "b.c": "Où l’argent est vraiment allé", "b1": "Lait et crème", "b1.v": "24,00 €", "b1.w": "À la laiterie, comme toujours", "b2": "Location du parasol", "b2.v": "1 250,00 €", "b2.w": "Dans le bateau du passeur", "b3": "Cornets", "b3.v": "9,60 €", "b3.w": "Mangés par les mouettes",
+		"pass": "Laissez-passer", "pass.role": "Porteuse de citrons", "pass.no": "N° 0417",
+		"hero": "Votre porteuse", "hero.name": "Son nom", "hero.taken": "Inès porte déjà ce nom. Choisissez-en un autre.", "coat": "Sa tenue", "coat.1": "Marinière", "coat.2": "Ciré jaune", "coat.3": "Robe d’été", "coat.3.shut": "Après la grande marée", "hat": "Coiffure", "hat.1": "Courte", "hat.2": "Tresse", "start": "Commencer la journée",
+		"train": "S’entraîner", "t1": "Porter trois cornets", "t1.note": "Sans rien renverser, sur la digue", "t2": "Courir sur le sable", "t2.note": "La vague revient toutes les sept secondes", "t3": "Ramer contre le courant", "t3.shut": "Terminez d’abord la première partie",
+		"over": "Un après-midi à l’Anse-Claire", "under": "Une petite histoire de citrons, de mouettes et de marée", "first": "Ada"},
+	"mountain": {
+		"order": "Đài gọi về trạm: gửi lên ca đêm món nào trước khi đường đóng?", "o1": "Dầu đèn", "o2": "Chăn len dày", "o3": "Pin bộ đàm loại lớn", "o4": "Trà gừng", "o5": "Dây thừng ba mươi mét và móc sắt", "o6": "Bản đồ đèo", "o7": "Kim áp kế dự phòng", "o8": "Còi báo sương", "o9": "Ủng cao su", "o10": "Thuốc nhỏ mắt",
+		"o.leave": "Rời máy bộ đàm", "got.coin": "+ {n} viên pin", "got.paper": "Sơ đồ đường dây điện của trạm",
+		"chat": "Bộ đàm của trạm", "chat.about": "Ghi lại từ cuộn băng đêm mười hai", "chat.thought": "Vậy là có người đã tắt đèn từ trước khi sương xuống.",
+		"me": "Trạm trên", "other": "Đoàn xe", "c1": "Trạm nghe rõ không? Sương dày quá.", "c2": "Nghe rõ. Dừng ở khúc cua thứ ba.", "c3": "Không thấy khúc cua nào cả, chỉ thấy một ngọn đèn đang đi về phía vực. Ai cầm đèn vậy?", "c4": "Trạm không cử ai xuống.", "c5": "Nó vừa tắt rồi.",
+		"form": "Phiếu bàn giao ca", "form.stamp": "Đã kiểm tra", "f1": "Người trực", "f1.v": "Ông Sáu và một người không ghi tên", "f2": "Áp suất", "f2.v": "842 hPa, tụt nhanh từ nửa đêm", "f3": "Đèn đỉnh", "f3.v": "Tắt lúc 21 giờ 05", "form.sign": "Ký nháy, không đọc được",
+		"bill": "Sổ kho của trạm", "b.a": "Vật dụng", "b.b": "Số lượng", "b.c": "Người mang đi thật sự", "b1": "Dầu đèn", "b1.v": "12 lít", "b1.w": "Ca trực trước", "b2": "Pin bộ đàm", "b2.v": "48 viên", "b2.w": "Không ai ký nhận", "b3": "Chăn len", "b3.v": "6 cái", "b3.w": "Đoàn xe cuối cùng",
+		"pass": "Thẻ ra vào trạm", "pass.role": "Người gác đèn tạm thời", "pass.no": "Số 0093",
+		"hero": "Người gác đèn", "hero.name": "Tên", "hero.taken": "Trạm đã có người tên này. Hãy chọn tên khác.", "coat": "Quần áo", "coat.1": "Áo mưa dài", "coat.2": "Áo len cổ cao", "coat.3": "Đồng phục trạm khí tượng", "coat.3.shut": "Có sau hồi hai", "hat": "Mái tóc", "hat.1": "Ngắn", "hat.2": "Buộc cao", "start": "Bắt đầu ca trực",
+		"train": "Tập trước ca trực", "t1": "Kéo chuông đúng nhịp", "t1.note": "Ba hồi, mỗi hồi cách nhau năm giây", "t2": "Đi trong sương", "t2.note": "Chỉ nghe tiếng chuông để tìm đường", "t3": "Leo cột đo gió", "t3.shut": "Hãy chơi xong hồi một trước đã",
+		"over": "Trạm khí tượng Đỉnh Mây Ngủ", "under": "Một đêm, một ngọn đèn và con đường không ai nhìn thấy", "first": "Hạnh"}}
 # What each of them makes of look.gd. What is not here is as it was.
 const COLOURS := {
 	"beach": {"ink": Color("1d2b3a"), "quiet": Color("56687a"), "plate": Color("fffaf0f5"), "edge": Color("1d2b3a26"), "accent": Color("ff7a59"), "danger": Color("c33a2c"), "shade": Color("0f2a3a80"), "paper": Color("fffdf6"), "paper_ink": Color("24405c"), "corner": 20.0},
@@ -64,7 +88,7 @@ func _init(which: String, work := "") -> void:
 	Look.calm = false
 	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/anka_screens_words.json"))
 	var own: String = LANGUAGE[which]
-	loc = Loc.new({"languages": ["en", own], "language": own, "tables": {"en": TABLES[which].en, own: TABLES[which][own].merged(words[own])}})
+	loc = Loc.new({"languages": ["en", own], "language": own, "tables": {"en": TABLES[which].en, own: TABLES[which][own].merged(words[own]).merged(MORE[which])}, "variables": ["n"], "name_pattern": "\\A[\\p{L}\\p{M} '-]{1,24}\\z"})
 	keys = Keys.new([
 		{"id": "walk", "keys": [KEY_W, KEY_A, KEY_S, KEY_D], "stick": "left", "says": "k.walk", "group": "g.foot", "in": ["foot"]},
 		{"id": "look", "keys": [], "stick": "right", "says": "k.look", "group": "g.foot", "in": ["foot"], "locked": true},
@@ -103,6 +127,44 @@ func card(kind := "done") -> Dictionary:
 		"new": return {"kicker": "new", "title": "new.title", "short": true}
 		"act": return {"kicker": "act", "title": "act.title", "note": "act.note", "grand": true}
 	return {"kicker": "done", "title": "done.title", "note": "done.note", "accent": Color("2fa37c"), "rows": [["time", "4:10"], ["money", "12 €" if name == "beach" else "35%"], ["melted", "1"]]}
+
+
+# One to four answers was all that anybody had tried. This has six or ten, a row that is none of them, and nobody answers when time is over.
+func order(seconds := 0.0) -> Dictionary:
+	var out := {"over": "who", "ask": "order", "way_out": "o.leave", "options": []}
+	for i in 6 if name == "beach" else 10: out.options.append({"id": "o%d" % (i + 1), "text": "o%d" % (i + 1)})
+	if seconds > 0.0: out.merge({"seconds": seconds, "otherwise": ""})
+	return out
+
+
+# A full card that goes by itself, with what one got and a picture, and the act that follows it.
+func prize(photo: Texture2D) -> Dictionary:
+	return card().merged({"passes": true, "picture": photo, "gains": [{"icon": "coin", "says": "got.coin", "vars": {"n": 12}}, {"icon": "text", "says": "got.paper"}], "then": card("act")})
+
+
+# What is written from data while the game runs.
+func sheets(photo: Texture2D) -> Dictionary:
+	var accent := Color("c2452f") if name == "beach" else Color("2f6b57")
+	return {"id": "sheets", "title": "chat", "about": "chat.about", "thought": "chat.thought", "pages": [
+		{"chat": [{"who": "other", "when": "14:52", "text": "c1"}, {"who": "me", "when": "14:53", "text": "c2", "own": true}, {"who": "other", "text": "c3"}, {"who": "other", "text": "c5", "mark": true}, {"who": "me", "text": "c4", "own": true}]},
+		{"heading": "form", "stamp": "form.stamp", "accent": accent, "bar": true, "fields": [{"label": "f1", "value": "f1.v"}, {"label": "f2", "value": "f2.v"}, {"label": "f3", "value": "f3.v", "mark": true}], "sign": "form.sign"},
+		{"heading": "bill", "accent": accent, "wide": 760, "table": {"columns": ["b.a", "b.b", "b.c"], "right": [1], "rows": [["b1", "b1.v", "b1.w"], {"cells": ["b2", "b2.v", "b2.w"], "mark": true}, ["b3", "b3.v", "b3.w"]]}},
+		{"hole": true, "heading": "pass", "accent": accent, "edge": accent, "badge": {"picture": photo, "name": "first", "role": "pass.role", "number": "pass.no"}},
+		{"heading": "paper", "image": photo, "image_says": "paper.1", "ruled": true, "text": "paper.2", "sign": "sign"}]}
+
+
+# A page to make somebody, one to practise, and a title that the game composes.
+func own_pages(figure, photo: Texture2D) -> Dictionary:
+	var taken: String = "Inès" if name == "beach" else "Sáu"
+	return {
+		"title": {"rows": ["continue", "new", {"id": "train", "says": "train"}, "settings", "quit"], "compose": {"side": "right", "stand": "bottom", "size": 76, "over": "over", "note": "under", "plates": true, "ground": 0.7} if name == "beach" else
+			{"side": "middle", "stand": "middle", "size": 64, "note": "under", "ground": 0.5, "shade": 0.3}},
+		"new": {"says": "hero", "figure": figure, "figure_says": "first", "turns": true, "rows": [
+			{"id": "name", "write": true, "says": "hero.name", "value": "Ada" if name == "beach" else "Hạnh", "most": 12, "check": func(said: String) -> String: return "hero.taken" if said == taken else "", "offers": ["Ada", "Billie", "Noor"] if name == "beach" else ["Hạnh", "Quỳnh", "Bảo"]},
+			{"id": "coat", "says": "coat", "value": "one", "pick": [{"id": "one", "says": "coat.1", "colours": [Color("f4f6fa"), Color("27457c")]}, {"id": "two", "says": "coat.2", "colours": [Color("f2c230")]}, {"id": "three", "says": "coat.3", "colours": [Color("e06a8c"), Color("ffe1a8")], "shut": "coat.3.shut"}]},
+			{"id": "hat", "says": "hat", "value": "a", "pick": [{"id": "a", "says": "hat.1", "picture": photo}, {"id": "b", "says": "hat.2", "picture": photo}]},
+			{"id": "start", "says": "start", "main": true, "needs": ["name"]}]},
+		"train": {"says": "train", "rows": [{"id": "t1", "says": "t1", "note": "t1.note", "icon": "star"}, {"id": "t2", "says": "t2", "note": "t2.note", "icon": "fist" if Look.icons.has("fist") else "wheel"}, {"id": "t3", "says": "t3", "icon": "water", "shut": "t3.shut"}]}}
 
 
 func paper(photo: Texture2D) -> Dictionary:

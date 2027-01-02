@@ -1,7 +1,7 @@
 extends SceneTree
 # The screens of a story game in two invented games, by synthetic keys, mouse, fingers and gamepad.
 #   godot --headless --path . --script tests/anka_screens.gd -- FOLDER            checks, with saves in FOLDER
-#   godot --path . --script tests/anka_screens.gd -- --pictures FOLDER            every screen in both looks at 1280 x 720, 2560 x 1080 and 844 x 390, to be looked at
+#   godot --path . --script tests/anka_screens.gd -- --pictures FOLDER            every screen in both looks at the sizes of PICTURES, to be looked at. --only choice,card-passes, --at 1280x720
 
 const Games := preload("res://tests/anka_screens_games.gd")
 const Look := preload("res://addons/anka_world/interface/look.gd")
@@ -13,13 +13,16 @@ const Paper := preload("res://addons/anka_world/interface/paper.gd")
 const Menu := preload("res://addons/anka_world/interface/menu.gd")
 const SettingsScreen := preload("res://addons/anka_world/interface/settings_screen.gd")
 const Settings := preload("res://addons/anka_world/interface/settings.gd")
+const Leaf := preload("res://addons/anka_world/interface/leaf.gd")
 const Presenting := preload("res://addons/anka_world/interface/presenting.gd")
 const Line := preload("res://addons/anka_world/journey/line.gd")
 const Keep := preload("res://addons/anka_world/interface/keep.gd")
 
 # A phone that lies on its side, with a notch at the left and the bar of the system below.
 const NOTCH := Vector4(47, 0, 47, 21)
-const SIZES := [Vector2i(1280, 720), Vector2i(2560, 1080), Vector2i(844, 390)]
+# What the pictures are drawn at: pixels, a notch in pixels and pixels of a point. A laptop, a wide screen, a television, a phone either way and the smallest window.
+const PICTURES := [[Vector2i(1280, 720), Vector4.ZERO, 1.0], [Vector2i(2560, 1080), Vector4.ZERO, 1.0], [Vector2i(1920, 1080), Vector4.ZERO, 1.0], [Vector2i(844, 390), NOTCH, 1.0], [Vector2i(780, 1688), Vector4(0, 94, 0, 68), 2.0],
+	[Vector2i(390, 844), Vector4.ZERO, 2.0]]
 # Points across and down, and what a notch and the bar of the system take, in points: a laptop, a wide screen, a phone either way, a tablet that stands, and a window as small as a desktop allows.
 const SHAPES := [[Vector2(1280, 720), Vector4.ZERO], [Vector2(2560, 1080), Vector4.ZERO], [Vector2(844, 390), NOTCH], [Vector2(390, 844), Vector4(0, 47, 0, 34)],
 	[Vector2(768, 1024), Vector4(0, 24, 0, 20)], [Vector2(195, 422), Vector4.ZERO]]
@@ -54,6 +57,23 @@ class Place extends Control:
 		draw_colored_polygon(PackedVector2Array([Vector2(s.x * 0.62 - s.y * 0.02, s.y * 0.56), Vector2(s.x * 0.62 + s.y * 0.08, s.y * 0.48), Vector2(s.x * 0.62 + s.y * 0.18, s.y * 0.56)]), Color("f4f0e6"))
 
 
+# Somebody to dress: what a game would show as a person in a viewport of its own.
+class Figure extends Control:
+	var coat := Color("27457c")
+	var turned := 0.0
+	func _draw() -> void:
+		var s := Vector2(minf(size.x, size.y * 0.62), size.y)
+		var at := Vector2((size.x - s.x) * 0.5, 0)
+		var side := cos(turned * TAU / 360.0) * 0.35 + 0.65
+		var skin := Color("c98f67")
+		for leg in [-1, 1]: draw_rect(Rect2(at + s * Vector2(0.5 + leg * 0.09 * side - 0.05, 0.6), s * Vector2(0.1, 0.36)), Color("2a3340"))
+		draw_colored_polygon(PackedVector2Array([at + s * Vector2(0.5 - 0.2 * side, 0.3), at + s * Vector2(0.5 + 0.2 * side, 0.3), at + s * Vector2(0.5 + 0.17 * side, 0.64), at + s * Vector2(0.5 - 0.17 * side, 0.64)]), coat)
+		for arm in [-1, 1]: draw_line(at + s * Vector2(0.5 + arm * 0.2 * side, 0.33), at + s * Vector2(0.5 + arm * 0.27 * side, 0.6), coat.darkened(0.15), s.x * 0.09, true)
+		draw_circle(at + s * Vector2(0.5, 0.18), s.x * 0.13, skin, true, -1.0, true)
+		draw_circle(at + s * Vector2(0.5, 0.15), s.x * 0.135, Color("3a2418"), true, -1.0, true)
+		if side > 0.4: draw_circle(at + s * Vector2(0.5, 0.2), s.x * 0.11, skin, true, -1.0, true)
+
+
 var failed := 0
 var did := 0
 var mice := 0
@@ -77,7 +97,7 @@ func run(args: PackedStringArray) -> void:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
 	if "--pictures" in args:
-		await pictures(args[args.find("--pictures") + 1], args[args.find("--only") + 1] if "--only" in args else "")
+		await pictures(args[args.find("--pictures") + 1], args[args.find("--only") + 1] if "--only" in args else "", args[args.find("--at") + 1] if "--at" in args else "")
 		print("%d pictures drawn, %d of them bad" % [did, failed])
 		quit(mini(failed, 1))
 		return
@@ -130,13 +150,15 @@ static func apart(a: PackedByteArray, b: PackedByteArray) -> float:
 	return far / float(a.size())
 
 
-func pictures(folder: String, only: String) -> void:
+func pictures(folder: String, only: String, at := "") -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	print("Drawn by ", RenderingServer.get_video_adapter_name(), " with ", RenderingServer.get_current_rendering_method())
 	for which in ["beach", "mountain"]:
 		var night: bool = which == "mountain"
 		var photo := await photo_of(night)
-		for size in SIZES:
+		for shape in PICTURES:
+			var size: Vector2i = shape[0]
+			if at and at != "%dx%d" % [size.x, size.y]: continue
 			var game := Games.new(which)
 			game.settings.put("text_scale", Games.SCALE[which])
 			var keep := Keep.new(folder.path_join("saves/%s/game" % which))
@@ -144,7 +166,8 @@ func pictures(folder: String, only: String) -> void:
 			var on := view(size, night)
 			await frames(3)
 			var bare := small(shown(on))
-			Screen.insets = NOTCH if size.x < 900 else Vector4.ZERO
+			Screen.insets = shape[1]
+			Screen.density = shape[2]
 			var shots := {
 				"choice": func(one) -> void: one.ask(game.question(12.0)),
 				"card": func(one) -> void: one.show_card(game.card()),
@@ -178,6 +201,46 @@ func pictures(folder: String, only: String) -> void:
 				"menu-credits": func(one) -> void:
 					one.open("title")
 					one.go("credits"),
+				"choice-many": func(one) -> void: one.ask(game.order()),
+				"choice-late": func(one) -> void:
+					one.ask(game.order(12.0))
+					one._left = 4.4,
+				"card-passes": func(one) -> void: one.show_card(game.prize(photo)),
+				"card-strip": func(one) -> void: one.show_card({"kicker": "done", "title": "done.title", "passes": 9.0, "accent": Look.danger, "least": 3.0}),
+				"paper-chat": func(one) -> void:
+					one.hold(game.sheets(photo))
+					for i in 2: one._arrive(),
+				"paper-form": func(one) -> void:
+					one.hold(game.sheets(photo))
+					one.turn(1),
+				"paper-table": func(one) -> void:
+					one.hold(game.sheets(photo))
+					one.turn(2),
+				"paper-badge": func(one) -> void:
+					one.hold(game.sheets(photo))
+					one.turn(3),
+				"paper-ruled": func(one) -> void:
+					one.hold(game.sheets(photo))
+					one.turn(4),
+				"menu-composed": func(one) -> void:
+					one.pages.merge(game.own_pages(Figure.new(), photo), true)
+					one.open("title"),
+				"menu-figure": func(one) -> void:
+					one.pages.merge(game.own_pages(Figure.new(), photo), true)
+					one.open("title")
+					one.go("new"),
+				"menu-name": func(one) -> void:
+					one.pages.merge(game.own_pages(Figure.new(), photo), true)
+					one.open("title")
+					one.go("new")
+					one._written.name.line.text = "Inès" if not night else "Sáu"
+					one.put("name", one._written.name.line.text)
+					one._written.name.line.edit()
+					one._written.name.line.caret_column = 4,
+				"menu-train": func(one) -> void:
+					one.pages.merge(game.own_pages(Figure.new(), photo), true)
+					one.open("title")
+					one.go("train"),
 				"settings-picture": func(one) -> void: one.open("picture"),
 				"settings-sound": func(one) -> void: one.open("sound"),
 				"settings-words": func(one) -> void: one.open("words"),
@@ -188,7 +251,7 @@ func pictures(folder: String, only: String) -> void:
 					one._hear("use", "key:0"),
 			}
 			for shot in shots:
-				if only and not shot.begins_with(only) and not (which + "-" + shot).begins_with(only): continue
+				if only and not Array(only.split(",")).any(func(one): return shot.begins_with(one) or (which + "-" + shot).begins_with(one)): continue
 				var one: Control = {"choice": Choice, "card": StoryCard, "paper": Paper, "menu": Menu, "settings": SettingsScreen}[shot.get_slice("-", 0)].new()
 				on.add_child(one)
 				one.loc = game.loc
@@ -220,6 +283,7 @@ func pictures(folder: String, only: String) -> void:
 			on.queue_free()
 			await frames(2)
 	Screen.insets = null
+	Screen.density = 0.0
 
 
 # --- hands
@@ -334,7 +398,7 @@ func run_checks(work: String, only: PackedStringArray) -> void:
 		hud.grab_focus()
 		var keep := Keep.new(work.path_join("screens-%s/game" % which), 2)
 		looks[which] = Look.theme(1.0).get_color("font_color", "Title")
-		var parts := {"choices": choices.bind(game), "cards": cards.bind(game), "queue": queue.bind(game), "papers": papers.bind(game), "menus": menus.bind(game, keep), "settings_rows": settings_rows.bind(game),
+		var parts := {"orders": orders.bind(game), "passing": passing.bind(game), "own_queue": own_queue.bind(game), "sheets": sheets.bind(game), "making": making.bind(game, keep), "choices": choices.bind(game), "cards": cards.bind(game), "queue": queue.bind(game), "papers": papers.bind(game), "menus": menus.bind(game, keep), "settings_rows": settings_rows.bind(game),
 			"settings_page": settings_page.bind(game), "bindings": bindings.bind(game), "everywhere": everywhere.bind(game, keep, only)}
 		for part in parts:
 			if part not in only and parts.keys().any(func(p): return p in only): continue
@@ -353,7 +417,7 @@ func run_checks(work: String, only: PackedStringArray) -> void:
 func table() -> void:
 	var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/anka_screens_words.json"))
 	var code := ""
-	for file in ["screen", "choice", "story_card", "paper", "menu", "settings", "settings_screen", "touch", "touch_arrange", "journal"]: code += FileAccess.get_file_as_string("res://addons/anka_world/interface/%s.gd" % file)
+	for file in ["screen", "choice", "story_card", "paper", "leaf", "menu", "settings", "settings_screen", "touch", "touch_arrange", "journal"]: code += FileAccess.get_file_as_string("res://addons/anka_world/interface/%s.gd" % file)
 	for key_ in Words.WORDS:
 		for lang in words: check(words[lang].has(key_), "words: %s has nothing for %s" % [lang, key_])
 		var made: bool = key_.begins_with("ui.menu.") or key_.begins_with("ui.journal.") or key_.begins_with("ui.set.")
@@ -392,7 +456,7 @@ func choices(game) -> void:
 	one.refused.connect(func(id: String) -> void: refused.append(id))
 	for bad in [{}, {"options": [{"id": "a", "text": "a"}]}, {"options": [{"id": "a", "text": "a"}, {"id": "a", "text": "b"}]}, {"options": [{"id": "a", "text": "a", "shut": "x"}, {"id": "b", "text": "b", "shut": true}]},
 			{"seconds": 3.0, "options": [{"id": "a", "text": "a"}, {"id": "b", "text": "b"}]}, {"seconds": 3.0, "otherwise": "b", "options": [{"id": "a", "text": "a"}, {"id": "b", "text": "b", "shut": true}]},
-			{"options": range(5).map(func(i): return {"id": str(i), "text": "x"})}]:
+			{"way_out": "x", "options": []}, {"way_out": "x", "leave": "a", "options": [{"id": "a", "text": "a"}]}, {"options": [{"id": "", "text": "a"}, {"id": "b", "text": "b"}]}]:
 		check(Choice.fault(bad) != "", of + ": a question that cannot be asked passes")
 	check(Choice.fault(game.question(5.0)) == "", of + ": a good question does not pass")
 	# A key that was meant for the talk before it.
@@ -583,6 +647,284 @@ func cards(game) -> void:
 	one.queue_free()
 
 
+# Six answers and ten, a row that is none of them, and what whoever asked is told.
+func orders(game) -> void:
+	var of: String = game.name + " order"
+	var one: Choice = put(Choice.new(), game)
+	one.guard = 0.0
+	var told := []
+	var heard := []
+	var seconds := []
+	one.chosen.connect(func(id: String, by: String) -> void: heard.append([id, by]))
+	one.second_left.connect(func(n: int) -> void: seconds.append(n))
+	var ask := func(question: Dictionary) -> void: told.append(await one.ask_for(question))
+	ask.call(game.order())
+	await frames()
+	check(one.focused() == "o1" and one.part("way_out") != null and one.text.contains(game.loc.t("o.leave")) and told.is_empty(), of + ": six answers beside a way out")
+	lit(one, of)
+	await key(KEY_6)
+	check(told.size() == 1 and told[0].id == "o6" and told[0].i == 5 and told[0].by == "player" and told[0].left == INF, of + ": the sixth by its number, %s" % [told])
+	# Down through all of them to the way out, which is always in sight.
+	ask.call(game.order())
+	await frames()
+	for i in one._now.options.size(): await key(KEY_DOWN)
+	check(one.focused() == "way_out", of + ": down from the last is the way out, at " + one.focused())
+	lit(one, of + " way out")
+	await key(KEY_ENTER)
+	check(told.size() == 2 and told[1] == {"id": "", "i": -1, "by": "left", "left": INF} and heard.back() == ["", "left"], of + ": the way out is an answer, %s" % [told.back()])
+	ask.call(game.order(8.0))
+	await pad(JOY_BUTTON_B)
+	check(told.size() == 3 and told[2].by == "left" and told[2].left > 7.0, of + ": left by gamepad with a limit, %s" % [told.back()])
+	# By mouse and by finger.
+	ask.call(game.order())
+	await frames()
+	await click(one.part("way_out"))
+	ask.call(game.order())
+	await frames(3)
+	for i in 2: if one.is_open(): await tap(one.part("way_out"))
+	check(told.size() == 5 and told[3].by == "left" and told[4].by == "left", of + ": the way out by mouse and by finger, %s" % [told.size()])
+	# Too slow is neither an answer nor a cancel. The limit is seen and read out.
+	ask.call(game.order(12.0))
+	await frames()
+	var name_at_first: String = one._clock.accessibility_name
+	check(name_at_first == game.loc.t("ui.choice.left").format({"n": 12}) and one._clock.accessibility_live == AccessibilityServer.LIVE_ASSERTIVE and one._clock.text == game.loc.t("ui.choice.time").format({"n": 12}), of + ": the limit is not read out, “%s”" % name_at_first)
+	var calm: Color = one._clock.get_theme_color("font_color")
+	one._tick(4.0)
+	check(one._clock.accessibility_name == name_at_first, of + ": it reads out every second")
+	one._tick(3.5)
+	check(one._clock.accessibility_name.contains("5") and one._clock.get_theme_color("font_color") != calm, of + ": nobody is told that time is nearly over, “%s”" % one._clock.accessibility_name)
+	one._tick(9.0)
+	check(told.size() == 6 and told[5].id == "" and told[5].by == "time" and told[5].left == 0.0 and heard.back() == ["", "time"] and seconds.size() >= 2, of + ": too slow, %s" % [told.back()])
+	# Whoever waits is told as well when the game closes it, or asks over it, and nobody gets the answer of another question.
+	ask.call(game.order())
+	var chosen_before := heard.size()
+	one.shut()
+	check(told.size() == 7 and told[6].by == "shut" and heard.size() == chosen_before, of + ": closed by the game, %s" % [told.back()])
+	ask.call(game.order())
+	ask.call(game.question())
+	check(told.size() == 8 and told[7].by == "shut" and one.is_open(), of + ": another question over it, %s" % [told.back()])
+	await key(KEY_4)
+	check(told.size() == 9 and told[8].id == "d", of + ": the second one is answered, %s" % [told.back()])
+	# The next question asked by whoever hears of the last.
+	var chain := func() -> void:
+		told.append(await one.ask_for(game.question()))
+		told.append(await one.ask_for(game.order()))
+	chain.call()
+	await key(KEY_1)
+	check(told.size() == 10 and one.is_open() and one.part("way_out") != null, of + ": one question after another")
+	await key(KEY_ESCAPE)
+	check(told.size() == 11 and told[10].by == "left", of + ": the second of two, %s" % [told.back()])
+	ask.call({"options": []})
+	check(told.size() == 12 and told[11].by == "fault", of + ": what cannot be asked")
+	# All of them shut, and only the way out left.
+	var none: Dictionary = game.order()
+	for option in none.options: option.shut = true
+	check(Choice.fault(none) == "" and one.ask(none), of + ": nothing to choose beside a way out")
+	await frames()
+	check(one.focused() == "way_out", of + ": begins at " + one.focused())
+	one.shut()
+	given_back(of)
+	one.queue_free()
+
+
+# A full card that goes by itself, and never under the eyes of somebody who still reads.
+func passing(game) -> void:
+	var of: String = game.name + " passing"
+	var one: StoryCard = put(StoryCard.new(), game)
+	var gone := []
+	var came := []
+	one.entered.connect(func(card: Dictionary) -> void: came.append(card.title))
+	one.dismissed.connect(func(card: Dictionary) -> void: gone.append(card.title))
+	var photo := ImageTexture.create_from_image(Image.create(30, 20, false, Image.FORMAT_RGB8))
+	# One that says nothing of it waits, as ever, also with `seconds`.
+	one.show_card(game.card().merged({"seconds": 0.1}))
+	one._tick(60.0)
+	check(one.is_open() and one.left() == INF, of + ": a card that should wait goes")
+	one.drop()
+	came.clear()
+	one.show_card(game.prize(photo))
+	await frames()
+	check(one.text.contains(game.loc.t("got.paper")) and one.text.contains("12") and one.part("hold") != null and one.focused() == "go_on", of + ": what one got")
+	check(one.left() > 2.0 + 60 / 18.0 and one.left() < 20.0, of + ": %.1f s to read it" % one.left())
+	# It stands while a menu is over it.
+	var over := put(Menu.new(), game)
+	over.pages = {"pause": {"rows": ["resume", "quit"]}}
+	over.open("pause")
+	await frames()
+	var before := one.left()
+	await frames(5)
+	check(one.left() == before, of + ": its time runs under a menu")
+	over.shut()
+	over.queue_free()
+	one._tick(one.left() + 0.1)
+	await frames()
+	# The act comes at once after it, before anybody else's card, and whoever waits is told after the last.
+	check(gone == ["done.title"] and one.showing().title == "act.title" and came == ["done.title", "act.title"] and one.busy(), of + ": the act after the mission %s %s" % [gone, came])
+	one.drop()
+	# Held by an arrow, by the button, by a tap on the words. A key of the game behind it holds nothing.
+	for how in ["key", "button", "tap", "wheel"]:
+		one.guard = 0.0
+		one.show_card(game.prize(photo))
+		await frames(3)
+		await key(KEY_W)
+		check(is_finite(one.left()), of + ": a key of the game held it")
+		match how:
+			"key": await key(KEY_DOWN)
+			"button": await click(one.part("hold"))
+			"tap":
+				finger(one._reader.get_global_rect().get_center(), true)
+				await process_frame
+				finger(one._reader.get_global_rect().get_center(), false)
+			"wheel": mouse(one._reader.get_global_rect().get_center(), true, MOUSE_BUTTON_WHEEL_DOWN)
+		await frames(3)
+		one._tick(100.0)
+		check(one.showing().get("title") == "done.title" and one.left() == INF and one.part("hold") == null and one.focused() == "go_on", "%s: not held by %s, %.1f at %s" % [of, how, one.left(), one.focused()])
+		lit(one, of + " held by " + how)
+		one.drop()
+	await key(KEY_W)
+	# The same setting as for a question: twice as long, or as long as it takes.
+	one.show_card(game.prize(photo))
+	var usual := one.left()
+	one.drop()
+	Choice.patience = 2.0
+	one.show_card(game.prize(photo))
+	check(is_equal_approx(one.left(), usual * 2.0), of + ": twice as long, %.1f" % one.left())
+	one.drop()
+	Choice.patience = 0.0
+	one.show_card(game.prize(photo))
+	await frames()
+	check(one.left() == INF and one.part("hold") == null, of + ": no limit")
+	one.drop()
+	Choice.patience = 1.0
+	# A game may ask for more time than it takes to read, and for less it gets no less.
+	one.show_card(game.card().merged({"passes": 0.1}))
+	check(one.left() > 5.0, of + ": %.1f s is too short to read it" % one.left())
+	one.drop()
+	one.show_card(game.card().merged({"passes": 30}))
+	check(is_equal_approx(one.left(), 30.0), of + ": longer, %.1f" % one.left())
+	one.drop()
+	# A penalty cannot be pressed away, and it ends.
+	gone.clear()
+	one.show_card(game.card().merged({"least": 3.0, "then": func() -> Array: return [game.card("act"), {}]}))
+	await key(KEY_ENTER)
+	await key(KEY_ESCAPE)
+	check(gone.is_empty() and one._go.modulate.a < 1.0, of + ": a penalty was pressed away")
+	one._age = 3.1
+	await frames()
+	await key(KEY_ENTER)
+	check(gone.size() == 1 and one.showing().title == "act.title", of + ": nobody gets out of a penalty")
+	one.drop()
+	given_back(of)
+	one.queue_free()
+
+
+# A story that keeps its own queue and has no signal, a film and an orbit that say only whether they still go on, and a second card behind the first.
+func own_queue(game) -> void:
+	var of: String = game.name + " own queue"
+	var story := Story.new()
+	var card: StoryCard = put(StoryCard.new(), game)
+	card.guard = 0.0
+	var film := [false]
+	var orbit := [0.0]
+	var busy := [true]
+	var log_ := []
+	var presenting := Presenting.new(story, {
+		"scene": {"show": func(entry: Dictionary) -> bool:
+			film[0] = entry.id != "missing"
+			return film[0], "while": func() -> bool: return film[0], "after": func() -> void: log_.append("camera back")},
+		"stinger": {"show": func(_entry: Dictionary) -> void: orbit[0] = 1.0, "while": func() -> bool: return orbit[0] > 0.0},
+		"card": {"show": func(_entry: Dictionary) -> void:
+			card.show_card(game.card())
+			card.show_card(game.card("act")), "while": card.busy}}, {"waits": func() -> bool: return busy[0]})
+	presenting.began.connect(func(entry: Dictionary) -> void: log_.append("> " + entry.id))
+	presenting.ended.connect(func(entry: Dictionary) -> void: log_.append("< " + entry.id))
+	for one in [["scene", "film"], ["scene", "missing"], ["stinger", "round"], ["card", "won"], ["reward", "pay"]]: story.pending.append({"kind": one[0], "id": one[1], "token": one[0] + ":" + one[1]})
+	var unknown := []
+	presenting.unknown.connect(func(entry: Dictionary) -> void:
+		unknown.append(entry.id)
+		story.finish(entry.token))
+	await frames(4)
+	check(log_.is_empty() and presenting.showing().is_empty(), of + ": it begins in the middle of a fight")
+	busy[0] = false
+	await frames(4)
+	check(log_ == ["> film"] and presenting.showing().id == "film", of + ": nobody looked at the queue %s" % [log_])
+	# A save is read in the middle of the film. What ends then is the old film, and it pays nothing.
+	presenting.cancel()
+	busy[0] = true
+	film[0] = false
+	await frames(3)
+	check(story.seen.is_empty(), of + ": the old film ended the new queue")
+	busy[0] = false
+	presenting.go_on(true)
+	check(film[0] and log_ == ["> film", "> film"], of + ": shown again after a save %s" % [log_])
+	film[0] = false
+	await frames(4)
+	check(story.seen == ["scene:film", "scene:missing"] and log_.slice(2, 7) == ["camera back", "< film", "> missing", "camera back", "< missing"] and orbit[0] == 1.0 and not card.busy(), of + ": after the film %s" % [log_])
+	orbit[0] = 0.0
+	await frames(4)
+	check(card.showing().get("title") == "done.title", of + ": after the orbit")
+	await key(KEY_ENTER)
+	await frames(3)
+	check(story.seen.size() == 3 and card.showing().get("title") == "act.title", of + ": the second card was not waited for")
+	await key(KEY_ENTER)
+	await frames(4)
+	check(story.seen.size() == 5 and unknown == ["pay"] and story.pending.is_empty() and presenting.showing().is_empty(), of + ": all of them once %s" % [story.seen])
+	# The same out of a few functions, and a signal with arguments of its own.
+	var rows := [{"kind": "card", "id": "x", "token": "x", "data": game.card()}]
+	var second := Presenting.new({"next": func() -> Dictionary: return rows[0] if rows else {}, "finish": func(_token: String) -> void: rows.pop_front()}, {"card": card.present}, {"told": [story.came]})
+	await frames()
+	await key(KEY_ENTER)
+	check(rows.is_empty() and not card.busy(), of + ": a queue made of functions")
+	rows.append({"kind": "card", "id": "y", "token": "y", "data": game.card()})
+	await frames(3)
+	check(not card.busy(), of + ": it asks although there is a signal")
+	story.came.emit("something", 3)
+	await frames(3)
+	check(card.busy(), of + ": its own signal is not heard")
+	await key(KEY_ENTER)
+	# An entry that brings nothing to show does not hold the game.
+	rows.append({"kind": "card", "id": "z", "token": "z"})
+	story.came.emit("something", 4)
+	await frames(4)
+	check(rows.is_empty() and not card.busy() and not paused, of + ": trapped behind an empty card")
+	# The same token waits again after a save was read. What the screen of before tells then is about the old one.
+	var held_done := []
+	var third_rows := [{"kind": "card", "id": "again", "token": "again"}]
+	var paid := []
+	var third := Presenting.new({"next": func() -> Dictionary: return third_rows[0] if third_rows else {}, "finish": func(token: String) -> void:
+		paid.append(token)
+		third_rows.pop_front()}, {"card": func(_entry: Dictionary, done: Callable) -> void: held_done.append(done)}, {"told": [story.came]})
+	await frames()
+	third.go_on(true)
+	check(held_done.size() == 2, of + ": not shown again after a save, %d" % held_done.size())
+	held_done[0].call()
+	check(paid.is_empty() and third.showing().id == "again", of + ": the screen of before ended the new one")
+	for i in 2: held_done[1].call()
+	check(paid == ["again"], of + ": paid %s" % [paid])
+	held_done.clear()
+	third.dispose()
+	presenting.dispose()
+	second.dispose()
+	var held: WeakRef = weakref(presenting)
+	presenting = null
+	check(held.get_ref() == null, of + ": it is never given back")
+	given_back(of)
+	card.queue_free()
+	await frames()
+
+
+class Story extends RefCounted:
+	signal came(what: String, many: int)
+	var pending := []
+	var seen := []
+	func presentation() -> Dictionary: return {} if pending.is_empty() else pending[0].duplicate()
+	func finish(token: String) -> bool:
+		if pending.is_empty() or pending[0].token != token: return false
+		seen.append(token)
+		pending.pop_front()
+		return true
+
+
 # The queue of a campaign, with a scene that only the game can show, and a reward that is paid once.
 func queue(game) -> void:
 	var of: String = game.name + " queue"
@@ -697,6 +1039,223 @@ func papers(game) -> void:
 	check(away == ["post"], of + ": put away")
 	given_back(of)
 	one.queue_free()
+
+
+# Papers that are written from data, and a chat that goes on while one looks.
+func sheets(game) -> void:
+	var of: String = game.name + " sheets"
+	var image := ImageTexture.create_from_image(Image.create(60, 72, false, Image.FORMAT_RGB8))
+	var one: Paper = put(Paper.new(), game)
+	one.guard = 0.0
+	var opened := []
+	var arrived := []
+	one.opened.connect(func(id: String) -> void: opened.append(id))
+	one.arrived.connect(func(n: int) -> void: arrived.append(n))
+	var given: Dictionary = game.sheets(image)
+	one.hold(given)
+	await frames()
+	check(opened == ["sheets"] and one.text.contains(game.loc.t("c1")) and not one.text.contains(game.loc.t("c2")) and one.focused() == "all", of + ": one line of the chat is there, at " + one.focused())
+	lit(one, of)
+	one._tick(5.0)
+	check(one.text.contains(game.loc.t("c2")) and not one.text.contains(game.loc.t("c3")) and arrived == [1], of + ": the next line %s" % [arrived])
+	# Another size in the middle of it loses nothing and begins nothing anew.
+	one.refresh()
+	await frames(3)
+	check(one.text.contains(game.loc.t("c2")) and not one.text.contains(game.loc.t("c3")), of + ": built anew in the middle of a chat")
+	# In plain type all of it can be read at once.
+	one.plain(true)
+	for id in ["chat.about", "c1", "c2", "c3", "c4", "c5", "chat.thought", "me", "other"]: check(one.text.contains(game.loc.t(id)), "%s: %s is not in the plain words" % [of, id])
+	one.plain(false)
+	# A tap on the sheet brings the next, and Show all the rest. Then nothing is left to press by mistake.
+	await frames(3)
+	await click(one._written)
+	check(one.text.contains(game.loc.t("c3")), of + ": a tap brings no line")
+	one.part("all").grab_focus()
+	await key(KEY_ENTER)
+	await frames(3)
+	check(one.text.contains(game.loc.t("c4")) and one.text.contains(game.loc.t("c5")) and one.part("all") == null and one.focused() == "close" and not one.coming(), of + ": not all lines are there, at " + one.focused())
+	# One that is written now. The game's own list stays as it was.
+	one.add({"who": "me", "text": "o1", "own": true})
+	await frames()
+	check(one.coming() and not one.text.contains(game.loc.t("o1")) and given.pages[0].chat.size() == 5, of + ": a new line is there at once, or went into the game's list")
+	one._tick(5.0)
+	await frames()
+	check(one.text.contains(game.loc.t("o1")) and not one.coming(), of + ": a new line does not come")
+	# What stands on the others, drawn and in plain type.
+	var has := [[], ["form", "form.stamp", "f1", "f1.v", "f3.v", "form.sign"], ["bill", "b.a", "b.c", "b2", "b2.v", "b3.w"], ["pass", "first", "pass.role", "pass.no"], ["paper", "paper.2", "sign"]]
+	for page in range(1, 5):
+		one.turn(1)
+		await frames()
+		for plain in [false, true]:
+			one.plain(plain)
+			for id in has[page]: check(one.text.contains(game.loc.t(id)), "%s: %s is not on page %d, plain %s" % [of, id, page, plain])
+			if plain and page == 2: check(one.text.contains(game.loc.t("b.c") + ": " + game.loc.t("b2.w")), of + ": a table in plain type says no columns")
+			if plain and page == 4: check(one.text.contains(game.loc.t("paper.1")), of + ": nobody is told what is on the picture")
+		one.plain(false)
+	# Turning back to a chat does not begin it again.
+	one.turn(-4)
+	check(not one.coming() and one.text.contains(game.loc.t("c4")), of + ": the chat begins again")
+	one.shut()
+	# Without movement, or read a second time, all of it is there.
+	Look.calm = true
+	one.hold(game.sheets(image))
+	check(not one.coming(), of + ": a chat plays although nothing shall move")
+	one.shut()
+	Look.calm = false
+	one.hold(game.sheets(image).merged({"at_once": true}))
+	check(not one.coming(), of + ": read again it plays again")
+	one.shut()
+	given_back(of)
+	# The same sheet on a desk in the world, without the screen around it.
+	var leaf := Leaf.new()
+	leaf.loc = game.loc
+	stage.add_child(leaf)
+	leaf.write(game.sheets(image).pages[1])
+	await frames()
+	var written := leaf.find_children("*", "Label", true, false).map(func(label): return label.text)
+	check(game.loc.t("f1.v") in written and game.loc.t("form.stamp") in written and absf(leaf.size.x - 600.0) < 1.0, of + ": the sheet alone, %s" % leaf.size)
+	# A stain or a margin of the game's own lies under the writing, as large as the sheet has room for it.
+	var stain := ColorRect.new()
+	leaf.write({"text": "form", "sign": "form.sign", "sign_face": Look.STORY, "under": func() -> Control: return stain})
+	await frames()
+	var signed := leaf.find_children("*", "Label", true, false).filter(func(label): return label.text == game.loc.t("form.sign"))
+	check(stain.get_parent() == leaf and stain.get_index() == 0 and stain.size.x > 400.0 and stain.mouse_filter == Control.MOUSE_FILTER_IGNORE and signed.size() == 1 and signed[0].get_theme_font("font") == Look.STORY, of + ": what lies under the writing, %s" % stain.size)
+	# However narrow the sheet is, an amount stays in one line, and everything is on it.
+	var right_ones: Array = given.pages[2].table.rows.map(func(row): return game.loc.t((row.cells if row is Dictionary else row)[1]))
+	for across in range(160, 760, 30):
+		leaf.across = across
+		leaf.write(given.pages[2])
+		await frames()
+		var found := 0
+		for label in leaf.find_children("*", "Label", true, false):
+			if label.text.replace("\u00a0", " ") not in right_ones.map(func(words): return words.replace("\u00a0", " ")): continue
+			found += 1
+			check(label.get_line_count() == 1, "%s: “%s” is broken in a sheet of %d" % [of, label.text, across])
+		check(found == right_ones.size(), "%s: %d amounts in a sheet of %d" % [of, found, across])
+	leaf.queue_free()
+	# The smallest window still shows some of the chat above its tools.
+	root.size = Vector2i(195, 422)
+	one.hold(game.sheets(image))
+	await frames(4)
+	check(one._reader.size.y > 190.0, "%s: %.0f points of 422 are left for the chat" % [of, one._reader.size.y])
+	one.shut()
+	root.size = Vector2i(1280, 720)
+	one.queue_free()
+	await frames()
+
+
+# A page to make somebody: a name that is checked, clothes, a figure that stays the same node, and a title that the game composes.
+func making(game, keep) -> void:
+	var of: String = game.name + " making"
+	var one: Menu = put(Menu.new(), game)
+	var other := SettingsScreen.new()
+	other.settings = game.settings
+	one.pages = game.pages(keep, null, other)
+	# A living thing in a viewport of its own, as a game has it.
+	var figure := SubViewportContainer.new()
+	var view_ := SubViewport.new()
+	view_.add_child(Node3D.new())
+	figure.add_child(view_)
+	one.pages.merge(game.own_pages(figure, ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGB8))), true)
+	one.title = "game"
+	var picked := []
+	var changed := []
+	var lit_ := []
+	var turned := []
+	one.picked.connect(func(page: String, id: String) -> void: picked.append([page, id]))
+	one.changed.connect(func(id: String, value: Variant) -> void: changed.append([id, value]))
+	one.lit.connect(func(_page: String, id: String) -> void: lit_.append(id))
+	one.turned.connect(func(by: float) -> void: turned.append(by))
+	one.open("title")
+	check(one.text.contains(game.loc.t("under")) and (game.name != "beach" or one.text.contains(game.loc.t("over").to_upper())), of + ": the title as it is composed")
+	await frames(2)
+	var column: Rect2 = one.part("new").get_global_rect()
+	check(column.get_center().x > 800.0 if game.name == "beach" else absf(column.get_center().x - 640.0) < 30.0, of + ": the rows stand at %s" % column)
+	one.go("new")
+	await frames(3)
+	check(one.focused() == "name" and figure.is_inside_tree() and figure.size.y > 200.0 and one.figure_room().has_area(), of + ": the page of the figure, at " + one.focused())
+	lit(one, of)
+	var line_: LineEdit = one.part("name")
+	# A phone would put its keyboard over a page that nobody has written on yet. Built anew while one writes, it is still being written.
+	check(not line_.is_editing(), of + ": the page opens with a keyboard")
+	line_.edit()
+	line_.caret_column = 2
+	one.refresh()
+	await frames(3)
+	line_ = one.part("name")
+	check(line_.is_editing() and line_.caret_column == 2, of + ": another size took the line away in the middle of a name")
+	# A letter begins to write at once, and a letter with its marks is one.
+	line_.unedit()
+	var letter := key_event(KEY_B, true)
+	letter.unicode = "b".unicode_at(0)
+	send(letter)
+	send(key_event(KEY_B, false))
+	await frames()
+	check(line_.text.ends_with("b") and one.values.name == line_.text and changed.back() == ["name", line_.text], of + ": typing, “%s”" % line_.text)
+	check(Menu.letters("Hạnh") == 4 and Menu.letters("Hạnh") == 4, of + ": a letter with two marks counts as more than one")
+	# What is wrong is said in words, and Start leads back to it.
+	for bad in [["", "ui.menu.name.empty"], ["   ", "ui.menu.name.empty"], ["Abcdefghijklmn", "ui.menu.name.long"], ["Ada 7!", "ui.menu.name.not"] if false else ["Inès" if game.name == "beach" else "Sáu", "hero.taken"]]:
+		var before := changed.size()
+		one.put("name", bad[0])
+		check(one.wrong("name") == game.loc.t(bad[1]).format({"n": 12}) and one.text.contains(one.wrong("name")) and changed.size() == before, "%s: “%s” gives “%s”" % [of, bad[0], one.wrong("name")])
+		one.part("start").grab_focus()
+		await key(KEY_ENTER)
+		check(picked.is_empty() and one.focused() == "name", of + ": begun with a wrong name, at " + one.focused())
+	# An arrow, Enter and Escape leave the line and not the page. A name can be had without letters, by gamepad.
+	line_ = one.part("name")
+	line_.edit()
+	await key(KEY_ESCAPE)
+	check(one.showing() == "new" and not line_.is_editing(), of + ": Escape left the page in the middle of a name")
+	line_.edit()
+	await key(KEY_DOWN)
+	check(one.focused() != "name", of + ": nobody gets out of the line by an arrow")
+	one.part("name.other").grab_focus()
+	await pad(JOY_BUTTON_A)
+	check(one.wrong("name") == "" and one.values.name == one.pages.new.rows[0].offers[0], of + ": a name without letters, %s" % [one.values])
+	# Clothes: chosen ones are told by more than a colour, and what is shut stays.
+	one.part("coat.two").grab_focus()
+	check(lit_.back() == "coat", of + ": the light is not told, %s" % [lit_.slice(-2)])
+	await key(KEY_ENTER)
+	check(one.values.coat == "two" and changed.back() == ["coat", "two"] and one.part("coat.two").button_pressed and not one.part("coat.one").button_pressed and one.focused() == "coat.two", of + ": another coat %s" % [one.values])
+	check(figure.is_inside_tree() and is_instance_valid(view_), of + ": the figure did not live through it")
+	one.part("coat.three").grab_focus()
+	await key(KEY_ENTER)
+	check(one.values.coat == "two" and one.text.contains(game.loc.t("coat.3.shut")), of + ": a shut coat was put on")
+	# Turned by a button and by dragging.
+	one.part("turn").grab_focus()
+	await key(KEY_ENTER)
+	var at: Vector2 = one.figure_room().get_center()
+	mouse(at, true)
+	var drag := InputEventMouseMotion.new()
+	drag.position = at + Vector2(20, 0)
+	drag.global_position = drag.position
+	drag.relative = Vector2(20, 0)
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	send(drag)
+	mouse(at, false)
+	check(turned == [Menu.QUARTER, 20.0], of + ": turned %s" % [turned])
+	await frames()
+	one.part("start").grab_focus()
+	await key(KEY_ENTER)
+	check(picked == [["new", "start"]] and one.values.coat == "two" and one.values.hat == "a", of + ": begun %s %s" % [picked, one.values])
+	one.back()
+	one.go("train")
+	await frames()
+	await key(KEY_DOWN)
+	check(lit_.back() == "t2", of + ": practice does not tell what it is at")
+	await key(KEY_ENTER)
+	check(picked.back() == ["train", "t2"], of + ": practice %s" % [picked.back()])
+	# A figure of the game's world leaves its place free, and the world undarkened.
+	one.pages.new.figure = true
+	one.go("new")
+	await frames(3)
+	check(one.get_child(0) is ColorRect and one.get_child(0).color.a == 0.0 and one.figure_room().size.x > 200.0 and not one.part("name").get_global_rect().intersects(one.figure_room()), of + ": the place of a figure in the world, %s" % one.figure_room())
+	one.shut()
+	figure.free()
+	given_back(of)
+	one.queue_free()
+	other.queue_free()
+	await frames()
 
 
 func menus(game, keep) -> void:
@@ -1079,6 +1638,25 @@ func everywhere(game, keep, only := PackedStringArray()) -> void:
 				for page in game.settings.pages(): opens.append([SettingsScreen, func(one) -> void:
 					one.settings = game.settings
 					one.open(page)])
+				opens.append([Choice, func(one) -> void: one.ask(game.order())])
+				opens.append([Choice, func(one) -> void: one.ask(game.order(9.0))])
+				opens.append([StoryCard, func(one) -> void: one.show_card(game.prize(image))])
+				for page in 5: opens.append([Paper, func(one) -> void:
+					one.hold(game.sheets(image))
+					if page: one.show_all()
+					else: one._arrive()
+					one.turn(page)])
+				opens.append([Paper, func(one) -> void:
+					one.hold(game.sheets(image))
+					one.turn(2)
+					one.plain(true)])
+				for page in ["title", "new", "train"]: opens.append([Menu, func(one) -> void:
+					one.pages = game.pages(keep, image, other)
+					one.pages.merge(game.own_pages(Figure.new(), image), true)
+					one.title = "game"
+					one.line = "line"
+					one.open("title")
+					if page != "title": one.go(page)])
 				for row in opens:
 					var one: Control = put(row[0].new(), game)
 					row[1].call(one)
@@ -1110,7 +1688,7 @@ func whole(one: Control, what: String, quick := false) -> float:
 	var before: Rect2 = began.get_global_rect().intersection(first_roll.get_global_rect()) if first_roll else Rect2()
 	# Nothing that can be pressed lies over another, as it stands when it opens.
 	for node in one.find_children("*", "Control", true, false):
-		if not node.is_visible_in_tree() or not (node is BaseButton or node is HSlider) or node.focus_mode == Control.FOCUS_NONE: continue
+		if not node.is_visible_in_tree() or not (node is BaseButton or node is HSlider or node is LineEdit) or node.focus_mode == Control.FOCUS_NONE: continue
 		var its_roll := _roll_of(node, one)
 		var shown: Rect2 = node.get_global_rect().intersection(its_roll.get_global_rect()) if its_roll else node.get_global_rect()
 		# What a list leaves of a button at its edge can be thinner than a pixel.
@@ -1120,7 +1698,7 @@ func whole(one: Control, what: String, quick := false) -> float:
 	for node in one.find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree(): continue
 		var in_roll := _roll_of(node, one)
-		if node is BaseButton or node is HSlider:
+		if node is BaseButton or node is HSlider or node is LineEdit:
 			if node.focus_mode == Control.FOCUS_NONE: continue
 			check(node.size.x >= 44.0 * point - 0.5 and node.size.y >= 44.0 * point - 0.5, "%s: %s is %s points large" % [what, node.get_meta("id", "?"), node.size / point])
 			if in_roll and not quick:
@@ -1142,6 +1720,7 @@ func whole(one: Control, what: String, quick := false) -> float:
 			var words: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n") + node.text.count("-")
 			check(node.get_line_count() <= words, "%s: “%s” is broken inside its words, %d lines" % [what, node.text.left(20), node.get_line_count()])
 			check(node.get_theme_font_size("font_size") >= roundi(Screen.SMALLEST * point), "%s: “%s” has letters of %.1f points" % [what, node.text.left(20), node.get_theme_font_size("font_size") / point])
+			check(not node.text.to_lower().begins_with("ui."), "%s: nobody has words for “%s”" % [what, node.text])
 			var ink: Color = node.get_theme_color("font_color")
 			var value := Look.contrast(ink, _ground(node, one))
 			if value < 4.5: print("  %s: “%s” %.2f" % [what, node.text.left(20), value])
