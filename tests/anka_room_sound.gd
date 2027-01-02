@@ -160,6 +160,14 @@ func _test_mountain_inn_acoustics(work: String) -> void:
 	var shut_bus := ext_player.bus
 	check(shut_bus != &"AcousticsOcc0" and shut_bus != &"Master", "tracked outdoor voice routed to muffled occlusion band (%s)" % String(shut_bus))
 
+	# In a car at the kerb its glass lies before everything, whatever rooms there are.
+	var bed: Dictionary = ps._beds.filter(func(one): return one.row.clip == "fridge")[0]
+	for _i in 60: ps.sync(0.05, lobby)
+	var bare: float = bed.bed.level
+	for _i in 60: ps.sync(0.05, lobby, NAN, 20.0)
+	check(bare > 0.0 and bed.bed.level < bare * 0.3, "glass takes from every row (%.4f to %.4f)" % [bare, bed.bed.level])
+	for _i in 60: ps.sync(0.05, lobby)
+
 	# 3. Open front door: muffling drops smoothly from 26 dB -> 12 dB!
 	inn.set_door_open("front", true, ground, true)
 	inn.arrive(lobby, lobby, 1.0)

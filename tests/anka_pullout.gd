@@ -209,6 +209,21 @@ func _test_ferry_right_hand_takeover_and_cruise() -> void:
 	var c_resume := driver.nudge_cruise(1)
 	check(absf(c_resume - 17.5) < 0.05 and driver.cruise_hold,
 		"RH quay: nudge_cruise(+1) after brake resumes prior 17.5 m/s setpoint (got %.2f)" % c_resume)
+	# Sent somewhere with a speed held, it stays where it has arrived.
+	driver.place(net.point(0, 40.0), 0.0)
+	var came := [false]
+	driver.arrived.connect(func(): came[0] = true, CONNECT_ONE_SHOT)
+	check(driver.go(net.point(0, 110.0)) and driver.cruise_hold, "RH quay: it drives itself with a held speed")
+	for _i in 3600:
+		driver.step(DT, 0.0, 0.0, false, 0.0)
+		traffic.step(DT, driver.seen())
+		if came[0]: break
+	var stood := driver.pose.origin
+	for _i in 180:
+		driver.step(DT, 0.0, 0.0, false, 0.0)
+		traffic.step(DT, driver.seen())
+	check(came[0] and driver.pose.origin.distance_to(stood) < 0.5, "RH quay: it arrived (%s) and then went on %.1f m by itself" % [came[0], driver.pose.origin.distance_to(stood)])
+	driver.set_cruise(17.5)
 	# Nudging below cruise_min turns cruise off cleanly.
 	driver.set_cruise(5.0)
 	var c_off := driver.nudge_cruise(-1)

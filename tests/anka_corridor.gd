@@ -202,6 +202,15 @@ func _test_ferry_quay_bidirectional_and_failure() -> void:
 	check(absf(snapped.origin.x - 1.83) < 0.05 and (-snapped.basis.z).z < -0.95,
 		"Ferry: handoff_pose snaps to northbound lane 0")
 
+	# A fast car on a slow picture: one frame before the circle, the next one behind it. And one that came to stand there.
+	var late := Corridor.new()
+	late.open_data({"connections": [[{"scene": "a", "stretch": "s", "at": [0, 0, -100], "forward": [0, 0, -1], "radius": 12.0}, {"scene": "b"}],
+		[{"scene": "town", "stretch": "s", "at": [0, 0, -100], "forward": [0, 0, -1], "radius": 12.0, "beyond": 0}, {"scene": "b"}]]})
+	for row in [["a", -80.0, 70.0, false], ["a", -115.0, 70.0, true], ["a", -150.0, 0.0, true], ["a", -250.0, 70.0, false], ["town", -115.0, 70.0, false]]:
+		var is_over: bool = not late.crossing(row[0], "s", Transform3D(Basis.IDENTITY, Vector3(2, 0, row[1])), row[2], 1, 0).is_empty()
+		check(is_over == row[3], "Ferry: a car at %.0f m with %.0f m/s in %s crosses: %s" % [-row[1], row[2], row[0], is_over])
+	check(late.crossing("a", "s", Transform3D(Basis(Vector3.UP, PI), Vector3(2, 0, -150)), 20.0, 1, 0).is_empty(), "Ferry: whoever comes back from there does not cross")
+
 	# Drive back south (-step) from coast_hwy -> ferry_quay!
 	var south_pose := Transform3D(Basis(Vector3.UP, PI), Vector3(-1.83, 0.0, -10.0))
 	var r_back := cor.step(south_pose, 12.0, false, 16000)

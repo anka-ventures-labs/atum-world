@@ -6,6 +6,7 @@ extends Node3D
 ##   here.setup_venue(venue_data, frame, anchors, bank, voices, open_bank_fn)
 ##   here.sync(dt, ear)              # reads room muffling from voices.acoustics when loss is omitted (NAN)
 ##   here.sync(dt, ear, loss_db)     # or explicit dB(A) wall/glass loss for non-inside rows
+##   here.sync(dt, ear, NAN, car.loss)   # the glass of a car round the ear, on top of the walls and for every row
 ##
 ## A row:  {"clip": "fridge", "at": [6.9, 1.0, 12.6], "level": 42, "reach": 6, "inside": true}      goes on all the time
 ##         {"clip": "cup", "at": ["table_2", "counter"], "level": 55, "reach": 8, "every": [10, 30]} now and then
@@ -142,7 +143,7 @@ func _attach_rows(bank: Bank, voices, rows: Array, where: Callable) -> void:
 		_beds.append({"row": row, "at": spots[0], "spots": spots, "line": is_line, "bed": bed, "inside": is_in})
 
 
-func sync(dt: float, ear: Vector3, loss := NAN) -> void:
+func sync(dt: float, ear: Vector3, loss := NAN, glass := 0.0) -> void:
 	if dt <= 0.0:
 		return
 	var ac = _voices.get("acoustics") if _voices != null else null
@@ -171,7 +172,7 @@ func sync(dt: float, ear: Vector3, loss := NAN) -> void:
 			exempt_in = false
 		elif bool(one.inside):
 			bed_loss = 0.0
-		one.bed.set_level(heard(one.row, pos.distance_to(ear), bed_loss, exempt_in), dt)
+		one.bed.set_level(heard(one.row, pos.distance_to(ear), bed_loss, exempt_in) - glass, dt)
 	for one in _single:
 		one.wait -= dt
 		if one.wait > 0.0:
@@ -190,7 +191,7 @@ func sync(dt: float, ear: Vector3, loss := NAN) -> void:
 			exempt_s = false
 		elif is_in:
 			s_loss = 0.0
-		var level := heard(one.row, spot.distance_to(ear), s_loss, exempt_s)
+		var level := heard(one.row, spot.distance_to(ear), s_loss, exempt_s) - glass
 		if level > 0.0 and one.voices != null:
 			one.voices.play(one.row.clip, level + Bank.spread(spot.distance_to(ear)), spot, &"Master" if is_in else Outdoors.BUS)
 
