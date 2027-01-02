@@ -1,5 +1,16 @@
 # Change log
 
+## Shared screen words and sample story lessons in English and Vietnamese · 2 January 2027
+
+Copy edit of the shared screen strings (`addons/anka_world/interface/words.gd`, mirrored into `starter/story/game/data/words/en.json`, `vi.json` and `tests/anka_screens_words.json`) and the sample story's lessons and touch/HUD labels, with no layout or behaviour changes.
+
+- Tightened buttons, help lines and errors across menus, save slots, settings, cards, journal, touch controls and key rebinding so errors explain how to go on without blame, phrasing stays consistent in second person, and Vietnamese reads naturally for both northern and southern players under one glossary (`stick` / `cần`, `button` / `nút`, `card` / `thẻ`, `journal` / `sổ tay`, `mark` / `điểm đánh dấu`).
+- Unified the sample story's keyboard and touch lessons (`lesson.move`, `lesson.use`, `lesson.wait` and `.fingers`) into one voice and aligned `key.journal`, `key.wait`, `key.skip.short` and `hud.cant_save`.
+- Visual check of the sample story on upright (`390 × 844` pt @ 2x) and lying (`844 × 390` pt @ 2x) phones in English and Vietnamese caught `"Text and language"` wrapping onto two lines in the landscape settings sidebar (shortened with `"Keys and buttons"` to `"Text & language"` and `"Keys & buttons"`) and `"Bỏ"` reading ambiguously on the Vietnamese skip pill (changed to `"Bỏ qua"`). Twelve curated JPGs (`449.7 KiB`) are on the orphan branch `pictures/shared-words` (never merged).
+- Checked with `tests/anka_screens.gd` (144,372 checks), `tests/anka_journal.gd` (430,888 checks), `tests/anka_story_shell.gd`, `tests/anka_story_host.gd` (22,603 checks), `tests/anka_touch.gd` (2,606 checks), `starter/story/tests/story.gd` (77 checks), `tests/story_check.py`, `tools/play/lint.py --include-addons .` and `tests/circles.py`. Updated the two test assertions that quoted changed labels (`tests/anka_screens.gd` and `tests/anka_touch.gd`).
+
+Everything went into Atum World.
+
 ## Far vehicles one by one in the picture that paint mirrors · 2 January 2027
 
 Found by *Novino* on its ride (`feat/living-town-7`, 22cdcff): every new picture for paint cost 18 to 24 ms more than the frame before. Godot 4.7 draws all six sides of such a picture in one frame, and a batch of far vehicles had a box as large as the world, so each side drew all of them.
