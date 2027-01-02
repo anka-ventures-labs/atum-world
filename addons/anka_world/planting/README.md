@@ -17,6 +17,8 @@ For plants that are known by place and kind, such as street trees. `vegetation/`
 | `lawn.gd`, `lawn.gdshader`, `turf.gdshader` | A grid of tufts that travels with the eye, wherever a map from above says lawn or weeds (`"lush": true` opts into richer per-tuft variation, root-to-tip brightness, matte specular and `set_lamplit()` night green balance; `Lawn.clear_mask()` clears blades over paved plots) |
 | `tufts.gd`, `tufts.gdshader` | Three concentric tiled distance rings of procedural grass tufts extending lawns out to ~60 m beyond `lawn.gd`, culling tiles that contain no lawn pixels (`setup(lawn.material)`, `set_lamplit()`, `set_temporal()`, `update(eye)`) |
 
+Calling `tufts.setup()` again replaces the old tiles and materials. Bind the new `tufts.looks` after each successful setup.
+
 ### Rich evening foliage and temporal dither (`grove.gd`)
 
 Opt-in profile keys on `grove.open(folder, more)`, all `false` by default so existing shaders compile unchanged:

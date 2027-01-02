@@ -1005,6 +1005,12 @@ func _test_saves_versioning_junk_and_safe_transitions(data_dir: String, saves_pa
 	var short_at := snap.duplicate(true)
 	short_at.player.at = [1.0]
 	check(junk_keep.write("short_at", short_at) and not scene.load_slot("short_at"), "Truncated player position refused before touching live state")
+	for broken in ["missing", "wrong_type"]:
+		var invalid := snap.duplicate(true)
+		if broken == "missing": invalid.player.erase("at")
+		else: invalid.player.at = "lost"
+		check(junk_keep.write(broken, invalid) and not scene.load_slot(broken) and scene.clock.day == 1 and not scene.save_slot(broken),
+			"Refuse and protect a slot with %s position before filling in defaults" % broken)
 	check(junk_keep.write("no_line", {"clock": {"day": 99, "hour": 8.0}}) and not scene.load_slot("no_line") and scene.clock.day == 1,
 		"Slot without campaign refused without overwriting live clock")
 	var partial_junk := {

@@ -1,5 +1,14 @@
 # Change log
 
+## Story, carts and changing places · 2 January 2027
+
+- A missing or mistyped player position now refuses the slot before defaults can replace it and disturb a live trip. The story checker rejects choices the game cannot open, including a timed choice without an open fallback. Closing the touch layout editor frees its screen.
+- Moving a horse to another cart or removing a team member or cart releases the previous team and its harness.
+- Wet paving can join a running mirror. The mirror stops when its camera goes away. Reopening the mirror, skyline, street lamps or grass rings clears the last place. Lamps and mirrors let unloaded materials go, and face lights discard dead crowd references and resume watching on re-entry.
+- Regression cases failed on the previous code in the story, touch, horse, evening light and water tests. Removing the stock bike sheet from the test path now fails the two-wheel check instead of silently dropping it.
+
+Everything went into Atum World.
+
 ## Subtitles above the bar, and long names of marks · 2 January 2027
 
 Seen in pictures of the sample story drawn on an M2, as an upright and a lying phone, a 195 by 422 window and a desktop, after the phone layout was merged.
@@ -7,6 +16,7 @@ Seen in pictures of the sample story drawn on an M2, as an upright and a lying p
 - Subtitles of a wide picture stood half on the picture and half on the black bar. They stand on the picture now: `cinema.lower_bar()` says where the bar begins.
 - A mark whose name is wider than the window ran out of it. It gets smaller letters, down to 11 points, and then loses its end (`interface/marks.gd`).
 - `tests/anka_screens.gd` logged an error for a button of which a list shows less than two pixels, and `tests/run.sh` refuses errors. `tests/anka_story_host.gd` and `anka_story_shell.gd` check the other two, and failed on the old code.
+- `tests/anka_touch.gd` said OK after no check at all when its argument named no part. It fails now.
 
 Everything went into Atum World.
 

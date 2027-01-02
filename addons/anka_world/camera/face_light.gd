@@ -107,7 +107,8 @@ func _init(light_layer := DEFAULT_LAYER) -> void:
 
 
 func _exit_tree() -> void:
-	stop_watching()
+	# A temporary exit disconnects the tree signal but keeps the request for re-entry.
+	_disconnect_tree()
 
 
 ## Configure wide 60 m warm-key + cool-rim night street/crowd mode beside the present close light.
@@ -132,13 +133,8 @@ func use_street(crowds: Array = [], auto_watch := true) -> void:
 func add_crowd(node: Node) -> void:
 	if node == null:
 		return
-	var found := false
-	for ref in _crowds:
-		if ref.get_ref() == node:
-			found = true
-			break
-	if not found:
-		_crowds.append(weakref(node))
+	remove_crowd(node)
+	_crowds.append(weakref(node))
 	mark(node, true)
 
 
@@ -168,6 +164,10 @@ func start_watching() -> void:
 ## Stop watching the scene tree for new people/crowd meshes.
 func stop_watching() -> void:
 	_watching = false
+	_disconnect_tree()
+
+
+func _disconnect_tree() -> void:
 	if is_inside_tree():
 		var tree := get_tree()
 		if tree != null and tree.node_added.is_connected(_on_node_added):
