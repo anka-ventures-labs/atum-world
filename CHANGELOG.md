@@ -238,6 +238,13 @@ Found by mounting Ocean Park in a game fresh from the starter. The package keeps
 
 Everything went into Atum World.
 
+## Under the lintel · 2 January 2027
+
+Somebody walked into Wanderlust's café, and the camera behind them went through the wall over the door: only what stops a walker stopped the eye, and a door is open to a walker.
+
+- `ground.overheads` [holds what hangs above a head](addons/anka_world/walking/README.md#costs-and-limits), in the form of `blocks`. It stops the eye and nobody who walks. Checked in `tests/anka_craft.gd`, on a door that somebody goes through with the camera behind them.
+
+Stays in Wanderlust: where its doors are.
 ## Fourth round review · 2 January 2027
 
 - Place updates verify a changed engine requirement again. A stale mount in the lock cannot redirect an update or removal into game data.
