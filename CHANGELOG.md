@@ -1,5 +1,15 @@
 # Change log
 
+## Linux export template discovery and export summary in place tests · 2 January 2027
+
+`tests/place.py` hardcoded macOS's `~/Library/Application Support/Godot/export_templates/4.7.2.stable` path, so on Linux it always skipped the real Web export even when Godot's templates were installed, and its final line did not say which exports ran or were left out.
+
+- Added `godot_template_version()`, `template_search_dirs()` and `find_templates_dir()` in `tests/place.py` to locate Godot's export templates under `$XDG_DATA_HOME/godot/export_templates/<version>` and `~/.local/share/godot/export_templates/<version>` on Linux (keeping `~/Library/Application Support/Godot/export_templates/<version>` on macOS).
+- Added a template-discovery and summary-format check (`test_export_template_discovery`) covering `XDG_DATA_HOME`, `~/.local/share`, fallback when `XDG_DATA_HOME` has no templates, and macOS.
+- Updated the last line of `tests/place.py` to plainly list and count both tried and left-out exports: on this Linux host it moved from skipping both exports (`0` tried, `2` left out) to `PASS place packages end to end (exports tried: 1 [Web]; left out: 1 [Mac: not macOS])`.
+
+Everything went into Atum World.
+
 ## Counting every layer of texture arrays in web VRAM estimates · 2 January 2027
 
 `tools/play/web/lighten.mjs` `textureInfo()` read only the first 16-byte image header of a `GSTL` (`.ctexarray`) texture array, so `inspectPack()` and `fitPackBudget({ vramBudget })` undercounted multi-layer arrays as a single layer.
