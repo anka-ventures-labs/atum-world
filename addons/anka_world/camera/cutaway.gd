@@ -1288,7 +1288,7 @@ func handle_input(event: InputEvent) -> bool:
 			fingers[st.index] = st.position
 			pointed = st.position if fingers.size() == 1 else null
 		else:
-			var was_tap := (_press_id == st.index and not _press_spoiled and fingers.size() == 1 and _press_pos.distance_to(st.position) < 12.0)
+			var was_tap := (not st.canceled and _press_id == st.index and not _press_spoiled and fingers.size() == 1 and _press_pos.distance_to(st.position) < 12.0)
 			fingers.erase(st.index)
 			if _press_id == st.index: _press_id = -2
 			if was_tap: tap(st.position)

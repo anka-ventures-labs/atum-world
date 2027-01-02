@@ -220,6 +220,14 @@ func _test_flat_building() -> void:
 	var kitchen_px := cam.unproject_position(kitchen_pt)
 	cut.point_at(kitchen_px)
 	check(cut.room == "kitchen", "hover identifies kitchen room", cut.room)
+	# System-cancelled touch release (e.g. OS gesture interruption) must NOT select a room.
+	var tc_down := InputEventScreenTouch.new()
+	tc_down.index = 0; tc_down.pressed = true; tc_down.position = kitchen_px
+	var tc_cancel := InputEventScreenTouch.new()
+	tc_cancel.index = 0; tc_cancel.pressed = false; tc_cancel.canceled = true; tc_cancel.position = kitchen_px
+	cut.handle_input(tc_down)
+	cut.handle_input(tc_cancel)
+	check(selected.is_empty() and cut.up and cut.rising, "cancelled touch release does not select room or lower cutaway", selected)
 	check(cut.tap(kitchen_px), "tap on kitchen descends")
 	check(selected.get("id", "") == "kitchen", "room_selected reports kitchen", selected)
 	check(not cut.rising, "tap starts lowering into selected room")
