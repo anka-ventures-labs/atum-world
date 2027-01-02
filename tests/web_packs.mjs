@@ -23,6 +23,7 @@ import {
   fitPackBudget,
   inspectPack,
   levelBytes,
+  lighten,
   parsePck,
   plainScripts,
   stripTopMips,
@@ -319,6 +320,117 @@ function statSyncSize(p) { return readFileSync(p).length }
   const fittedArr = await fitPackBudget(arrPck, { vramBudget, minSize: 64 })
   ok(fittedArr.shrunk.length >= 1 && fittedArr.vram <= vramBudget,
     `fitPackBudget shrinks 4-layer .ctexarray to fit vramBudget (${fittedArr.vram} <= ${vramBudget}, steps=${fittedArr.shrunk.length})`)
+}
+
+// ---------- 2c. Row 32a: refuse unknown texture formats & reckon shrink steps before re-packing ----------
+{
+  // Unknown formatId (99) in GST2 must throw instead of silently returning null / zero VRAM.
+  const badGst2 = makeNoisyCtex(128, 31, 7)
+  badGst2.writeUInt32LE(99, 48)
+  let errInfo = null
+  try { textureInfo(badGst2) } catch (e) { errInfo = e }
+  ok(errInfo && /Unsupported texture format 99/.test(errInfo.message), `textureInfo refuses unknown GST2 format: ${errInfo?.message}`)
+
+  let errStrip = null
+  try { stripTopMips(badGst2, 1) } catch (e) { errStrip = e }
+  ok(errStrip && /Unsupported texture format 99/.test(errStrip.message), `stripTopMips refuses unknown format: ${errStrip?.message}`)
+
+  let errLighten = null
+  try {
+    await lighten('bad.ctex', badGst2.length, async (at, len) => badGst2.subarray(at, at + len))
+  } catch (e) { errLighten = e }
+  ok(errLighten && /Unsupported texture format 99/.test(errLighten.message), `lighten() refuses unknown format: ${errLighten?.message}`)
+
+  const badPck = makePck([
+    ['project.binary', 'boot'],
+    ['.godot/imported/bad.png-00000000000000000000000000000099.ctex', badGst2],
+  ])
+  let errInspect = null
+  try { inspectPack(badPck) } catch (e) { errInspect = e }
+  ok(errInspect && /Unsupported texture format 99/.test(errInspect.message) && /bad\.png/.test(errInspect.message),
+    `inspectPack refuses unknown format with entry name: ${errInspect?.message}`)
+
+  let errFitBad = null
+  try { await fitPackBudget(badPck, { vramBudget: 1e9 }) } catch (e) { errFitBad = e }
+  ok(errFitBad && /Unsupported texture format 99/.test(errFitBad.message),
+    `fitPackBudget refuses unknown format: ${errFitBad?.message}`)
+
+  // Unknown formatId in GSTL layer 1 (layer 0 valid) must throw instead of silently stopping the walk.
+  const goodLayer = makeNoisyCtex(128, 31, 8, true).subarray(36)
+  const badLayer = Buffer.from(goodLayer)
+  badLayer.writeUInt32LE(99, 12)
+  const gstlHead = Buffer.alloc(36)
+  gstlHead.write('GSTL')
+  gstlHead.writeUInt32LE(1, 4)
+  gstlHead.writeUInt32LE(2, 8)
+  const badGstl = Buffer.concat([gstlHead, goodLayer, badLayer])
+  let errLayer = null
+  try { textureInfo(badGstl) } catch (e) { errLayer = e }
+  ok(errLayer && /Unsupported texture format 99 in GSTL layer 1/.test(errLayer.message),
+    `textureInfo refuses unknown GSTL layer format: ${errLayer?.message}`)
+
+  // Unreadable .ctex header in a PCK must also fail inspectPack rather than silently counting 0 VRAM.
+  const junkPck = makePck([
+    ['project.binary', 'boot'],
+    ['.godot/imported/junk.png-00000000000000000000000000000088.ctex', Buffer.from('NOT_A_CTEX_FILE_AT_ALL')],
+  ])
+  let errJunk = null
+  try { inspectPack(junkPck) } catch (e) { errJunk = e }
+  ok(errJunk && /Unreadable or unsupported texture header/.test(errJunk.message),
+    `inspectPack refuses unreadable .ctex header: ${errJunk?.message}`)
+
+  // 16-texture PCK: reckoning + binary search must find the exact minimum step count in O(log N) compress calls!
+  const entries16 = [['project.binary', 'boot']]
+  const cov16 = { maps: {} }
+  for (let i = 0; i < 16; i++) {
+    const hex = String(i + 1).padStart(32, '0')
+    const tex = makeNoisyCtex(256, 31, 40 + i)
+    entries16.push([`tex/m${i}.png.import`, `path="res://.godot/imported/m${i}.png-${hex}.etc2.ctex"`])
+    entries16.push([`.godot/imported/m${i}.png-${hex}.etc2.ctex`, tex])
+    cov16.maps[`m${i}`] = { area: (i + 1) * 2.5 }
+  }
+  const pck16 = makePck(entries16)
+  const baseBr16 = (await brCompress(pck16)).length
+  // Require ~11 textures to shrink (~62 KB each -> ~680 KB savings).
+  const target16 = Math.round(baseBr16 - 680000)
+  let compressCalls = 0
+  const countingCompress = async (buf) => { compressCalls++; return brCompress(buf) }
+  const fit16 = await fitPackBudget(pck16, {
+    transferBudget: target16,
+    coverage: cov16,
+    minSize: 64,
+    compress: countingCompress,
+    label: 'sixteen.pck',
+  })
+  ok(fit16.brSize <= target16 && fit16.shrunk.length >= 10,
+    `16-texture pack fits target (${fit16.brSize} <= ${target16}, steps=${fit16.shrunk.length})`)
+  ok(compressCalls <= 6,
+    `fitPackBudget reckoned batch size in <= 6 compress calls (got ${compressCalls} for ${fit16.shrunk.length} steps)`)
+  // Verify minimality: removing the last shrunk texture step MUST exceed target16.
+  const kExact = fit16.shrunk.length
+  const parsed16 = parsePck(pck16)
+  const minusOne = parsed16.items.map((it) => ({ ...it }))
+  for (let s = 0; s < kExact - 1; s++) {
+    const idx = minusOne.findIndex((it) => it.name === fit16.shrunk[s].name)
+    minusOne[idx].data = stripTopMips(minusOne[idx].data, 1, { minSize: 64 }).buffer
+  }
+  const brMinusOne = (await brCompress(writePck(parsed16.header, minusOne))).length
+  ok(brMinusOne > target16,
+    `exact minimal step count: k-1 (${kExact - 1}) exceeds budget (${brMinusOne} > ${target16})`)
+
+  // Combined VRAM + transfer budget jumps directly to vramMin without wasting compress calls below vramMin.
+  const info16 = inspectPack(pck16)
+  const vramTarget16 = Math.round(info16.totalVram * 0.65)
+  let comboCalls = 0
+  const comboFit = await fitPackBudget(pck16, {
+    vramBudget: vramTarget16,
+    transferBudget: baseBr16, // already satisfied once VRAM steps are applied
+    coverage: cov16,
+    minSize: 64,
+    compress: async (buf) => { comboCalls++; return brCompress(buf) },
+  })
+  ok(comboFit.vram <= vramTarget16 && comboFit.brSize <= baseBr16 && comboCalls === 1,
+    `combined VRAM+transfer jumps straight to vramMin in 1 compress call (calls=${comboCalls}, steps=${comboFit.shrunk.length})`)
 }
 
 // ---------- 3. renderer.js opt-in WebGL 2 sampler-unit clash check ----------

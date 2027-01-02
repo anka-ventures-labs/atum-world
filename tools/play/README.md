@@ -251,7 +251,7 @@ One set of files in `tools/play/web/` serves both an open-world desktop page and
 | `window.atumWeb` | `horizonPad` | `0.05` (`max(0.05, step + 0.1)` if `horizonStep > 0`) | Outward frustum clip padding in metres for `horizon.js` |
 | `pack.mjs` | `--mobile` | off | 1 MiB BOM-safe pieces, enables `lighten.mjs` (override with `--no-lighten`), Brotli q=5 on binary pieces |
 | `pack.mjs` | `--plain-scripts` | off | Unpacks Zstd-compressed `.gdc` scripts (`script_export_mode=2` -> `1`), measures Brotli `.br` before vs after, and keeps whichever is smaller |
-| `pack.mjs` | `--budget MB` / `--vram-budget MB` | off | Shrinks mip-chained `.ctex` textures (lowest `--coverage` first, down to `--min-texture`, default 64 px) until `.br` transfer and/or VRAM fits; throws a plain error if it cannot fit |
+| `pack.mjs` | `--budget MB` / `--vram-budget MB` | off | Shrinks mip-chained `.ctex` / `.ctexarray` textures (lowest `--coverage` first, down to `--min-texture`, default 64 px) until `.br` transfer and/or VRAM fits; refuses unknown texture formats loudly, jumps directly to the VRAM floor, and reckons/binary-searches transfer steps in `O(log N)` Brotli passes instead of re-packing one texture at a time; throws a plain error if it cannot fit |
 | `pack.mjs` | `--coverage FILE` | unset | JSON map (`{"name": area}` or `{"maps": {"name": {"area": ...}}}`) ordering which textures shrink first under `--budget` |
 | `pack.mjs` | `--volumes FILE` | off | Splits `index.pck` using a JSON config (`keep`, `volumes`, `plans`, `meshFallback`, `volumePrefix`, `lighten`) |
 | `pack.mjs` | `--lighten` / `--no-lighten` | on with `--mobile` | Strips top ASTC 4×4 / ETC2 RG11 mips inside `.pck` |

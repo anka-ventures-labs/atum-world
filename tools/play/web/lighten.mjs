@@ -92,7 +92,9 @@ export function textureInfo(buf) {
   const formatId = buf.readUInt32LE(48)
   const blk = BLOCK_FORMATS[formatId]
   const pix = PIXEL_FORMATS[formatId]
-  if (!blk && !pix) return null
+  if (!blk && !pix) {
+    throw new Error(`Unsupported texture format ${formatId} in ${magic}`)
+  }
 
   const layerVram = (fmt, w0, h0, steps) => {
     let bytes = 0
@@ -117,7 +119,9 @@ export function textureInfo(buf) {
       const steps = buf.readUInt32LE(at + 8)
       const fmt = buf.readUInt32LE(at + 12)
       const lv = layerVram(fmt, w, h, steps)
-      if (lv === null) break
+      if (lv === null) {
+        throw new Error(`Unsupported texture format ${fmt} in GSTL layer ${walked}`)
+      }
       walked++
       walkedVram += lv
       at += IMAGE
@@ -179,7 +183,11 @@ export async function lighten(name, size, read, config = DEFAULT_CAP, matchName 
     if (size - at < IMAGE) return null
     const head = Buffer.from(await read(at, IMAGE))
     let w = head.readUInt16LE(4), h = head.readUInt16LE(6), steps = head.readUInt32LE(8)
-    if (head.readUInt32LE(0) !== 0 || !BLOCKS.has(head.readUInt32LE(12))) return null
+    const fmt = head.readUInt32LE(12)
+    if (!BLOCK_FORMATS[fmt] && !PIXEL_FORMATS[fmt]) {
+      throw new Error(`Unsupported texture format ${fmt} in ${name}`)
+    }
+    if (head.readUInt32LE(0) !== 0 || !BLOCKS.has(fmt)) return null
     at += IMAGE
     let all = 0
     for (let i = 0, a = w, b = h; i <= steps; i++, a = Math.max(1, a >> 1), b = Math.max(1, b >> 1)) all += step(a, b)
@@ -217,7 +225,9 @@ export function stripTopMips(buf, dropLevels = 1, { minSize = 64 } = {}) {
     const fmt = head.readUInt32LE(12)
     if (kind !== 0) return null
     const blk = BLOCK_FORMATS[fmt], pix = PIXEL_FORMATS[fmt]
-    if (!blk && !pix) return null
+    if (!blk && !pix) {
+      throw new Error(`Unsupported texture format ${fmt} in ${magic}`)
+    }
     fmtName = blk ? blk.name : pix.name
     at += IMAGE
     let all = 0
@@ -325,8 +335,15 @@ export function inspectPack(buf) {
   let totalVram = 0
   for (const item of items) {
     if (!/\.(?:ctex|ctexarray)$/.test(item.name)) continue
-    const info = textureInfo(item.data)
-    if (!info) continue
+    let info
+    try {
+      info = textureInfo(item.data)
+    } catch (err) {
+      throw new Error(`${err.message} (${item.name})`)
+    }
+    if (!info) {
+      throw new Error(`Unreadable or unsupported texture header in ${item.name}`)
+    }
     const source = impMap.get(item.name) || item.name
     textures[item.name] = { ...info, source, bytes: item.data.length }
     totalVram += info.vram
@@ -405,11 +422,21 @@ export async function fitPackBudget(pckBuf, options = {}) {
   const working = items.map((item) => ({ ...item }))
 
   const candidates = []
+  let baseVram = 0
   for (let i = 0; i < working.length; i++) {
     const item = working[i]
     if (!/\.(?:ctex|ctexarray)$/.test(item.name)) continue
-    const info = textureInfo(item.data)
-    if (!info || info.kind !== 0 || info.mips <= 1) continue
+    let info
+    try {
+      info = textureInfo(item.data)
+    } catch (err) {
+      throw new Error(`${err.message} (${item.name})`)
+    }
+    if (!info) {
+      throw new Error(`Unreadable or unsupported texture header in ${item.name}`)
+    }
+    baseVram += info.vram
+    if (info.kind !== 0 || info.mips <= 1) continue
     const source = impMap.get(item.name) || item.name
     if (keepRes.some((re) => re.test(source) || re.test(item.name))) continue
     const area = lookupCoverage(item.name, source, coverage)
@@ -418,60 +445,153 @@ export async function fitPackBudget(pckBuf, options = {}) {
       name: item.name,
       source,
       coverage: area === null ? Number.POSITIVE_INFINITY : area,
-      drops: 0,
       origData: item.data,
+      curBytes: item.data.length,
+      curVram: info.vram,
     })
   }
   // Least coverage first; deterministic tie-break by source name.
   candidates.sort((a, b) => (a.coverage - b.coverage) || a.source.localeCompare(b.source))
 
-  const shrunk = []
-  let currentBuf = pckBuf
-  const measure = async (buf) => {
-    const br = transferBudget > 0 ? await compress(buf) : null
-    const vram = vramBudget > 0 ? inspectPack(buf).totalVram : 0
-    return { br, brSize: br ? br.length : 0, vram }
+  // Precompute the deterministic round-robin shrink plan (fewest prior drops first, then least coverage)
+  // so we can satisfy VRAM immediately and reckon how many steps to pack before re-compressing.
+  const plan = []
+  for (let round = 1; ; round++) {
+    let added = 0
+    for (const c of candidates) {
+      const res = stripTopMips(c.origData, round, { minSize })
+      if (!res) continue
+      const nextVram = textureInfo(res.buffer).vram
+      const rawDelta = c.curBytes - res.buffer.length
+      const vramDelta = c.curVram - nextVram
+      c.curBytes = res.buffer.length
+      c.curVram = nextVram
+      plan.push({
+        index: c.index,
+        name: c.name,
+        source: c.source,
+        coverage: Number.isFinite(c.coverage) ? c.coverage : null,
+        from: res.from,
+        to: res.to,
+        format: res.format,
+        buffer: res.buffer,
+        rawDelta,
+        vramDelta,
+      })
+      added++
+    }
+    if (!added) break
   }
-  let state = await measure(currentBuf)
 
-  while ((transferBudget > 0 && state.brSize > transferBudget) || (vramBudget > 0 && state.vram > vramBudget)) {
-    // Pick the candidate with fewest prior drops first, and among those the least coverage first,
-    // so all low-coverage maps step down cleanly before any map is crushed to minSize.
-    let picked = null
-    let res = null
-    const ordered = [...candidates].sort((a, b) => (a.drops - b.drops) || (a.coverage - b.coverage) || a.source.localeCompare(b.source))
-    for (const c of ordered) {
-      const nextRes = stripTopMips(c.origData, c.drops + 1, { minSize })
-      if (nextRes) {
-        picked = c
-        res = nextRes
-        break
-      }
-    }
-    if (!picked) {
-      const parts = []
-      if (transferBudget > 0 && state.brSize > transferBudget) {
-        parts.push(`transfers ${(state.brSize / 1e6).toFixed(2)} MB (budget ${(transferBudget / 1e6).toFixed(2)} MB, ${((state.brSize - transferBudget) / 1e6).toFixed(2)} MB over)`)
-      }
-      if (vramBudget > 0 && state.vram > vramBudget) {
-        parts.push(`uses ${(state.vram / 1e6).toFixed(2)} MB VRAM (budget ${(vramBudget / 1e6).toFixed(2)} MB)`)
-      }
-      throw new Error(`Pack ${label} cannot fit its budget after shrinking ${shrunk.length} texture step(s): ${parts.join('; ')}`)
-    }
-    picked.drops++
-    working[picked.index].data = res.buffer
-    shrunk.push({
-      name: picked.name,
-      source: picked.source,
-      coverage: Number.isFinite(picked.coverage) ? picked.coverage : null,
-      from: res.from,
-      to: res.to,
-      format: res.format,
-    })
-    currentBuf = writePck(header, working)
-    state = await measure(currentBuf)
+  const cumRaw = new Array(plan.length + 1).fill(0)
+  const cumVram = new Array(plan.length + 1).fill(0)
+  for (let i = 0; i < plan.length; i++) {
+    cumRaw[i + 1] = cumRaw[i] + plan[i].rawDelta
+    cumVram[i + 1] = cumVram[i] + plan[i].vramDelta
   }
-  return { buffer: currentBuf, brBuffer: state.br, brSize: state.brSize, vram: state.vram, shrunk }
+  const vramAt = (k) => baseVram - cumVram[k]
+  const buildAt = (k) => {
+    if (k === 0) return pckBuf
+    const next = working.map((item) => ({ ...item }))
+    for (let i = 0; i < k; i++) next[plan[i].index].data = plan[i].buffer
+    return writePck(header, next)
+  }
+  const shrunkList = (k) => plan.slice(0, k).map(({ name, source, coverage: cov, from, to, format }) => ({
+    name, source, coverage: cov, from, to, format,
+  }))
+  const failBudget = (k, state) => {
+    const parts = []
+    if (transferBudget > 0 && state.brSize > transferBudget) {
+      parts.push(`transfers ${(state.brSize / 1e6).toFixed(2)} MB (budget ${(transferBudget / 1e6).toFixed(2)} MB, ${((state.brSize - transferBudget) / 1e6).toFixed(2)} MB over)`)
+    }
+    if (vramBudget > 0 && state.vram > vramBudget) {
+      parts.push(`uses ${(state.vram / 1e6).toFixed(2)} MB VRAM (budget ${(vramBudget / 1e6).toFixed(2)} MB)`)
+    }
+    throw new Error(`Pack ${label} cannot fit its budget after shrinking ${k} texture step(s): ${parts.join('; ')}`)
+  }
+
+  const memo = new Map()
+  const measureAt = async (k) => {
+    if (memo.has(k)) return memo.get(k)
+    const buf = buildAt(k)
+    const br = transferBudget > 0 ? await compress(buf) : null
+    const state = { buffer: buf, brBuffer: br, brSize: br ? br.length : 0, vram: vramAt(k) }
+    memo.set(k, state)
+    return state
+  }
+
+  // Exact minimum step count required for VRAM (0 compress calls).
+  let vramMin = 0
+  if (vramBudget > 0) {
+    while (vramMin <= plan.length && vramAt(vramMin) > vramBudget) vramMin++
+    if (vramMin > plan.length) {
+      const endState = await measureAt(plan.length)
+      failBudget(plan.length, endState)
+    }
+  }
+
+  if (transferBudget <= 0) {
+    const finalState = await measureAt(vramMin)
+    return { ...finalState, shrunk: shrunkList(vramMin) }
+  }
+
+  let lo = vramMin
+  let loState = await measureAt(lo)
+  if (loState.brSize <= transferBudget) {
+    return { ...loState, shrunk: shrunkList(lo) }
+  }
+  if (lo === plan.length) failBudget(lo, loState)
+
+  // Phase 1: reckon how many steps to shrink in a batch using measured compression ratio until we bracket (lo, hi].
+  let hi = null
+  let hiState = null
+  let estRatio = Math.max(0.35, Math.min(1.0, loState.brSize / Math.max(1, loState.buffer.length)))
+  while (hi === null) {
+    const over = loState.brSize - transferBudget
+    const needRaw = (over / estRatio) * 1.05
+    const baseRaw = cumRaw[lo]
+    let k = lo + 1
+    while (k < plan.length && (cumRaw[k] - baseRaw) < needRaw) k++
+    const s = await measureAt(k)
+    if (s.brSize <= transferBudget) {
+      hi = k
+      hiState = s
+    } else {
+      if (k === plan.length) failBudget(plan.length, s)
+      const dRaw = Math.max(1, cumRaw[k] - baseRaw)
+      const dBr = loState.brSize - s.brSize
+      estRatio = dBr > 0 ? Math.max(0.15, Math.min(1.0, dBr / dRaw)) : Math.max(0.15, estRatio * 0.7)
+      lo = k
+      loState = s
+    }
+  }
+
+  // Phase 2: find the exact minimal step count in (lo, hi] with O(log N) probes.
+  let useMid = false
+  while (lo + 1 < hi) {
+    let mid
+    const brSpan = loState.brSize - hiState.brSize
+    if (!useMid && brSpan > 0) {
+      const frac = (loState.brSize - transferBudget) / brSpan
+      const targetRaw = cumRaw[lo] + frac * (cumRaw[hi] - cumRaw[lo])
+      mid = lo + 1
+      while (mid < hi - 1 && cumRaw[mid] < targetRaw) mid++
+      // Fall back to midpoint on the next step if interpolation hugs an endpoint.
+      if (mid === lo + 1 || mid === hi - 1) useMid = true
+    } else {
+      mid = (lo + hi) >> 1
+      useMid = false
+    }
+    const s = await measureAt(mid)
+    if (s.brSize <= transferBudget) {
+      hi = mid
+      hiState = s
+    } else {
+      lo = mid
+      loState = s
+    }
+  }
+  return { ...hiState, shrunk: shrunkList(hi) }
 }
 
 export async function md5(parts, read) {

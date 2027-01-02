@@ -1,5 +1,14 @@
 # Change log
 
+## Faster, stricter Web pack budget fitting (`tools/play/web/lighten.mjs`) · 2 January 2027
+
+From Mirasa's row `32a` feedback (where re-Brotli-ing a desktop pack took ~108 s per single texture step):
+
+- **Refuse unknown texture formats:** `textureInfo()`, `stripTopMips()`, `lighten()`, `inspectPack()`, and `fitPackBudget()` now throw a plain `Error` naming the unknown `formatId` (and PCK entry / `GSTL` layer) instead of silently skipping unreadable or unsupported `.ctex` / `.ctexarray` files and under-reporting VRAM.
+- **Reckon shrink steps before re-packing:** `fitPackBudget()` precomputes the deterministic round-robin shrink plan, jumps straight to the exact minimum VRAM step count with zero wasted `compress()` calls, estimates batch jumps from measured Brotli ratios, and narrows to the exact minimal step count in `O(log N)` compress calls instead of `N` (verified in `tests/web_packs.mjs`: 16-texture pack requiring 10+ shrunk textures solved in ≤6 compress calls with exact minimality).
+
+Everything went into Atum World.
+
 ## Browser walls, saves, outdoor budgets, packed pictures and desktop shelf · 2 January 2027
 
 From *Novino*'s browser wishes 07 to 11 (`origin/feat/living-town-8` `ef64695`), folded cleanly into the shared engine with defaults unchanged on desktop.
