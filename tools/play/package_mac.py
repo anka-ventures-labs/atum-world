@@ -88,6 +88,8 @@ def own_face(project, preset, name):
     splash, icon = borrowed(project, _preset_block(preset, name))
     if splash:
         sys.exit("The game would start with Godot's picture. In project.godot, under [application], set boot_splash/show_image=false, or boot_splash/image to a picture of your own")
+    if not re.search(r'(?m)^boot_splash/image="[^"]+"', (project / "project.godot").read_text()):
+        print("Note: the window stays empty until the first frame. start_picture.gd puts the name of the game there")
     if icon: print("Note: no config/icon in project.godot, so the game wears Godot's icon")
 
 

@@ -2,7 +2,7 @@ config_version=5
 [application]
 config/name="Salt Watch"
 run/main_scene="res://main.tscn"
-; No picture of Godot's while the game starts. One of your own: boot_splash/image, without show_image.
+; Plain until the first frame, without Godot's picture. atum/tools/play/start_picture.gd puts the name of the game there.
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.047, 0.11, 0.173, 1)
 [display]

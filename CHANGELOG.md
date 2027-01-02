@@ -1,5 +1,15 @@
 # Change log
 
+## The name of a game while it starts · 2 January 2027
+
+Seen in *Veil*, which shows its name this way since today: without Godot's picture the window stays empty and dark until the first frame, 14 s on a Mac mini.
+
+- `tools/play/start_picture.gd` draws the name of a game on a plain ground without a screen, in the title face with its Vietnamese letters, and names it in `project.godot`. It keeps a picture of the game's own and every other line of the file.
+- `package_mac.py` notes when a game has no picture there. Both starters say how to make one.
+- `tests/starter.py` draws one and looks at it. Nobody has watched it on a phone, where a page of its own stands before the game.
+
+Everything went into Atum World.
+
 ## Every button of a mechanic has its own picture, and crouch is on Z · 2 January 2027
 
 Found by looking at the pictures of the mechanics that a story switches on with data. Strike was a play sign, dodge, jump and view shared one arrow, guard, brake and hide shared a padlock, and drop pointed up.
