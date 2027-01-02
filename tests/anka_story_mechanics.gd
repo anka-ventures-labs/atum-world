@@ -191,6 +191,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(tmp)
 	await _test_no_mechanics_zero_load(tmp.path_join("none"))
 	await _test_climb_data_only(tmp.path_join("climb"))
+	await _test_drive_and_scooter_data_only(tmp.path_join("drive"))
 	await _test_custom_mechanic(tmp.path_join("custom"))
 	await create_timer(0.05).timeout
 	if ok and checks > 0:
@@ -405,4 +406,276 @@ func _test_custom_mechanic(base: String) -> void:
 	check(game.save_slot("1"), "Custom mechanic saves")
 	bell.rang = 0
 	check(game.load_slot("1") and bell.rang == 1, "Custom mechanic restores from save")
+	await _close_scene(game)
+
+
+func _build_harbour_drive_story(dir: String) -> void:
+	_write_json(dir.path_join("manifest.json"), {
+		"root": ".",
+		"hours_per_day": 24,
+		"title": "game.title",
+		"subtitle": "game.sub",
+		"end_title": "game.end",
+		"languages": ["en", "vi"],
+		"language_names": {"en": "English", "vi": "Tiếng Việt"},
+		"mechanics": {"drive": true},
+		"cast": ["player", "tam"],
+		"places": ["depot", "car_bay", "scooter_bay", "pier_gate", "quay_park"],
+		"conditions": ["moved", "closed"],
+		"results": [],
+		"external_facts": ["reached.pier", "scooter.parked"],
+		"files": {
+			"stops": "missions.json",
+			"dialogues": ["dialogues.json"],
+			"choices": "choices.json",
+			"place": "place.json",
+			"people": "people.json",
+			"regard": "regard.json",
+			"schedules": "schedules.json",
+			"texts": {"en": "words/en.json", "vi": "words/vi.json"},
+		},
+	})
+	_write_json(dir.path_join("place.json"), {
+		"latitude": {"value": 20.8, "from": "stand-in"},
+		"hour": 9.5,
+		"start": {"at": [0.0, 0.0, 14.0], "yaw": 0.0},
+		"floors": [
+			{"min_x": -32.0, "max_x": 32.0, "min_z": -40.0, "max_z": 24.0, "y": 0.0, "color": "#64686d"},
+		],
+		"blocks": {
+			"west_warehouse": {"at": [-28.0, 2.2, -10.0], "size": [4.0, 4.4, 30.0], "color": "#7b6d5f"},
+			"east_wall": {"at": [28.0, 1.5, -10.0], "size": [2.0, 3.0, 30.0], "color": "#6d767d"},
+		},
+		"vehicles": [
+			{"id": "sedan", "kind": "car", "folder": "res://assets/cars/model_y", "at": [4.0, 0.0, 12.0], "yaw": 0.0, "pigment": "#204060"},
+			{"id": "scooter", "kind": "scooter", "folder": "res://assets/bikes/vinfast_evo200", "at": [-4.0, 0.0, 12.0], "yaw": 0.0, "helmet": "#e0b93c"},
+		],
+		"places": {
+			"depot": {"at": [0.0, 0.0, 14.0], "yaw": 0.0},
+			"car_bay": {"at": [4.0, 0.0, 12.0], "yaw": 0.0},
+			"scooter_bay": {"at": [-4.0, 0.0, 12.0], "yaw": 0.0},
+			"pier_gate": {"at": [4.0, 0.0, -8.0], "yaw": 0.0},
+			"quay_park": {"at": [-4.0, 0.0, -6.0], "yaw": 0.0},
+		},
+	})
+	_write_json(dir.path_join("people.json"), {
+		"library": "",
+		"player": {"id": "player", "name": "cast.player", "height": 1.72, "eye": 1.60},
+		"cast": {"tam": {"name": "cast.tam", "height": 1.68, "eye": 1.56, "known_at_start": true}},
+	})
+	_write_json(dir.path_join("regard.json"), {})
+	_write_json(dir.path_join("schedules.json"), {"tam": [{"place": "depot", "open": [0, 24]}]})
+	_write_json(dir.path_join("choices.json"), {})
+	_write_json(dir.path_join("dialogues.json"), {
+		"harbour_call": [{"who": "tam", "text": "dlg.call", "place": "depot", "time": 1.0}],
+	})
+	_write_json(dir.path_join("missions.json"), {
+		"stops": [{
+			"id": "harbour_run",
+			"name": "m1.name",
+			"steps": [
+				{
+					"id": "drive_pier", "kind": "drive", "vehicle": "sedan", "drive_to": "pier_gate",
+					"text": "step.drive", "label": "spot.pier", "radius": 4.5,
+					"fact": "reached.pier", "done": ["fact reached.pier"],
+				},
+				{
+					"id": "park_scooter", "kind": "park", "vehicle": "scooter", "park_at": "quay_park",
+					"exit": true, "when": ["step harbour_run/drive_pier"],
+					"text": "step.park", "label": "spot.quay", "radius": 4.0,
+					"fact": "scooter.parked", "done": ["fact scooter.parked"],
+				},
+			],
+		}],
+		"lessons": [],
+	})
+	_write_json(dir.path_join("words/en.json"), {
+		"game.title": "Harbour Run", "game.sub": "Quay delivery", "game.end": "Done",
+		"cast.player": "Driver", "cast.tam": "Tam", "m1.name": "Quay run",
+		"step.drive": "Drive the car to the pier gate", "spot.pier": "Pier gate",
+		"step.park": "Ride and park the scooter at the quay", "spot.quay": "Quay bay",
+		"dlg.call": "Pull over when you can.",
+	})
+	_write_json(dir.path_join("words/vi.json"), {
+		"game.title": "Chạy Bến Cảng", "game.sub": "Giao hàng bến tàu", "game.end": "Xong",
+		"cast.player": "Tài xế", "cast.tam": "Tâm", "m1.name": "Chuyến bến tàu",
+		"step.drive": "Lái xe ra cổng bến", "spot.pier": "Cổng bến",
+		"step.park": "Đi xe máy và đỗ ở bến tàu", "spot.quay": "Bãi đỗ bến tàu",
+		"dlg.call": "Tấp vào lề khi tiện nhé.",
+	})
+
+
+func _test_drive_and_scooter_data_only(base: String) -> void:
+	var data_dir := base.path_join("data")
+	_build_harbour_drive_story(data_dir)
+
+	# 1. Self-playing Walker test across straight, ways, save_restore.
+	var seq := [0]
+	var to_free := []
+	var make_world := func() -> Dictionary:
+		seq[0] += 1
+		var s := StoryGame.new()
+		s.data_dir = data_dir
+		s.saves = base.path_join("walk_%d" % seq[0])
+		s.auto_start = true
+		root.add_child(s)
+		return {
+			"scene": s, "line": s.line, "step_host": s.host, "spoken": {},
+			"snapshot": func() -> Dictionary: return s.snapshot(),
+			"restore": func(d: Dictionary) -> void: s.restore(d),
+			"dispose": func() -> void:
+				if is_instance_valid(s):
+					s.set_process(false)
+					s.visible = false
+					to_free.append(s),
+		}
+	var drive_to_target := func(ctx: Dictionary) -> bool:
+		var s = ctx.world.scene
+		var dm = s.mechanic("drive")
+		var vid := str(ctx.step.get("vehicle", "sedan"))
+		var target_key := "park_at" if str(ctx.step.kind) == "park" else "drive_to"
+		var target: Vector3 = s.place_point(str(ctx.step.get(target_key, "")))
+		if dm.has_player() and dm._active_id != vid:
+			dm.exit_vehicle(true)
+			s.step_world(0.05)
+		var v: Dictionary = dm._vehicles[vid]
+		s.walker.place(v.pose.origin + Vector3(1.4, 0, 0))
+		s.player.position = s.walker.body
+		s.step_world(0.05)
+		if not dm.board(vid): return false
+		# Let Astride finish mounting if scooter
+		for _m in 70: s.step_world(1.0 / 60.0)
+		Input.parse_input_event(_key(KEY_W, true))
+		Input.flush_buffered_events()
+		var brake_dist := 8.5 if str(ctx.step.kind) == "park" else 3.0
+		for _i in 240:
+			s.step_world(1.0 / 30.0)
+			if Vector2(dm.player_position().x - target.x, dm.player_position().z - target.z).length() < brake_dist:
+				break
+		Input.parse_input_event(_key(KEY_W, false))
+		Input.flush_buffered_events()
+		if str(ctx.step.kind) == "park":
+			Input.parse_input_event(_key(KEY_SPACE, true))
+			Input.flush_buffered_events()
+			for _b in 60:
+				s.step_world(1.0 / 30.0)
+				if absf(dm._vehicle_speed(dm._vehicles[vid])) < 0.05: break
+			Input.parse_input_event(_key(KEY_SPACE, false))
+			Input.flush_buffered_events()
+			# Inch forward if stopped slightly short of bay center.
+			var cur_d := Vector2(dm.player_position().x - target.x, dm.player_position().z - target.z).length()
+			if cur_d > float(ctx.step.get("radius", 4.0)) * 0.7:
+				Input.parse_input_event(_key(KEY_W, true))
+				Input.flush_buffered_events()
+				for _j in 40:
+					s.step_world(1.0 / 30.0)
+					if Vector2(dm.player_position().x - target.x, dm.player_position().z - target.z).length() <= float(ctx.step.get("radius", 4.0)) * 0.6:
+						break
+				Input.parse_input_event(_key(KEY_W, false))
+				Input.parse_input_event(_key(KEY_SPACE, true))
+				Input.flush_buffered_events()
+				for _b2 in 40:
+					s.step_world(1.0 / 30.0)
+					if absf(dm._vehicle_speed(dm._vehicles[vid])) < 0.05: break
+				Input.parse_input_event(_key(KEY_SPACE, false))
+				Input.flush_buffered_events()
+			if bool(ctx.step.get("exit", false)):
+				dm.exit_vehicle(false)
+				for _d in 80:
+					s.step_world(1.0 / 60.0)
+					if not dm.has_player(): break
+		s.step_world(0.05)
+		return true
+	var walker := Walker.new({
+		"make_world": make_world,
+		"handlers": {"drive": drive_to_target, "park": drive_to_target},
+		"present": func(_item, _ctx): return true,
+		"ledger": func(w): return {"pier": w.line.has_fact("reached.pier"), "parked": w.line.has_fact("scooter.parked")},
+	})
+	var rep := walker.run_all(["straight", "ways", "save_restore"])
+	check(rep.ok and rep.skip_count == 0, "Data-only drive+scooter story passes Walker: %s" % Walker.format_report(rep))
+	for i in 3: await process_frame
+	for s in to_free:
+		if is_instance_valid(s): s.free()
+	await process_frame
+
+	# 2. Live keys, gamepad, touch, car + scooter, save/refuse, scene mid-drive, reset, freed vehicle!
+	var game := StoryGame.new()
+	game.data_dir = data_dir
+	game.saves = base.path_join("live_saves")
+	game.auto_start = true
+	root.add_child(game)
+	await process_frame
+	game.step_world(0.05)
+	var dm = game.mechanic("drive")
+	check(dm != null and dm._vehicles.size() == 2, "Car and scooter spawned from place.json")
+	check(Touch.faults_in(game.keys.rows).is_empty(), "Drive touch layout has zero faults: %s" % [Touch.faults_in(game.keys.rows)])
+	check(game.keys.clashes().is_empty(), "Drive keys have zero clashes")
+
+	# Touch: enter button hidden far from vehicles, shown beside car!
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.pressed = true
+	ev.position = Vector2(20, 20)
+	game.touch._input(ev)
+	ev.pressed = false
+	game.touch._input(ev)
+	game.walker.place(Vector3(0, 0, 20.0))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	check(game.touch.buttons.filter(func(b): return b.id == "enter").is_empty(),
+		"Touch enter button hidden far from vehicles")
+
+	# Walk beside car -> touch enter button appears, press gamepad B to board!
+	game.walker.place(Vector3(2.2, 0, 12.0))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	check(game.touch.buttons.filter(func(b): return b.id == "enter").size() == 1,
+		"Touch enter button visible near car")
+	game._unhandled_input(_pad(JOY_BUTTON_B, true))
+	game._unhandled_input(_pad(JOY_BUTTON_B, false))
+	check(dm.has_player() and game.line.holds(["driving", "in_vehicle sedan"]), "Gamepad B boards car")
+	check(game.view.mode == "drive", "Camera switches smoothly to drive mode")
+
+	# Accelerate to speed -> saving refused while moving fast, exiting refused while moving fast!
+	Input.parse_input_event(_key(KEY_W, true))
+	Input.flush_buffered_events()
+	for _i in 45: game.step_world(1.0 / 30.0)
+	Input.parse_input_event(_key(KEY_W, false))
+	Input.flush_buffered_events()
+	check(not game.save_slot("1"), "Save refused while driving at speed")
+	check(not dm.exit_vehicle(false), "Exit refused while driving at speed")
+
+	# Scene beginning mid-drive releases cleanly!
+	var scene_done := [false]
+	game._present_scene({"id": "harbour_call"}, func() -> void: scene_done[0] = true)
+	check(not dm.has_player() and game.active_mechanic() == null and game.player.visible,
+		"Scene mid-drive stops vehicle, releases mechanic, restores visible walker")
+	game.cinema.skip()
+	await process_frame
+	game.step_world(0.05)
+
+	# Board scooter (Astride!), verify mid-mount save refusal, ride, save when stopped, reload, and freed-vehicle recovery!
+	var sc_pos: Vector3 = dm._vehicles["scooter"].pose.origin
+	game.walker.place(sc_pos + Vector3(-1.2, 0, 0))
+	game.player.position = game.walker.body
+	game.step_world(0.05)
+	game._unhandled_input(_key(KEY_F, true))
+	check(dm.has_player() and game.line.holds(["riding_scooter", "in_vehicle scooter"]), "Key F boards scooter")
+	check(game.view.mode == "ride", "Scooter uses ride camera mode")
+	check(not game.save_slot("1"), "Save refused mid-mount on scooter")
+	for _m in 70: game.step_world(1.0 / 60.0)
+	check(game.save_slot("1"), "Save succeeds once seated & stopped on scooter")
+	# Reset mid-ride releases cleanly back to start!
+	game.reset_player(game.place_point("depot"), 0.0)
+	check(not dm.has_player() and game.active_mechanic() == null, "Reset mid-ride releases scooter cleanly")
+	# Reload slot 1 restores player astride scooter!
+	check(game.load_slot("1") and dm.has_player() and game.line.holds(["riding_scooter"]),
+		"Load restores player seated on scooter")
+	# Freed vehicle recovery: vehicle disappears mid-ride -> next step returns player safely to walking!
+	var sc_node: Node3D = dm._vehicles["scooter"].node
+	sc_node.free()
+	game.step_world(0.016)
+	check(not dm.has_player() and game.active_mechanic() == null and game.player_position().is_finite(),
+		"Freed vehicle mid-ride releases player safely to walking on the very next frame")
 	await _close_scene(game)

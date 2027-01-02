@@ -78,7 +78,7 @@ def make_mini_engine(dest):
             out = dest / p.relative_to(ROOT)
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, out)
-    for f in ("AGENTS.md", "PLAYBOOK.md", "GAME_PLAYBOOK.md", "LESSONS.md", "SOURCES.md", "LICENSE"):
+    for f in ("AGENTS.md", "PLAYBOOK.md", "LESSONS.md", "SOURCES.md", "LICENSE"):
         shutil.copy2(ROOT / f, dest / f)
     (dest / "tools/play").mkdir(parents=True, exist_ok=True)
     for f in ("engine.py", "store.py", "lint.py", "draw.py", "verify_views.py", "check.py"):
@@ -395,6 +395,13 @@ def test_engine_and_export(work, eng_repo, c1, c2):
         assert "story/mechanics/climb.gd" in climb_info["used_files"] and "story/mechanics/mechanic.gd" in climb_info["used_files"], climb_info["used_files"]
         assert "walking" in climb_info["used_modules"] and "horses" not in climb_info["used_modules"], climb_info["used_modules"]
         assert "addons/anka_world/story/mechanics/climb.gd" not in climb_info["exclude_entries"], climb_info["exclude_entries"]
+        # 3) Story naming {"drive": true} keeps drive.gd + streets/vehicles/people and excludes climb.gd.
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"], "mechanics": {"drive": True}}))
+        drive_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story/mechanics/drive.gd" in drive_info["used_files"], drive_info["used_files"]
+        assert "vehicles" in drive_info["used_modules"] and "streets" in drive_info["used_modules"], drive_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/climb.gd" in drive_info["exclude_entries"], drive_info["exclude_entries"]
+        assert "addons/anka_world/story/mechanics/drive.gd" not in drive_info["exclude_entries"], drive_info["exclude_entries"]
         print(f"PASS engine story mechanics ({layout}): data-declared mechanics included, unused adapters excluded", flush=True)
 
 

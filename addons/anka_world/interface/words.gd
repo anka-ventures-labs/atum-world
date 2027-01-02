@@ -169,6 +169,16 @@ const WORDS := {
 	"spot.climb_down": "Climb down",
 	"hud.no_hold": "Nothing to climb here",
 	"hud.no_rope_anchor": "Nowhere to throw the rope",
+	"key.enter": "Get in / out",
+	"key.enter.short": "Drive",
+	"key.exit_vehicle": "Get out",
+	"key.handbrake": "Handbrake",
+	"key.handbrake.short": "Brake",
+	"key.view": "Change view",
+	"key.view.short": "View",
+	"spot.enter_vehicle": "Get in",
+	"spot.ride_scooter": "Ride scooter",
+	"hud.cannot_exit": "Stop before getting out",
 }
 
 
