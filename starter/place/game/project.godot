@@ -2,6 +2,9 @@ config_version=5
 [application]
 config/name="__NAME__"
 run/main_scene="res://main.tscn"
+; Plain until the first frame, without Godot's picture. atum/tools/play/start_picture.gd puts the name of the game there.
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.047, 0.11, 0.173, 1)
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720

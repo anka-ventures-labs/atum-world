@@ -7,19 +7,25 @@
   "acoustics": false,
   "start": {"at": [0.0, 0.0, 7.2], "yaw": 0.0},
   "wait": {"place": "shelter_bench", "label": "spot.wait_shelter", "radius": 2.6},
-  "ladder": {
-    "id": "tower_ladder",
-    "at": [0.0, 0.0, -3.35],
-    "height": 3.2,
-    "normal": [0.0, 0.0, 1.0],
-    "width": 0.46,
-    "rung_spacing": 0.29,
-    "lean": 0.04,
-    "land": [0.0, 3.2, -4.35]
-  },
+  "climbs": [
+    {
+      "id": "tower_ladder",
+      "kind": "ladder",
+      "at": [0.0, 0.0, -3.35],
+      "height": 3.2,
+      "normal": [0.0, 0.0, 1.0],
+      "width": 0.46,
+      "rung_spacing": 0.29,
+      "lean": 0.04,
+      "land": [0.0, 3.2, -4.35],
+      "foot_place": "ladder_foot",
+      "spot_up": "spot.climb_up",
+      "spot_down": "spot.climb_down"
+    }
+  ],
   "floors": [
-    {"min_x": -14.0, "max_x": 14.0, "min_z": -12.0, "max_z": 12.0, "y": 0.0, "low": -1.0, "high": 1.8, "ceiling": 100.0, "color": "#6b747c", "from": "stand-in"},
-    {"min_x": -2.8, "max_x": 2.8, "min_z": -9.3, "max_z": -3.7, "y": 3.2, "low": 2.0, "high": 6.5, "ceiling": 100.0, "color": "#8d98a1", "from": "stand-in"}
+    {"min_x": -14.0, "max_x": 14.0, "min_z": -12.0, "max_z": 12.0, "y": 0.0, "low": -1.0, "high": 1.8, "color": "#6b747c", "from": "stand-in"},
+    {"min_x": -2.8, "max_x": 2.8, "min_z": -9.3, "max_z": -3.7, "y": 3.2, "low": 2.0, "high": 6.5, "color": "#8d98a1", "from": "stand-in"}
   ],
   "blocks": {
     "tower_base": {"at": [0.0, 1.55, -6.5], "size": [6.0, 3.1, 6.0], "low": -1.0, "high": 2.6, "color": "#d4d8dc", "from": "stand-in"},

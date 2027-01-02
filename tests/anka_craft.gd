@@ -145,6 +145,7 @@ func boom() -> void:
 	near(Boom.reach(func(_p): return true, Vector3.ZERO, Vector3.BACK, 3.0), 3.0, 1e-5, "Open air")
 	# The same out of a house's boxes: a wall on a bearing, one that the eye looks over, a ceiling, and a wall in one's back.
 	var house := Ground.new()
+	house.indoor = true
 	house.floors = [{"min_x": -3.0, "max_x": 3.0, "min_z": -3.0, "max_z": 3.0, "y": 0.0}]
 	house.blocks = {"wall": {"at": Vector3(0, 1.2, 2.0), "size": Vector3(4, 2.4, 0.1), "rotation": 0.5}, "low": {"at": Vector3(-2.0, 0.4, 0), "size": Vector3(0.1, 0.8, 4)}}
 	var sight = Sight.about(house, Vector3.UP * 1.2, 4.0)
@@ -155,6 +156,12 @@ func boom() -> void:
 	check(sight.reach(Vector3(-1.84, 0.6, 0), Vector3.LEFT, 1.0) == 0.0 and sight.reach(Vector3(-1.84, 0.6, 0), Vector3.RIGHT, 1.0) == 1.0, "Whoever leans on it looks away from it, not through")
 	check(sight.fits(Vector3(0, 1.2, 1.0)) and not sight.fits(Vector3(0, 1.2, 2.05)) and not sight.fits(Vector3(0, 2.6, 0)) and sight.fits(Vector3(4, 2.6, 0)), "Room for the eye")
 	check(Sight.about(house, Vector3.UP, 4.0, sight, 0.05) == sight and Sight.about(house, Vector3.UP, 4.0, sight, 0.2) != sight, "It looks round again")
+	# Outdoors, a floor without a ceiling has none.
+	var yard := Ground.new()
+	yard.floors = [{"min_x": -3.0, "max_x": 3.0, "min_z": -3.0, "max_z": 3.0, "y": 0.0}]
+	var outdoor = Sight.about(yard, Vector3.UP * 1.2, 4.0)
+	near(outdoor.reach(Vector3(0, 1.2, 0), Vector3.UP, 3.3), 3.3, 1e-5, "Open sky outdoors")
+	check(outdoor.fits(Vector3(0, 2.6, 0)), "No phantom ceiling outdoors")
 	# Through a door with the camera high behind one: it stays under the wall over the door, which stops nobody who walks.
 	var shop := Ground.new()
 	shop.floors = [{"min_x": -4.0, "max_x": 4.0, "min_z": -5.0, "max_z": 5.0, "y": 0.0, "ceiling": 2.7}]

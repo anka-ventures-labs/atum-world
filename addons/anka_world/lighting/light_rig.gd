@@ -133,6 +133,13 @@ var sky_material := ShaderMaterial.new()
 var lut := SubViewport.new()
 var lut_material := ShaderMaterial.new()
 
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for child in [sun, moon, lut]:
+			if is_instance_valid(child) and child.get_parent() == null:
+				child.free()
+
 ## Inputs. World space, Y up.
 var sun_direction := Vector3(0.0, 0.8, 0.6)
 ## Overcast from zero to one.

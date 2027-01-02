@@ -252,6 +252,75 @@ function statSyncSize(p) { return readFileSync(p).length }
   }
 }
 
+// ---------- 2b. Texture arrays (GSTL / .ctexarray): VRAM counts every layer ----------
+{
+  function makeCtexArray(size, formatId, layerCount, { writeHeaderLayers = true, lossless = false } = {}) {
+    const head = Buffer.alloc(36)
+    head.write('GSTL')
+    head.writeUInt32LE(1, 4) // FORMAT_VERSION
+    if (writeHeaderLayers) head.writeUInt32LE(layerCount, 8)
+    const chunks = [head]
+    for (let l = 0; l < layerCount; l++) {
+      if (lossless) {
+        const imgHead = Buffer.alloc(16)
+        imgHead.writeUInt32LE(1, 0) // PNG/WebP lossless (kind=1)
+        imgHead.writeUInt16LE(size, 4)
+        imgHead.writeUInt16LE(size, 6)
+        imgHead.writeUInt32LE(0, 8) // 1 mip level (steps=0)
+        imgHead.writeUInt32LE(formatId, 12)
+        const payloadLen = Buffer.alloc(4)
+        payloadLen.writeUInt32LE(64, 0)
+        chunks.push(imgHead, payloadLen, Buffer.alloc(64, l + 1))
+      } else {
+        chunks.push(makeNoisyCtex(size, formatId, 100 + l, true).subarray(36))
+      }
+    }
+    return Buffer.concat(chunks)
+  }
+
+  const single = textureInfo(makeNoisyCtex(256, 31, 99, true))
+
+  // 4-layer raw GSTL with header layer_count=4 AND with header layer_count=0 (image-walked).
+  const arr4 = makeCtexArray(256, 31, 4, { writeHeaderLayers: true })
+  const info4 = textureInfo(arr4)
+  ok(info4.vram === single.vram * 4,
+    `4-layer GSTL VRAM counts all 4 layers (vram=${info4.vram}, expected=${single.vram * 4})`)
+  ok(single.layers === 1 && info4.layers === 4,
+    `GST2/GSTL report layer counts (single=${single.layers}, arr4=${info4.layers})`)
+
+  const arr4NoHdr = makeCtexArray(256, 31, 4, { writeHeaderLayers: false })
+  const info4NoHdr = textureInfo(arr4NoHdr)
+  ok(info4NoHdr.layers === 4 && info4NoHdr.vram === single.vram * 4,
+    `4-layer GSTL with zeroed header layer_count walks all 4 layers (layers=${info4NoHdr.layers}, vram=${info4NoHdr.vram})`)
+
+  // 4-layer lossless GSTL (kind=1, length-prefixed per-mip payloads).
+  const arrLossless = makeCtexArray(128, 5, 4, { writeHeaderLayers: true, lossless: true })
+  const singleLosslessVram = 128 * 128 * 4
+  const infoLL = textureInfo(arrLossless)
+  ok(infoLL.layers === 4 && infoLL.vram === singleLosslessVram * 4,
+    `4-layer lossless GSTL counts all 4 layers (layers=${infoLL.layers}, vram=${infoLL.vram}, expected=${singleLosslessVram * 4})`)
+
+  // 52-byte header-only slice still respects GSTL header layer_count.
+  const infoSlice = textureInfo(arr4.subarray(0, 52))
+  ok(infoSlice.layers === 4 && infoSlice.vram === single.vram * 4,
+    `52-byte GSTL header slice counts header layer_count=4 (layers=${infoSlice.layers}, vram=${infoSlice.vram})`)
+
+  // inspectPack() and fitPackBudget({ vramBudget }) count all 4 layers of a .ctexarray!
+  const arrPck = makePck([
+    ['project.binary', 'boot'],
+    ['tex/ground_layers.png.import', 'path="res://.godot/imported/ground_layers.png-00000000000000000000000000000009.etc2.ctexarray"'],
+    ['.godot/imported/ground_layers.png-00000000000000000000000000000009.etc2.ctexarray', arr4],
+  ])
+  const arrPackInfo = inspectPack(arrPck)
+  ok(arrPackInfo.totalVram === single.vram * 4,
+    `inspectPack totalVram counts all 4 layers (${arrPackInfo.totalVram} === ${single.vram * 4})`)
+  // Budget allows 2 single layers (174 KB) — enough if only 1 layer were counted, too small for 4 layers (~349 KB)!
+  const vramBudget = single.vram * 2
+  const fittedArr = await fitPackBudget(arrPck, { vramBudget, minSize: 64 })
+  ok(fittedArr.shrunk.length >= 1 && fittedArr.vram <= vramBudget,
+    `fitPackBudget shrinks 4-layer .ctexarray to fit vramBudget (${fittedArr.vram} <= ${vramBudget}, steps=${fittedArr.shrunk.length})`)
+}
+
 // ---------- 3. renderer.js opt-in WebGL 2 sampler-unit clash check ----------
 {
   const rendererSrc = readFileSync(join(webDir, 'renderer.js'), 'utf8')
@@ -337,6 +406,22 @@ function statSyncSize(p) { return readFileSync(p).length }
   })
   const overRes = overEnv.renderer.checkUnits()
   ok(!overRes.ok && overRes.overLimit.length === 1, `detects unit >= 16 over limit: ${overRes.overLimit[0]}`)
+
+  // Opt-out of renderer repairs while counting units (mend: false) + fullest program names reported.
+  const rawShader = 'void main() { instance_color.zw = unpackHalf2x16(instance_color_custom_data_input.y); }'
+  const withMend = makeUnitEnv({ checkUnits: true, maxTextureUnits: 16 })
+  withMend.gl.shaderSource({}, rawShader)
+  withMend.gl.vertexAttribPointer(6, 2, 5121, false, 0, 0)
+  ok(withMend.renderer.colour === 1 && withMend.renderer.corners === 1, 'mend defaults to true and applies repairs')
+  const noMend = makeUnitEnv({ checkUnits: true, maxTextureUnits: 16, mend: false })
+  noMend.gl.shaderSource({}, rawShader)
+  noMend.gl.vertexAttribPointer(6, 2, 5121, false, 0, 0)
+  ok(noMend.renderer.colour === 0 && noMend.renderer.corners === 0,
+    'mend: false skips shader and vertex attribute repairs')
+  noMend.gl.useProgram(cleanProg)
+  const noMendRes = noMend.renderer.checkUnits()
+  ok(noMendRes.ok && noMendRes.fragment === 3 && noMendRes.program === 'albedo:0 sky:1 sun_shadow:2',
+    `mend: false still counts units and reports fullest program names: ${noMendRes.program}`)
 }
 
 console.log(`WEB PACKS OK (${checks} checks)`)

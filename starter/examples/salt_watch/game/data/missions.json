@@ -35,9 +35,9 @@
                 "table": {
                   "columns": ["paper.tides.col_hour", "paper.tides.col_level", "paper.tides.col_note"],
                   "rows": [
-                    {"cells": ["06:30", "1.4 m", "paper.tides.r1"]},
-                    {"cells": ["08:00", "3.1 m", "paper.tides.r2"], "mark": true},
-                    {"cells": ["11:15", "4.6 m", "paper.tides.r3"]}
+                    {"cells": ["06:30", "paper.tides.l1", "paper.tides.r1"]},
+                    {"cells": ["08:00", "paper.tides.l2", "paper.tides.r2"], "mark": true},
+                    {"cells": ["11:15", "paper.tides.l3", "paper.tides.r3"]}
                   ],
                   "right": [1]
                 },
@@ -150,6 +150,7 @@
         {
           "id": "trim_lamp",
           "kind": "climb",
+          "hold": "tower_ladder",
           "text": "step.trim_lamp",
           "label": "spot.trim_lamp",
           "mark": {"place": "tower_lamp"},
@@ -227,10 +228,10 @@
       "id": "climb_ladder",
       "action": "climb",
       "at": ["morning_signal/trim_lamp"],
-      "when": ["!closed", "!on_tower"],
+      "when": ["!closed", "!above 2.5"],
       "text": "lesson.climb",
       "fingers": "lesson.climb.fingers",
-      "done": ["on_tower"],
+      "done": ["above 2.5"],
       "priority": 8
     }
   ]

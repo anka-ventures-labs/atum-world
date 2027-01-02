@@ -77,6 +77,7 @@ func run() -> void:
 	test_comfort_zeroing()
 	test_night_face_light()
 	test_upright_picture()
+	test_outdoor_and_indoor_ceilings()
 	test_cost()
 	if failed == 0:
 		print("ANKA CAMERA OK (%d checks)" % checks)
@@ -897,6 +898,28 @@ func test_upright_picture() -> void:
 		actor.free()
 	check(absf(across[0.46]) < 0.25 and absf(across[0.75]) < 0.3, "upright: the person stands near the middle, %s" % across)
 	near(across[16.0 / 9.0], across[0.0], 1e-5, "a wide picture is framed as before")
+
+
+func test_outdoor_and_indoor_ceilings() -> void:
+	# Outdoor floor without ceiling: camera looking up or climbing above 2.35 m is never pushed in.
+	var outdoor := Ground.new()
+	outdoor.floors = [{"min_x": -10.0, "max_x": 10.0, "min_z": -10.0, "max_z": 10.0, "y": 0.0}]
+	var s_out = Sight.about(outdoor, Vector3(0, 1.4, 0), 6.0)
+	near(s_out.reach(Vector3(0, 1.4, 0), Vector3.UP, 5.0), 5.0, 1e-4, "outdoor floor has no phantom 2.35 m ceiling")
+	check(s_out.fits(Vector3(0, 2.6, 0)), "outdoor floor fits camera above 2.35 m")
+	# Indoor floor without explicit ceiling gets CEILING (2.35 m); outdoor courtyard in indoor place overrides with indoor=false.
+	var mixed := Ground.new()
+	mixed.indoor = true
+	mixed.floors = [
+		{"min_x": -6.0, "max_x": 0.0, "min_z": -6.0, "max_z": 6.0, "y": 0.0},
+		{"min_x": 0.0, "max_x": 6.0, "min_z": -6.0, "max_z": 6.0, "y": 0.0, "indoor": false},
+		{"min_x": -6.0, "max_x": 0.0, "min_z": 6.0, "max_z": 12.0, "y": 0.0, "ceiling": 3.4},
+	]
+	var s_in = Sight.about(mixed, Vector3(0, 1.2, 0), 12.0)
+	near(s_in.reach(Vector3(-3, 1.2, 0), Vector3.UP, 5.0), 1.15, 1e-4, "indoor floor keeps 2.35 m ceiling")
+	check(not s_in.fits(Vector3(-3, 2.6, 0)), "indoor floor blocks camera above 2.35 m")
+	near(s_in.reach(Vector3(3, 1.2, 0), Vector3.UP, 5.0), 5.0, 1e-4, "courtyard with indoor=false has open sky")
+	near(s_in.reach(Vector3(-3, 1.2, 9), Vector3.UP, 5.0), 2.2, 1e-4, "explicit ceiling height honored")
 
 
 func test_cost() -> void:

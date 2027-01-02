@@ -21,6 +21,8 @@ It opens on the title menu over a sunlit courtyard and runs through two connecte
 | **People & relationships** | `game/data/people.json` (including journal `note` and `knows`), `game/data/regard.json` and `game/data/schedules.json` |
 | **Custom player, steps or look** | Override hooks on `story_game.gd` in `game/main.gd` (`build_player()`, `register_steps()`, `ask_extra()`, `perform_extra()`, `before_ui()`, `extra_settings()`, `extra_menu_pages()`, `save_extra()`, `step_extra()`). See `game/addons/anka_world/story/README.md` |
 
+`$GODOT --headless --path game --script "$PWD/atum/tools/play/start_picture.gd"` puts the name of the game in the window while it starts, which can take many seconds and is plain dark until then.
+
 ## Putting real people in
 
 By default `game/data/people.json` leaves `"library": ""` empty, so the game uses `addons/anka_world/people/standin.gd` (rigged blockout figures with no external files or downloads).

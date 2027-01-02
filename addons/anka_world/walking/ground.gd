@@ -11,9 +11,11 @@ const Surface := preload("surface.gd")
 ## has neither counts at every height, as it always did. `STOREYS` tells a game that this copy of the engine knows them.
 const STOREYS := true
 
-# { min_x, max_x, min_z, max_z, y, rotation: radians about Y round its own middle, or none, low, high: or none, kind: String or none }. Where two
+# { min_x, max_x, min_z, max_z, y, rotation: radians about Y round its own middle, or none, low, high: or none, kind: String or none, indoor: bool or none, ceiling: float or none }. Where two
 # overlap the first one counts, of those on whose storey the point is.
 var floors: Array = []
+## Whether floors without an explicit `ceiling` lie indoors (camera/sight.gd applies its default ceiling only indoors).
+var indoor := false
 # name -> { at: Vector3, the middle, size: Vector3, rotation: radians about Y, or none }. Whatever
 # is in here stops the walker at any height, so leave out what hangs above a head.
 var blocks: Dictionary = {}

@@ -257,6 +257,128 @@ func _test_ladder() -> void:
 	sharp.free()
 	vp.free()
 
+	# 5. Draw-call-bound slow phone (48 ms regardless of pixel scale): keeps resolution once pixel probe fails.
+	var draw_bound := Ladder.new()
+	draw_bound.enabled = true
+	draw_bound.pixel_budget = 1.6e6
+	draw_bound.ladder = Ladder.pixel_rungs(6, 0.7)
+	draw_bound.least_scale = 0.25
+	draw_bound.test_viewport_size = Vector2i(1170, 2532)
+	draw_bound.test_density = 3.0
+	root.add_child(draw_bound)
+	draw_bound.arrived()
+	_run_sim(draw_bound, func(_t: float) -> float: return 48.0, 35.0)
+	check(draw_bound._pixels_idle and is_equal_approx(draw_bound.share, 1.0),
+		"Draw-call-bound phone does not sacrifice resolution when fewer pixels do not help",
+		[draw_bound._pixels_idle, draw_bound.share, draw_bound.level, draw_bound.goal])
+	draw_bound.free()
+
+	# 6. refine() saves and restores walking adaptive timers, flags, and probe/retry origins.
+	var ref_lad := Ladder.new()
+	ref_lad.enabled = true
+	ref_lad.pixel_budget = 2.6e6
+	ref_lad.ladder = Ladder.pixel_rungs(6, 0.7)
+	ref_lad.test_viewport_size = Vector2i(1280, 800)
+	ref_lad.test_density = 1.0
+	root.add_child(ref_lad)
+	ref_lad._rise = 77.0
+	ref_lad._rise_next = 80.0
+	ref_lad._raised = true
+	ref_lad._hold_next = 120.0
+	ref_lad._retry_60 = 42.0
+	ref_lad._retry_60_next = 240.0
+	ref_lad._trying_60 = true
+	ref_lad._floor_slow = 2
+	ref_lad._probe_applied = false
+	ref_lad._from_level = 1
+	ref_lad._from_detail = 2
+	ref_lad._from_share = 0.82
+	ref_lad._was = 24.5
+	ref_lad._retry_from_level = 2
+	ref_lad._retry_from_detail = 3
+	ref_lad._retry_from_share = 0.74
+	ref_lad._pixels_idle = true
+	ref_lad._plunge_mean = 47.5
+	ref_lad._plunge_share = 0.91
+	ref_lad.refine(1.6)
+	_run_sim(ref_lad, func(_t: float) -> float: return 14.0 + 25.0 * ref_lad.share * ref_lad.share, 30.0)
+	ref_lad.refine(1.0)
+	check(is_equal_approx(ref_lad._rise, 77.0) and is_equal_approx(ref_lad._rise_next, 80.0)
+		and ref_lad._raised and is_equal_approx(ref_lad._hold_next, 120.0)
+		and is_equal_approx(ref_lad._retry_60, 42.0) and is_equal_approx(ref_lad._retry_60_next, 240.0)
+		and ref_lad._trying_60 and ref_lad._floor_slow == 2
+		and not ref_lad._probe_applied and ref_lad._from_level == 1 and ref_lad._from_detail == 2
+		and is_equal_approx(ref_lad._from_share, 0.82) and is_equal_approx(ref_lad._was, 24.5)
+		and ref_lad._retry_from_level == 2 and ref_lad._retry_from_detail == 3
+		and is_equal_approx(ref_lad._retry_from_share, 0.74) and ref_lad._pixels_idle
+		and is_equal_approx(ref_lad._plunge_mean, 47.5) and is_equal_approx(ref_lad._plunge_share, 0.91),
+		"refine(1.0) restores full walking timers, flags, and probe/retry origins",
+		[ref_lad._rise, ref_lad._retry_60, ref_lad._from_share, ref_lad._pixels_idle])
+	ref_lad.free()
+
+	# 7. density_floor = false turns off the 1/density floor on every path (bind_viewport,
+	#    effective_viewport_scale, apply_viewport, apply, refine, deferred _process, state & status_text).
+	var vp_nf := SubViewport.new()
+	vp_nf.size = Vector2i(2560, 1600)
+	root.add_child(vp_nf)
+	var nf := Ladder.new()
+	nf.enabled = true
+	nf.pixel_budget = 1.0e6
+	nf.density_floor = false
+	nf.least_scale = 0.25
+	nf.test_viewport_size = Vector2i(2560, 1600)
+	nf.test_density = 2.0
+	var nf_scales: Array[float] = []
+	nf.on_scale = func(s: float) -> void: nf_scales.append(s)
+	root.add_child(nf)
+	nf.bind_viewport(vp_nf)
+	var exp_base := sqrt(1.0e6 / (2560.0 * 1600.0)) # ~0.4941 < 1/density (0.5)
+	check(absf(nf.effective_viewport_scale() - exp_base) < 1e-4,
+		"density_floor=false effective_viewport_scale drops below 1/density",
+		[nf.effective_viewport_scale(), exp_base])
+	check(absf(vp_nf.scaling_3d_scale - exp_base) < 1e-4 and vp_nf.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR,
+		"density_floor=false bind_viewport/apply_viewport drops below 0.5 with bilinear mode",
+		[vp_nf.scaling_3d_scale, vp_nf.scaling_3d_mode, exp_base])
+	check(absf(float(nf.current_state().viewport_scale) - exp_base) < 1e-4,
+		"density_floor=false current_state().viewport_scale drops below 0.5", nf.current_state().viewport_scale)
+	check(nf.status_text() == "level=0 scale=%.2f goal=60" % exp_base,
+		"density_floor=false status_text reports unclamped scale", nf.status_text())
+	# apply() on a lower rung drops further below 0.5 and stays clamped by least_scale.
+	nf.share = 0.65
+	nf.apply(true)
+	var exp_cut := sqrt(1.0e6 * 0.65 * 0.65 / (2560.0 * 1600.0)) # ~0.3212
+	check(absf(vp_nf.scaling_3d_scale - exp_cut) < 1e-4 and absf(nf_scales[-1] - exp_cut) < 1e-4,
+		"density_floor=false apply() reaches ~0.32 on both viewport and callback",
+		[vp_nf.scaling_3d_scale, nf_scales[-1], exp_cut])
+	# Clamps cleanly at least_scale when budget*share^2 would go lower.
+	nf.share = 0.40
+	nf.apply(true)
+	check(is_equal_approx(vp_nf.scaling_3d_scale, 0.25) and is_equal_approx(nf.effective_viewport_scale(), 0.25),
+		"density_floor=false clamps at least_scale=0.25", [vp_nf.scaling_3d_scale, nf.effective_viewport_scale()])
+	# refine(1.6) and refine(1.0) keep density_floor=false honored on both transitions.
+	nf.refine(1.6)
+	check(absf(vp_nf.scaling_3d_scale - exp_base) < 1e-4,
+		"density_floor=false refine(1.6) respects budget without 1/density floor", vp_nf.scaling_3d_scale)
+	nf.refine(1.0)
+	check(is_equal_approx(vp_nf.scaling_3d_scale, 0.25),
+		"density_floor=false refine(1.0) restores below-0.5 scale", vp_nf.scaling_3d_scale)
+	# Deferred _process path when busy clears.
+	var nf_busy := {"on": true}
+	nf.is_busy = func() -> bool: return nf_busy.on
+	nf.share = 0.70
+	nf.apply(false)
+	var exp_def := sqrt(1.0e6 * 0.70 * 0.70 / (2560.0 * 1600.0)) # ~0.3459
+	check(nf.pending_scale and is_equal_approx(vp_nf.scaling_3d_scale, 0.25),
+		"density_floor=false defers scale while busy")
+	nf_busy.on = false
+	nf._process(0.016)
+	check(not nf.pending_scale and absf(vp_nf.scaling_3d_scale - exp_def) < 1e-4 and absf(nf_scales[-1] - exp_def) < 1e-4,
+		"density_floor=false deferred _process applies below-0.5 scale to viewport and callback",
+		[vp_nf.scaling_3d_scale, nf_scales[-1], exp_def])
+	nf.unbind_viewport()
+	nf.free()
+	vp_nf.free()
+
 
 func _initialize() -> void:
 	await _test_rehearsal()

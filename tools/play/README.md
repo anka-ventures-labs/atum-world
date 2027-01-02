@@ -23,7 +23,8 @@ Everything around a place: its pin, its tests, its pictures and its app. Python 
 | `cost.gd` | `godot --path game --script .../cost.gd -- --only drive-day`: draws and triangles by view and part, and what the game holds in memory against a budget of 3,000 MB |
 | `pack.gd` | `godot --headless --path game --script .../pack.gd`: packs pictures for the graphics card into `data/pictures`, a quarter of their memory. See below |
 | `packed.py` | `python3 packed.py game`: whether that has been done and is still true, in a second. Leaves with 1 if not, for a script that starts the game |
-| `package_mac.py` | `GODOT=... python3 package_mac.py game build/app --version 0.1.0`, or `--check Web --notices build/web/NOTICES.txt`. Godot packs scripts, scenes, imported files and JSON by itself. Anything else (including mounted place `.bin` files and `CREDITS.md`) must be in the preset's `include_filter`, and the tool names what is not. `NOTICES.txt` beside the app or web export holds every credit and licence of the game, its mounted places and Godot: pass both on together |
+| `package_mac.py` | `GODOT=... python3 package_mac.py game build/app --version 0.1.0`, or `--check Web --notices build/web/NOTICES.txt`. Godot packs scripts, scenes, imported files and JSON by itself. Anything else (including mounted place `.bin` files and `CREDITS.md`) must be in the preset's `include_filter`, and the tool names what is not. It refuses a game that would start with Godot's own picture, and says so when one wears Godot's icon. `NOTICES.txt` beside the app or web export holds every credit and licence of the game, its mounted places and Godot: pass both on together |
+| `start_picture.gd` | `godot --headless --path game --script .../start_picture.gd [-- --name N --ground RRGGBB --ink RRGGBB]`: the name of the game on a plain ground, as `start.png`, for the seconds before its first frame. Without it the window stays empty and dark, 14 s on a Mac mini in *Veil*. Keeps a picture of the game's own |
 | `godot_notice.gd` | What Godot and the libraries in it ask to be told, as text. `package_mac.py` runs it |
 | `mac_display.gd` | Both settings that a sharp picture on a Retina screen needs. `package_mac.py` runs it |
 | `stream/serve.mjs` | `GODOT=... node stream/serve.mjs GAME --share 75`: the game runs here and is played in a browser elsewhere. See below |
@@ -52,11 +53,13 @@ Made for Ocean Park, where the first start from a fresh clone had failed after 2
 
 ## Packing pictures
 
-Without it a place looks the same and the card holds four times as much of its scans, leaves, goods and people: in Ocean Park 1,085 MB in all in place of 750. It must run
+Without it a place looks the same and the card holds three to four times as much of its scans, leaves, goods, terrain orthophotos and people: in Ocean Park 1,085 MB in all in place of 750; in a standalone test game mounting California packages, 733 to 869 MB in place of 225 to 270. It must run
 
-- once after cloning or making a place, since `data/pictures` is built and lies in no repository,
-- before an export, which takes the folder along,
-- after a new or changed scan, plant, cast of people, shelf of goods, or vehicle, and after an engine update that brings any of those. Maps, streets and fronts do not matter.
+- once after cloning or making a place, since `data/pictures` and local `.import` sidecars are built and lie in no repository,
+- before an export, which takes `data/pictures` and `.godot/imported/` along,
+- after a new or changed scan, plant, cast of people, shelf of goods, vehicle or mounted place, and after an engine update that brings any of those. Maps, streets and fronts do not matter.
+
+`pack.gd` also walks every mounted place under `res://places/<id>/`, packs its `*.leaf.bin` foliage sheets into `data/pictures`, ensures every image's `.import` sidecar matches `place.package.json`'s optional `"pictures"` rules (defaulting to VRAM compression with mipmaps), and runs Godot `--import` when any `.import` sidecar was updated or has not yet built its compressed `.ctex`. `packed.py` checks both `data/pictures/packed.json` and mounted place `.import` sidecars.
 
 The first time takes some four seconds for each million pixels: two minutes for a quarter of Saigon and nine for Ocean Park, on four cores that others used as well. After that only what is new is packed. A game started from the editor's program without it says so once.
 
@@ -315,6 +318,10 @@ A reusable place (streets, terrain, buildings, lighting facts, local assets and 
 - `engine`: full 40-hex Atum World commit SHA this place requires at minimum. `place.py` verifies `atum.lock.json` equals it or descends from it (`git merge-base --is-ancestor`).
 - `credits`: relative path to a non-empty credits file in the commit (usually `CREDITS.md`).
 - `store` (optional): relative path to a `store.json` in the commit; omit for text-only places. Every pack in that `store.json` is fetched and verified via `store.py` and unpacked into the staged mount before swap. Keep dev-only source packs in a separate file (e.g. `sources/store.json`).
+- `store_strip` (optional): relative POSIX directory prefix (e.g. `"game/"`) stripped from unpacked `store.json` paths whose `holds` all lie under it, *after* `store.unpack()` verifies the archive against its unchanged `holds`, `leave`, `size`, `files`, `contents` and `sha256`. Lets a place carry over immutable packs from an earlier layout without rebuilding them.
+- `optional_packs` (optional): list of pack names in `store.json` that may be absent from the configured store/mirror/cache. Missing optional packs are skipped with a warning and recorded in `places.lock.json` under `"missing_packs"`, while corrupt or hash-mismatched optional packs still fail hard. Re-running `place.py take` once those packs arrive mounts them incrementally while hard-link-reusing unchanged packs.
+- `shared` (optional): list of Atum World's own folders under `assets/` that the place draws with (e.g. `["assets/plants/street", "assets/sand/beach"]`). `place.py take --engine ENGINE` brings the ones that the game has not got through the game's own `engine.py add`; without `--engine` it prints that command. `place.py check` and `place/mounted.gd` refuse while one is missing, so a place never stands half dressed.
+- `pictures` (optional): declarative texture import settings for `.png`, `.jpg`, `.jpeg` and `.webp` files in the mounted place (since place packages may hold no `.import` files). Supports `"default"` and ordered `"rules"` (`match` POSIX glob with `*`, `?`, `**`; required non-empty `"why"`; any of `mode`: `"vram"` | `"lossless"`, `mipmaps`: `true` | `false`, `high_quality`: `true` | `false`, `normal_map`: `"auto"` | `"enabled"` | `"disabled"`). When `"pictures"` is declared, `place.py take` writes the matching `.import` sidecars immediately before Godot `--import`; when omitted, `tools/play/pack.gd` and `packed.py` default mounted place images to `mode: "vram"` and `mipmaps: true`.
 
 ### Read-only mounts, `.import` sidecars and `.godot/imported/` (measured in Godot 4.7.2)
 
@@ -335,7 +342,7 @@ var layered := Place.load_layers("salt_bay", "data/doors.json", ["res://data/ove
 var shader_path := Place.resolve("salt_bay", "assets/sky.gdshader", "res://shaders/sky.gdshader")
 ```
 
-`Place.merge(base, over)` implements RFC 7396 JSON Merge Patch without mutating inputs: dictionaries merge recursively, `null` removes a key, and lists or scalars replace wholesale. `Place.has(id)` checks whether a place is mounted, `Place.exists(id, rel)` checks a mounted file, `Place.resolve(id, rel, overlay)` prefers an existing game-side file over the mounted one, and `Place.read_json()` logs a parse error via `push_error()` instead of silently returning `null` on malformed JSON.
+`Place.merge(base, over)` implements RFC 7396 JSON Merge Patch without mutating inputs: dictionaries merge recursively, `null` removes a key, and lists or scalars replace wholesale. `Place.has(id)` checks whether a place is mounted, `Place.mounted()` lists every mounted place ID under `res://places/`, `Place.exists(id, rel)` checks a mounted file, `Place.ref(id, value)` resolves a package-relative path (passing through explicit `res://` paths), `Place.find(ids, rel)` finds the first mounted place containing `rel`, `Place.resolve(id, rel, overlay)` prefers an existing game-side file over the mounted one, and `Place.read_json()` logs a parse error via `push_error()` instead of silently returning `null` on malformed JSON.
 
 ### How to take a place in a game
 
@@ -346,7 +353,7 @@ var shader_path := Place.resolve("salt_bay", "assets/sky.gdshader", "res://shade
    python3 atum/tools/play/place.py take ../place-repo FULL_40_HEX_SHA \
      --branch main --store /path/to/store --engine ../atum-world
    ```
-   Pass `--mirror WHERE`, `--cache DIR` or `--offline` (or set `ATUM_STORE_MIRROR`, `ATUM_STORE_CACHE`, `ATUM_OFFLINE=1`) to use a local mirror folder, HTTPS mirror, or local pack cache without `--store`. Omit `--store` for text-only places; omit `--engine` when `atum.lock.json` is at the exact commit named in `place.package.json`. Add `--project .` if `project.godot` sits at the repository root instead of `game/`.
+   Pass `--pack NAME` (repeatable) to mount only a chosen subset of `store.json` packs (explicitly named packs must exist and are never skipped even if listed in `optional_packs`). Pass `--mirror WHERE`, `--cache DIR` or `--offline` (or set `ATUM_STORE_MIRROR`, `ATUM_STORE_CACHE`, `ATUM_OFFLINE=1`) to use a local mirror folder, HTTPS mirror, or local pack cache without `--store`. Omit `--store` for text-only places; omit `--engine` when `atum.lock.json` is at the exact commit named in `place.package.json`. Add `--project .` if `project.godot` sits at the repository root instead of `game/`.
 4. Import assets in Godot and check integrity:
    ```sh
    "$GODOT" --headless --path game --import
@@ -376,7 +383,7 @@ Use this sequence when splitting a built place (for example a ~190 MB town) out 
 ### Costs and limits
 
 - **Cost:** `place.py check` hashes every mounted file with streaming 1 MiB SHA-256 chunks (`~28–32 MiB` peak RSS on 80–190 MB mounts; ~0.4–1.8 s on SSD). `place.py take` deletes each compressed `.tar.xz` immediately after unpacking, moves unpacked files into staging with `os.replace`, and reuses unchanged packs on update via `os.link` (~1.15× final size peak disk on a 190 MB 4-pack first mount or single-pack update, down from 2.4–3.5× before). Re-running `place.py take` on the same commit skips staging and pack downloads completely. `engine.read_tree()` batches Git blob reads via `git cat-file --batch`.
-- **Limits:** `place.py` does not clone or `git fetch` repositories over the network (fetch the place and engine clones first, or use a store `https://` URL for packs). It does not unpack partial subsets of packs from one `store.json` (split optional packs into separate places or wait until a second multi-stretch place needs `--pack`). Files inside `res://places/<id>/` are `0444`, so editing them in the Godot editor is blocked by the OS; change the place repository and take a new commit instead.
+- **Limits:** `place.py` does not clone or `git fetch` repositories over the network (fetch the place and engine clones first, or use a store `https://` URL for packs). Files inside `res://places/<id>/` are `0444`, so editing them in the Godot editor is blocked by the OS; change the place repository and take a new commit instead.
 
 ## Linting GDScript (`lint.py`)
 
