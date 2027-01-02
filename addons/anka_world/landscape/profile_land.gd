@@ -141,6 +141,20 @@ func _complete() -> void:
 	ready = _terrain.valid
 
 
+## Keep the public cover candidates in step with the published planting.
+func clear_foliage(zones: Array) -> Rect2:
+	if not growth: return Rect2()
+	var removed := {}
+	var area := growth.clear(zones, -1.0, -1.0, removed)
+	if area.has_area():
+		for code in foliage:
+			var kept := PackedVector3Array()
+			for p: Vector3 in foliage[code]:
+				if not removed.has(p): kept.append(p)
+			foliage[code] = kept
+	return area
+
+
 func has_sea() -> bool:
 	return _terrain != null and not _terrain.bed.is_empty()
 

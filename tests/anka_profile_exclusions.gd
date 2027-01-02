@@ -26,7 +26,9 @@ func _run() -> void:
 	_test_zone_validation()
 	_test_rotated_and_crown_margin()
 	_test_verge_planting_and_clear()
+	_test_candidates()
 	_test_profile_road_exclude()
+	_test_tile_boundary()
 	if ok:
 		print("ANKA PROFILE EXCLUSIONS OK, %d checks" % checks)
 	quit(0 if ok else 1)
@@ -53,6 +55,16 @@ func _test_zone_validation() -> void:
 	check(Verge.zone({"at": [0, 0], "size": [-4, 4]}).is_empty(), "Verge.zone: negative size rejected")
 	check(Verge.zone({"at": [0, 0], "size": [4, 4], "turn": INF}).is_empty(), "Verge.zone: non-finite turn rejected")
 	check(Verge.zone("not a zone").is_empty(), "Verge.zone: string rejected")
+	check(Verge.zone(Rect2(0, 0, -4, -4)).is_empty(), "negative rectangle rejected")
+	for bad in [true, null, "2"]:
+		check(Verge.zone({"at": [bad, 0], "size": [2, 3]}).is_empty(), "non-numeric coordinate rejected")
+		check(Verge.zone({"at": [0, 0], "size": [2, 3], "turn": bad}).is_empty(), "non-numeric turn rejected")
+	check(Verge.zone({"at": [0, 1, null], "size": [2, 3]}).is_empty(), "array coordinates must be XZ pairs")
+	check(Verge.zone({"_norm": true}).is_empty(), "normalization marker cannot bypass validation")
+	var v := Verge.new({"exclude": [z_rect]})
+	z_rect.center = Vector2.ZERO
+	check(v.excluded(Vector3(25, 0, 40)), "mutating caller's zone cannot move a stored exclusion")
+	check(not v.excluded(Vector3(NAN, 0, 40)) and not v.excluded(Vector3.INF), "non-finite roots are outside")
 	var z_neg_m := Verge.zone({"rect": Rect2(0, 0, 4, 4), "margin": -3.0, "crown": NAN}, 1.0, 0.25)
 	check(is_equal_approx(z_neg_m.margin, 1.0) and is_equal_approx(z_neg_m.crown, 0.25),
 		"Verge.zone: negative/NaN margin & crown fall back to defaults")
@@ -82,6 +94,17 @@ func _test_rotated_and_crown_margin() -> void:
 	var local_check := basis.inverse() * (unrot_corner - center)
 	var expected_out := absf(local_check.x) > 11.0 or absf(local_check.z) > 4.0
 	check(expected_out and not v.excluded(unrot_corner, 0.0), "Verge.excluded: respects rotation instead of AABB only")
+	# Both local half-extents gain 3 m. Their projections add at these four corners.
+	var planted := Verge.new({"kinds": ["pine"]})
+	for x in [-13.9, 13.9]:
+		for z in [-6.9, 6.9]:
+			var p := center + basis * Vector3(x, 0, z)
+			check(v.excluded(p, 6.0), "rotated crown reaches projected corner")
+			planted.fix("pine", p, 0, 8, 6)
+	planted.clear(v._exclusions)
+	check(planted._cells.is_empty(), "clear uses the same projected corners as planting")
+	var edge := Verge.new({"exclude": [Rect2(-2, -3, 4, 6)]})
+	check(edge.excluded(Vector3(2, 0, 3)) and not edge.excluded(Vector3(2.001, 0, 3)), "positive edges included")
 
 
 func _test_verge_planting_and_clear() -> void:
@@ -131,6 +154,29 @@ func _test_verge_planting_and_clear() -> void:
 	v._append(v._bounds, Vector2.ZERO, {}, rows_after)
 	check(rows_after.size() == 1 * Verge.STRIDE and is_equal_approx(rows_after[1], 80.0),
 		"Verge.clear: removes target tree and preserves distant tree")
+	v.fix("pine", Vector3(-1, 0, 48), 0, 8, 10)
+	v.fix("pine", Vector3(8, 0, 48), 0, 8, 10)
+	v.clear([Rect2(-2, 47, 2, 2)])
+	check(not v._measured(Vector3(1, 0, 48)) and v._measured(Vector3(7, 0, 48)), "clear removes only the deleted crown's pins across cells")
+	check(not v.patches.has(Vector2i(-1, 0)) and v.patches.has(Vector2i.ZERO), "clear retires empty patches")
+
+
+func _test_candidates() -> void:
+	var land := Land.new()
+	land.profile = Land.Survey.new()
+	land._terrain = Land.Terrain.new()
+	var code := "T".unicode_at(0)
+	land._cover[code] = 10.0
+	land._trees[code] = PackedVector3Array()
+	land._terrain.cover = PackedByteArray([code, code])
+	land._terrain.ground.normals = PackedVector3Array([Vector3.UP, Vector3.UP])
+	land._terrain.ground.colors = PackedColorArray([Color.GREEN, Color.GREEN])
+	land._terrain.ground.points = PackedVector3Array([Vector3(2, 0, 2), Vector3(8, 0, 2)])
+	land.growth = Verge.new({"kinds": ["pine"], "cover": {"T": {"kind": "pine", "breadth": [6, 6]}},
+		"exclude": [Rect2(-2, 0, 2, 4)], "exclude_crown": 0.5})
+	land._plant(0)
+	land._complete()
+	check(land.foliage.T == PackedVector3Array([Vector3(8, 0, 2)]), "a rejected crown leaves the same cell available for the next candidate")
 
 
 func _test_profile_road_exclude() -> void:
@@ -152,6 +198,7 @@ func _test_profile_road_exclude() -> void:
 	p0.scene.growth.add("T".unicode_at(0), Vector3(12.0, 0.0, 8.0), Vector3i(1, 0, 1))
 	p0.scene.growth.add("T".unicode_at(0), Vector3(60.0, 0.0, 8.0), Vector3i(2, 0, 1))
 	road.stretches["s0"] = p0
+	p0.scene.foliage.T = PackedVector3Array([Vector3(12, 0, 8), Vector3(60, 0, 8)])
 	road._roots.parts["s0"] = [p0.scene.growth, Vector2(100.0, 200.0)]
 
 	var hit := road.exclude_foliage("s0", [Rect2(10.0, 6.0, 5.0, 5.0)])
@@ -162,6 +209,14 @@ func _test_profile_road_exclude() -> void:
 		"ProfileRoad.exclude_foliage: prunes loaded stretch growth cleanly")
 	check(fake_thicket.forgot.size() == 2 and not fake_thicket.forgot[0].has_area() and fake_thicket.forgot[1].has_point(Vector2(112.0, 208.0)),
 		"ProfileRoad.exclude_foliage: syncs worker first then forgets translated world Rect2")
+	check(p0.scene.foliage.T == PackedVector3Array([Vector3(60, 0, 8)]), "loaded candidates track removed growth")
+	road.exclude_foliage("s0", [Rect2(10, 6, 5, 5)])
+	check(road._extra_exclude.s0.size() == 1 and p0.scene.growth._exclusions.size() == 1 and fake_thicket.forgot.size() == 2,
+		"repeat exclusions neither accumulate nor stall workers")
+	road.options.growth = {"exclude_margin": 1.0, "exclude_crown": 0.5}
+	fake_thicket.failed = true
+	check(road.exclude_foliage("s0", [Rect2(54, 7, 3.5, 2)]) and fake_thicket.forgot.size() == 2,
+		"runtime zones inherit margin and crown and still clear with a failed renderer")
 
 	# 2. Queued exclusion for stretch s1 before it arrives: applied automatically in _share_growth().
 	var queued := road.exclude_foliage("s1", [{"at": [20.0, 20.0], "size": [10.0, 10.0]}], 1.0, 0.5)
@@ -174,18 +229,48 @@ func _test_profile_road_exclude() -> void:
 	p1.scene.growth.add("T".unicode_at(0), Vector3(20.0, 0.0, 20.0), Vector3i(1, 0, 1))
 	p1.scene.growth.add("T".unicode_at(0), Vector3(80.0, 0.0, 20.0), Vector3i(2, 0, 1))
 	road.stretches["s1"] = p1
+	p1.scene.foliage.T = PackedVector3Array([Vector3(20, 0, 20), Vector3(80, 0, 20)])
 	road._foliage = null
 	road._share_growth()
 	var remaining1 := PackedFloat32Array()
 	p1.scene.growth._append(p1.scene.growth._bounds, Vector2.ZERO, {}, remaining1)
 	check(remaining1.size() == Verge.STRIDE and is_equal_approx(remaining1[1], 80.0),
 		"ProfileRoad._share_growth: applies queued exclusion when stretch arrives")
+	check(p1.scene.foliage.T == PackedVector3Array([Vector3(80, 0, 20)]), "queued exclusions update candidates without a renderer")
+	road.stretches.erase("s1")
+	road._share_growth()
+	p1.scene = Land.new()
+	p1.scene.growth = Verge.new({"kinds": ["pine"]})
+	p1.scene.growth.fix("pine", Vector3(27, 0, 20), 0, 6, 4)
+	p1.position = Vector3(-100, 0, 10)
+	road.stretches.s1 = p1
+	road._share_growth()
+	check(road.plants_in(Rect2(-80, 25, 10, 10)).is_empty() and p1.scene.growth._pinned.is_empty(),
+		"reloaded growth is cleared in its local frame after rebasing")
 
 	road.stretches.clear()
 	road.free()
 	p0.free()
 	p1.free()
 	fake_thicket.free()
+
+
+func _test_tile_boundary() -> void:
+	var grove := ProfileRoad.Thicket.new()
+	grove.profile = {"tile": 48.0, "mid": 80.0}
+	grove._gathered = Vector3(48, 0, 8)
+	grove._listed = grove._gathered
+	grove._slow = {"key": Vector2i(3, 0)}
+	grove._tiles[Vector2i(1, 0)] = {"node": null, "rows": PackedFloat32Array([0, 48, 0, 8, 0, 6, 4, -1])}
+	grove.forget(Rect2())
+	check(not grove._slow.is_empty() or not grove._listed.is_finite(), "worker sync cannot lose a partially grown tile")
+	grove.forget(Rect2(47.5, 7.5, 1, 1))
+	check(grove._tiles.is_empty() and not grove._gathered.is_finite(), "a stationary eye refreshes near forms when a boundary tile empties")
+	grove._listed = Vector3.ZERO
+	grove._slow = {"key": Vector2i(3, 0)}
+	grove.forget(Rect2(145, 1, 1, 1))
+	check(grove._slow.is_empty() and not grove._listed.is_finite(), "an invalidated partial tile is requested again at rest")
+	grove.free()
 
 
 class _EmptyRoad extends RefCounted:

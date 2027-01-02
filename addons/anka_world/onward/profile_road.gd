@@ -452,21 +452,26 @@ func _share_out() -> void:
 
 ## Exclude roadside foliage inside section-local XZ rectangles (see Verge.zone) for `section_id`.
 ## Applies immediately to a loaded section (invalidating affected Thicket tiles safely) and persists across reloads.
-func exclude_foliage(section_id: String, zones: Array, margin := 0.0, crown := 0.0) -> bool:
+func exclude_foliage(section_id: String, zones: Array, margin := -1.0, crown := -1.0) -> bool:
+	var settings: Dictionary = options.get("growth", {})
+	if margin < 0.0: margin = Verge._nonneg(settings.get("exclude_margin"))
+	if crown < 0.0: crown = Verge._nonneg(settings.get("exclude_crown"))
+	var saved: Array = _extra_exclude.get(section_id, [])
 	var parsed: Array = []
 	for raw in zones:
 		var z := Verge.zone(raw, margin, crown)
-		if not z.is_empty(): parsed.append(z)
+		if z.is_empty() or z in saved: continue
+		saved.append(z)
+		parsed.append(z)
 	if parsed.is_empty(): return false
-	var list: Array = _extra_exclude.get_or_add(section_id, [])
-	list.append_array(parsed)
+	_extra_exclude[section_id] = saved
 	if not stretches.has(section_id): return false
 	var part: Part = stretches[section_id]
 	if part.scene == null or part.scene.growth == null: return false
 	# Wait for any background Thicket task reading Verge._cells before mutating it.
-	if _foliage: _foliage.forget(Rect2())
-	var area: Rect2 = part.scene.growth.clear(parsed)
-	if area.has_area() and _foliage:
+	if _foliage and not _foliage.failed: _foliage.forget(Rect2())
+	var area := part.scene.clear_foliage(parsed)
+	if area.has_area() and _foliage and not _foliage.failed:
 		_foliage.forget(Rect2(area.position + Vector2(part.position.x, part.position.z), area.size))
 	return area.has_area()
 
@@ -479,9 +484,9 @@ func _share_growth() -> void:
 		var part: Part = stretches[id]
 		if part.scene.growth:
 			if _extra_exclude.has(id) and not _roots.parts.has(id):
-				part.scene.growth.clear(_extra_exclude[id])
+				part.scene.clear_foliage(_extra_exclude[id])
 			next.parts[id] = [part.scene.growth,Vector2(part.position.x,part.position.z)]
-	if _foliage:
+	if _foliage and not _foliage.failed:
 		# The ground can span kilometres either side. Invalidate only changed
 		# patches, never the whole visible planting at a distant load.
 		_forget_growth(_roots,next)
