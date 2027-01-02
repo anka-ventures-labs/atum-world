@@ -153,7 +153,7 @@ fronts.trading(open_share, shop_lamp_energy)          # per hour/lighting update
 - **Browser / low-end draw and upload budgets (opt-in, desktop defaults unchanged):**
   - `fronts.far_tile_merge` (default `1`) and `fronts.far_body_merge` (default `1`), set before `setup()`, merge N×N far strip tiles and far roof bodies/decks into coarser meshes (reducing draw calls at the cost of coarser frustum culling). `fronts.far_shadows = false` disables shadow casting on far roof bodies and decks.
   - `fronts.move_step` (default `2.0` m), `fronts.turn_dot` (default `0.998`) and `fronts.cull_spare` (default `0.16` rad) widen `sparing` re-cull hysteresis while driving; unchanged `_seen_nodes` / `_shade_nodes` / `_flats` skip `MultiMesh.buffer` re-uploads via per-wall `_wid` signatures, and `fronts.shade = 0.0` skips near shadow-caster MultiMeshes entirely.
-  - `boards.by_hand_scale` (default `1.0`, clamped `[0.25, 1.0]`) and `boards.by_hand_strip_rows` (default `30`) control the no-RenderingDevice (`by_hand`) sign-atlas builder, which composites colour and shine into RGBA8 on the GPU in multi-row strips so Compatibility/Web reads back one merged texture per strip instead of two per row.
+  - `boards.by_hand_scale` (default `1.0`, clamped `[0.25, 1.0]`) and `boards.by_hand_strip_rows` (default `30`) control the no-RenderingDevice (`by_hand`) sign-atlas builder, which composites colour and shine into RGBA8 on the GPU in multi-row strips so Compatibility/Web reads back one merged texture per strip instead of two per row. Scale is rounded to whole pixels per row. Await each draw before reusing the node. An overlapping or interrupted draw returns `null`. The scratch viewports are released after the readback.
 
 ## People on far walls
 

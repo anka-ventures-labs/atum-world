@@ -29,7 +29,7 @@ var include_paint := true:
 	set(v):
 		include_paint = v
 		if _there != null:
-			cull_mask = (0xFFFFF | (PAINT if include_paint else 0)) & ~(LAYER | INSIDE | MIRROR | OTHERS | SMALL)
+			cull_mask = (cull_mask | PAINT) if v else (cull_mask & ~PAINT)
 var _at := Vector3.INF
 var _turn := Basis()
 var _light := 0.0
@@ -84,6 +84,11 @@ func setup(extent: Vector3, middle: Vector3) -> void:
 	update_mode = UPDATE_ONCE
 	cull_mask = (0xFFFFF | (PAINT if include_paint else 0)) & ~(LAYER | INSIDE | MIRROR | OTHERS | SMALL)
 	reflection_mask = 0
+	_hidden = true
+	_left = WHOLE
+	_asked = false
+	_at = Vector3.INF
+	_rest = 0
 	if _there == null:
 		_there = VisibleOnScreenNotifier3D.new()
 		add_child(_there)
@@ -134,6 +139,7 @@ func sync(light: float, cut := false) -> void: _renew(global_position, global_ba
 
 
 func _renew(here: Vector3, turn: Basis, light: float, cut: bool) -> void:
+	if not is_finite(light): light = _light
 	_rest = maxi(0, _rest - 1)
 	var moved := here.distance_to(_at) > stride or turn.z.dot(_turn.z) < 0.995
 	var lit := absf(light - _light) > light_change * maxf(light, 0.01)

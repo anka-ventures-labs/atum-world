@@ -75,6 +75,17 @@ func _test_surroundings() -> void:
 	# A 40% light change (> 0.25) DOES refresh and resets _rest to 30.
 	s_bud.sync(1.4, false)
 	check(is_equal_approx(s_bud._light, 1.4) and s_bud._rest == 30, "Surroundings: light_change=0.25 triggers on 40%% change")
+	while not s_bud.whole(): s_bud._went_on()
+	s_bud.share()
+	for i in Surroundings.WHOLE: s_bud._went_on()
+	check(s_bud.reflection_mask == Surroundings.LAYER, "Surroundings: sharing a previously complete probe makes its new capture usable")
+	s_bud.cull_mask &= ~1
+	s_bud.include_paint = true
+	check(s_bud.cull_mask & Surroundings.PAINT and not s_bud.cull_mask & 1, "Surroundings: toggling paint preserves a shared probe's other exclusions")
+	s_bud.about(Vector3.ZERO, INF, true)
+	s_bud.about(Vector3.ZERO, NAN, true)
+	for i in 30: s_bud.about(Vector3.ZERO, 3.0)
+	check(s_bud._light == 3.0, "Surroundings: non-finite samples cannot poison subsequent light refreshes")
 	s_bud.free()
 
 
@@ -103,32 +114,49 @@ func _test_mirrors_and_car_proxy() -> void:
 	check(is_equal_approx(cam_bud.far, 220.0) and (cam_bud.cull_mask & Surroundings.SMALL) == 0,
 		"Mirrors: budget reach=220 and excludes SMALL")
 	m_bud.free()
+	var small := Mirrors.new()
+	root.add_child(small)
+	small.setup(fake_body, [rows[0].merged({"span": [0.0, 0.1]}, true), rows[0]], 0, INF)
+	check(small.views.size() == 1 and small.views[0].viewport.size.x >= 16 and is_finite(small.views[0].camera.far),
+		"Mirrors: omit a degenerate pane and keep the next camera usable")
+	small.free()
 	fake_body.dispose()
 
-	# Car shadow proxy toggling keeps body.parts shadowless and toggles proxy visibility.
-	var car := Car.new()
-	root.add_child(car)
-	var hull := MeshInstance3D.new()
-	hull.mesh = BoxMesh.new()
-	hull.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	car.add_child(hull)
-	car.body.parts["body"] = [hull]
-	var proxy := MeshInstance3D.new()
-	proxy.mesh = BoxMesh.new()
-	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	car.add_child(proxy)
+	# The first car opens with its own fleet, before a take or restore.
+	var town := Ride.Town.new()
+	town.footing = Ride.Town.Footing.new()
+	root.add_child(town)
+	var traffic := Ride.Traffic.new()
+	traffic.net = Ride.Traffic.Network.new()
+	traffic.net.setup({"side": "right", "lanes": [{"points": [0, 0, 0, 0, 0, -60], "speed": 10.0, "next": []}]})
+	var own := Ride.new()
+	own.light_shadows = true
+	own.fleet.near = 35.0
+	root.add_child(own)
+	var folder := "res://assets/cars/model_y"
+	var options := {"throws": false, "probe": false, "mirror_every": 4, "mirror_across": 160, "mirror_reach": 220.0, "mirror_small": false,
+		"plate": Image.create_empty(32, 16, false, Image.FORMAT_RGB8)}
+	own.setup(town, {"own": folder, "models": [{"folder": folder}], "drivers": [], "traffic": traffic, "with": options})
+	var car := own.car
+	var shade: MultiMeshInstance3D = own.fleet.distant.models[folder].shade
+	check(car._shadow_proxy != null and car._shadow_proxy.mesh == shade.multimesh.mesh and car._shadow_proxy.material_override == shade.material_override,
+		"Ride: first car borrows the fleet proxy before any swap")
+	options.shadow_mesh = shade.multimesh.mesh
+	car.open(folder, options.merged({"inside": true}))
+	check(car.lights.beam == null and car.mirrors.every == 4 and not car.mirrors.views.is_empty() and car.mirrors.views.all(func(v): return v.viewport.size.x == 160 and v.camera.far == 220.0 and not v.camera.cull_mask & Surroundings.SMALL),
+		"Car: lamp suppression and cabin camera options pass through open")
+	var proxy := car._shadow_proxy
 	car.shadows(false)
-	car._shadow_proxy = proxy
-	car._shades = true
-	check(hull.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and proxy.visible,
-		"Car: shadow proxy turns off full hull shadows")
-	car.shadows(false)
-	check(not proxy.visible and hull.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"Car: shadows(false) hides proxy without touching hull")
+	car.wear(Car.Wreck.new())
+	check(not proxy.visible, "Car: wearing damage keeps proxy disabled")
 	car.shadows(true)
-	check(proxy.visible and hull.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"Car: shadows(true) shows proxy without re-enabling full hull shadows")
-	car.free()
+	car.wear(null)
+	check(proxy.visible and proxy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and car._model.find_children("*", "MeshInstance3D", true, false).all(func(n): return n == proxy or n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF),
+		"Car: only the proxy casts, including when there are plates")
+	car.open(folder, {"throws": false})
+	check(car._shadow_proxy == null and car._shades and not proxy.is_inside_tree(), "Car: reopen restores detailed shadows and detaches old proxy")
+	own.free()
+	town.free()
 
 
 func _test_courts_batching() -> void:
@@ -183,6 +211,14 @@ func _test_courts_batching() -> void:
 	nosh.setup(rows, ware, {"batch_cell": 160.0, "shadow_reach": 0.0})
 	var nosh_sh := nosh.get_children().filter(func(n): return n is MeshInstance3D and n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
 	check(nosh_sh.is_empty(), "Courts: shadow_reach=0 produces zero SHADOWS_ONLY nodes")
+	var first := nosh.get_child(0)
+	var other := Node3D.new()
+	nosh.add_child(other)
+	var start := nosh.get_child_count()
+	nosh.setup(rows.slice(0, 1), ware, {"batch_cell": 160.0, "surface_cell": INF, "surface_reach": 0.0, "wire_reach": 0.0, "net_reach": 0.0, "seen": 0.0, "shadow_reach": 0.0})
+	check(is_instance_valid(first) and is_instance_valid(other), "Courts: appending a batch preserves earlier meshes and caller children")
+	var appended := nosh.get_children().slice(start)
+	check(not appended.is_empty() and appended.all(func(n): return n.visibility_range_end == 0.0), "Courts: zero visual reach stays unlimited without cell padding")
 	nosh.free()
 
 
@@ -234,7 +270,7 @@ func _test_fronts_budgets() -> void:
 			]))
 			sections.append({
 				"id": "t_%d_%d" % [tx, tz],
-				"tile": [tx, tz],
+				"tile": [tx - 2, tz - 2],
 				"low": [x0, 0.0, z0],
 				"high": [x0 + 10.0, 10.0, z0 + 10.0],
 				"strips": [s_start, 1],
@@ -262,9 +298,9 @@ func _test_fronts_budgets() -> void:
 	check(f1_casters == 8, "Fronts: default far_shadows=true casts shadows on all 4 bodies + 4 decks (%d)" % f1_casters)
 	f1.free()
 
-	# Asymmetric merge: far_tile_merge=1, far_body_merge=2 exercises the strip_div != body_div branch.
+	# Asymmetric merge: far_tile_merge=0 clamps to 1, far_body_merge=2 exercises the strip_div != body_div branch.
 	var f_asym := Fronts.new()
-	f_asym.far_tile_merge = 1
+	f_asym.far_tile_merge = 0
 	f_asym.far_body_merge = 2
 	root.add_child(f_asym)
 	check(f_asym.setup_from_bytes(styles, idx_text, rec_bytes, flat_bytes, PackedByteArray()), "Fronts: f_asym setup_from_bytes succeeds")
@@ -296,10 +332,36 @@ func _test_fronts_budgets() -> void:
 	check(shade_vis0 == 0, "Fronts: shade=0 leaves zero visible _shade_nodes (got %d)" % shade_vis0)
 	check(f2._seen_nodes.size() > 0 and f2._mesh_sigs.size() > 0, "Fronts: _lay_spared caches per-node _wid signatures")
 	f2.shade = 100.0
-	f2._gather_spared()
+	f2.follow(Vector3.ZERO)
 	var shade_vis1 := f2._shade_nodes.values().filter(func(n): return n.visible).size()
 	check(shade_vis1 > 0, "Fronts: shade=100 enables _shade_nodes (got %d)" % shade_vis1)
+	f2.shade = 0.0
+	f2.follow(Vector3.ZERO)
+	check(not f2._shade_nodes.is_empty() and f2._shade_nodes.values().all(func(n): return not n.visible), "Fronts: disabling shadows refreshes a stationary camera")
+	f2.shade = 1e9
+	f2.fill(Vector3(100, 0, 100))
+	check(f2._stood == Vector3(100, 0, 100), "Fronts: without a lens use the actual observer even at unlimited shade")
+	var lens := Camera3D.new()
+	root.add_child(lens)
+	lens.position = Vector3(0, 0, -15)
+	lens.fov = 40.0
+	f2.watched = lens
+	f2.fill(lens.position)
+	var first := f2._flat_sig
+	check(not first.is_empty() and f2._flats.visible, "Fronts: walls behind the eye get a flat fallback")
+	f2.sparing = false
+	f2.follow(lens.position)
+	check(f2._flat_sig.is_empty() and not f2._flats.visible, "Fronts: no stale fallback after toggling off")
+	f2.sparing = true
+	f2.follow(lens.position)
+	check(f2._flat_sig == first and f2._flats.visible, "Fronts: same fallback can reappear")
+	lens.position.x += 500.0
+	f2.fill(lens.position)
+	lens.position.x -= 500.0
+	f2.fill(lens.position)
+	check(not f2._flat_sig.is_empty() and Array(f2._flat_sig).all(func(id): return not first.has(id)), "Fronts: streamed walls have new signatures")
 	f2.free()
+	lens.free()
 
 
 func _test_boards_merged() -> void:
@@ -315,6 +377,26 @@ func _test_boards_merged() -> void:
 	sh.code = Boards._MERGE_SHADER
 	check(sh.code.contains("uniform sampler2D looks") and sh.code.contains("uniform sampler2D shines"),
 		"Boards: merge shader declares looks & shines samplers")
+	# Interrupt after setup, before either readback. No renderer needed.
+	b.draw(["A", "B", "C"], {})
+	b.let_go()
+	root.remove_child(b)
+	await process_frame
+	await process_frame
+	check(not b._drawing and b._shines == null and b.get_child_count() == 0 and b._faces.is_empty(), "Boards: interrupted strip releases both viewports and all lettering")
+	if DisplayServer.get_name() != "headless":
+		root.add_child(b)
+		var rows := []
+		for i in 21: rows.append({"say": "", "look": "box", "tones": ["ff0000", "ffffff"]})
+		for factor in [0.625, 0.6]:
+			b.by_hand_scale = factor
+			var picture := await b.draw(rows, {})
+			var img := picture.get_image()
+			var high := roundi(Boards.HIGH * factor)
+			var end := rows.size() * high - 1
+			check(img.get_height() == end + 1 and img.get_pixel(5, end).r > 0.4 and img.get_pixel(5, end).a > 0.08,
+				"Boards: fractional scale preserves the bottom stripe of the partial last strip at %s" % factor)
+			check(not b._drawing and b.get_child_count() == 0, "Boards: successful repeated draw leaves no scratch nodes")
 	b.free()
 
 

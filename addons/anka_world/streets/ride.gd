@@ -155,6 +155,13 @@ func setup(on: Town, what: Dictionary) -> bool:
 		if _with.has(key): coat[key] = _with[key]
 		_with.erase(key)
 	if not _available(folder): return false
+	# The initial car may borrow the same shadow mesh as later take() and restore().
+	if not _shared_fleet:
+		fleet.drivers = what.get("drivers", Fleet.people("res://assets/people"))
+		add_child(fleet)
+		if what.get("cars", 0) > 0: traffic.fill(what.cars, Fleet.kinds(models) + what.get("kinds", []))
+		# With no models too: a game may dress the fleet once its road has traffic.
+		fleet.setup(traffic, models)
 	_open(folder, coat, what.get("drive", {}))
 	driver.stuck.connect(stuck.emit)
 	driver.arrived.connect(arrived.emit)
@@ -163,12 +170,6 @@ func setup(on: Town, what: Dictionary) -> bool:
 	driver.rejoined.connect(rejoined.emit)
 	driver.pull_in_aborted.connect(pull_in_aborted.emit)
 	driver.cruise_changed.connect(cruise_changed.emit)
-	if not _shared_fleet:
-		fleet.drivers = what.get("drivers", Fleet.people("res://assets/people"))
-		add_child(fleet)
-		if what.get("cars", 0) > 0: traffic.fill(what.cars, Fleet.kinds(models) + what.get("kinds", []))
-		# With no models too: a game may dress the fleet once its road has traffic.
-		fleet.setup(traffic, models)
 	driver.arrived.connect(func(): _rests = true)
 	return true
 

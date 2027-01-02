@@ -37,6 +37,7 @@ var near := 110.0:
 ## of Saigon were shadows of fronts that nobody could tell apart.
 var shade := 1e9:
 	set(value):
+		if _spared and shade != value: _stale[0] = true
 		shade = value
 		tell("anka_front_shade", shade)
 ## All near cells of one shape in one draw, whichever house they are of, in place of one for each section of the town. Fewer draws, and cells behind one's back
@@ -544,7 +545,7 @@ func signs(words: Array, faces := {}, tones := []) -> void:
 	var early := boards.open(words.size())
 	if early: tell("anka_front_words", early)
 	var picture: Texture2D = await boards.draw(words, faces)
-	if not is_inside_tree(): return
+	if not is_inside_tree() or boards != _boards or not picture: return
 	if picture != early: tell("anka_front_words", picture)
 	tell("anka_front_word_rows", float(words.size()))
 
@@ -1067,7 +1068,10 @@ func follow(at: Vector3) -> void:
 
 func _step(at: Vector3) -> void:
 	if index.is_empty(): return
-	if shade < near and at.distance_to(_shaded) > 3.0:
+	if _spared:
+		# Without a camera this is the culling eye, even with unlimited shadow reach.
+		_shaded = at
+	elif shade < near and at.distance_to(_shaded) > 3.0:
 		_shaded = at
 		for id in shown: _cast(shown[id])
 	if _task >= 0:

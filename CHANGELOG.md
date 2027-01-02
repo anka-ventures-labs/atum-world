@@ -9,7 +9,9 @@ From *Novino*'s browser wishes 12 and 13 (`origin/feat/living-town-8` `8c4c3e7`)
 - **Fronts far-tile merging, driving culling hysteresis and GPU-merged sign strips (`fronts/fronts.gd`, `fronts/boards.gd`):** `far_tile_merge`, `far_body_merge` and `far_shadows` merge distant tiles, decks and roof bodies into fewer draws and optionally drop far roof/deck shadows; `move_step`, `turn_dot`, `cull_spare`, per-wall `_wid` signature caching and `shade > 0.0` gating reduce `sparing` re-uploads while driving; `boards.gd` `by_hand_scale` and `by_hand_strip_rows` pack look and shine channels in a GPU merge pass per strip instead of per-row readbacks.
 - **Spatial sports-court batching (`roadside/courts.gd`):** opt-in `batch_cell`, `surface_cell`, `shadow_cell` and `shadow_reach` in `Courts.setup()` merge court paint, net posts, hoops, goals and cages into cell meshes with separate shadow-only proxies.
 
-`tests/anka_web_budgets.gd` exercises all six modules on invented data and fails against `origin/main` before these changes. Real browser / GTX 1650 / phone timings come from *Novino*'s browser measurements and have not been re-run on those devices from this repo.
+Review caught a missing proxy on the first locally managed ride and extra shadows on attachments. Reusing a probe or appending courts now preserves the intended layers and existing children. A stationary camera sees changes to near shadow reach, and the no-camera path uses the current observer. Rounded sign rows stay aligned through the last strip, including fractional scales. The atlas releases its scratch nodes on completion or interruption.
+
+`tests/anka_web_budgets.gd` exercises the seven shared scripts with invented data and a stock car. Run it with a window for the extra fractional-scale readback checks. On an M2 with Godot 4.7.2, default court and front frames matched the main branch pixel for pixel. Full-size sign RGBA matched the old CPU join exactly on Forward+ and within one level of 255 on Compatibility. Real browser / GTX 1650 / phone timings come from *Novino*'s browser measurements and have not been re-run on those devices from this repo.
 
 Everything went into Atum World.
 

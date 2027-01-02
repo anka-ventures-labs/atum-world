@@ -24,37 +24,46 @@ func setup(rows: Array, ware: Material, more := {}) -> void:
 	var wire := ShaderMaterial.new()
 	wire.shader = preload("mesh_fence.gdshader")
 	wire.set_shader_parameter("tone", Color("2a6b47"))
+	var courts: Array[Node3D] = []
 	for row in rows:
 		var made := Node3D.new()
 		made.position = Vector3(row.at[0], row.at[1], row.at[2])
 		made.rotation.y = row.turn
 		add_child(made)
+		courts.append(made)
 		_court(made, row, row.get("look", more.get("look", {}).get(row.sport, LOOK.get(row.sport, LOOK[""]))), ware, net, wire)
-	if float(more.get("batch_cell", 0.0)) > 0.0: _batch(more)
+	var cell := _budget(more, "batch_cell", 0.0)
+	if cell > 0.0: _batch(courts, net, wire, more, maxf(cell, 1.0))
 
 
-func _batch(more: Dictionary) -> void:
-	var surf_cell := maxf(float(more.get("surface_cell", 240.0)), 1.0)
-	var prop_cell := maxf(float(more.get("batch_cell", 160.0)), 1.0)
-	var shade_cell := maxf(float(more.get("shadow_cell", 80.0)), 1.0)
-	var surf_reach := maxf(float(more.get("surface_reach", 520.0)), 0.0)
-	var prop_reach := maxf(float(more.get("prop_reach", 220.0)), 0.0)
-	var wire_reach := maxf(float(more.get("wire_reach", 200.0)), 0.0)
-	var net_reach := maxf(float(more.get("net_reach", 120.0)), 0.0)
-	var shade_reach := maxf(float(more.get("shadow_reach", 60.0)), 0.0)
+static func _budget(more: Dictionary, key: String, fallback: float) -> float:
+	var value := float(more.get(key, fallback))
+	return maxf(value, 0.0) if is_finite(value) else fallback
+
+
+func _batch(courts: Array[Node3D], net: Material, wire: Material, more: Dictionary, prop_cell: float) -> void:
+	var surf_cell := maxf(_budget(more, "surface_cell", 240.0), 1.0)
+	var shade_cell := maxf(_budget(more, "shadow_cell", 80.0), 1.0)
+	var reaches := {
+		"surf": _budget(more, "surface_reach", 520.0),
+		"prop": _budget(more, "prop_reach", _budget(more, "seen", 220.0)),
+		"wire": _budget(more, "wire_reach", 200.0),
+		"net": _budget(more, "net_reach", 120.0),
+	}
+	var shade_reach := _budget(more, "shadow_reach", 60.0)
 	var vis_buckets := {}
 	var sh_buckets := {}
-	var courts := get_children()
 	for court in courts:
-		if not court is Node3D: continue
 		var pos: Vector3 = court.position
 		for mi in court.get_children():
 			if not mi is MeshInstance3D or mi.mesh == null or mi.mesh.get_surface_count() == 0: continue
 			var mat: Material = mi.material_override
 			var mid := mat.get_instance_id() if mat else 0
-			var tag := "prop" if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON else ("surf" if mi.visibility_range_end > 500.0 else ("wire" if mi.visibility_range_end >= 200.0 else "net"))
+			var tag := "prop" if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON else "surf"
+			if mat == wire: tag = "wire"
+			elif mat == net: tag = "net"
 			var cell := surf_cell if tag == "surf" else prop_cell
-			var reach := surf_reach if tag == "surf" else (prop_reach if tag == "prop" else (wire_reach if tag == "wire" else net_reach))
+			var reach: float = reaches[tag]
 			var bkey := [tag, Vector2i(floori(pos.x / cell), floori(pos.z / cell)), mid]
 			if not vis_buckets.has(bkey): vis_buckets[bkey] = {"mat": mat, "reach": reach, "cell": cell, "items": []}
 			vis_buckets[bkey].items.append([mi.mesh, court.transform * mi.transform])
@@ -73,7 +82,7 @@ func _batch(more: Dictionary) -> void:
 		var node := MeshInstance3D.new()
 		node.mesh = merged
 		node.material_override = b.mat
-		node.visibility_range_end = float(b.reach) + float(b.cell) * 0.7
+		node.visibility_range_end = float(b.reach) + float(b.cell) * 0.7 if b.reach > 0.0 else 0.0
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	for b: Dictionary in sh_buckets.values():
