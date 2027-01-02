@@ -1,5 +1,14 @@
 # Change log
 
+## A lawn of scanned turf costs a third or less · 2 January 2027
+
+Every card of `planting/lawn.gd` did the sums of its shader for six corners, also where no lawn is. Now it has four, and stops at the map. On an M2 at 1280×720 in Ocean Park: 3.2 to 0.8 ms in a street, 3.7 to 1.0 on the grass, 3.5 to 1.3 beside it, and the whole street at full quality 24.6 to 22.2 ms.
+Four views were compared with the ones before: equal, but for 4 pixels by one step of 255 in the fourth, which two runs of the old code differ by as well.
+
+What else the street is made of there, each part hidden in turns: house fronts 7.0 ms (they fill the picture), the sun's shadows 3.0, plants 2.6, smoothed edges 2.5, mirrored surroundings 1.2, shade in corners 1.2, far country 0.6, furniture 0.4.
+
+Everything went into Atum World. Games that use `"turf"` have it with the next pin.
+
 ## Sixth round review · 2 January 2027
 
 - A tap on a question no longer moves a slider behind it. Letting go over a slider releases the button where the pull began. A new touch with the same number starts afresh if a browser lost the last release.

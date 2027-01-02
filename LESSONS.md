@@ -26,6 +26,8 @@ car and a café). Mirasa (homes to walk through) and Veil of the Mandate also bu
 - **Keep data pictures lossless.** A cloud map saved as lossy WebP gave a blocky sky, because its colour channels are numbers.
 - **Generated tangents turn normal maps.** Skin and cloth were lit from 90 degrees away until tangents came from the texture layout.
 - **Sharpening needs smooth edges first.** An upscaler makes stair steps clearer. Give it SMAA and 4x multisampling.
+- **Grass costs most where none grows.** A carpet of cards went with the eye and did all its sums for every corner, also over the street, and threw the card away at the end. Seven draws of 68,000 triangles took 3.2 ms. Asking the map first and
+  sharing the corners left 0.8, with the same picture to the pixel. Hide each part of a street in turns and time the whole frame: what costs much and draws little is where to look.
 - **Leaves belong with the solid things.** `ALPHA_ANTIALIASING_EDGE` in a leaf shader sends every leaf to the pass for transparent things. In open scrub that was 3 ms of a 17 ms frame, and with SMAA over the picture nobody could see it.
   Fewer triangles had saved nothing. Switch parts of a shader off while it runs before thinning out what it draws.
 - **A photograph from above has shadows and crowns on it.** Drawn on the ground below trees that stand there again, they made it black. Take off a photograph whatever the game draws itself: light, roads, trees.

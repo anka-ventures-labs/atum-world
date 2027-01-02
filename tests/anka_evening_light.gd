@@ -123,6 +123,9 @@ func _check_defaults_off(place_dir: String) -> void:
 	lawn.setup(Paving.map(place_dir.path_join("lawn_blades.bin")), Vector4(rect[0], rect[1], rect[2], rect[3]))
 	check(lawn.material.shader == load("res://addons/anka_world/planting/lawn.gdshader"), "default lawn should use unmodified lawn.gdshader")
 	check(not _has_uniform(lawn.material.shader, "lamplit"), "default lawn should not define lamplit")
+	# Tens of thousands of cards, and the sums of their shader are done for every corner.
+	var card := Lawn._card()
+	check(card.surface_get_array_len(0) == 4 and card.surface_get_array_index_len(0) == 6, "a card of turf has more corners than it needs: %d" % card.surface_get_array_len(0))
 	lawn.free()
 
 	# Default FaceLight: off, close range, rim hidden
