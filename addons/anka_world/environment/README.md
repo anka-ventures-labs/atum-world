@@ -266,3 +266,21 @@ skyline.step(camera.global_position)
 ```
 
 - **Cost & limits.** Runs off the main thread whenever the eye travels past `step_distance` (10 m for roofs, 1 m for lamps), so per-frame main-thread cost is near zero. Approximates occlusion from vertical building footprints only (ignores trees, bridges and terrain slope). Call `skyline.close()` on exit.
+
+## Narrow-street canyon shade and opposite-wall bounce (`canyon.gd`, `canyon.gdshader`)
+
+`still.gd` assumes occluding walls always return 0.4 of the sky they hide and opens facades to full sky within 2.5 m of the ground. `canyon.gd` renders one directional skyline-steepness texture (`canyon.gdshader`, 2048×1024 RGBA16F, `UPDATE_ONCE`) from `still.map`, tightens the sky floor in narrow streets (`throws`, default `0.2`), deepens facade occlusion according to the real height of opposite buildings, and bounces warm sunlight from sunlit opposite walls onto shaded facades (`anka_canyon_back()` in `fronts/cell.gdshader` and `fronts/shell.gdshader`) and onto shaded paving (`paving/laid.gdshader`).
+
+```gdscript
+const Canyon := preload("res://addons/anka_world/environment/canyon.gd")
+
+var canyon := Canyon.new()
+add_child(canyon)
+canyon.setup(still)
+canyon.bind(fronts.materials() + paving.materials())
+# after each lighting update:
+canyon.light(rig)
+```
+
+- **Off by default.** When `canyon.bind()` is not called (or `canyon.on = false`, or at night), `anka_canyon_shade.x == 0.0` and every shader reads the unmodified field. No global shader parameters and no runtime shader text replacement are needed.
+- **Cost & limits.** One `SubViewport` pass at startup (`UPDATE_ONCE`); zero per-frame render passes and zero extra draw calls. Under `gl_compatibility`, `anka_canyon_map` is omitted to keep `fronts/cell.gdshader` and `fronts/shell.gdshader` within the 11-sampler WebGL 2 cap (`anka_canyon_sees()` narrow-street darkening and ground bounce still run; directional opposite-wall height falloff and wall-to-wall bounce stay off).

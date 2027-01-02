@@ -125,7 +125,11 @@ void fragment() {
 	} else if (HAS_WALLS && slot == 19) {
 		vec4 lamp = texelFetch(anka_front_paint, ivec2(19, palette), 0);
 		ALBEDO = vec3(0.6);
+#ifdef ANKA_CALM_STRIPS
+		EMISSION = lamp.rgb * mix(min(lamp.a, anka_front_strip_near), lamp.a, smoothstep(0.03, 0.3, pixel)) * mix(0.45, 1.0, abs(dot(n, VIEW))) * anka_front_show;
+#else
 		EMISSION = lamp.rgb * lamp.a * anka_front_show;
+#endif
 	} else if (HAS_PANES && slot == 10) {
 		vec3 T = normalize((VIEW_MATRIX * vec4(v_right, 0.0)).xyz);
 		vec3 d = vec3(-dot(VIEW, T), -dot(VIEW, up), dot(VIEW, n));
@@ -238,6 +242,7 @@ void fragment() {
 			v_sunny = reached.x;
 			AO *= reached.y;
 		}
+		if (anka_canyon_shade.x > 0.0 && (anka_field_far_frame.z > 0.0 || anka_field_near_frame.z > 0.0)) EMISSION += ALBEDO * AO * anka_canyon_back(v_world, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		if (anka_field_far_frame.z > 0.0 || anka_field_near_frame.z > 0.0) AO *= anka_field_wall(v_world, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz).x;
 		if (anka_front_dusk > 0.0) AO *= anka_dusk(dot(n, up), v_world.y - (anka_field_far_frame.z > 0.0 ? anka_field(v_world).w : 0.0));
 		AO_LIGHT_AFFECT = 0.0;

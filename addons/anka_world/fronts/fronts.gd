@@ -64,6 +64,15 @@ var weathered_paint := false
 var dull_glass := false
 ## Clamp grazing-angle glass AO by sky visibility so occluded panes do not mirror bright sky. Before setup().
 var occlude_panes := false
+## Subtle idle motion (leaning, head turns, hand movement) on shop guests using head positions loaded from data (`heads.json` beside guest images or `guest_heads()`). Before setup().
+var living_guests := false
+## Calm exterior wall light strips (`slot == 19` and `anka_line()`) up close with cylindrical rolloff while keeping full skyline brightness from afar. Before setup().
+var calm_strips := false
+## Near-view emission cap for `calm_strips`.
+var strip_near := 1.9:
+	set(value):
+		strip_near = maxf(value, 0.0)
+		if calm_strips: tell("anka_front_strip_near", strip_near)
 ## Trade -> over-2.4 m wall texture name (e.g. `{"books": "plain", "clothes": "plain"}`) or `[over_name, ceiling_kind]`, applied in `goods()`.
 var upper_walls := {}
 ## Camera (or any Node3D in its viewport) used when `sparing` culls near cells.
@@ -186,7 +195,7 @@ func _begin(styles: Dictionary, idx_text: String, rec_bytes: PackedByteArray, ro
 	_kinds.clear()
 	_spared = sparing
 	bits.add(func():
-		var custom := breaks or plain or fitted or lived or shops or weathered_paint or dull_glass or occlude_panes
+		var custom := breaks or plain or fitted or lived or shops or weathered_paint or dull_glass or occlude_panes or living_guests or calm_strips
 		for pair in [[_solid, "cell"], [_clear, "clear"], [_shell, "shell"], [_deck, "deck"]]:
 			var flat_part := "ANKA_FLAT_SHELL" if pair[1] == "shell" and _spared else ""
 			pair[0].shader = _worded(pair[1], flat_part) if pair[1] != "deck" and (custom or not flat_part.is_empty()) else load(HERE + pair[1] + ".gdshader")
@@ -202,6 +211,8 @@ func _begin(styles: Dictionary, idx_text: String, rec_bytes: PackedByteArray, ro
 		if lived and not plain:
 			tell("anka_front_curtains", 0.26)
 			tell("anka_front_sorts", 0.6)
+		if calm_strips:
+			tell("anka_front_strip_near", strip_near)
 		near = near)
 	bits.add(func():
 		var bare := {"washing": 0.0, "plants": 0.0, "shut": 0.0, "screen": 0.0} if plain else {}
@@ -270,6 +281,8 @@ func _worded(name: String, part := "") -> Shader:
 		+ ("\n#define ANKA_WEATHERED_PAINT" if weathered_paint else "") \
 		+ ("\n#define ANKA_DULL_GLASS" if dull_glass else "") \
 		+ ("\n#define ANKA_PANE_OCCLUSION" if occlude_panes else "") \
+		+ ("\n#define ANKA_LIVING_GUESTS" if living_guests else "") \
+		+ ("\n#define ANKA_CALM_STRIPS" if calm_strips else "") \
 		+ ("\n#define " + part if part else "")
 	var out := Shader.new()
 	out.code = FileAccess.get_file_as_string(HERE + name + ".gdshader").replace("shader_type spatial;", words).replace("#include \"", "#include \"" + HERE).replace(HERE + "res://", "res://")
@@ -642,7 +655,57 @@ func guests(folder: String) -> bool:
 	tell("anka_front_guests_sets", sets)
 	tell("anka_front_guests_counter", paths.size() - 1 if counters else -1)
 	if counters: tell("anka_front_counters", counters)
+	if living_guests and FileAccess.file_exists(folder.path_join("heads.json")):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("heads.json")))
+		_load_guest_heads(parsed, sets)
 	return true
+
+
+## Supply data-driven guest head positions for `living_guests = true`:
+## `rows` is an Array of up to 16 guest layers, each an Array of up to 4 `[u, v, facing_street]` entries
+## (where `facing_street` is 1.0 facing the street, 0.0 profile, or -1.0 absent).
+## `counter_head` is the head `[u, v, facing]` in a counter attendant cell (set z < 0 to keep counter staff still).
+func guest_heads(rows: Array, counter_head := Vector3(0.54, 0.52, 1.0)) -> void:
+	var table := PackedVector3Array()
+	table.resize(64)
+	table.fill(Vector3(0.0, 0.0, -1.0))
+	var row_count := mini(rows.size(), 16)
+	for r in row_count:
+		var entries = rows[r]
+		if not entries is Array:
+			continue
+		for k in mini(entries.size(), 4):
+			var h = entries[k]
+			if h is Vector3:
+				table[r * 4 + k] = h
+			elif h is Array and h.size() >= 3:
+				table[r * 4 + k] = Vector3(float(h[0]), float(h[1]), float(h[2]))
+	tell("anka_front_guest_heads", table)
+	tell("anka_front_guest_head_rows", row_count)
+	tell("anka_front_counter_head", counter_head)
+
+
+func _load_guest_heads(parsed: Variant, sets: int) -> void:
+	if parsed is Array:
+		guest_heads(parsed)
+		return
+	if not parsed is Dictionary:
+		return
+	var counter_head := Vector3(0.54, 0.52, 1.0)
+	if parsed.has("counter") and parsed.counter is Array and parsed.counter.size() >= 3:
+		counter_head = Vector3(float(parsed.counter[0]), float(parsed.counter[1]), float(parsed.counter[2]))
+	if parsed.has("rows") and parsed.rows is Array:
+		guest_heads(parsed.rows, counter_head)
+		return
+	# Map keyed by room trade name: {kind: {near: [...], mid: [...], near_2?: [...], mid_2?: [...]}}
+	var rows: Array = []
+	for s in sets:
+		var suffix := "" if s == 0 else "_2"
+		for kind in _roomy:
+			var entry: Dictionary = parsed.get(kind, {})
+			rows.append(entry.get("near" + suffix, []))
+			rows.append(entry.get("mid" + suffix, []))
+	guest_heads(rows, counter_head)
 
 
 ## How far years and rain show on the walls (0 to 1, a wet city up to 2), by a picture of streaks from an edge above. Dirty feet and streaks under roofs need the

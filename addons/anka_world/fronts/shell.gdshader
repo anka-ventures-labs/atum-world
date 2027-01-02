@@ -348,6 +348,7 @@ void fragment() {
 	SPECULAR = spec;
 	NORMAL = FRONT_FACING ? normal : -normal;
 	AO = shade;
+	if (anka_canyon_shade.x > 0.0 && !glass && (anka_field_far_frame.z > 0.0 || anka_field_near_frame.z > 0.0)) EMISSION += ALBEDO * AO * anka_canyon_back(world, wall_out);
 	if (anka_field_far_frame.z > 0.0 || anka_field_near_frame.z > 0.0) AO *= anka_field_wall(world, wall_out).x;
 	if (anka_front_dusk > 0.0) AO *= anka_dusk(0.0, world.y - (anka_field_far_frame.z > 0.0 ? anka_field(world).w : 0.0));
 	AO_LIGHT_AFFECT = 0.0;
