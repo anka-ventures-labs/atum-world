@@ -1023,6 +1023,9 @@ func kept_ahead() -> void:
 	expect(line.asked.size() == 1 and line.asked[0][1].ends_with("near.bin") and line.asked[0][2] == "", "What is wanted now does not go first: %s" % [line.asked])
 	later.cancel("res://near.bin")
 	later._process(0.0)
+	expect(line.asked.size() == 1, "It does not wait until all is calm")
+	later._keep_after = 0
+	later._process(0.0)
 	later._process(0.0)
 	expect(line.asked.size() == 2 and line.asked[1][1].ends_with("far/a.bin") and line.asked[1][2] == "keep", "Not one at a time, the nearest first: %s" % [line.asked])
 	expect(later.waiting() == 0, "Somebody would wait behind a curtain for what is only kept")
