@@ -415,6 +415,10 @@ if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 cat "$log"
 grep -q '^ANKA ACOUSTICS OK' "$log"
 if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_room_sound.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA ROOM SOUND OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 if python3 -c 'import numpy' 2>/dev/null; then
   python3 tests/sound_bank.py
 else

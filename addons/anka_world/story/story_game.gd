@@ -131,6 +131,7 @@ var _active_mechanic = null   # single mechanic currently owning player movement
 var _last_safe_pos := Vector3.INF
 var buildings := {}           # id -> interior/rooms.gd node (loaded only when place.json declares "buildings")
 var _building_order := []
+var _place_sounds := []       # audio/place_sound.gd nodes for building "heard" tables (only when declared)
 
 
 func _ready() -> void:
@@ -501,12 +502,39 @@ func build_audio() -> void:
 	var sound_base := str(place.get("sound_bank", "res://assets/sounds/story"))
 	if FileAccess.file_exists(sound_base + ".json") and FileAccess.file_exists(sound_base + ".bin"):
 		voices.bank = Bank.open(sound_base + ".json", sound_base + ".bin")
-	if bool(place.get("acoustics", false)):
+	var need_rooms := false
+	for bid in _building_order:
+		var b = buildings[bid]
+		if is_instance_valid(b) and not b.rooms.is_empty():
+			need_rooms = true
+			break
+	if bool(place.get("acoustics", false)) or need_rooms:
 		acoustics = Acoustics.new()
-		acoustics.ray = func(a: Vector3, b: Vector3) -> bool:
-			return sight != null and sight.reach(a, (b - a).normalized(), a.distance_to(b)) < a.distance_to(b) - 0.05
+		if bool(place.get("acoustics", false)):
+			acoustics.ray = func(a: Vector3, b: Vector3) -> bool:
+				return sight != null and sight.reach(a, (b - a).normalized(), a.distance_to(b)) < a.distance_to(b) - 0.05
+		else:
+			acoustics.probe_reverb = false
 		acoustics.setup()
 		voices.acoustics = acoustics
+		for bid in _building_order:
+			var b = buildings[bid]
+			if is_instance_valid(b) and not b.rooms.is_empty():
+				acoustics.add_building(b)
+	if voices.bank != null:
+		var ps_script: GDScript = null
+		for bid in _building_order:
+			var b = buildings[bid]
+			if not is_instance_valid(b) or not b.data.has("heard"):
+				continue
+			if ps_script == null:
+				ps_script = ResourceLoader.load(_addon_dir().path_join("audio").path_join("place_sound" + ".gd")) as GDScript
+			if ps_script == null:
+				break
+			var ps: Node3D = ps_script.new()
+			add_child(ps)
+			ps.setup_venue(b.data, b.frame, b.anchors, voices.bank, voices)
+			_place_sounds.append(ps)
 
 
 ## Reads the `mechanics` table from manifest.json / place.json and loads ONLY named adapters.
@@ -1150,6 +1178,8 @@ func step_world(dt: float) -> void:
 	step_camera(dt)
 	voices.listener = camera.global_position
 	if acoustics: acoustics.sync(dt, camera.global_position)
+	for ps in _place_sounds:
+		if is_instance_valid(ps): ps.sync(dt, camera.global_position)
 	regard.advance()
 	line.tick(dt)
 	host.tick(dt)

@@ -1,5 +1,16 @@
 # Change log
 
+## Sound that knows inside from outside and venue beds from data · 2 January 2027
+
+Extended the shared acoustics and place-sound modules (`audio/acoustics.gd`, `audio/place_sound.gd`) so rooms muffle outdoor and cross-boundary sounds by their openings and venue beds/points/lines load from data, replacing Wanderlust's `game/story/heard.gd` and room-muffling parts of `ears.gd` without adding a second acoustics system.
+
+- `addons/anka_world/audio/acoustics.gd`: added room-zone registration (`add_rooms`, `add_building`, `remove_rooms`, `clear_rooms`, `room_at`, `room_step`, `outdoor_loss_db`, `room_loss_between`), smooth opening-driven muffling onto `Outdoors` (`muffle_outdoors_bus`) and tracked `AudioStreamPlayer3D` voices (`track(..., inside := false)`), and floating-origin `carry_over(by)` for room polygons and storeys. Zero cost when no rooms are registered.
+- `addons/anka_world/audio/place_sound.gd`: added `setup_venue()` for data-driven venue `"heard"` beds, points, line segments, multi-bank lookup with deferred bank retry (`pending_bank_count`), and automatic room-boundary muffling from `voices.acoustics`.
+- `addons/anka_world/story/story_game.gd`: registers loaded building rooms on `voices.acoustics` and attaches building `"heard"` entries lazily when `place.json` declares buildings and a sound bank is present.
+- `tests/anka_room_sound.gd` (wired into `tests/run.sh`): 29 checks across two unlike settings (a two-storey mountain inn and a rotated ferry quay terminal), verifying closed/open/partial opening muffling, cross-boundary indoor/outdoor voices, storey isolation, deferred bank loading, line emitters, floating-origin carry-over, and zero-overhead idle acoustics; seen failing on a hand-injected `acoustics.gd` room-loss fault.
+
+Everything went into Atum World.
+
 ## Buildings with rooms, stairs, doors and baked light from data · 2 January 2027
 
 Extracted Wanderlust's venue shell and building loader pattern (`shell.gd`, `sm_dewey.gd`, `sm_bubueys.gd`, `sf_golden_gate.gd`) into a shared data-driven loader with zero place names or per-building scripts.
