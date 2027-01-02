@@ -5,6 +5,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -228,9 +229,105 @@ def make_godot_project(proj_dir, name="place-test", with_addons=False):
     )
 
 
+def godot_template_version():
+    """Return the Godot export-template folder name (e.g. '4.7.2.stable')."""
+    try:
+        done = subprocess.run([GODOT, "--version"], capture_output=True, text=True, timeout=30)
+        if done.returncode == 0:
+            m = re.match(r"^(\d+\.\d+(?:\.\d+)?\.(?:stable|rc\d*|beta\d*|alpha\d*|dev\d*))", done.stdout.strip())
+            if m:
+                return m.group(1)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "4.7.2.stable"
+
+
+def template_search_dirs(version=None, env=None, platform=None, home=None):
+    """Candidate directories where Godot stores export templates for this platform."""
+    ver = version or godot_template_version()
+    env = os.environ if env is None else env
+    plat = sys.platform if platform is None else platform
+    home_path = Path.home() if home is None else Path(home)
+    if plat == "darwin":
+        return [home_path / "Library/Application Support/Godot/export_templates" / ver]
+    if plat == "win32":
+        dirs = []
+        appdata = (env.get("APPDATA") or "").strip()
+        if appdata:
+            dirs.append(Path(appdata) / "Godot/export_templates" / ver)
+        fallback = home_path / "AppData/Roaming/Godot/export_templates" / ver
+        if fallback not in dirs:
+            dirs.append(fallback)
+        return dirs
+    dirs = []
+    xdg = (env.get("XDG_DATA_HOME") or "").strip()
+    if xdg:
+        dirs.append(Path(xdg) / "godot/export_templates" / ver)
+    fallback = home_path / ".local/share/godot/export_templates" / ver
+    if fallback not in dirs:
+        dirs.append(fallback)
+    return dirs
+
+
+def find_templates_dir(version=None, env=None, platform=None, home=None):
+    """Return the populated Godot export templates directory, or the primary search path."""
+    candidates = template_search_dirs(version=version, env=env, platform=platform, home=home)
+    for d in candidates:
+        if d.is_dir() and any(d.iterdir()):
+            return d
+    for d in candidates:
+        if d.is_dir():
+            return d
+    return candidates[0]
+
+
+def export_summary_line(tried, left_out):
+    tried_list = ", ".join(tried) if tried else "none"
+    left_out_list = ", ".join(left_out) if left_out else "none"
+    return f"PASS place packages end to end (exports tried: {len(tried)} [{tried_list}]; left out: {len(left_out)} [{left_out_list}])"
+
+
+def test_export_template_discovery(work):
+    fake_home = work / "fake-home"
+    fake_xdg = work / "fake-xdg"
+    ver = "4.7.2.stable"
+
+    local_tpl = fake_home / ".local/share/godot/export_templates" / ver
+    local_tpl.mkdir(parents=True)
+    (local_tpl / "web_nothreads_release.zip").write_bytes(b"zip")
+
+    # Linux with unset XDG_DATA_HOME finds ~/.local/share/godot/export_templates/<ver>.
+    assert find_templates_dir(version=ver, env={}, platform="linux", home=fake_home) == local_tpl
+
+    # Linux with XDG_DATA_HOME pointing to an empty/missing dir falls back to ~/.local/share.
+    empty_xdg = work / "empty-xdg"
+    empty_xdg.mkdir()
+    assert find_templates_dir(version=ver, env={"XDG_DATA_HOME": str(empty_xdg)}, platform="linux", home=fake_home) == local_tpl
+
+    # Linux with XDG_DATA_HOME populated prefers XDG_DATA_HOME over ~/.local/share.
+    xdg_tpl = fake_xdg / "godot/export_templates" / ver
+    xdg_tpl.mkdir(parents=True)
+    (xdg_tpl / "web_nothreads_release.zip").write_bytes(b"zip")
+    assert find_templates_dir(version=ver, env={"XDG_DATA_HOME": str(fake_xdg)}, platform="linux", home=fake_home) == xdg_tpl
+
+    # macOS still uses ~/Library/Application Support/Godot/export_templates/<ver>.
+    mac_tpl = fake_home / "Library/Application Support/Godot/export_templates" / ver
+    assert find_templates_dir(version=ver, env={"XDG_DATA_HOME": str(fake_xdg)}, platform="darwin", home=fake_home) == mac_tpl
+
+    # Summary line counts and names both tried and left-out exports plainly.
+    s1 = export_summary_line(["Web"], ["Mac: not macOS"])
+    assert "exports tried: 1 [Web]" in s1 and "left out: 1 [Mac: not macOS]" in s1, s1
+    s2 = export_summary_line(["Web", "Mac"], [])
+    assert "exports tried: 2 [Web, Mac]" in s2 and "left out: 0 [none]" in s2, s2
+    s3 = export_summary_line([], ["Web: missing", "Mac: not macOS"])
+    assert "exports tried: 0 [none]" in s3 and "left out: 2 [Web: missing, Mac: not macOS]" in s3, s3
+    print("PASS Godot export template discovery (XDG_DATA_HOME, ~/.local/share, macOS) and export summary")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="atum-place-test-") as tmp:
         work = Path(tmp).resolve()
+        test_export_template_discovery(work)
 
         # --- Synthetic Atum World history: eng_v1 -> eng_v2, plus unrelated eng_other ---
         eng_repo = work / "atum-world"
@@ -701,7 +798,14 @@ def main():
         print("PASS Mac and Web preset left_out checks and combined notices")
 
         # Remove verify_place.gd before export checks? No, .gd is packed cleanly.
-        templates_dir = Path.home() / "Library/Application Support/Godot/export_templates/4.7.2.stable"
+        templates_dir = find_templates_dir()
+        export_env = None
+        if sys.platform not in ("darwin", "win32") and templates_dir.is_dir():
+            data_home = str(templates_dir.parents[2])
+            if (os.environ.get("XDG_DATA_HOME") or "").strip() and os.environ.get("XDG_DATA_HOME") != data_home:
+                export_env = dict(os.environ, XDG_DATA_HOME=data_home)
+        exports_tried = []
+        exports_left_out = []
         expected_pck = {
             "places/salt_bay/place.package.json",
             "places/salt_bay/CREDITS.md",
@@ -724,13 +828,18 @@ def main():
             )
 
         # --- Real Web export with Godot 4.7.2 + tools/play/web/{pack,publish}.mjs ---
-        if (templates_dir / "web_nothreads_release.zip").is_file() and shutil.which("node"):
+        has_web_tpl = (templates_dir / "web_nothreads_release.zip").is_file()
+        has_node = shutil.which("node") is not None
+        if has_web_tpl and has_node:
             web_raw = work / "web-raw"
             web_site = work / "web-site"
             web_raw.mkdir()
             run(sys.executable, ROOT / "tools/play/package_mac.py", game1 / "game", "--check", "Web",
                 "--notices", web_raw / "NOTICES.txt")
-            exp = run(GODOT, "--headless", "--path", game1 / "game", "--export-release", "Web", web_raw / "index.html")
+            exp = run(
+                GODOT, "--headless", "--path", game1 / "game", "--export-release", "Web", web_raw / "index.html",
+                env=export_env,
+            )
             assert "ERROR:" not in exp, exp
             for helper in ("ahead.js", "horizon.js", "renderer.js", "courier.js", "steady.js", "shelf.js"):
                 shutil.copy(ROOT / "tools/play/web" / helper, web_raw / helper)
@@ -745,9 +854,16 @@ def main():
             check_pck(entries, "Web")
             shutil.rmtree(web_raw)
             shutil.rmtree(web_site)
-            print("PASS real Web export (Godot 4.7.2 + tools/play/web) carries place files and credits")
+            exports_tried.append("Web")
+            print(f"PASS real Web export (Godot {godot_template_version()} + tools/play/web) carries place files and credits")
         else:
-            print("SKIP real Web export: web_nothreads_release.zip template or node not found")
+            why_web = (
+                "node not found"
+                if not has_node
+                else f"web_nothreads_release.zip not found in {templates_dir}"
+            )
+            exports_left_out.append(f"Web: {why_web}")
+            print(f"SKIP real Web export: {why_web}")
 
         # --- Real Mac app export with tools/play/package_mac.py ---
         if sys.platform == "darwin" and (templates_dir / "macos.zip").is_file():
@@ -763,9 +879,12 @@ def main():
             entries = pck_entries(pcks[0].read_bytes())
             check_pck(entries, "Mac")
             shutil.rmtree(mac_out)
+            exports_tried.append("Mac")
             print("PASS real Mac app export (package_mac.py) carries place files and credits")
         else:
-            print("SKIP real Mac export: not macOS or macos.zip template not found")
+            why_mac = "not macOS" if sys.platform != "darwin" else f"macos.zip not found in {templates_dir}"
+            exports_left_out.append(f"Mac: {why_mac}")
+            print(f"SKIP real Mac export: {why_mac}")
 
         # --- Invented Road Place C: amber_coast (store_strip, optional_packs, --pack, road.gd inside package) ---
         distant_shelf = work / "distant-shelf"
@@ -1091,7 +1210,7 @@ def main():
         assert say_place("drop", "chalk_ridge", "--root", game1)[0] == 0
         assert not (game1 / "game/places/chalk_ridge").exists()
         assert say_place("check", "--root", game1)[0] == 0
-        print("PASS place packages end to end")
+        print(export_summary_line(exports_tried, exports_left_out))
 
 
 if __name__ == "__main__":

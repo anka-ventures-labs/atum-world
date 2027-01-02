@@ -9,6 +9,57 @@ Found and mended by *Novino*'s review. Somebody who had been knocked down stood 
 
 Everything went into Atum World. *Novino* deletes its `game/place/body.gd` with the next pin.
 
+## Linux export template discovery and export summary in place tests · 2 January 2027
+
+`tests/place.py` hardcoded macOS's `~/Library/Application Support/Godot/export_templates/4.7.2.stable` path, so on Linux it always skipped the real Web export even when Godot's templates were installed, and its final line did not say which exports ran or were left out.
+
+- Added `godot_template_version()`, `template_search_dirs()` and `find_templates_dir()` in `tests/place.py` to locate Godot's export templates under `$XDG_DATA_HOME/godot/export_templates/<version>` and `~/.local/share/godot/export_templates/<version>` on Linux (keeping `~/Library/Application Support/Godot/export_templates/<version>` on macOS).
+- Added a template-discovery and summary-format check (`test_export_template_discovery`) covering `XDG_DATA_HOME`, `~/.local/share`, fallback when `XDG_DATA_HOME` has no templates, and macOS.
+- Updated the last line of `tests/place.py` to plainly list and count both tried and left-out exports: on this Linux host it moved from skipping both exports (`0` tried, `2` left out) to `PASS place packages end to end (exports tried: 1 [Web]; left out: 1 [Mac: not macOS])`.
+
+Everything went into Atum World.
+
+## Counting every layer of texture arrays in web VRAM estimates · 2 January 2027
+
+`tools/play/web/lighten.mjs` `textureInfo()` read only the first 16-byte image header of a `GSTL` (`.ctexarray`) texture array, so `inspectPack()` and `fitPackBudget({ vramBudget })` undercounted multi-layer arrays as a single layer.
+
+- Updated `textureInfo()` in `tools/play/web/lighten.mjs` to walk every sequential image in `GSTL` buffers (raw mip chains and length-prefixed PNG/WebP layers), falling back to the `GSTL` header's `layer_count` when given a 52-byte header slice, and to return `layers` alongside total `vram`.
+- Added multi-layer `GSTL` checks (raw with and without header `layer_count`, lossless, 52-byte header slice, `inspectPack().totalVram`, and `fitPackBudget({ vramBudget })`) in `tests/web_packs.mjs`: failed on the old code (`vram=87408, expected=349632`) and passes after (`53` checks).
+
+Everything went into Atum World.
+
+## Requiring a real physical fall in the fight ragdoll check · 2 January 2027
+
+`tests/anka_fights.gd` initialised `ragdoll_ok := true` and only checked bounds when `f_run.body and f_run.state == Host.Fighter.DOWN`, so it passed even when `f_run.body` was missing or no ragdoll simulation or hip drop ever occurred.
+
+- Recorded the standing hip height before the heavy knockdown blow and required `f_run.body != null`, `Host.Fighter.DOWN`, active ragdoll physics (`ragdoll.is_running()`), `Host.Body.LIES`, a real physical hip drop (`min_hips_y < start_hips_y - 0.35` and `< 0.55`), and wall/floor bounds throughout the fall.
+- Added `--fault no_ragdoll_fall`: the previous test falsely passed (`70` checks, `0` failures) while the updated test fails with `3` failures (`exit 1`) and passes normally (`72` checks, `0` failures, `0` skips).
+
+Everything went into Atum World.
+
+## Turning off the display density floor on every path · 2 January 2027
+
+`addons/anka_world/display/ladder.gd` kept `1 / density` active even with `density_floor = false`, because `Panel.share()` and `Panel.plan_budget()` always clamped to `1 / density` and `effective_viewport_scale()` only post-clamped upward with `maxf(s, least_scale)`.
+
+- Added optional `min_scale := -1.0` to `Panel.share()` and `Panel.plan_budget()` in `addons/anka_world/display/panel.gd` (defaults to `1 / density` when negative, keeping existing callers unchanged).
+- Routed `ladder.gd` through `_floor_scale()` (`least_scale` when `density_floor` is false) in both `effective_viewport_scale()` and `apply_viewport()`, so `bind_viewport()`, `apply()`, `refine()`, deferred `_process()`, `current_state()` and `status_text()` all drop below `1 / density` (switching to bilinear below `0.5`).
+- New regression checks in `tests/anka_phone_display.gd` (10 assertions failed on the old code) and `tests/anka_display.gd` pass (`59` and `22` checks).
+
+Everything went into Atum World.
+
+## Reins at half the cost · 2 January 2027
+
+Live reins asked each bone for its pose many times a step, worked with a dictionary for every point, and were worked out behind the camera too.
+
+- `horse.gd` has `rein_points(driving)`: the bits, terrets, neck, back and the model's own rein from one flat table, each bone read once. `reins.gd` keeps the same solver, with typed data, and draws all straps as one strip. It is 544 lines, 57 fewer than before.
+- Out of the camera's view, or farther off than `cull_distance` (50 m), nothing is worked out. `cull_offscreen = false` where a mirror or a second camera looks on.
+- One step on an Apple M2 under load, in turns with the old code: riding 232-310 to 151-170 µs, cart 561-815 to 374-440, ox 515-640 to 224-305, a pair 1349-1641 to 715-784.
+- The straps lie where they lay: 0.0 mm between old and new over 600 lines of four rigs in walk, trot and turns.
+- A faster solver was built and **not** taken: a pair in 514-694 µs, riding in 43, but 1300 more lines, one function of 510 with the same step written out up to six times, and straps up to 4 mm off. It is in the history (`f3ecc321`) for a road where reins are what a frame waits for.
+- New in `tests/anka_horses.gd`: nothing drawn behind the camera or far off and back when looked at again, and an animal of somebody else's that only says where its bits are.
+
+Everything went into Atum World.
+
 ## Six faults that Mirasa found · 2 January 2027
 
 *Mirasa* moved to the fourth round and looked at it in Chrome and on a Mac. It brought a repair for each fault, and a test that fails without it.

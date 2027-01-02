@@ -78,7 +78,9 @@ export function levelBytes(formatId, w, h, stored = false) {
   return null
 }
 
-// Inspect a Godot 4.7.2 GST2/GSTL .ctex header (at least 52 bytes).
+// Inspect a Godot 4.7.2 GST2/GSTL .ctex / .ctexarray buffer (at least 52 bytes).
+// For texture arrays (GSTL), sums VRAM across every layer in the file (falling back to the
+// GSTL header's layer_count when only a header slice is provided).
 export function textureInfo(buf) {
   if (!buf || buf.length < OWN + IMAGE) return null
   const magic = buf.toString('ascii', 0, 4)
@@ -91,16 +93,72 @@ export function textureInfo(buf) {
   const blk = BLOCK_FORMATS[formatId]
   const pix = PIXEL_FORMATS[formatId]
   if (!blk && !pix) return null
-  let vram = 0
-  for (let i = 0, w = width, h = height; i <= mipSteps; i++, w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) {
-    vram += levelBytes(formatId, w, h, false)
+
+  const layerVram = (fmt, w0, h0, steps) => {
+    let bytes = 0
+    for (let i = 0, w = w0, h = h0; i <= steps; i++, w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) {
+      const lvl = levelBytes(fmt, w, h, false)
+      if (lvl === null) return null
+      bytes += lvl
+    }
+    return bytes
   }
+
+  let layers = 1
+  let vram = layerVram(formatId, width, height, mipSteps)
+  if (vram === null) return null
+
+  if (magic === 'GSTL') {
+    let at = OWN, walked = 0, walkedVram = 0
+    while (at + IMAGE <= buf.length) {
+      const k = buf.readUInt32LE(at)
+      const w = buf.readUInt16LE(at + 4)
+      const h = buf.readUInt16LE(at + 6)
+      const steps = buf.readUInt32LE(at + 8)
+      const fmt = buf.readUInt32LE(at + 12)
+      const lv = layerVram(fmt, w, h, steps)
+      if (lv === null) break
+      walked++
+      walkedVram += lv
+      at += IMAGE
+      if (k === 0) {
+        let stored = 0
+        for (let i = 0, a = w, b = h; i <= steps; i++, a = Math.max(1, a >> 1), b = Math.max(1, b >> 1)) {
+          stored += levelBytes(fmt, a, b, true)
+        }
+        if (at + stored > buf.length) break
+        at += stored
+      } else if (k === 1 || k === 2) {
+        let ok = true
+        for (let i = 0; i <= steps; i++) {
+          if (at + 4 > buf.length) { ok = false; break }
+          const len = buf.readUInt32LE(at)
+          at += 4
+          if (at + len > buf.length) { ok = false; break }
+          at += len
+        }
+        if (!ok) break
+      } else {
+        break
+      }
+    }
+    const headerLayers = buf.readUInt32LE(8)
+    if (walked > 1) {
+      layers = walked
+      vram = walkedVram
+    } else if (headerLayers > 1) {
+      layers = headerLayers
+      vram = vram * headerLayers
+    }
+  }
+
   return {
     magic,
     kind,
     width,
     height,
     mips: mipSteps + 1,
+    layers,
     formatId,
     format: blk ? blk.name : pix.name,
     family: blk ? blk.family : null,
