@@ -155,6 +155,22 @@ func boom() -> void:
 	check(sight.reach(Vector3(-1.84, 0.6, 0), Vector3.LEFT, 1.0) == 0.0 and sight.reach(Vector3(-1.84, 0.6, 0), Vector3.RIGHT, 1.0) == 1.0, "Whoever leans on it looks away from it, not through")
 	check(sight.fits(Vector3(0, 1.2, 1.0)) and not sight.fits(Vector3(0, 1.2, 2.05)) and not sight.fits(Vector3(0, 2.6, 0)) and sight.fits(Vector3(4, 2.6, 0)), "Room for the eye")
 	check(Sight.about(house, Vector3.UP, 4.0, sight, 0.05) == sight and Sight.about(house, Vector3.UP, 4.0, sight, 0.2) != sight, "It looks round again")
+	# Through a door with the camera high behind one: it stays under the wall over the door, which stops nobody who walks.
+	var shop := Ground.new()
+	shop.floors = [{"min_x": -4.0, "max_x": 4.0, "min_z": -5.0, "max_z": 5.0, "y": 0.0, "ceiling": 2.7}]
+	shop.blocks = {"left": {"at": Vector3(-2.3, 1.0, 0), "size": Vector3(3.4, 2.0, 0.2)}, "right": {"at": Vector3(2.3, 1.0, 0), "size": Vector3(3.4, 2.0, 0.2)}}
+	var through := []
+	for some in [{}, {"lintel": {"at": Vector3(0, 2.4, 0), "size": Vector3(8, 0.6, 0.2)}}]:
+		shop.overheads = some
+		check(shop.opens(Vector3(0, 0, 3), Vector3(0, 0, -3), 0.2, 0.2), "Somebody goes through the door")
+		var behind := Boom.new()
+		var inside := 0
+		for i in 330:
+			var focus := Vector3(0, 1.18, 2.0 - i / 60.0)
+			var eye := behind.place(Sight.about(shop, focus, 4.0), focus, Vector3(0, sin(0.5), cos(0.5)), 2.6, Vector3.RIGHT, 0.2, 0.0 if i == 0 else 1.0 / 60.0)
+			if absf(eye.z) < 0.1 and eye.y > 2.1: inside += 1
+		through.append(inside)
+	check(through[0] > 0 and through[1] == 0, "The eye goes through the wall over a door for %d frames, and with it told for none: %d" % through)
 
 
 func lenses() -> void:
