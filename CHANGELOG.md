@@ -27,6 +27,9 @@ Backlog row 21a: upgraded `landscape/far_country.gd` and its shaders so *Novino*
   - Alternating-turn Forward+ Lavapipe cost (`delta_plain`, `480×270`, 3 pairs): `4 -> 6` draws (`162,470 -> 235,005` tris, `30.8–38.2 ms` -> `50.1–70.4 ms` air dry) and `5 -> 7` draws (`162,982 -> 235,517` tris, `29.1–41.2 ms` -> `47.4–55.1 ms` roof night wet); `dry_upland` without dykes/canals stays at 4 far-country draws. Software Lavapipe CPU time only; real GPU timing, live *Novino* switch, interactive motion and independent review remain unproven. See [docs/plans/novino-far-country.md](docs/plans/novino-far-country.md).
 
 Everything went into Atum World.
+
+Timed afterwards on an M2 at 1600 × 900, three turns of off and on: 1.7 to 2.9 ms off and 2.3 to 3.5 ms on for a whole picture. Setting up takes 49 to 55 ms off and 308 to 469 ms on, in one piece, so a game does it behind a loading screen.
+
 ## Screens that a story game no longer has to draw itself · 2 January 2027
 
 Backlog row 6a, read from *Novino* `feat/living-town-7` (`402b32f`). Everything is off until a game sets it. What Novino deletes and sets is in [docs/plans/novino-screens.md](docs/plans/novino-screens.md).

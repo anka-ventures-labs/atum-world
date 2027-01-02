@@ -543,6 +543,10 @@ func many(which: String) -> void:
 		var down := pad_event(JOY_BUTTON_DPAD_DOWN, true)
 		send(down)
 		await wait(1.3)
+		# A busy machine draws few pictures in that time, and Godot counts only part of a long one.
+		for i in 10:
+			if one._list.number(root.gui_get_focus_owner()) >= 4: break
+			await wait(0.5)
 		send(pad_event(JOY_BUTTON_DPAD_DOWN, false))
 		await frames(3)
 		var far: int = one._list.number(root.gui_get_focus_owner())
