@@ -143,8 +143,11 @@ func import_legacy(like := {}) -> Dictionary:
 	if not imported.get("ok", false):
 		return {}
 	var data: Dictionary = imported.data
+	var from_v := int(data.get("version", 1))
+	if from_v > version:
+		last_trouble = Keep.NEWER
+		return {}
 	if keep != null:
-		var from_v := int(data.get("version", 1))
 		if from_v < version:
 			data = keep.migrate(from_v, data)
 			last_migration = keep.last_migration.duplicate(true)

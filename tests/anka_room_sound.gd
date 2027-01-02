@@ -188,6 +188,8 @@ func _test_mountain_inn_acoustics(work: String) -> void:
 	ps.free()
 	voices.free()
 	acoustics.dispose()
+	var released := AudioServer.get_bus_effect(out_idx, 0) as AudioEffectLowPassFilter
+	check(is_equal_approx(released.cutoff_hz, Outdoors.OPEN), "The next game inherits no room filter")
 	inn.close()
 	inn.free()
 

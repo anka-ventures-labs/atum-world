@@ -688,6 +688,8 @@ func _test_drive_and_scooter_data_only(base: String) -> void:
 	var sc_node: Node3D = dm._vehicles["scooter"].node
 	sc_node.free()
 	game.step_world(0.016)
+	check(not game.player.seat.is_valid() and not dm._vehicles.scooter.astride.active(),
+		"Freed scooter unbinds the riding pose and the seat controller")
 	check(not dm.has_player() and game.active_mechanic() == null and game.player_position().is_finite(),
 		"Freed vehicle mid-ride releases player safely to walking on the very next frame")
 	await _close_scene(game)
@@ -907,6 +909,8 @@ func _test_horse_data_only(base: String) -> void:
 	check(hm.has_player(), "Key R mounts horse")
 	hm._horses["bay"].mount.free()
 	game.step_world(0.016)
+	check(not game.player.seat.is_valid() and not hm._horses.bay.rider.active(),
+		"Freed horse unbinds the riding pose and the seat controller")
 	check(not hm.has_player() and game.active_mechanic() == null and game.player_position().is_finite(),
 		"Freed horse mid-ride releases player safely to walking")
 	await _close_scene(game)
@@ -1171,6 +1175,8 @@ func _test_fight_and_lesson_data_only(base: String) -> void:
 	game.reset_player(game.place_point("yard"), 0.0)
 	check(not fm.has_player() and game.active_mechanic() == null and game.player.get_parent() == game,
 		"Reset mid-fight ends fight cleanly and returns player to yard")
+	game.start_new()
+	check(not game.line.holds(["lesson_done spar_jab"]), "New Game has no previous lesson wins")
 	await _close_scene(game)
 
 
@@ -1416,21 +1422,35 @@ func _test_stealth_data_only(base: String) -> void:
 	game.step_world(0.05)
 	game.step_world(0.05)
 	check(game.line.has_fact("vault.reached"), "Stealth step completes cleanly after retry without reload")
+	sm.set_outfit("plain")
+	game.walker.place(Vector3(0.0, 0.0, 3.0))
+	for i in 90:
+		game.step_world(0.05)
+		if sm._caught_flag: break
+	check(sm._caught_flag, "Guard catches the player outside a stealth step")
+	game.walker.place(game.place_point("gate"))
+	for i in 3: game.step_world(0.05)
+	check(not sm._caught_flag, "A catch outside a stealth step cannot bar saves forever")
+	sm.set_outfit("worker")
+	game.start_new()
+	check(not game.line.holds(["disguised"]) and sm._retries == 0, "New Game starts without the old disguise or retries")
 	await _close_scene(game)
 
 
 func _test_all_five_mechanics_no_clashes(base: String) -> void:
 	var dir := base.path_join("data")
+	_write_json(dir.path_join("enabled.json"), ["horse"])
 	_write_json(dir.path_join("manifest.json"), {
 		"languages": ["en", "vi"],
 		"language_names": {"en": "English", "vi": "Tiếng Việt"},
-		"mechanics": {"climb": {"rope": true}, "drive": true, "horse": true, "fight": true, "stealth": true},
+		"mechanics": {"climb": {"rope": true}, "drive": true, "fight": true, "stealth": true},
 		"cast": ["player"],
 		"places": ["start"],
 		"conditions": ["moved", "closed"],
 		"results": [],
 		"external_facts": [],
 		"files": {
+			"mechanics": "enabled.json",
 			"stops": "missions.json", "dialogues": [], "choices": "choices.json",
 			"place": "place.json", "people": "people.json", "regard": "regard.json",
 			"schedules": "schedules.json", "texts": {"en": "words/en.json", "vi": "words/vi.json"},

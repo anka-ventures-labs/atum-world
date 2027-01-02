@@ -59,6 +59,7 @@ var _inside_boxes := []   # [[x0, z0, x1, z1, y0, y1], ...] in building-local me
 var _stairwells := []     # [[x0, z0, x1, z1, y0, y1], ...] in building-local metres
 var _worn: Array[ShaderMaterial] = []
 var _ground = null
+var _merged_parts := {}
 var _scans = null
 var _drawn := false
 var _shell_packed: PackedScene = null
@@ -159,6 +160,7 @@ func close() -> void:
 	blocks.clear()
 	rooms.clear()
 	doors.clear()
+	_merged_parts.clear()
 	_inside_boxes.clear()
 	_stairwells.clear()
 	_shell_path = ""
@@ -191,13 +193,13 @@ func near(eye_world: Vector3, _gently := false) -> bool:
 
 ## Registers floors, solid walls and closed doors into a `walking/ground.gd` (or compatible ground).
 func attach_to(ground) -> void:
-	if ground == null:
+	if ground == null or ground == _ground:
 		return
-	if _ground != null and _ground != ground:
+	if _ground != null:
 		detach_from(_ground)
 	_ground = ground
-	for f in floors:
-		ground.floors.append(f)
+	# Ground takes the first match. Treads and upper storeys precede the terrain below.
+	ground.floors = floors + ground.floors
 	for key in blocks:
 		var did := _door_id_for_block(key)
 		if did != "" and doors.has(did) and bool(doors[did].open):
@@ -219,6 +221,11 @@ func detach_from(ground) -> void:
 		ground.blocks.erase(key)
 	if _ground == ground:
 		_ground = null
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _ground != null:
+		detach_from(_ground)
 
 
 ## Named place in world coordinates, or `Vector3.INF` when unknown.
@@ -966,8 +973,9 @@ func _mount_part(cfg: Dictionary, idx: int) -> void:
 			if m is ShaderMaterial:
 				part_worn.append(m)
 				_worn.append(m)
-		if bool(cfg.get("merge_ground", false)):
+		if bool(cfg.get("merge_ground", false)) and not _merged_parts.has(idx):
 			_merge_furnished_ground(furn, cfg, offset, yaw)
+			_merged_parts[idx] = true
 	elif kind == "model" or kind == "glb":
 		var mpath := _resolve_path(str(cfg.get("model", cfg.get("path", cfg.get("file", "")))))
 		if mpath == "":
@@ -1101,7 +1109,7 @@ func _merge_furnished_ground(furn: Furnished, cfg: Dictionary, offset: Vector3, 
 			row["high"] = frame.origin.y + float(st[1])
 		floors.append(row)
 		if _ground != null:
-			_ground.floors.append(row)
+			_ground.floors.insert(floors.size() - 1, row)
 	for bid in furn.blocks:
 		var b: Dictionary = furn.blocks[bid]
 		var key := "%s:%s:%s" % [venue_id, str(cfg.get("id", "part")), str(bid)]
@@ -1353,7 +1361,7 @@ func _step_auto_doors(actor_world: Vector3, snap: bool) -> void:
 		var dist := Vector2(lp.x - d.local_at.x, lp.z - d.local_at.z).length()
 		var dy := absf(lp.y - (d.local_at.y - d.size.y * 0.5))
 		var want := dist < rad * (1.25 if was_open else 1.0) and dy < 2.2
-		if want != was_open:
+		if want != was_open and (want or not _body_in_doorway(d, actor_world)):
 			set_door_open(did, want, _ground, true)
 		if snap:
 			var ang := float(_door_targets.get(did, 0.0))

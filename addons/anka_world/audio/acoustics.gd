@@ -157,6 +157,7 @@ var room_loss_db := 0.0
 var room_opening := 1.0
 var room_loss_rate := 40.0
 var muffle_outdoors_bus := true
+var _muffled_outdoors := false
 var current_room := {}
 
 # ------------------------------------------------------------------ internals
@@ -889,12 +890,13 @@ func add_building(building: Object) -> void:
 func remove_rooms(owner_id: String) -> void:
 	_room_sets.erase(owner_id)
 	if _room_sets.is_empty():
-		current_room = {}
-		room_loss_db = 0.0
-		room_opening = 1.0
+		clear_rooms()
 
 
 func clear_rooms() -> void:
+	if _muffled_outdoors:
+		Outdoors.muffle(0.0, 1.0, 100.0)
+		_muffled_outdoors = false
 	_room_sets.clear()
 	current_room = {}
 	room_loss_db = 0.0
@@ -971,6 +973,7 @@ func _sync_rooms(dt: float) -> void:
 	else:
 		room_loss_db = move_toward(room_loss_db, want_loss, dt * maxf(room_loss_rate, 1.0))
 	if muffle_outdoors_bus and not is_web_sample_mode() and AudioServer.get_bus_index(Outdoors.BUS) >= 0:
+		_muffled_outdoors = true
 		Outdoors.muffle(clampf(room_loss_db / 30.0, 0.0, 1.0), maxf(dt, 0.016))
 
 

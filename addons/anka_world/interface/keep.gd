@@ -64,9 +64,7 @@ func migrate(from_version: int, data: Dictionary) -> Dictionary:
 		versions.sort()
 		for v in versions:
 			var fn: Callable = steps[v]
-			if not fn.is_valid():
-				continue
-			var next: Variant = fn.call(out)
+			var next: Variant = fn.call(out) if fn.is_valid() else null
 			if not next is Dictionary:
 				last_migration = {"from": from_version, "to": _version, "applied": applied, "ok": false}
 				return {}
@@ -182,10 +180,11 @@ static func _same_kind(a, b) -> bool:
 
 
 ## All that can be read in these slots, [{"slot", "data", "file", "when"}, ...], the newest first, whether it is a slot's last one or the one before. For a game that finds out only when it tries
-## whether a place is still there, and goes on with the first that will do. Nothing is said or barred here; `read` does that for the slot one stays with.
+## whether a place is still there, and goes on with the first that will do. A failed migration of the current save bars overwriting it, just as in read().
 func all(slots: Array) -> Array:
 	var out := []
 	for slot in slots:
+		var read_current := false
 		for more in ["", ".old"]:
 			var found := _look(file(slot) + more)
 			if found.get("version", 0) > _version or found.get("data") == null: continue
@@ -193,7 +192,9 @@ func all(slots: Array) -> Array:
 			if found.version < _version and (not steps.is_empty() or _upgrade.is_valid()):
 				data = migrate(found.version, data)
 				if not bool(last_migration.get("ok", false)):
+					if not read_current: _shut[slot] = SHUT
 					continue
+			read_current = true
 			# Two files of one second from before the time was written down: the slot's last one is the newer.
 			out.append({"slot": slot, "file": file(slot) + more, "when": found.when - (0.5 if more else 0.0) * float(found.when == floorf(found.when)),
 				"version": found.version, "data": data})
@@ -242,6 +243,7 @@ static func stored_var(path: String) -> Variant:
 ## `sources`: Array of `{id, path, version?, slots?, foreign?, match?: Callable(data) -> bool, convert: Callable(data) -> Dictionary}`.
 ## Returns `{ok: true, source, file, when, data}` for the newest matching save, or `{}` when none matches.
 static func import_legacy(sources: Array) -> Dictionary:
+	var newest := {}
 	for raw in sources:
 		if not raw is Dictionary:
 			continue
@@ -256,20 +258,22 @@ static func import_legacy(sources: Array) -> Dictionary:
 		var slots: Array = raw.get("slots", ["auto", "manual"])
 		var match_cb: Callable = raw.get("match", Callable())
 		for row in reader.all(slots):
+			if not newest.is_empty() and row.when <= newest.when: break
 			if not row.get("data") is Dictionary:
 				continue
 			if match_cb.is_valid() and not bool(match_cb.call(row.data)):
 				continue
 			var converted: Variant = convert.call(row.data.duplicate(true))
 			if converted is Dictionary and not converted.is_empty():
-				return {
+				newest = {
 					"ok": true,
 					"source": str(raw.get("id", spath)),
 					"file": str(row.file),
 					"when": float(row.when),
 					"data": converted,
 				}
-	return {}
+				break
+	return newest
 
 
 # { version, data }, where data is null if the file is no whole save, or { locked } if it cannot be opened.

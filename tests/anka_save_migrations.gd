@@ -94,6 +94,19 @@ func _test_mountain_three_versions_and_broken(work: String) -> void:
 		"Mountain: failing migration step refuses cleanly with Keep.SHUT")
 	check(not kb4.write("auto", {"hour": 10.0}), "Mountain: refused slot bars overwriting original save")
 	check(FileAccess.get_sha256(bad_file) == bad_sha, "Mountain: refused save file bytes untouched")
+	var listing := Keep.new(bad_prefix, 4)
+	listing.add_step(3, func(_d): return null)
+	check(listing.all(["auto"]).is_empty(), "Mountain: the menu omits a refused slot")
+	for i in 2:
+		check(not listing.write("auto", {"new": i}) and listing.trouble == Keep.SHUT,
+			"Mountain: listing a failed migration protects it from subsequent autosaves")
+	check(FileAccess.get_sha256(bad_file) == bad_sha, "Mountain: listing cannot lose the only copy")
+	var owner := _StepOwner.new()
+	var expired := Keep.new(bad_prefix, 4)
+	expired.add_step(3, owner.upgrade)
+	owner.free()
+	check(expired.read("auto").is_empty() and not expired.write("auto", {"new": true}),
+		"Mountain: a freed migration owner cannot silently skip a required step")
 
 	# Physically corrupt/truncated save file -> rejected cleanly without crash, trouble reported.
 	var cor_prefix := work.path_join("mountain_corrupt")
@@ -123,8 +136,15 @@ func _test_mountain_three_versions_and_broken(work: String) -> void:
 	check(FileAccess.get_sha256(k5.file("auto")) == n_sha, "Mountain: v5 save file bytes untouched")
 
 
+class _StepOwner extends Node:
+	func upgrade(data: Dictionary) -> Dictionary: return data
+
+
 class _FerryStory extends StoryGame:
 	var saw_steps: Array[int] = []
+	func upgrade_save(from_version: int, data: Dictionary) -> Dictionary:
+		saw_steps.append(-from_version)
+		return data
 	func register_save_steps() -> void:
 		save_version = 4
 		register_save_step(3, func(d: Dictionary) -> Dictionary:
@@ -195,6 +215,18 @@ func _test_ferry_legacy_import_and_story_hook(work: String) -> void:
 		"Ferry: legacy file SHA-256 is 100% UNCHANGED after import")
 	check(DirAccess.get_files_at(legacy_dir).size() == 1,
 		"Ferry: zero extra files created in legacy save directory")
+	var future := Saves.new()
+	future.setup(work.path_join("older_game"), 2)
+	future.register_legacy({"path": legacy_prefix, "foreign": Keep.stored_var,
+		"convert": func(_d): return {"version": 3, "extra": {"ticket": "future"}}})
+	check(future.import_legacy().is_empty(), "Ferry: don't relabel a newer payload as an older save")
+	var quay := Keep.new(work.path_join("quay_keep"), 1)
+	check(quay.write("auto", {"coins": 10}), "Ferry: first legacy source")
+	var boat := Keep.new(work.path_join("boat_keep"), 1)
+	check(boat.write("auto", {"coins": 50}), "Ferry: newer legacy source")
+	var same := func(d): return d
+	var newest := Keep.import_legacy([{"path": quay._path, "convert": same}, {"path": boat._path, "convert": same}])
+	check(newest.data.coins == 50, "Ferry: latest matching save wins across legacy prefixes")
 
 	# 2b. StoryGame subclass with register_save_steps() loading a 3-version-old v1 save!
 	var data_dir := work.path_join("ferry_story/data")
@@ -231,6 +263,7 @@ func _test_ferry_legacy_import_and_story_hook(work: String) -> void:
 		"extra": {"old_pass": "gold"},
 	}), "Ferry story: wrote v1 slot 1")
 	var old_slot_sha := FileAccess.get_sha256(old_k.file("1"))
+	check(old_k.write("settings", {}), "Ferry story: old game also wrote settings")
 
 	var game := _FerryStory.new()
 	game.data_dir = data_dir
@@ -239,7 +272,7 @@ func _test_ferry_legacy_import_and_story_hook(work: String) -> void:
 	root.add_child(game)
 	await process_frame
 	check(game.load_slot("1"), "Ferry story: v4 StoryGame loaded v1 save through steps 2 -> 3 -> 4")
-	check(game.saw_steps == [3, 4], "Ferry story: StoryGame ran custom steps [3, 4] (got %s)" % [game.saw_steps])
+	check(game.saw_steps == [3, 4, -1], "Ferry story: steps then upgrade_save once, never on settings (got %s)" % [game.saw_steps])
 	var rex: Dictionary = game.get_meta("restored_extra", {})
 	check(str(rex.get("ferry_ticket", "")) == "tier_gold" and bool(rex.get("upgraded_v4", false)),
 		"Ferry story: restored migrated extra fields (%s)" % [rex])

@@ -295,6 +295,12 @@ func step(pose: Transform3D, speed: float, automatic := false, now_ms := -1) -> 
 	if not _staged.is_empty() and bool(_staged.get("pending", false)) and poll_stage.is_valid():
 		var polled: Variant = poll_stage.call(_staged.result)
 		if polled is Dictionary:
+			# A status-only poll still refers to the scene the host allocated at stage time.
+			if not polled.has("handle") and not polled.has("node"):
+				for key in ["handle", "node"]:
+					if _staged.result.has(key):
+						polled = polled.merged({key: _staged.result[key]})
+						break
 			_staged.result = polled
 			if bool(polled.get("ok", false)):
 				_staged.pending = false

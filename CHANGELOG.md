@@ -1,5 +1,15 @@
 # Change log
 
+## Keep old trips safe and give the player back control · 2 January 2027
+
+- Listing a save that cannot be upgraded protects it from autosaves. A missing upgrade step owner stops the upgrade. Old settings no longer run the game's save upgrades. Imports choose the newest matching trip and refuse newer formats.
+- Stairs take precedence over the ground beneath them. Automatic doors stay open while someone is in the way. A mounted story keeps its buildings, and visiting again no longer adds copies of the same floor.
+- Removing a building clears its obstacles and room sound. Leaving the game restores outdoor sound. Turning back or failing to load the next road releases the scene that was set aside.
+- Losing a horse or scooter releases the rider. Getting caught outside a mission no longer prevents later saves. A new game starts with the original doors, lessons, disguise and cruise controls.
+- The game and exporter follow the files named in the story manifest, including lists of mechanics. The story checker reports malformed fight and stealth lists without crashing.
+
+Everything went into Atum World with regression tests on invented trips.
+
 ## Whoever gets up does so from where they lie · 2 January 2027
 
 Found and mended by *Novino*'s review. Somebody who had been knocked down stood bolt upright beside that place for one picture, up to 1.7 m away, lay there again and then got up.

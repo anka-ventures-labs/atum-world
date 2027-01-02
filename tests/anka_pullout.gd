@@ -319,5 +319,11 @@ func _test_story_stop_at_and_pulled_over() -> void:
 
 	# Save & load preserves pulled_over state.
 	check(game.save_slot("1"), "Story drive: save succeeds while pulled over")
+	game.start_new()
+	check(not game.line.holds(["pulled_over"]), "New Game starts without a stop from the last trip")
+	check(game.load_slot("1") and game.line.holds(["pulled_over"]), "Loading the stop restores it")
+	dm.nudge_cruise(1)
+	game.start_new()
+	check(dm.board("ferry_car") and not game.line.holds(["cruising"]), "New Game never accelerates on boarding")
 	game.free()
 	await process_frame

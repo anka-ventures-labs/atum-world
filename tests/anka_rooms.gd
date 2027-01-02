@@ -119,17 +119,23 @@ func _walk_to(walker: Walker, target: Vector3, max_steps := 450, dt := 0.04) -> 
 func _test_mountain_inn() -> void:
 	var inn := Rooms.new()
 	root.add_child(inn)
-	check(inn.open(_inn_spec(), {"reach": 40.0}), "mountain inn opens with reach")
+	var spec := _inn_spec()
+	spec.doors[1].block = true
+	spec.doors[1].auto_radius = 0.35
+	check(inn.open(spec, {"reach": 40.0}), "mountain inn opens with reach")
 	check(not inn.drawn(), "visuals wait until eye comes within reach")
 	check(inn.anchors.has("porch") and inn.anchors.has("upper_room"), "named anchors available before draw")
 
 	var ground := Ground.new()
+	var terrain := {"min_x": -40.0, "max_x": 40.0, "min_z": -40.0, "max_z": 40.0, "y": 2.0}
+	ground.floors.append(terrain)
 	inn.attach_to(ground)
 	var porch := inn.anchor("porch")
 	var lobby := inn.anchor("lobby")
 	var stair_foot := inn.anchor("stair_foot")
 	var stair_top := inn.anchor("stair_top")
 	var upper_room := inn.anchor("upper_room")
+	check(is_equal_approx(ground.floor_height_at(upper_room), upper_room.y), "loading upstairs stays above the outdoor floor")
 
 	# Proximity streaming in & out.
 	inn.step(0.05, porch + Vector3(0.0, 1.6, 0.0), porch, 1.0)
@@ -186,6 +192,9 @@ func _test_mountain_inn() -> void:
 	var auto_pos := inn.anchor("inner_auto")
 	inn.step(0.05, auto_pos, auto_pos, 1.0)
 	check(inn.door_open("inner_auto"), "auto door opens when walker approaches")
+	var edge := inn.to_world_point(Vector3(-1.45, 0.0, 6.0))
+	inn.step(0.05, edge, edge, 1.0)
+	check(inn.door_open("inner_auto"), "automatic door stays open while the walker overlaps the jamb")
 	inn.step(0.05, lobby, lobby, 1.0)
 	check(not inn.door_open("inner_auto"), "auto door shuts when walker leaves")
 
@@ -203,9 +212,9 @@ func _test_mountain_inn() -> void:
 		"upper storey wall blocks walker on upper storey")
 	check(upper_room.is_finite() and ground_under_divider.is_finite(), "world points finite")
 
-	# Detach leaves ground completely empty.
+	# Detach leaves the original outdoor ground.
 	inn.detach_from(ground)
-	check(ground.floors.is_empty() and ground.blocks.is_empty(), "detach_from removes all building floors and blocks")
+	check(ground.floors == [terrain] and ground.blocks.is_empty(), "detach_from removes all building floors and blocks")
 	inn.close()
 	inn.free()
 
@@ -232,6 +241,23 @@ func _test_ferry_quay_and_story() -> void:
 	# StoryGame integration: building declared in place.json, walker walks in, door refuses during scene, save/restore preserves doors.
 	var tmp := OS.get_user_data_dir().path_join("test_rooms_story_%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(tmp.path_join("words"))
+	var model := FileAccess.open(tmp.path_join("pier.gltf"), FileAccess.WRITE)
+	model.store_string(JSON.stringify({"asset": {"version": "2.0"}, "nodes": [{"name": "Pier"}], "scenes": [{"nodes": [0]}], "scene": 0}))
+	model.close()
+	var interior := FileAccess.open(tmp.path_join("pier.json"), FileAccess.WRITE)
+	interior.store_string(JSON.stringify({"schema": "anka.interior/1", "model": "pier.gltf", "blocks": {},
+		"floors": [{"id": "pier", "min": [-2, -2], "max": [2, 2], "y": 3, "sound": "wood"}]}))
+	interior.close()
+	var pier := Rooms.new()
+	root.add_child(pier)
+	check(pier.open({"id": "pier", "reach": 10, "parts": [{"furnished": tmp.path_join("pier.json"), "merge_ground": true}]}), "pier opens")
+	pier.attach_to(g)
+	for i in 3:
+		pier.near(Vector3.ZERO)
+		pier.near(Vector3(30, 0, 0))
+	check(pier.floors.size() == 1 and g.floors.size() == 1, "streaming furnished visuals never accumulates floors")
+	pier.close()
+	pier.free()
 	var quay_inline := _quay_spec()
 	quay_inline["at"] = [0.0, 0.0, 4.0]
 	quay_inline["yaw"] = 0.0
@@ -318,6 +344,16 @@ func _test_ferry_quay_and_story() -> void:
 	game.restore(snap)
 	check(b.door_open("gangway"), "restore brings open door state back")
 	check(_walk_to(game.walker, game.place_point("ferry_quay/hall"), 220), "StoryGame walker walks inside through open gangway door")
+	b.set_door_open("ticket_office", true, game.ground, true)
+	game.start_new()
+	check(not b.door_open("ticket_office"), "New Game restores the locked office door")
+	var key: String = b.doors.gangway.block_key
+	b.set_door_open("gangway", false, game.ground, true)
+	check(game.ground.blocks.has(key), "closed door is solid before freeing its building")
+	b.free()
+	game.step_world(0.05)
+	check(not game.ground.blocks.has(key), "freeing a building removes its solid doors")
+	check(not game.acoustics.has_rooms(), "freeing a building removes its sound boundaries")
 
 	game.queue_free()
 	await process_frame

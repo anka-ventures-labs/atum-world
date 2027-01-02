@@ -142,6 +142,13 @@ func _test_mountain_valley_to_town_async() -> void:
 		"Mountain: new scene live and old scene released AFTER commit (zero black frame)")
 	check(st.released.back()[0] == "valley_handle" and st.released.back()[1] == "retired",
 		"Mountain: old scene retired cleanly")
+	# A failed poll need only tell us why. The handle is owned from the first stage call.
+	cor.poll_stage = func(_cur): return {"ok": false, "reason": "unavailable"}
+	var back := Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, 12.0, -12.0))
+	cor.step(back, 10.0, false, 3000)
+	var failed := cor.step(back, 10.0, false, 3100)
+	check(failed.state == "failed" and st.released.back() == ["valley_road_handle", "failed"],
+		"Mountain: failed poll releases the staged handle")
 
 
 # Setting 2: Right-hand ferry quay <-> coastal road — failed target cooldown, lane-snapped handoff_pose, return trip.

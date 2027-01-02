@@ -97,6 +97,7 @@ var loc: Loc
 var keys: Keys
 var settings: Settings
 var keep: Keep
+var _settings_keep: Keep
 var spots: Spots
 var marks: Marks
 var hint: Legend
@@ -132,6 +133,7 @@ var _active_mechanic = null   # single mechanic currently owning player movement
 var _last_safe_pos := Vector3.INF
 var buildings := {}           # id -> interior/rooms.gd node (loaded only when place.json declares "buildings")
 var _building_order := []
+var _initial_buildings := {}
 var _place_sounds := []       # audio/place_sound.gd nodes for building "heard" tables (only when declared)
 
 
@@ -160,6 +162,7 @@ func _exit_tree() -> void:
 	_mechanics.clear()
 	_mechanic_order.clear()
 	if mounted != null: mounted.teardown()
+	if acoustics: acoustics.dispose()
 	if host: host.dispose()
 	cast_host.dispose()
 	if line: line.pending.clear()
@@ -243,6 +246,7 @@ func build_place() -> void:
 			clock = mounted.clock
 			ground = mounted.ground()
 			sync_light(true)
+			_setup_buildings()
 			return
 		mounted.queue_free()
 		mounted = null
@@ -316,6 +320,7 @@ func _setup_buildings() -> void:
 		var bid := str(b.venue_id)
 		buildings[bid] = b
 		_building_order.append(bid)
+		_initial_buildings[bid] = b.snapshot()
 		for aname in b.anchors:
 			var pt: Vector3 = b.anchors[aname]
 			var yaw: float = b.anchor_yaw(str(aname))
@@ -330,6 +335,7 @@ func _toggle_building_door(bid: String, did: String) -> void:
 	if not buildings.has(bid):
 		return
 	var b = buildings[bid]
+	if not is_instance_valid(b): return
 	b.scene_running = cinema.playing()
 	if not b.doors.has(did):
 		return
@@ -544,6 +550,7 @@ func build_audio() -> void:
 			var b = buildings[bid]
 			if is_instance_valid(b) and not b.rooms.is_empty():
 				acoustics.add_building(b)
+				b.tree_exiting.connect(acoustics.remove_rooms.bind(bid))
 	if voices.bank != null:
 		var ps_script: GDScript = null
 		for bid in _building_order:
@@ -568,8 +575,12 @@ func _collect_mechanic_table() -> Dictionary:
 		_merge_mechanics_spec(out, src)
 	var files: Variant = manifest.get("files", {})
 	if files is Dictionary and files.has("mechanics"):
-		var doc := read_json(_data_path(str(files.mechanics)))
-		_merge_mechanics_spec(out, doc.get("mechanics", doc))
+		var paths: Array = files.mechanics if files.mechanics is Array else [files.mechanics]
+		for name in paths:
+			var path := _data_path(str(name))
+			if not FileAccess.file_exists(path): continue
+			var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			_merge_mechanics_spec(out, doc.get("mechanics", doc) if doc is Dictionary else doc)
 	return out
 
 
@@ -759,6 +770,7 @@ func _setup_ui() -> void:
 	register_save_steps()
 	save_host.setup(saves, save_version, upgrade_save)
 	keep = save_host.keep
+	_settings_keep = Keep.new(saves, save_host.version)
 	var all_extra_keys: Array = []
 	var shared_states := {}
 	var mech_words := {}
@@ -780,6 +792,7 @@ func _setup_ui() -> void:
 		"manifest": manifest,
 		"data_root": _data_root,
 		"keep": keep,
+		"settings_keep": _settings_keep,
 		"line": line,
 		"extra_keys": all_extra_keys,
 		"shared_key_states": shared_states,
@@ -928,7 +941,10 @@ func start_new() -> void:
 	_clear_overlays()
 	clock.day = 0
 	clock.hour = float(place.get("hour", 12.0))
+	_restore_buildings({})
 	reset_player(_start_position(), _start_yaw())
+	for mname in _mechanic_order:
+		_mechanics[mname].restore({})
 	moved = false
 	finished = false
 	_met.clear()
@@ -1113,7 +1129,7 @@ func _on_menu_picked(page: String, id: String) -> void:
 
 
 func _on_setting_changed(_id: String, _value: Variant) -> void:
-	keep.write("settings", settings.snapshot())
+	_settings_keep.write("settings", settings.snapshot())
 	_apply_camera_settings()
 	ui.clear_subtitle()
 
@@ -1230,11 +1246,11 @@ func step_world(dt: float) -> void:
 func sync_light(sky: bool) -> void:
 	if mounted != null:
 		mounted.light(sky)
-		return
-	if not rig.is_inside_tree() or clock == null: return
-	rig.sun_direction = clock.sun()
-	rig.update_light()
-	if sky: rig.update_sky()
+	else:
+		if not rig.is_inside_tree() or clock == null: return
+		rig.sun_direction = clock.sun()
+		rig.update_light()
+		if sky: rig.update_sky()
 	for bid in _building_order:
 		var b = buildings[bid]
 		if is_instance_valid(b):
@@ -1436,6 +1452,14 @@ func snapshot() -> Dictionary:
 	return snap
 
 
+func _restore_buildings(saved: Variant) -> void:
+	for bid in _building_order:
+		var b = buildings[bid]
+		if not is_instance_valid(b): continue
+		var state: Variant = saved.get(bid) if saved is Dictionary else null
+		b.restore(state if state is Dictionary else _initial_buildings[bid], ground)
+
+
 func restore(data: Dictionary) -> void:
 	if data.is_empty(): return
 	_clear_overlays()
@@ -1445,6 +1469,7 @@ func restore(data: Dictionary) -> void:
 	var clean := Saves.sanitize(data, hpd, default_hour, def_player)
 	clock.day = int(clean.clock.day)
 	clock.hour = float(clean.clock.hour)
+	_restore_buildings(data.get("buildings"))
 	restore_player(clean.player)
 	moved = bool(clean.moved)
 	finished = bool(clean.finished)
@@ -1464,11 +1489,6 @@ func restore(data: Dictionary) -> void:
 	for mname in _mechanic_order:
 		var md: Variant = mech_data.get(mname, {})
 		_mechanics[mname].restore(md if md is Dictionary else {})
-	var bdata: Variant = data.get("buildings", {})
-	if bdata is Dictionary:
-		for bid in _building_order:
-			if bdata.has(bid) and bdata[bid] is Dictionary and is_instance_valid(buildings[bid]):
-				buildings[bid].restore(bdata[bid], ground)
 	restore_extra(clean.extra)
 	started = true
 	sync_light(true)

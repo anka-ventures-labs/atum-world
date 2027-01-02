@@ -39,6 +39,10 @@ def build_fixture(proj: Path) -> None:
     (proj / "addons").mkdir(exist_ok=True)
     os.symlink(ROOT / "addons" / "anka_world", proj / "addons" / "anka_world")
     shutil.copy(ROOT / "tests" / "anka_mounted_place.gd", proj / "anka_mounted_place.gd")
+    shutil.copytree(ROOT / "starter/story/game/data", proj / "data")
+    write_json(proj / "data/place.json", {"place": "hill_cedar", "buildings": [
+        {"id": "office", "anchors": {"desk": [1, 0, 2]}}
+    ]})
 
     # Place A: harbor_slate (invented high-latitude basalt quay; unlike Ocean Park & California).
     a = proj / "places" / "harbor_slate"
@@ -209,6 +213,17 @@ def carried(tmp: Path) -> None:
     write_json(row, {**json.loads(row.read_text()), "place": "harbor_slate"})
     placed = engine.trace_modules(game, game / "addons/anka_world")
     assert "place/mounted.gd" in placed["used_files"], "a game with a place does not carry place/mounted.gd"
+    manifest = row.with_name("manifest.json")
+    doc = json.loads(manifest.read_text())
+    doc["files"].update(place="quay.json", mechanics="actions.json")
+    write_json(manifest, doc)
+    row.unlink()
+    write_json(row.with_name("quay.json"), {"place": "harbor_slate", "buildings": [{"id": "pier"}],
+                                           "mechanics": {"climb": True, "drive": False}})
+    write_json(row.with_name("actions.json"), {"drive": True})
+    used = engine.trace_modules(game, game / "addons/anka_world")["used_files"]
+    missing = {"place/mounted.gd", "interior/rooms.gd", "story/mechanics/drive.gd", "story/mechanics/climb.gd"} - set(used)
+    assert not missing, f"export dropped scripts from manifest.files: {missing}"
     print("engine files that a story game carries:", plain["kept_addon_files"], "and with a mounted place", placed["kept_addon_files"])
 
 

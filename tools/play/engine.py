@@ -479,7 +479,7 @@ def _story_mechanics_in(project_root, skip):
     extras = set()
     allowed = {"climb", "drive", "horse", "fight", "stealth"}
 
-    def ingest(spec):
+    def ingest(found, spec):
         if isinstance(spec, list):
             for item in spec:
                 if isinstance(item, str) and item in allowed:
@@ -492,41 +492,67 @@ def _story_mechanics_in(project_root, skip):
                     elif v is True or isinstance(v, dict):
                         found.add(k)
 
-    for path in sorted(project_root.rglob("*.json")):
-        if not path.is_file():
-            continue
-        rel_parts = path.relative_to(project_root).parts
-        if any(p in skip for p in rel_parts):
-            continue
-        if path.name not in ("manifest.json", "place.json", "mechanics.json"):
-            continue
+    def read(path):
         try:
-            doc = json.loads(path.read_text(encoding="utf-8", errors="replace"))
-        except ValueError:
+            return json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ValueError):
+            return {}
+
+    def resolve(base, name):
+        return (project_root / name[6:] if name.startswith("res://") else base / name).resolve()
+
+    def place(enabled, doc):
+        if not isinstance(doc, dict):
+            return
+        ingest(enabled, doc.get("mechanics"))
+        if isinstance(doc.get("buildings"), list) and doc["buildings"]:
+            extras.add("interior/rooms.gd")
+        if isinstance(doc.get("place"), str) and doc["place"]:
+            extras.add("place/mounted.gd")
+
+    paths = {p for p in project_root.rglob("*.json")
+             if p.name in ("manifest.json", "place.json", "mechanics.json")
+             and not skip.intersection(p.relative_to(project_root).parts)}
+    referenced = set()
+    for path in paths:
+        if path.name != "manifest.json":
             continue
+        doc = read(path)
         if not isinstance(doc, dict):
             continue
-        if "mechanics" in doc:
-            ingest(doc["mechanics"])
-        if path.name == "place.json" and isinstance(doc.get("buildings"), list) and doc["buildings"]:
-            extras.add("interior/rooms.gd")
-        if path.name == "place.json" and isinstance(doc.get("place"), str) and doc["place"]:
-            extras.add("place/mounted.gd")
-        if path.name == "manifest.json":
-            files = doc.get("files")
-            if isinstance(files, dict) and isinstance(files.get("mechanics"), str):
-                root_rel = doc.get("root", ".")
-                base = path.parent if root_rel in ("", ".") else (path.parent / root_rel)
-                mfile = (base / files["mechanics"]).resolve()
-                if mfile.is_file():
-                    try:
-                        mdoc = json.loads(mfile.read_text(encoding="utf-8", errors="replace"))
-                        if isinstance(mdoc, dict):
-                            ingest(mdoc.get("mechanics", mdoc))
-                        elif isinstance(mdoc, list):
-                            ingest(mdoc)
-                    except ValueError:
-                        pass
+        # Match StoryGame's override order within each story, then keep the union.
+        enabled = set()
+        ingest(enabled, doc.get("mechanics"))
+        files = doc.get("files", {})
+        if isinstance(files, dict):
+            base = resolve(path.parent, str(doc.get("root", ".")))
+            name = files.get("place") or "place.json"
+            if isinstance(name, list):
+                name = name[0]
+            if isinstance(name, str):
+                source = resolve(base, name)
+                referenced.add(source)
+                place(enabled, read(source))
+            mechanics = files.get("mechanics", [])
+            for name in mechanics if isinstance(mechanics, list) else [mechanics]:
+                if not isinstance(name, str):
+                    continue
+                source = resolve(base, name)
+                referenced.add(source)
+                extra = read(source)
+                ingest(enabled, extra.get("mechanics", extra) if isinstance(extra, dict) else extra)
+        found.update(enabled)
+    for path in paths - referenced:
+        if path.name == "place.json":
+            enabled = set()
+            place(enabled, read(path))
+            found.update(enabled)
+        elif path.name == "mechanics.json":
+            doc = read(path)
+            if isinstance(doc, dict):
+                enabled = set()
+                ingest(enabled, doc.get("mechanics"))
+                found.update(enabled)
     return found, extras
 
 

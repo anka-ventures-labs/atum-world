@@ -576,6 +576,7 @@ func step(dt: float) -> void:
 	var any_seen := false
 	var any_alert := false
 	var any_chase := false
+	_caught_flag = false
 	for gid in _guard_order:
 		var rec: Dictionary = guards[gid]
 		var g: Guard = rec.guard

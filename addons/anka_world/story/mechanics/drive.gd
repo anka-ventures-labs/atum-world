@@ -728,7 +728,7 @@ func step(dt: float) -> void:
 	if safe_dt <= 0.0: return
 	if _active_id != "":
 		if not _vehicles.has(_active_id) or not is_instance_valid(_vehicles[_active_id].node):
-			_active_id = ""
+			game.release_player("gone", _last_pos, _last_yaw)
 			return
 		var v: Dictionary = _vehicles[_active_id]
 		var st := input_state()
@@ -926,6 +926,10 @@ func let_go(reason: String) -> void:
 	if reason == "reset":
 		for vid in _order:
 			var v: Dictionary = _vehicles[vid]
+			v.cruise = 0.0
+			v.cruise_hold = false
+			v.pulled_over = false
+			if v.is_ride and ride != null: ride.clear_cruise()
 			if is_instance_valid(v.node):
 				_place_vehicle(v, v.initial)
 				if v.car != null and v.kind == "scooter": v.car.stand = 1.0
