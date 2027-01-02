@@ -148,6 +148,8 @@ func chart() -> void:
 		var me: Vector2 = chart._middle()
 		check(absf(seen.x - me.x) < 0.01 and is_equal_approx(me.y - seen.y, 50.0 * chart.zoom), "facing %.2f, what lies ahead is drawn at %s, and the traveller at %s" % [at[0], seen, me])
 	check(chart.text == "Town   78 %\nMain Street", "the map says " + chart.text)
+	chart.show_place(Vector2(0, -100), 0.0, 1.0, "Town", "78 %", "Main Street", "9:41 AM")
+	check(chart.text == "Town   78 %\nMain Street   9:41 AM" and chart._meshes.size() == 1, "the map with a clock says " + chart.text)
 	var before := chart.zoom
 	press(chart, chart._button(0).get_center())
 	check(chart.zoom > before, "plus does not bring the ground nearer")
