@@ -198,6 +198,7 @@
       "action": "move",
       "at": ["first_rounds/talk_linh"],
       "text": "lesson.move",
+      "fingers": "lesson.move.fingers",
       "done": ["moved"],
       "priority": 10
     },
@@ -207,6 +208,7 @@
       "at": ["first_rounds/talk_linh", "first_rounds/check_spot"],
       "after": "walk_around",
       "text": "lesson.use",
+      "fingers": "lesson.use.fingers",
       "done": ["fact board.checked"],
       "priority": 5
     },
@@ -216,6 +218,7 @@
       "at": ["evening_duty"],
       "when": ["closed"],
       "text": "lesson.wait",
+      "fingers": "lesson.wait.fingers",
       "done": ["!closed"],
       "priority": 8
     }

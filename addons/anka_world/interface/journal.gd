@@ -6,25 +6,36 @@ extends "screen.gd"
 ##   journal.papers = func(): return Journal.found(line)          # or [what paper.gd holds, with a "note"]
 ##   journal.lessons = func(): return Journal.learnt(line)        # or [{"id", "title", "text", "action"}]
 ##   journal.map = {"ground": what chart.gd shows, "at": func(): return {"at": Vector2(x, z), "yaw": yaw}, "pins": [{"id", "at", "letter", "says", "note", "colour"}], "credit": "..."}
+##   journal.moves = func(): return Journal.taken(all_moves, known, {"title": "name", "text": "how", "group": "school"})      # lists of the game's own, whoever keeps them
+##   journal.asks = func(when): return story.holds(when)         # the conditions in `when`, for a game without a line
 ##   journal.open()                                               # or open("papers", "letter")
 ##   journal.closed.connect(func(): save.journal = journal.snapshot())
 ##
 ## People, papers, lessons and pins are an Array or a Callable that is asked on opening. Each has an id and may have `when`, conditions as in line.gd without which it is not there. A section
 ## that is not handed over or has nothing in it yet has no tab, and a book with nothing at all says so once.
+## Moves are what somebody can do with their hands: {"id", "title", "text", "note", "group", "actions": ids of keys.gd or caps in words, one after another, "shut": why not yet}. Rows of any section but the
+## missions may have a `group`, a line over the first of each. `new` of a row, true or false, says whether it is new where the game itself keeps what was looked at, and `seen` tells it what was.
 ## Of a stop it reads `name` and `note`, of a step `text` and `help`, and only what has begun. What is new since it was last seen has a mark, which goes once one has looked and gone on.
 
 const LongList := preload("long_list.gd")
 const Chart := preload("chart.gd")
 const Paper := preload("paper.gd")
 const StoryCard := preload("story_card.gd")
-const SECTIONS := ["missions", "people", "papers", "map", "lessons"]
-const ICONS := {"missions": "arrive", "people": "person", "papers": "text", "map": "map", "lessons": "book"}
+const Leaf := preload("leaf.gd")
+const SECTIONS := ["missions", "people", "papers", "map", "moves", "lessons"]
+const ICONS := {"missions": "arrive", "people": "person", "papers": "text", "map": "map", "moves": "fist", "lessons": "book"}
+
+## Somebody has looked at this for the first time, or since it has changed. A paper counts once it is read.
+signal seen(section: String, id: String)
 
 ## Missions, and the conditions in `when`. Without one there is no such section.
 var line: set = _with_line
 var people = []
 var papers = []
 var lessons = []
+var moves = []
+## Whether conditions in `when` hold: func(when: Array) -> bool. Without it the line is asked.
+var asks := Callable()
 ## {} for none. Besides what stands above: `zoom` in points for a metre, `day` false for a dark one.
 var map := {}
 ## For the words of all sections, such as the name of the player.
@@ -82,6 +93,7 @@ var _pulled := {}
 func _init() -> void:
 	super()
 	Look.icons.get_or_add("person", "M8 7.5a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M4 21q0-7 8-7t8 7")
+	Look.icons.get_or_add("fist", "M6 11V8a2 2 0 0 1 4 0V6.5a2 2 0 0 1 4 0V8a2 2 0 0 1 4 0v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6v-2a2 2 0 0 1 2-2h4v3H9 M10 8v3 M14 8v3")
 	Look.icons.get_or_add("target", "M6 12a6 6 0 1 0 12 0 6 6 0 1 0-12 0 M12 2v4 M12 18v4 M2 12h4 M18 12h4")
 
 
@@ -168,6 +180,23 @@ static func found(from) -> Array:
 static func learnt(from) -> Array: return from.lessons.filter(func(one): return from.knows_lesson(one.id))
 
 
+## Rows out of two lists of a game's own: `all` of them, each with an "id", and `have`, which of them the player has, as a Dictionary or an Array of ids. They come in the order in which they were got,
+## with every field that they had. `named` gives fields the names that are wanted here: {"title": "name"}, or {"pages": func(row): return pages_of(row)}.
+## `others`: also those that one does not have, after the rest, with this as their `shut`.
+static func taken(all: Array, have, named := {}, others = null) -> Array:
+	var by := {}
+	for row in all: by[str(row.id)] = row
+	var ids: Array = have.keys().filter(func(id): return have[id]) if have is Dictionary else have
+	var out := []
+	var dress := func(row: Dictionary) -> Dictionary:
+		var made := row.duplicate()
+		for to in named: made[to] = named[to].call(row) if named[to] is Callable else row.get(named[to])
+		return made
+	for id in ids: if by.has(str(id)): out.append(dress.call(by[str(id)]))
+	if others != null: for row in all: if not ids.any(func(id): return str(id) == str(row.id)): out.append(dress.call(row).merged({"shut": others}))
+	return out
+
+
 # --- what there is
 
 static func _beats(from, kind: String, of := "") -> Array:
@@ -206,7 +235,9 @@ func _ended(stop: Dictionary) -> void:
 
 func _holds(what) -> bool:
 	var when = what.get("when", []) if what is Dictionary else []
-	return not when or line != null and line.holds(when if when is Array else [when])
+	if not when: return true
+	var asked: Array = when if when is Array else [when]
+	return asks.call(asked) if asks.is_valid() else line != null and line.holds(asked)
 
 
 static func _asked(what) -> Variant: return what.call() if what is Callable else what
@@ -215,18 +246,31 @@ static func _asked(what) -> Variant: return what.call() if what is Callable else
 func _read_all() -> void:
 	_all = {}
 	if line: _all.missions = _missions()
-	for pair in [["people", people], ["papers", papers], ["lessons", lessons], ["map", map.get("pins", [])]]:
+	for pair in [["people", people], ["papers", papers], ["moves", moves], ["lessons", lessons], ["map", map.get("pins", [])]]:
 		var rows := []
 		var given = _asked(pair[1])
 		for raw in given if given is Array else []:
 			if not raw is Dictionary or not raw.has("id") or not _holds(raw): continue
 			rows.append({"id": str(raw.id), "raw": raw, "stamp": _stamp(raw)})
-		_all[pair[0]] = rows
+		_all[pair[0]] = rows if pair[0] == "map" else _grouped(rows)
+
+
+# A line over the first of each group, and those of one group together, in the order in which the groups come.
+static func _grouped(rows: Array) -> Array:
+	if not rows.any(func(one): return one.raw.get("group")): return rows
+	var groups := {}
+	for one in rows: groups.get_or_add(one.raw.get("group", ""), []).append(one)
+	var out := []
+	for group in groups:
+		if group: out.append({"head": group})
+		out.append_array(groups[group])
+	return out
 
 
 # What can change about something, as one number. Pictures and how somebody stands to the player are no news.
 func _stamp(raw: Dictionary) -> int:
 	var parts := [raw.get("text"), raw.get("note")]
+	if raw.has("shut"): parts.append(raw.shut)
 	for fact in raw.get("knows", []): if _holds(fact): parts.append(fact.get("text", fact) if fact is Dictionary else fact)
 	return str(parts.map(func(part): return "" if part is Callable else part)).hash()
 
@@ -290,7 +334,11 @@ func _entry() -> Dictionary:
 	return _all[_section][i] if i >= 0 else {}
 
 
-func _is_new(one: Dictionary, section: String) -> bool: return one.has("id") and _seen.get(section, {}).get(one.id) != one.stamp
+func _is_new(one: Dictionary, section: String) -> bool:
+	if not one.has("id"): return false
+	# What the game keeps itself is right, until somebody has looked at it here.
+	if one.raw.has("new") and not _seen.get(section, {}).has(one.id): return one.raw.new
+	return _seen.get(section, {}).get(one.id) != one.stamp
 
 
 func _shows_new(one: Dictionary, section: String) -> bool: return one.has("id") and (_still_new.has(section + "/" + one.id) or _is_new(one, section))
@@ -304,8 +352,10 @@ func _marked(section: String) -> int: return _all.get(section, []).filter(_shows
 
 
 func _see(section: String, one: Dictionary) -> void:
-	if _is_new(one, section): _still_new[section + "/" + one.id] = true
+	var fresh := _is_new(one, section)
+	if fresh: _still_new[section + "/" + one.id] = true
 	_seen.get_or_add(section, {})[one.id] = one.stamp
+	if fresh: seen.emit(section, one.id)
 
 
 # What to do now. Elsewhere what is new, and otherwise what one looked at last.
@@ -368,7 +418,7 @@ func _press(one: Dictionary) -> void:
 
 func _read(one: Dictionary) -> void:
 	_see("papers", one)
-	lay_over(paper, func() -> void: paper.hold({"vars": vars}.merged(one.raw, true)))
+	lay_over(paper, func() -> void: paper.hold({"vars": vars, "at_once": true}.merged(one.raw, true)))
 
 
 func _into_pane() -> void:
@@ -722,10 +772,12 @@ func _row(i: int) -> Control:
 	var under := _say(raw, raw.get("note", ""))
 	if _section == "missions": under = say("ui.journal.lost") if one.state == "lost" else ""
 	elif _section == "lessons": under = ""
+	elif _section == "moves": under = _say(raw, raw.get("shut", ""))
 	var made := entry("row." + one.id, _name_of(one), under, false, _press.bind(one), "Row")
 	var across: Control = made.get_child(0).get_child(0)
 	if _section == "people": _lead(across, _face_of(raw, u(44) * minf(Look.text_scale, 1.25)))
 	elif _section == "map": _lead(across, _letter_of(raw))
+	elif raw.get("shut"): _lead(across, Look.sign_of("lock", u(18) * Look.text_scale, Look.legible(Look.quiet, Look.sheet(), 3.0)))
 	elif _section == "missions" and one.state in ["done", "lost"]: _lead(across, _tick_of(one.state == "lost"))
 	elif _section == "missions" and one.state == "now": _lead(across, Look.sign_of("next", u(18) * Look.text_scale, Look.legible(Look.accent, Look.sheet(), 3.0)))
 	_dress(made, one)
@@ -859,7 +911,9 @@ func _fill_pane() -> void:
 			"people": _person(rows, one)
 			"papers": _sheet_of(rows, one)
 			"lessons": _lesson(rows, one)
-		_see(_section, one)
+			"moves": _move(rows, one)
+		# A paper that the game counts as read only once it was held up is not read by going past it.
+		if _section != "papers" or not one.raw.has("new"): _see(_section, one)
 		if _has("map") and _index("map", one.id) >= 0: _foot.add_child(press("on_map", "ui.journal.on_map", show_section.bind("map", one.id), "", "map"))
 	# In line with the words above it.
 	var edge := MarginContainer.new()
@@ -933,6 +987,9 @@ func _mission(rows: Control, one: Dictionary) -> void:
 	if cards: _foot.add_child(press("card", "ui.journal.card", func() -> void:
 		var shown := {"vars": vars}.merged(cards.back().data, true)
 		if card_prepare.is_valid(): shown = card_prepare.call(shown)
+		# Here one comes to read it, and only this one.
+		shown = shown.duplicate()
+		for key_ in ["passes", "least", "then", "lands"]: shown.erase(key_)
 		lay_over(_card, func() -> void: _card.show_card(shown)), "", "book"))
 
 
@@ -986,8 +1043,7 @@ func _sheet_of(rows: Control, one: Dictionary) -> void:
 		box.shadow_size = 0
 		for side in 4: box.set_content_margin(side, u(18))
 		leaf.add_theme_stylebox_override("panel", box)
-		var begins := ""
-		for key in ["heading", "text"]: if page.get(key): begins += ("\n\n" if begins else "") + _say(raw, page[key])
+		var begins := Leaf.words_of(page, func(what) -> String: return _say(raw, what))
 		var words := begins.split(" ")
 		if words.size() > 34: begins = " ".join(words.slice(0, 32)).rstrip(",.;: \n") + " …"
 		var label := Look.label(begins)
@@ -1006,10 +1062,37 @@ func _lesson(rows: Control, one: Dictionary) -> void:
 		var mark := cap(key)
 		mark.size_flags_horizontal = SIZE_SHRINK_BEGIN
 		rows.add_child(mark)
-	var text_ := Look.label(_say(raw, raw.get("text", "")))
+	var text_ := Look.label(_say(raw, raw.get("fingers", raw.get("text", "")) if fingers() else raw.get("text", "")))
 	text_.add_theme_font_size_override("font_size", Look.points(20, unit()))
 	text_.add_theme_constant_override("line_spacing", roundi(u(6)))
 	rows.add_child(text_)
+
+
+# What to do with the hands, as a row of caps.
+func _move(rows: Control, one: Dictionary) -> void:
+	var raw: Dictionary = one.raw
+	if raw.get("group"): _kicker(rows, _say(raw, raw.group), Look.quiet)
+	_large(rows, _name_of(one))
+	if raw.get("shut"):
+		var why := chip(_say(raw, raw.shut), "lock", null, _inner * (1.0 if _narrow else 0.55) - u(40))
+		why.size_flags_horizontal = SIZE_SHRINK_BEGIN
+		rows.add_child(why)
+	var caps := HFlowContainer.new()
+	caps.mouse_filter = MOUSE_FILTER_IGNORE
+	for gap in ["h_separation", "v_separation"]: caps.add_theme_constant_override(gap, roundi(u(6)))
+	for action in raw.get("actions", []):
+		var key: String = keys.cap(str(action))
+		if caps.get_child_count(): caps.add_child(Look.sign_of("next", u(14) * Look.text_scale, Look.legible(Look.quiet, Look.sheet(), 3.0)))
+		caps.add_child(cap(key if key else say(action)))
+	if caps.get_child_count(): rows.add_child(caps)
+	else: caps.free()
+	if raw.get("picture") != null: rows.add_child(Look.picture(raw.picture, Vector2(minf(_inner * (1.0 if _narrow else 0.55) - u(40), u(320)), u(120 if low() else 180)), true))
+	if raw.get("text"):
+		var text_ := Look.label(_say(raw, raw.text))
+		text_.add_theme_font_size_override("font_size", Look.points(20, unit()))
+		text_.add_theme_constant_override("line_spacing", roundi(u(6)))
+		rows.add_child(text_)
+	if raw.get("note"): rows.add_child(Look.label(_say(raw, raw.note), "Quiet"))
 
 
 # --- the map
