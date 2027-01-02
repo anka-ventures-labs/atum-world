@@ -1,5 +1,14 @@
 # Change log
 
+## Whoever gets up does so from where they lie · 2 January 2027
+
+Found and mended by *Novino*'s review. Somebody who had been knocked down stood bolt upright beside that place for one picture, up to 1.7 m away, lay there again and then got up.
+
+- `reacting/body.gd`: `rise()` forgets the pose of the picture before. The ragdoll took the whole body to it.
+- `tests/anka_reacting.gd` lets 16 people fall and steps them before their ragdoll, as a game does. On the old code all 16 leap, up to 1.69 m. The older cases step them in an order in which it cannot be seen.
+
+Everything went into Atum World. *Novino* deletes its `game/place/body.gd` with the next pin.
+
 ## Six faults that Mirasa found · 2 January 2027
 
 *Mirasa* moved to the fourth round and looked at it in Chrome and on a Mac. It brought a repair for each fault, and a test that fails without it.

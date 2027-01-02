@@ -5,6 +5,12 @@ const Body := preload("res://addons/anka_world/reacting/body.gd")
 const Flinch := preload("res://addons/anka_world/reacting/flinch.gd")
 const FROM := "res://assets/walkers/rocketbox/"
 const STEP := 1.0 / 60.0
+
+## Calls `go` from its own step, as a game does: what moves a body and what it follows then meet within one tick.
+class Steered extends Node:
+	var body: Body
+	func _physics_process(dt: float) -> void: body.go(Vector3.ZERO, dt)
+
 # Joints of the invented one, metres: [parent, place]
 const TALL := {"Hips": ["", Vector3(0, 1.08, 0)], "Spine": ["Hips", Vector3(0, 1.2, 0)], "Chest": ["Spine", Vector3(0, 1.36, 0)], "UpperChest": ["Chest", Vector3(0, 1.52, 0)],
 	"Neck": ["UpperChest", Vector3(0, 1.72, 0)], "Head": ["Neck", Vector3(0, 1.82, 0)],
@@ -785,6 +791,36 @@ func cramped() -> void:
 				was[name] = now
 		check(leap < 0.2, "told to rise before `go`: leaps %.2f m" % leap)
 		gone(body)
+	# Whoever rises does so from where they lie. What the ragdoll still followed was the pose of the picture before, on two feet, and it took the
+	# whole body there for a tick.
+	var leaps := 0
+	var farthest := 0.0
+	for turn in 16:
+		body = person("shared" if turn % 2 else "tall", far, turn * 0.9)
+		bodies.erase(body)
+		var steered := Steered.new()
+		steered.body = body
+		steered.process_physics_priority = -1 # before the ragdoll, as the parent of everybody is
+		body.who.add_child(steered)
+		body.lie_for = 0.3
+		await wait(0.3)
+		shove(body, Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 16.0), 180.0 + 30.0 * (turn % 4))
+		var hips := limb(body, "Hips")
+		var most := 0.0
+		var rose := 0
+		for k in 600:
+			await physics_frame
+			if body.state == Body.RISES:
+				rose += 1
+				most = maxf(most, limb(body, "Hips").distance_to(hips))
+			hips = limb(body, "Hips")
+			if rose > 20: break
+		check(rose > 20, "fall %d: rises by itself" % turn)
+		farthest = maxf(farthest, most)
+		if most > 0.15: leaps += 1
+		gone(body)
+	check(leaps == 0, "%d of 16 stood upright for a tick beside where they lay, up to %.2f m away" % [leaps, farthest])
+	print("rising: %.2f m at most in a tick" % farthest)
 	# On no layer before, on none after, and a layer given meanwhile stays.
 	for case in [[0, -1, 0], [1, 8, 8]]:
 		body = person("shared", far)
