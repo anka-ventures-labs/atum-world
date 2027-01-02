@@ -16,6 +16,7 @@ same commit again does nothing when nothing changed. Any failure or interruption
 mounted place and places.lock.json whole.
 """
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -42,6 +43,205 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 FORBIDDEN_SUFFIXES = (".import", ".uid", ".pyc")
 FORBIDDEN_NAMES = (".DS_Store", "Icon\r")
 FORBIDDEN_PARTS = (".git", "__pycache__")
+PICTURE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+PICTURE_DEFAULTS = {"mode": "vram", "mipmaps": True, "high_quality": False, "normal_map": "auto"}
+PICTURE_MODES = {"lossless": 0, "vram": 2}
+PICTURE_NORMALS = {"auto": 0, "enabled": 1, "disabled": 2}
+PICTURE_KEYS = frozenset(PICTURE_DEFAULTS)
+_PICTURE_IMPORT = (
+    "[remap]\n\n"
+    'importer="texture"\n'
+    'type="CompressedTexture2D"\n\n'
+    "[params]\n\n"
+    "compress/mode={mode}\n"
+    "compress/high_quality={high_quality}\n"
+    "compress/normal_map={normal_map}\n"
+    "mipmaps/generate={mipmaps}\n"
+)
+
+
+def _check_picture_settings(obj, label):
+    if not isinstance(obj, dict):
+        raise PlaceError(f"{MANIFEST}: {label} must be a JSON object")
+    out = {}
+    for key, val in obj.items():
+        if key not in PICTURE_KEYS:
+            raise PlaceError(f"{MANIFEST}: unknown key {key!r} in {label}")
+        if key == "mode":
+            if val not in PICTURE_MODES:
+                raise PlaceError(f"{MANIFEST}: invalid 'mode' {val!r} in {label} (expected 'vram' or 'lossless')")
+        elif key == "normal_map":
+            if val not in PICTURE_NORMALS:
+                raise PlaceError(f"{MANIFEST}: invalid 'normal_map' {val!r} in {label} (expected 'auto', 'enabled' or 'disabled')")
+        elif not isinstance(val, bool):
+            raise PlaceError(f"{MANIFEST}: {key!r} in {label} must be a boolean")
+        out[key] = val
+    return out
+
+
+def _check_picture_match(pattern):
+    if not isinstance(pattern, str) or not pattern or "\\" in pattern or pattern.startswith("/") or pattern.endswith("/"):
+        raise PlaceError(f"{MANIFEST}: invalid 'match' glob {pattern!r}")
+    parts = pattern.split("/")
+    if any(p in ("", ".", "..") or p in FORBIDDEN_PARTS for p in parts):
+        raise PlaceError(f"{MANIFEST}: unsafe 'match' glob {pattern!r}")
+    return pattern
+
+
+def _check_pictures(raw):
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise PlaceError(f"{MANIFEST}: 'pictures' must be a JSON object")
+    unknown = set(raw) - {"default", "rules"}
+    if unknown:
+        raise PlaceError(f"{MANIFEST}: unknown key(s) in 'pictures': {', '.join(sorted(unknown))}")
+    default = _check_picture_settings(raw["default"], "pictures.default") if "default" in raw else {}
+    rules = []
+    if "rules" in raw:
+        if not isinstance(raw["rules"], list):
+            raise PlaceError(f"{MANIFEST}: 'pictures.rules' must be a list")
+        for idx, rule in enumerate(raw["rules"]):
+            if not isinstance(rule, dict):
+                raise PlaceError(f"{MANIFEST}: pictures.rules[{idx}] must be a JSON object")
+            match = _check_picture_match(rule.get("match"))
+            why = rule.get("why")
+            if not isinstance(why, str) or not why.strip():
+                raise PlaceError(f"{MANIFEST}: pictures.rules[{idx}] must explain 'why'")
+            setting_raw = {k: v for k, v in rule.items() if k not in ("match", "why")}
+            if not setting_raw:
+                raise PlaceError(f"{MANIFEST}: pictures.rules[{idx}] sets no picture import option")
+            settings = _check_picture_settings(setting_raw, f"pictures.rules[{idx}]")
+            rules.append({"match": match, "why": why.strip(), **settings})
+    return {"default": default, "rules": rules}
+
+
+def _match_segments(path_parts, pat_parts, pi=0, qi=0):
+    while qi < len(pat_parts):
+        pat = pat_parts[qi]
+        if pat == "**":
+            if qi + 1 == len(pat_parts):
+                return True
+            for skip in range(pi, len(path_parts) + 1):
+                if _match_segments(path_parts, pat_parts, skip, qi + 1):
+                    return True
+            return False
+        if pi >= len(path_parts) or not fnmatch.fnmatchcase(path_parts[pi], pat):
+            return False
+        pi += 1
+        qi += 1
+    return pi == len(path_parts)
+
+
+def picture_match(rel, pattern):
+    """Match a clean POSIX relative path against a glob pattern supporting *, ? and **."""
+    return _match_segments(rel.split("/"), pattern.split("/"))
+
+
+def picture_settings(rel, pictures=None):
+    """Resolve effective import settings for a relative texture path inside a place."""
+    out = dict(PICTURE_DEFAULTS)
+    if not pictures:
+        return out
+    if isinstance(pictures.get("default"), dict):
+        for k, v in pictures["default"].items():
+            if k in PICTURE_KEYS:
+                out[k] = v
+    for rule in pictures.get("rules") or []:
+        if picture_match(rel, rule["match"]):
+            for k in PICTURE_KEYS:
+                if k in rule:
+                    out[k] = rule[k]
+    return out
+
+
+def picture_import_params(settings):
+    """Map resolved picture settings to Godot texture .import [params] strings."""
+    return {
+        "compress/mode": str(PICTURE_MODES[settings["mode"]]),
+        "compress/high_quality": "true" if settings["high_quality"] else "false",
+        "compress/normal_map": str(PICTURE_NORMALS[settings["normal_map"]]),
+        "mipmaps/generate": "true" if settings["mipmaps"] else "false",
+    }
+
+
+def read_import_params(import_path):
+    """Read key=value entries from the [params] section of a Godot .import file."""
+    params = {}
+    in_params = False
+    for line in Path(import_path).read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            in_params = s == "[params]"
+            continue
+        if in_params and "=" in s:
+            k, v = s.split("=", 1)
+            params[k.strip()] = v.strip()
+    return params
+
+
+def ensure_picture_import(image_path, settings):
+    """Write or update <image>.import so its [params] match `settings`. Returns True if written."""
+    image_path = Path(image_path)
+    sidecar = image_path.with_name(image_path.name + ".import")
+    want = picture_import_params(settings)
+    if not sidecar.is_file():
+        sidecar.write_text(
+            _PICTURE_IMPORT.format(
+                mode=want["compress/mode"],
+                high_quality=want["compress/high_quality"],
+                normal_map=want["compress/normal_map"],
+                mipmaps=want["mipmaps/generate"],
+            ),
+            encoding="utf-8",
+        )
+        return True
+    have = read_import_params(sidecar)
+    if all(have.get(k) == v for k, v in want.items()):
+        return False
+    lines = sidecar.read_text(encoding="utf-8", errors="replace").splitlines()
+    out = []
+    in_params = False
+    seen = set()
+    inserted = False
+    for line in lines:
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            if in_params:
+                for k, v in want.items():
+                    if k not in seen:
+                        out.append(f"{k}={v}")
+                inserted = True
+            in_params = s == "[params]"
+            out.append(line)
+            continue
+        if in_params and "=" in s:
+            k = s.split("=", 1)[0].strip()
+            if k in want:
+                out.append(f"{k}={want[k]}")
+                seen.add(k)
+                continue
+        out.append(line)
+    if in_params and not inserted:
+        for k, v in want.items():
+            if k not in seen:
+                out.append(f"{k}={v}")
+    elif not inserted:
+        out.extend(["", "[params]", ""] + [f"{k}={v}" for k, v in want.items()])
+    sidecar.write_text("\n".join(out) + "\n", encoding="utf-8")
+    return True
+
+
+def apply_picture_imports(mount_dir, files_rel, pictures):
+    """Apply `pictures` settings to every image file in `files_rel` under `mount_dir`."""
+    mount_dir = Path(mount_dir)
+    changed = 0
+    for rel in sorted(files_rel):
+        if rel.lower().endswith(PICTURE_EXTS):
+            target = mount_dir / rel
+            if target.is_file() and ensure_picture_import(target, picture_settings(rel, pictures)):
+                changed += 1
+    return changed
 
 
 class PlaceError(Exception):
@@ -232,6 +432,7 @@ def _read_manifest(git, commit):
         if not isinstance(optional_raw, list) or not all(isinstance(p, str) and p for p in optional_raw):
             raise PlaceError(f"{MANIFEST}: 'optional_packs' must be a list of pack names")
         optional_packs = sorted(set(optional_raw))
+    pictures = _check_pictures(said.get("pictures"))
     if not holds and not store_path:
         raise PlaceError(f"{MANIFEST}: place must hold at least one path in 'holds' or a 'store' list")
     return {
@@ -243,6 +444,7 @@ def _read_manifest(git, commit):
         "store": store_path,
         "store_strip": store_strip,
         "optional_packs": optional_packs,
+        "pictures": pictures,
         "raw": rows[0][2],
         "mode": rows[0][1],
     }
@@ -518,6 +720,8 @@ def take(
         )
         # Idempotent fast path: same commit, same selection, no missing optional packs -> do nothing.
         if same_pin and not old_entry.get("missing_packs"):
+            if manifest["pictures"] is not None:
+                apply_picture_imports(mount, old_entry["files"], manifest["pictures"])
             print(f"{place_id} {commit[:7]}: already up to date ({len(old_entry['files'])} files)")
             return old_entry, False
 
@@ -608,6 +812,8 @@ def take(
                 files_lock[rel] = {"sha256": sha, "mode": "100644"}
 
             _preserve_sidecars(verified_mount, old_entry, staging, files_lock)
+            if manifest["pictures"] is not None:
+                apply_picture_imports(staging, files_lock, manifest["pictures"])
 
         # Ensure every directory inside staging is 0755 (writable for Godot .import/.uid sidecars).
         os.chmod(staging, 0o755)

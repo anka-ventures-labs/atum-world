@@ -10,6 +10,19 @@ Found by looking at the pictures of the mechanics that a story switches on with 
 - `tests/anka_story_mechanics.gd` holds them to it: no picture twice among the buttons, no key that a browser takes. Seen failing with a picture used twice. Nobody has pressed these buttons on a phone.
 
 Everything went into Atum World.
+## Packing mounted place pictures and package import rules · 2 January 2027
+
+Place packages may hold no `.import` files, so freshly mounted pictures under `res://places/<id>/` were imported by Godot as uncompressed lossless textures without mipmaps (taking 3× texture memory: 733 to 869 MB against *Wanderlust*'s 249 to 294 MB), and `tools/play/pack.gd` left `res://places/` untouched.
+
+- `place.package.json` & `tools/play/place.py`: added optional `"pictures"` data (`default` and ordered `rules` with `match` POSIX globs including `**`, required `"why"`, and `mode`: `"vram"`|`lossless`, `mipmaps`, `high_quality`, `normal_map`: `"auto"`|`enabled`|`disabled`). `place.py take` validates `"pictures"` (refusing rules without `"why"`, unknown options or unsafe globs) and writes the matching local `.import` sidecars immediately before Godot `--import`.
+- `tools/play/pack.gd` & `tools/play/packed.py`: `pack.gd` now walks every mounted place under `res://places/`, packs mounted `*.leaf.bin` foliage sheets into `res://data/pictures/`, updates any missing or mismatched `.import` sidecars per `place.package.json` `"pictures"` (defaulting to VRAM compression with mipmaps when omitted), and runs Godot `--import` when `.import` sidecars were updated or have not yet built their `.ctex`. `packed.py` checks mounted place `.import` sidecars and foliage sheets alongside `data/pictures/packed.json`.
+- Verification:
+  - Invented places `slate_cove` (with normal map, high-quality terrain, lossless no-mipmap lightmap, and `.leaf.bin`) and `pebble_pier` (no `"pictures"` key) in `tests/place.py` and `tests/packed.py` — seen failing on the old code, passing after with `>= 4×` (S3TC) and `>= 2.25×` (BPTC with mipmaps) byte reduction and exact lossless/no-mipmap preservation.
+  - California mounted test game (`bixby_overlook_day`, `point_sur_road_day`, `sm_23rd_st_day`, Godot 4.7.2 Compatibility llvmpipe): texture memory dropped from **733.3 / 868.9 / 357.1 MB** before `pack.gd` to **224.7 / 269.5 / 115.9 MB** after (3.08×–3.26× smaller, matching or below *Wanderlust*'s 248.7 / 293.5 / 117.8 MB), and `bixby_overlook_day` diff vs *Wanderlust* improved from `2.21` to `1.24 / 255`.
+  - All four California packages (with `california-big-sur` `scans` split into `scans_terrain` + `scans_surfaces` so every pack is `< 72 MB`) were pushed as eight branches to the PRIVATE repository `anka-ventures-labs/atum-world-assets` and proven by fresh clone + mount + `place.py check` from those clones alone. See [docs/plans/california-package.md](docs/plans/california-package.md).
+- Not proven: real GPU VRAM/timing on Apple Silicon or WebGL 2, indoor venue renders of Dewey/Bubuey's/Golden Gate with lossless lightmap rules, and the 14 unreachable Big Sur stretches.
+
+Everything generic (`place.py`, `pack.gd`, `packed.py`, README and invented-place tests) went into Atum World; California's package manifests and packs live in PRIVATE `anka-ventures-labs/atum-world-assets`.
 
 ## No picture of Godot's while a game starts · 2 January 2027
 
