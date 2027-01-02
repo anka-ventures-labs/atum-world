@@ -221,6 +221,17 @@ def _read_manifest(git, commit):
     store_path = said.get("store")
     if store_path is not None:
         store_path = _check_package_file(store_path)
+    store_strip = said.get("store_strip")
+    if store_strip is not None:
+        if not isinstance(store_strip, str) or not store_strip:
+            raise PlaceError(f"{MANIFEST}: 'store_strip' must be a non-empty relative path prefix")
+        store_strip = _safe_rel(store_strip.rstrip("/"), "store_strip") + "/"
+    optional_raw = said.get("optional_packs")
+    optional_packs = []
+    if optional_raw is not None:
+        if not isinstance(optional_raw, list) or not all(isinstance(p, str) and p for p in optional_raw):
+            raise PlaceError(f"{MANIFEST}: 'optional_packs' must be a list of pack names")
+        optional_packs = sorted(set(optional_raw))
     if not holds and not store_path:
         raise PlaceError(f"{MANIFEST}: place must hold at least one path in 'holds' or a 'store' list")
     return {
@@ -230,6 +241,8 @@ def _read_manifest(git, commit):
         "engine": eng,
         "credits": credits_path,
         "store": store_path,
+        "store_strip": store_strip,
+        "optional_packs": optional_packs,
         "raw": rows[0][2],
         "mode": rows[0][1],
     }
@@ -276,7 +289,17 @@ def _verify_entry(root, place_id, entry, atum_commit, engine_repo=None):
     return mount_rel, len(expected)
 
 
-def _reusable_pack_files(name, pack, prefix, old_mount, old_entry):
+def _pack_strip_for(pack, store_strip):
+    """Return store_strip when every top path in pack['holds'] lies under store_strip, else ''."""
+    if not store_strip:
+        return ""
+    stem = store_strip[:-1]
+    if pack["holds"] and all(h == stem or h.startswith(store_strip) for h in pack["holds"]):
+        return store_strip
+    return ""
+
+
+def _reusable_pack_files(name, pack, prefix, old_mount, old_entry, *, strip=""):
     """Return {full_rel: (old_path, sha256)} if an already-verified mounted pack matches `pack` byte-for-byte."""
     if not old_mount or not old_entry:
         return None
@@ -296,7 +319,7 @@ def _reusable_pack_files(name, pack, prefix, old_mount, old_entry):
     for full_rel, rec in old_files.items():
         if prefix and not full_rel.startswith(prefix):
             continue
-        rel = full_rel[len(prefix):]
+        rel = strip + full_rel[len(prefix):]
         if store.left(rel, pack["leave"]):
             continue
         if not any(rel == top or rel.startswith(top + "/") for top in pack["holds"]):
@@ -316,10 +339,11 @@ def _reusable_pack_files(name, pack, prefix, old_mount, old_entry):
 
 def _fetch_store_packs(
     git, commit, store_rel, store_where, work_dir,
-    *, mirror=None, cache=None, offline=None, old_mount=None, old_entry=None,
+    *, place_id="", mirror=None, cache=None, offline=None, old_mount=None, old_entry=None,
+    store_strip=None, optional_packs=None, selected_packs=None,
 ):
     """Read store.json from commit, fetch/verify changed packs via store.py, and reuse unchanged ones.
-    Returns (pack_records, {rel_path: (action, src_path, sha256)}) where action is 'move' or 'link'."""
+    Returns (pack_records, {rel_path: (action, src_path, sha256)}, missing_packs)."""
     try:
         rows = engine.read_tree(git, commit, store_rel)
     except engine.Pin as err:
@@ -333,8 +357,22 @@ def _fetch_store_packs(
     except store.Trouble as err:
         raise PlaceError(f"{store_rel}: {err}") from err
     packs = said.get("packs", {})
-    if not packs:
-        return {}, {}
+    opt_set = set(optional_packs or ())
+    unknown_opt = opt_set - set(packs)
+    if unknown_opt:
+        raise PlaceError(f"{MANIFEST}: optional_packs lists unknown pack(s): {', '.join(sorted(unknown_opt))}")
+    if selected_packs is not None:
+        unknown_sel = set(selected_packs) - set(packs)
+        if unknown_sel:
+            raise PlaceError(f"{store_rel}: unknown pack(s): {', '.join(sorted(unknown_sel))}")
+        wanted = sorted(set(selected_packs))
+        # Explicitly requested packs are never silently skipped even if marked optional in the manifest.
+        allow_missing = set()
+    else:
+        wanted = sorted(packs)
+        allow_missing = opt_set
+    if not wanted:
+        return {}, {}, []
     where = store_where or os.environ.get("ATUM_STORE") or said.get("store")
     eff_mirror = mirror if mirror is not None else os.environ.get("ATUM_STORE_MIRROR")
     eff_cache = cache if cache is not None else os.environ.get("ATUM_STORE_CACHE")
@@ -343,9 +381,11 @@ def _fetch_store_packs(
     prefix = "" if prefix == "." else prefix + "/"
     records = {}
     extracted = {}
-    for idx, name in enumerate(sorted(packs)):
+    missing_packs = []
+    for idx, name in enumerate(wanted):
         pack = packs[name]
-        reused = _reusable_pack_files(name, pack, prefix, old_mount, old_entry)
+        strip = _pack_strip_for(pack, store_strip)
+        reused = _reusable_pack_files(name, pack, prefix, old_mount, old_entry, strip=strip)
         if reused is not None:
             for full_rel, (src_path, sha) in reused.items():
                 _check_package_file(full_rel)
@@ -359,6 +399,10 @@ def _fetch_store_packs(
             }
             continue
         if not where and not eff_mirror and not eff_cache and not eff_offline:
+            if name in allow_missing:
+                print(f"{place_id}: optional pack {name!r} is not in the store; skipped")
+                missing_packs.append(name)
+                continue
             raise PlaceError("Which store? Name it with --store, --mirror, or in ATUM_STORE (or pass --offline for local cache)")
         pack_work = work_dir / f"pack-{idx}"
         pack_work.mkdir()
@@ -366,13 +410,20 @@ def _fetch_store_packs(
         try:
             store.bring(pack, where, packed, mirror=mirror, cache=cache, offline=offline)
             came, sums = store.unpack(pack, packed, pack_work)
+        except store.Missing as err:
+            if name in allow_missing:
+                print(f"{place_id}: optional pack {name!r} is not in the store; skipped ({err})")
+                missing_packs.append(name)
+                continue
+            raise PlaceError(f"pack {name}: {err}") from err
         except (store.Trouble, OSError, tarfile.TarError, lzma.LZMAError) as err:
             raise PlaceError(f"pack {name}: {err}") from err
         finally:
             if packed.exists():
                 packed.unlink()
         for rel, tmp_path in came.items():
-            full_rel = _check_package_file(prefix + rel)
+            out_rel = rel[len(strip):] if strip and rel.startswith(strip) else rel
+            full_rel = _check_package_file(prefix + out_rel)
             if full_rel in extracted:
                 raise PlaceError(f"pack {name}: duplicate path {full_rel!r}")
             extracted[full_rel] = ("move", tmp_path, sums[rel])
@@ -381,7 +432,7 @@ def _fetch_store_packs(
             "sha256": pack["sha256"],
             "contents": pack["contents"],
         }
-    return records, extracted
+    return records, extracted, sorted(missing_packs)
 
 
 def _preserve_sidecars(old_mount, old_entry, staging, files_lock):
@@ -405,6 +456,7 @@ def _preserve_sidecars(old_mount, old_entry, staging, files_lock):
 def take(
     root, place_repo, commit,
     *, branch=None, store_where=None, mirror=None, cache=None, offline=None, engine_repo=None, project=None,
+    packs=None,
 ):
     root = Path(root).resolve()
     atum = _read_atum_lock(root)
@@ -422,6 +474,9 @@ def take(
 
     manifest = _read_manifest(git, commit)
     place_id = manifest["id"]
+    selected_packs = sorted(set(packs)) if packs else None
+    if selected_packs is not None and not manifest["store"]:
+        raise PlaceError(f"Place {place_id!r} has no store.json for --pack")
     old_entry = old_lock["places"].get(place_id) if old_lock else None
     repo_url = _repo_origin(place_repo)
     if old_entry and old_entry.get("repository"):
@@ -446,20 +501,23 @@ def take(
                 raise PlaceError(f"{mount_rel} overlaps place {other_id!r} at {other['mount']}")
 
     mount = _no_symlinks_to(root, mount_rel)
+    same_pin = False
     if old_entry is None:
         if mount.exists():
             raise PlaceError(f"{mount_rel} already exists and is not managed by {LOCK_NAME}")
     elif mount.exists():
         # Refuse overwriting local edits inside an existing mounted place.
         _verify_entry(root, place_id, old_entry, atum_commit, engine_repo=engine_repo)
-        # Idempotent fast path: same commit, same engine verification, clean mount -> do nothing.
-        if (
+        same_pin = (
             old_entry["commit"] == commit
             and old_entry["mount"] == mount_rel
             and old_entry["engine"] == manifest["engine"]
             and old_entry.get("engine_verified") == verified_engine
             and old_entry.get("repository", "") == repo_url
-        ):
+            and old_entry.get("selected_packs") == selected_packs
+        )
+        # Idempotent fast path: same commit, same selection, no missing optional packs -> do nothing.
+        if same_pin and not old_entry.get("missing_packs"):
             print(f"{place_id} {commit[:7]}: already up to date ({len(old_entry['files'])} files)")
             return old_entry, False
 
@@ -493,14 +551,26 @@ def take(
     try:
         pack_records = {}
         pack_files = {}
+        missing_packs = []
         with tempfile.TemporaryDirectory(prefix=f".placework-{place_id}-", dir=mount.parent) as work_tmp:
             work_dir = Path(work_tmp)
             if manifest["store"]:
-                pack_records, pack_files = _fetch_store_packs(
+                pack_records, pack_files, missing_packs = _fetch_store_packs(
                     git, commit, manifest["store"], store_where, work_dir,
-                    mirror=mirror, cache=cache, offline=offline,
+                    place_id=place_id, mirror=mirror, cache=cache, offline=offline,
                     old_mount=verified_mount, old_entry=old_entry,
+                    store_strip=manifest["store_strip"],
+                    optional_packs=manifest["optional_packs"],
+                    selected_packs=selected_packs,
                 )
+                # If the same pin still has the exact same missing optional packs, leave mount and lock untouched.
+                if (
+                    same_pin
+                    and pack_records == (old_entry.get("packs") or {})
+                    and missing_packs == (old_entry.get("missing_packs") or [])
+                ):
+                    print(f"{place_id} {commit[:7]}: already up to date ({len(old_entry['files'])} files)")
+                    return old_entry, False
                 overlap = set(git_files) & set(pack_files)
                 if overlap:
                     first = sorted(overlap)[0]
@@ -556,6 +626,10 @@ def take(
             "packs": pack_records,
             "files": files_lock,
         }
+        if missing_packs:
+            new_entry["missing_packs"] = missing_packs
+        if selected_packs is not None:
+            new_entry["selected_packs"] = selected_packs
         new_places = dict(old_lock["places"]) if old_lock else {}
         new_places[place_id] = new_entry
         new_lock = {"version": LOCK_VERSION, "project": proj, "places": new_places}
@@ -597,8 +671,11 @@ def check(root, ids=None, *, engine_repo=None):
     errors = []
     for place_id in wanted:
         try:
-            mount_rel, count = _verify_entry(root, place_id, places[place_id], atum["commit"], engine_repo=engine_repo)
-            print(f"{place_id} {places[place_id]['commit'][:7]}: ok ({count} files at {mount_rel})")
+            entry = places[place_id]
+            mount_rel, count = _verify_entry(root, place_id, entry, atum["commit"], engine_repo=engine_repo)
+            miss = entry.get("missing_packs") or []
+            note = f", {len(miss)} optional pack(s) not mounted" if miss else ""
+            print(f"{place_id} {entry['commit'][:7]}: ok ({count} files at {mount_rel}{note})")
         except PlaceError as err:
             errors.append(str(err))
     if errors:
@@ -628,9 +705,11 @@ def list_places(root):
     lock = _read_lock(root)
     for place_id in sorted(lock["places"]):
         entry = lock["places"][place_id]
+        miss = entry.get("missing_packs") or []
+        note = f"  ({len(miss)} optional not mounted)" if miss else ""
         print(
             f"{place_id}  {entry['commit'][:7]}  {entry['mount']}  "
-            f"{len(entry['files'])} files  engine>={entry['engine'][:7]}"
+            f"{len(entry['files'])} files  engine>={entry['engine'][:7]}{note}"
         )
     return lock["places"]
 
@@ -647,6 +726,7 @@ def main(words):
     p_take.add_argument("--mirror", help="store.py mirror folder or https:// URL checked before --store")
     p_take.add_argument("--cache", help="local pack cache folder (else ATUM_STORE_CACHE or ~/.cache/atum/store)")
     p_take.add_argument("--offline", action="store_true", default=None, help="forbid network downloads; reuse mounted packs, cache, or local mirror/store")
+    p_take.add_argument("--pack", action="append", dest="packs", help="mount only the named pack(s) from store.json (repeatable)")
     p_take.add_argument("--engine", type=Path, help="Atum World clone to check minimum engine ancestry")
     p_take.add_argument("--root", type=Path, default=Path("."), help="Game root holding atum.lock.json")
     p_take.add_argument("--project", help="Godot project folder relative to --root (default: game or .)")
@@ -671,7 +751,7 @@ def main(words):
             args.root, args.repo, args.commit,
             branch=args.branch, store_where=args.store,
             mirror=args.mirror, cache=args.cache, offline=args.offline,
-            engine_repo=engine_repo, project=args.project,
+            engine_repo=engine_repo, project=args.project, packs=args.packs,
         )
     elif args.cmd == "check":
         check(args.root, args.ids, engine_repo=engine_repo)

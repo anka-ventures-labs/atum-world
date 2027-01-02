@@ -37,6 +37,22 @@ Everything went into Atum World.
 `tools/play/engine.py` takes `GAME_PLAYBOOK.md` along since this round, and refused every commit from before it. A game can pin those again. `tests/play_tools.py` failed on it.
 
 Everything went into Atum World.
+## California place packages, partial mounts, `store_strip` and multi-place helpers · 2 January 2027
+
+Extracted California from *Wanderlust* (`main`, `a29653e2`) into four standalone read-only place packages (`california-big-sur`, `california-santa-monica`, `california-san-francisco`, `california-coast-approaches`) following the Ocean Park pattern, documented the full folder-by-folder cut, Malibu verdict, mechanics backlog and migration steps in [docs/plans/california-package.md](docs/plans/california-package.md), and repaired the engine gaps exposed when mounting them side by side. Zero place names or game data were added to `addons/` or `tools/`.
+
+- `tools/play/store.py` & `tools/play/place.py`:
+  - Added `store.Missing(Trouble)` so absent/unreachable archives are distinguished from corrupt or tampered ones.
+  - Added optional manifest fields `store_strip` (strips a legacy archive prefix such as `"game/"` after full SHA-256/`contents` verification so unreachable carried-over packs mount with unchanged hashes, and re-prepends it during hard-link reuse) and `optional_packs` (skips absent optional packs with a warning, records them in `places.lock.json` `missing_packs`, still fails hard on corrupt optional packs, and mounts incrementally when the store arrives).
+  - Added repeatable `--pack NAME` to `place.py take` for selective pack mounting (`selected_packs`), reported and verified cleanly by `place.py list` and `place.py check`.
+- `addons/anka_world/place.gd`: added `Place.mounted() -> PackedStringArray`, `Place.ref(id, value) -> String`, and `Place.find(ids, rel) -> String` for multi-package discovery and package-relative asset references.
+- `addons/anka_world/onward/road.gd` & `onward/stretch.gd`: fixed `Road.open()` to retain all mounted stretches (local or in `manifest.json`) instead of truncating at the first missing stretch, setting multi-end `row.open` flags on missing backward/forward neighbours; fixed `stretch.gd` `Reader._got_tex` from `ImageTexture` to `Texture2D` (which otherwise crashed/looped on Godot-imported `CompressedTexture2D` `ground.webp` during incremental streaming).
+- Verification:
+  - Added failing-first invented-data tests (`salt_bay`, `chalk_ridge`, `amber_coast`) to `tests/place.py`, covering `store_strip`, `optional_packs` (absent, corrupt, incremental arrival), `--pack`, `Place.mounted/ref/find`, and `onward/road.gd` full & partial seam crossing inside mounted packages. All required checks pass (`tests/place.py`, `tests/circles.py`, `tests/store.py`, `tools/play/lint.py --include-addons .`, `tests/anka_scripts.gd`).
+  - Proved all four California packages in an independent test game outside both repositories (`place.py check`, Godot `--import`, `package_mac.py --check macOS/Web --notices`, Big Sur seam crossing `bixby -> little_sur -> point_sur` with `0.022 m` / `0.009 m` ground continuity, Santa Monica street walk, and 3-turn alternating day/night comparison against *Wanderlust* with 12 side-by-side JPGs, `865.6 KiB`, on unmerged orphan branch `pictures/california-place` `cfb8100e`).
+  - Not proven: the 14 unreachable Big Sur stretch archives carried over by hash, real GPU frame timing (measured on software llvmpipe on a shared 7.6 GB host), live *Wanderlust* migration, and `tests/road.py` (`shapely` unavailable on host).
+
+Engine repairs (`place.py`, `store.py`, `place.gd`, `onward/road.gd`, `onward/stretch.gd`), documentation and invented-data tests went into Atum World; California place geometry, textures, recipes and credits live in the four separate place packages (and Wanderlust-specific story/mechanics stay in Wanderlust, with reusable mechanics queued in the plan's backlog).
 
 ## The list of single files on a Mac · 2 January 2027
 
