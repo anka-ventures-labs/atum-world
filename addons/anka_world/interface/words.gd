@@ -159,6 +159,16 @@ const WORDS := {
 	"ui.keys.leave": "Leave it as it was",
 	"ui.keys.failed": "That would leave “{other}” without a key it needs. Nothing was changed.",
 	"ui.keys.reset": "Reset “{what}”",
+	# story mechanics
+	"key.climb": "Climb",
+	"key.climb.short": "Climb",
+	"key.climb.drop": "Drop",
+	"key.rope": "Throw rope",
+	"key.rope.short": "Rope",
+	"spot.climb_up": "Climb up",
+	"spot.climb_down": "Climb down",
+	"hud.no_hold": "Nothing to climb here",
+	"hud.no_rope_anchor": "Nowhere to throw the rope",
 }
 
 

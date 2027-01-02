@@ -78,7 +78,7 @@ def make_mini_engine(dest):
             out = dest / p.relative_to(ROOT)
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, out)
-    for f in ("AGENTS.md", "PLAYBOOK.md", "LESSONS.md", "SOURCES.md", "LICENSE"):
+    for f in ("AGENTS.md", "PLAYBOOK.md", "GAME_PLAYBOOK.md", "LESSONS.md", "SOURCES.md", "LICENSE"):
         shutil.copy2(ROOT / f, dest / f)
     (dest / "tools/play").mkdir(parents=True, exist_ok=True)
     for f in ("engine.py", "store.py", "lint.py", "draw.py", "verify_views.py", "check.py"):
@@ -371,6 +371,29 @@ def test_engine_and_export(work, eng_repo, c1, c2):
         bad_out = run(GODOT, "--headless", "--quit-after", "30", "--path", runner, "--script", "res://open_pack.gd", "--", pck_bad, bad="MISSING MODULE IN PACK")
         assert "spatial/grid.gd" in bad_out or "MISSING MODULE IN PACK" in bad_out, bad_out
         print(f"PASS engine export fault ({layout}): missing module in export list failed on open", flush=True)
+
+        # Data-driven story mechanics export list:
+        # 1) Story with NO mechanics excludes all story/mechanics/*.gd and pulls no extra mechanic modules.
+        srepo = work / f"story_mechs_{layout}"
+        sproj = srepo if layout == "root" else srepo / "game"
+        sproj.mkdir(parents=True)
+        shutil.copy2(ROOT / "tools/play/engine.py", srepo / "engine.py")
+        (sproj / "project.godot").write_text('config_version=5\n[application]\nconfig/name="StoryMechs"\n')
+        run(sys.executable, srepo / "engine.py", "update", eng_repo, c2)
+        (sproj / "main.gd").write_text('extends "res://addons/anka_world/story/story_game.gd"\n')
+        (sproj / "data").mkdir(parents=True)
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"]}))
+        plain_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story" in plain_info["used_modules"], plain_info["used_modules"]
+        assert "horses" not in plain_info["used_modules"] and "fighting" not in plain_info["used_modules"], plain_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/climb.gd" in plain_info["exclude_entries"], plain_info["exclude_entries"]
+        # 2) Story naming {"climb": true} keeps climb.gd + mechanic.gd and excludes unused adapters.
+        (sproj / "data/manifest.json").write_text(json.dumps({"languages": ["en"], "mechanics": {"climb": True}}))
+        climb_info = json.loads(run(sys.executable, srepo / "engine.py", "modules", "--json"))
+        assert "story/mechanics/climb.gd" in climb_info["used_files"] and "story/mechanics/mechanic.gd" in climb_info["used_files"], climb_info["used_files"]
+        assert "walking" in climb_info["used_modules"] and "horses" not in climb_info["used_modules"], climb_info["used_modules"]
+        assert "addons/anka_world/story/mechanics/climb.gd" not in climb_info["exclude_entries"], climb_info["exclude_entries"]
+        print(f"PASS engine story mechanics ({layout}): data-declared mechanics included, unused adapters excluded", flush=True)
 
 
 def test_draw(work, save_picture=None):

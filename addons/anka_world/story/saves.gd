@@ -48,6 +48,7 @@ static func template(default_hour: float, default_player: Dictionary, default_st
 		"finished": false,
 		"met": [],
 		"notices": [],
+		"mechanics": {},
 		"extra": {},
 	}
 
@@ -70,7 +71,7 @@ static func sanitize(data: Dictionary, hours_per_day: float, default_hour: float
 		if not valid_at and default_player.has("at"): p["at"] = default_player.at.duplicate()
 		if p.has("yaw") and not _finite_num(p.yaw): p["yaw"] = float(default_player.get("yaw", 0.0))
 	out["player"] = p
-	for dict_key in ["line", "regard", "schedule", "journal", "extra"]:
+	for dict_key in ["line", "regard", "schedule", "journal", "mechanics", "extra"]:
 		if not out.get(dict_key) is Dictionary: out[dict_key] = {}
 	for arr_key in ["met", "notices"]:
 		var raw_arr: Variant = out.get(arr_key)

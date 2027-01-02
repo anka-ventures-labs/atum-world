@@ -1,13 +1,9 @@
 extends "res://addons/anka_world/story/story_game.gd"
 # Salt Watch: second story game built by following GAME_PLAYBOOK.md.
-# Adds its own maritime slate/brass palette, a stacked lighthouse deck, and iron-ladder climbing via walking/climb.gd.
+# Keeps only its own maritime slate/brass palette, brass lantern cap, and fixed-view capture;
+# iron-ladder climbing is switched on purely by data (`mechanics: {"climb": true}` and `place.json` `"climbs"`).
 
 const Look := preload("res://addons/anka_world/interface/look.gd")
-const Climb := preload("res://addons/anka_world/walking/climb.gd")
-
-var climb: Climb
-var _ladder_spec := {}
-var _climbed_once := false
 
 
 func _ready() -> void:
@@ -40,145 +36,8 @@ func before_ui() -> void:
 
 func build_place() -> void:
 	super.build_place()
-	var lad: Variant = place.get("ladder")
-	if lad is Dictionary and lad.has("at"):
-		var base := vec3(lad.at)
-		var h := float(lad.get("height", 3.2))
-		var w := float(lad.get("width", 0.46))
-		var spacing := float(lad.get("rung_spacing", 0.29))
-		var lean := float(lad.get("lean", 0.0))
-		var iron := Color("#232a30")
-		for side in [-0.5, 0.5]:
-			make_box(base + Vector3(side * w, h * 0.5, -lean * h * 0.5), Vector3(0.05, h + 0.12, 0.05), iron)
-		var y := spacing
-		while y < h:
-			make_box(base + Vector3(0.0, y, -lean * y), Vector3(w, 0.035, 0.035), iron)
-			y += spacing
-		# Brass lantern glow cap on top of fog lamp housing.
-		make_box(Vector3(0.0, 5.15, -8.6), Vector3(0.55, 0.45, 0.55), Color("#f4c259"))
-
-
-func build_player() -> void:
-	super.build_player()
-	climb = Climb.new(player, ground)
-	climb.use_physics = false
-	var lad: Variant = place.get("ladder")
-	if lad is Dictionary and lad.has("at"):
-		_ladder_spec = climb.add_climb({
-			"kind": "ladder",
-			"id": str(lad.get("id", "tower_ladder")),
-			"at": vec3(lad.at),
-			"height": float(lad.get("height", 3.2)),
-			"normal": vec3(lad.get("normal", [0.0, 0.0, 1.0])),
-			"width": float(lad.get("width", 0.46)),
-			"rung_spacing": float(lad.get("rung_spacing", 0.29)),
-			"lean": float(lad.get("lean", 0.04)),
-			"land": vec3(lad.get("land", [0.0, 3.2, -4.35])),
-		})
-
-
-func reset_player(at: Vector3, yaw: float) -> void:
-	if climb != null and climb.active(): climb.cancel()
-	super.reset_player(at, yaw)
-
-
-func step_player(dt: float) -> void:
-	if climb != null and climb.active():
-		view.turn_from_keys(keys, "look", "play", dt)
-		var wish := keys.way("move", "play")
-		climb.step(dt, wish.y, wish.x, 1.0 if keys.held("run", "play") else 0.0)
-		walker.body = climb.position
-		if not climb.active():
-			walker.place(climb.position)
-			if player != null:
-				player.position = walker.body
-				player.rotation.y = climb.yaw
-			if walker.body.y >= 2.5: _climbed_once = true
-		return
-	super.step_player(dt)
-
-
-func player_position() -> Vector3:
-	return climb.position if (climb != null and climb.active()) else super.player_position()
-
-
-func player_yaw() -> float:
-	return climb.yaw if (climb != null and climb.active()) else super.player_yaw()
-
-
-func can_save() -> bool:
-	return super.can_save() and (climb == null or not climb.active())
-
-
-func extra_keys() -> Array:
-	return [{
-		"id": "climb", "keys": [KEY_C], "pad": [JOY_BUTTON_RIGHT_SHOULDER],
-		"says": "key.climb", "short": "key.climb.short", "icon": "straight",
-		"group": "key.group.move", "in": ["play"], "touch": {"play": "near"},
-	}]
-
-
-func on_action(action: String) -> bool:
-	if action == "climb":
-		return toggle_climb()
-	return false
-
-
-func toggle_climb() -> bool:
-	if climb == null or cinema.playing(): return false
-	if climb.active():
-		climb.drop()
-		return true
-	var at := player_position()
-	var fwd := Vector3(-sin(player_yaw()), 0.0, -cos(player_yaw()))
-	var found := climb.find_hold(at, fwd)
-	if not found.ok:
-		# Also try facing directly toward the ladder when standing near its foot or top.
-		var lad_at := vec3(place.get("ladder", {}).get("at", [0, 0, -3.35]))
-		var aim := Vector3(lad_at.x - at.x, 0.0, lad_at.z - at.z)
-		if aim.length_squared() > 1e-4:
-			found = climb.find_hold(at, aim.normalized())
-	if found.ok and climb.start(found.hold, at, player_yaw(), player_velocity()):
-		moved = true
-		return true
-	notice(ui.say("hud.no_ladder"))
-	return false
-
-
-func register_steps() -> void:
-	register_step("kind:climb", _run_spot)
-
-
-func ask_extra(w: PackedStringArray) -> bool:
-	if w.size() == 1 and w[0] == "on_tower": return player_position().y >= 2.5
-	return false
-
-
-func save_extra() -> Dictionary:
-	return {"climbed_once": _climbed_once}
-
-
-func restore_extra(data: Dictionary) -> void:
-	_climbed_once = bool(data.get("climbed_once", false))
-
-
-func step_extra(_dt: float) -> void:
-	if climb == null or cinema.playing() or line.blocked():
-		spots.drop("ladder.up")
-		spots.drop("ladder.down")
-		return
-	if climb.active():
-		spots.drop("ladder.up")
-		spots.drop("ladder.down")
-		return
-	var at := player_position()
-	if at.y < 1.5:
-		spots.offer("ladder.up", place_point("ladder_foot"), 1.9, "spot.climb_up", toggle_climb, {}, {"action": "use"})
-		spots.drop("ladder.down")
-	else:
-		var top_pt := vec3(place.get("ladder", {}).get("land", [0.0, 3.2, -4.35]))
-		spots.offer("ladder.down", top_pt, 1.9, "spot.climb_down", toggle_climb, {}, {"action": "use"})
-		spots.drop("ladder.up")
+	# Brass lantern glow cap on top of fog lamp housing.
+	make_box(Vector3(0.0, 5.15, -8.6), Vector3(0.55, 0.45, 0.55), Color("#f4c259"))
 
 
 func capture(folder: String, hands := "keys", lang := "en", only := PackedStringArray()) -> void:
@@ -256,23 +115,25 @@ func capture(folder: String, hands := "keys", lang := "en", only := PackedString
 	await get_tree().process_frame
 	wait_to_open()
 	step_world(0.05)
-	# Climb halfway up the iron tower ladder for an in-action climb view!
+	# Climb halfway up the iron tower ladder for an in-action climb view.
+	var climb_mech = mechanic("climb")
 	walker.place(place_point("ladder_foot"))
 	player.position = walker.body
 	player.rotation.y = 0.0
 	view.yaw = -0.55
-	toggle_climb()
+	climb_mech.toggle_climb()
 	for i in 70:
-		climb.step(1.0 / 60.0, 1.0, 0.0, 0.0)
-		walker.body = climb.position
+		climb_mech.climb.step(1.0 / 60.0, 1.0, 0.0, 0.0)
+		walker.body = climb_mech.climb.position
 	step_camera(0.05)
 	_sync_hud(0.05)
 	await shot.call("09_climb_ladder")
 	# Finish climbing onto the 3.2 m stone balcony beside the brass fog lamp.
 	for i in 180:
-		if not climb.active(): break
-		climb.step(1.0 / 60.0, 1.0, 0.0, 0.0)
-		walker.body = climb.position
+		if not climb_mech.climb.active(): break
+		climb_mech.climb.step(1.0 / 60.0, 1.0, 0.0, 0.0)
+		walker.body = climb_mech.climb.position
+	release_player("leave")
 	walker.place(Vector3(0.4, 3.2, -5.8))
 	player.position = walker.body
 	player.rotation.y = 0.2

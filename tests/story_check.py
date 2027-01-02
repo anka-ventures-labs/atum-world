@@ -919,6 +919,46 @@ def test_faults() -> int:
     expect_error("language_names missing declared language", bad, "missing_language")
     tested += 1
 
+    # Mechanics table, place holds/vehicles/horses, and step references
+    good = copy.deepcopy(f)
+    good["manifest.json"]["mechanics"] = {"climb": True}
+    good["place.json"] = {
+        "places": {"base_hut": {"at": [0, 0, 0]}, "ridge_mast": {"at": [0, 3.2, -4]}, "cable_house": {"at": [4, 0, 0]}, "snow_cave": {"at": [-4, 0, 0]}},
+        "climbs": [{"id": "mast_ladder", "kind": "ladder", "at": [0, 0, -3], "height": 3.2, "normal": [0, 0, 1], "land": [0, 3.2, -4]}],
+    }
+    good["manifest.json"]["files"]["place"] = "place.json"
+    good["stops.json"]["stops"][0]["steps"][0]["kind"] = "climb"
+    good["stops.json"]["stops"][0]["steps"][0]["hold"] = "mast_ladder"
+    good["stops.json"]["stops"][0]["steps"][0]["way"] = {"place": "base_hut", "action": "climb", "until": ["above 2.5"]}
+    report, _, _ = run_fixture(good)
+    assert report["ok"], report
+    tested += 1
+
+    bad = copy.deepcopy(good)
+    bad["manifest.json"]["mechanics"] = {"jetpack": True}
+    expect_error("unknown mechanic", bad, "unknown_mechanic")
+    tested += 1
+
+    bad = copy.deepcopy(good)
+    bad["stops.json"]["stops"][0]["steps"][0]["hold"] = "missing_ladder"
+    expect_error("dangling climb hold", bad, "dangling_hold")
+    tested += 1
+
+    bad = copy.deepcopy(good)
+    bad["stops.json"]["stops"][0]["steps"][0]["vehicle"] = "ghost_car"
+    expect_error("dangling vehicle", bad, "dangling_vehicle")
+    tested += 1
+
+    bad = copy.deepcopy(good)
+    bad["stops.json"]["stops"][0]["steps"][0]["horse"] = "ghost_mare"
+    expect_error("dangling horse", bad, "dangling_horse")
+    tested += 1
+
+    bad = copy.deepcopy(good)
+    bad["stops.json"]["stops"][0]["steps"][0]["kind"] = "drive"
+    expect_error("step kind missing mechanic", bad, "missing_mechanic")
+    tested += 1
+
     return tested
 
 

@@ -150,6 +150,7 @@
         {
           "id": "trim_lamp",
           "kind": "climb",
+          "hold": "tower_ladder",
           "text": "step.trim_lamp",
           "label": "spot.trim_lamp",
           "mark": {"place": "tower_lamp"},
@@ -227,10 +228,10 @@
       "id": "climb_ladder",
       "action": "climb",
       "at": ["morning_signal/trim_lamp"],
-      "when": ["!closed", "!on_tower"],
+      "when": ["!closed", "!above 2.5"],
       "text": "lesson.climb",
       "fingers": "lesson.climb.fingers",
-      "done": ["on_tower"],
+      "done": ["above 2.5"],
       "priority": 8
     }
   ]

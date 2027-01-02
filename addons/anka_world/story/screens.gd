@@ -83,6 +83,7 @@ var _notice_waits := false
 var _found := {}
 var _sub_key := ""
 var _sync_fn: Callable
+var _extra_words := {}
 
 
 func build(owner_node: Node3D, cfg: Dictionary) -> void:
@@ -91,9 +92,26 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 	var manifest: Dictionary = cfg.get("manifest", {})
 	var data_root := str(cfg.get("data_root", "res://data"))
 	var key_rows := default_keys()
+	var shared_states: Dictionary = cfg.get("shared_key_states", {})
+	if not shared_states.is_empty():
+		for row in key_rows:
+			var rid := str(row.id)
+			if not shared_states.has(rid): continue
+			var in_list: Array = row.get("in", [])
+			if in_list.is_empty(): continue
+			for st in shared_states[rid]:
+				if not in_list.has(st): in_list.append(st)
+			var touch_cfg: Variant = row.get("touch")
+			if touch_cfg is Dictionary:
+				for st in shared_states[rid]:
+					if not touch_cfg.has(st) and touch_cfg.has("play"):
+						touch_cfg[st] = touch_cfg["play"]
 	var extra_k: Array = cfg.get("extra_keys", [])
 	for row in extra_k: key_rows.append(row)
 	keys = Keys.new(key_rows)
+	var extra_words: Dictionary = cfg.get("extra_words", {})
+	for wk in extra_words:
+		if not _extra_words.has(wk): _extra_words[wk] = str(extra_words[wk])
 	var key_ids := {}
 	for row in key_rows: key_ids[str(row.id)] = true
 	loc = _make_loc(manifest, data_root, key_ids)
@@ -198,6 +216,7 @@ func say(what: Variant, vars := {}, caps := Callable()) -> String:
 	var out := loc.t(key, vars, caps) if loc else key
 	if out == key:
 		if Words.WORDS.has(key): return Words.say(loc, key, vars, caps)
+		if _extra_words.has(key): return str(_extra_words[key]).format(vars)
 		if DEFAULT_WORDS.has(key): return DEFAULT_WORDS[key].format(vars)
 	return out
 
@@ -261,10 +280,38 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 		touch.show_state("scene")
 	else:
 		spot_row = spots.hint(ctx.player_pos, bool(ctx.get("seated", false)), keys.cap, "use")
+		var t_state := str(ctx.get("touch_state", "play"))
 		var away: Array = []
-		if not bool(ctx.get("can_wait", false)): away.append("wait")
+		for a in ctx.get("away", []):
+			if not away.has(str(a)): away.append(str(a))
+		if ctx.has("can_wait") and not bool(ctx.get("can_wait", false)) and not away.has("wait"):
+			away.append("wait")
+		var avail_fn: Variant = ctx.get("action_available", Callable())
+		var has_avail: bool = avail_fn is Callable and avail_fn.is_valid()
+		for row in keys.rows:
+			var rid := str(row.id)
+			var states: Array = row.get("in", [])
+			if not states.is_empty() and not states.has(t_state): continue
+			var ok_act := true
+			var when_fn: Variant = row.get("when")
+			if when_fn is Callable and when_fn.is_valid():
+				ok_act = bool(when_fn.call())
+			if ok_act and has_avail:
+				ok_act = bool(avail_fn.call(rid))
+			if not ok_act and not away.has(rid):
+				away.append(rid)
+		var calls: Array = []
+		for c in ctx.get("calls", []):
+			if not calls.has(str(c)): calls.append(str(c))
+		if not spot_row.is_empty():
+			var spot_act := str(spot_row.get("action", "use"))
+			if spot_act == "": spot_act = "use"
+			if not calls.has(spot_act): calls.append(spot_act)
+		var shows: Dictionary = ctx.get("shows", {})
+		var now_cfg := {"calls": calls, "away": away}
+		if not shows.is_empty(): now_cfg["shows"] = shows
 		touch.prompts = []
-		touch.show_state("play", {"calls": ["use"] if not spot_row.is_empty() else [], "away": away})
+		touch.show_state(t_state, now_cfg)
 	var places: Array = touch.places()
 	# The hour at the top left, or where the buttons of a left hand leave room.
 	clock_label.visible = not in_scene
