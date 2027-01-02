@@ -12,7 +12,7 @@ import { runInNewContext } from 'node:vm'
 import { brotliDecompressSync } from 'node:zlib'
 import { cap, lighten, md5 } from '../tools/play/web/lighten.mjs'
 import { blocks, volumes } from '../tools/play/web/regions.mjs'
-import { pack } from '../tools/play/web/pack.mjs'
+import { pack, patchEngine, serializeSync, syncedFS } from '../tools/play/web/pack.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const web = join(root, 'tools/play/web')
@@ -230,6 +230,93 @@ function readPckEntries(buf) {
   const desk = {}; desk.window = desk
   runInNewContext(source, desk)
   assert.equal(desk.atumShelf, undefined, 'shelf.js must stay off on desktop')
+
+  // Wish 11: desktop can opt in explicitly via window.atumWeb = { shelf: true } without atumMobile.
+  const deskOpt = { atumWeb: { shelf: true }, console: { error() {}, warn() {} } }
+  deskOpt.window = deskOpt
+  runInNewContext(source, deskOpt)
+  assert.ok(deskOpt.atumShelf && typeof deskOpt.atumShelf.book === 'function', 'shelf.js must activate on desktop when atumWeb.shelf is true')
+  const disabled = { atumWeb: { shelf: 'false' } }
+  disabled.window = disabled
+  runInNewContext(source, disabled)
+  assert.equal(disabled.atumShelf, undefined, 'only an explicit boolean opts in')
+
+  // Wish 08: serializeSync queues a follow-up IDBFS flush instead of dropping concurrent syncs, and exposes window.atumSyncFS.
+  const rawEngine = 'const GodotFS={_syncing:false,copy_to_fs:(path,buffer)=>{FS.writeFile(path,new Uint8Array(buffer))},sync:function(){if(GodotFS._syncing){GodotRuntime.error("Already syncing!");return Promise.resolve()}GodotFS._syncing=true;return new Promise(function(resolve,reject){FS.syncfs(false,function(error){if(error){GodotRuntime.error(`Failed to save IDB file system: ${error.message}`)}GodotFS._syncing=false;resolve(error)})})}};const Module={};Module["copyToFS"]=GodotFS.copy_to_fs;return {GodotFS,Module};'
+  assert.ok(!syncedFS(rawEngine))
+  const patchedEngine = patchEngine(rawEngine)
+  assert.ok(syncedFS(patchedEngine))
+  assert.equal(patchEngine(patchedEngine), patchedEngine, 'serializeSync must be idempotent')
+  assert.throws(() => serializeSync('no match'), /GodotFS\.sync/)
+  const pendingCallbacks = []
+  const errorsSync = []
+  const fakeWin = {}
+  const runtime = { error: (m) => errorsSync.push(m) }
+  const fakeFS = { syncfs(populate, cb) { assert.equal(populate, false); pendingCallbacks.push(cb) } }
+  const { GodotFS } = new Function('FS', 'GodotRuntime', 'window', patchedEngine)(fakeFS, runtime, fakeWin)
+  assert.equal(typeof fakeWin.atumSyncFS, 'function', 'window.atumSyncFS must be exposed')
+  const p1 = fakeWin.atumSyncFS()
+  const p2 = GodotFS.sync()
+  assert.equal(pendingCallbacks.length, 1, 'second concurrent sync waits for first')
+  assert.equal(errorsSync.length, 0, 'no Already syncing! error on concurrent call')
+  pendingCallbacks.shift()(null)
+  assert.equal(pendingCallbacks.length, 1, 'queued follow-up sync runs immediately after first completes')
+  pendingCallbacks.shift()(null)
+  await Promise.all([p1, p2])
+  assert.equal(pendingCallbacks.length, 0)
+  const quota = new Error('quota')
+  const batch = [GodotFS.sync(), GodotFS.sync(), fakeWin.atumSyncFS()]
+  pendingCallbacks.shift()(quota)
+  assert.equal(pendingCallbacks.length, 1, 'all concurrent calls share one follow-up')
+  pendingCallbacks.shift()(null)
+  assert.equal((await Promise.all(batch))[0], quota, 'the first caller must see the failed flush')
+  const crash = new Function('FS', 'GodotRuntime', 'window', patchedEngine)({ syncfs() { throw quota } }, runtime, {}).GodotFS
+  assert.equal(await crash.sync(), quota)
+  assert.equal(crash._syncing, false, 'synchronous I/O failure wedged the queue')
+  assert.equal(serializeSync(patchedEngine), patchedEngine)
+  assert.equal(syncedFS('window.atumSyncFS=undefined'), false)
+  assert.equal(patchEngine('IDBFS.syncfs(mount,false,done)'), 'IDBFS.syncfs(mount,false,done)')
+
+  // Exercise the actual Keep bridge, including failures after write() returned.
+  const helper = readFileSync(join(root, 'addons/anka_world/interface/keep.gd'), 'utf8').split('const _WEB_HELPER_JS := """')[1].split('"""')[0]
+  const storage = new Map([['key', 'last-good']])
+  const jobs = []
+  const ctx = {
+    localStorage: { setItem() { throw quota }, getItem: k => storage.get(k), removeItem: k => storage.delete(k) },
+    atumSyncFS: () => new Promise((resolve, reject) => jobs.push({ resolve, reject })),
+    IDBDatabase: class { transaction() {} },
+  }
+  ctx.window = ctx
+  const nativeTx = ctx.IDBDatabase.prototype.transaction
+  runInNewContext(helper, ctx)
+  const bridge = ctx.__atumKeep
+  const status = () => JSON.parse(bridge.statusJson())
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  assert.equal(ctx.IDBDatabase.prototype.transaction, nativeTx, 'the bridge must leave other databases alone')
+  assert.equal(bridge.saveAndSync('key', 'new', false), 0)
+  assert.equal(storage.get('key'), 'last-good', 'failed write discarded the last durable save')
+  assert.equal(status().synced, false)
+  assert.equal(bridge.saveAndSync('key', 'new', true), 2)
+  bridge.requestSync()
+  jobs.shift().reject(quota)
+  await settle()
+  assert.equal(jobs.length, 1, 'queued work lost on rejection')
+  jobs.shift().resolve(quota)
+  await settle()
+  assert.ok(status().lastError && !status().syncing && !status().synced)
+  assert.equal(bridge.saveAndSync('key', 'next', true), 0, 'last known failure must be reported while retrying')
+  jobs.shift().resolve(null)
+  await settle()
+  assert.ok(status().synced && !status().lastError && status().idbOk)
+  assert.equal(bridge.saveAndSync('key', 'del:100', true), 2)
+  assert.equal(storage.get('key'), 'last-good')
+  jobs.shift().resolve(null)
+  await settle()
+  assert.equal(storage.has('key'), false, 'a durable delete left a stale localStorage save to resurrect')
+  ctx.atumSyncFS = () => { throw quota }
+  bridge.requestSync()
+  await settle()
+  assert.ok(!status().synced && !status().syncing && status().lastError)
 
   const MB = 1024 * 1024
   let asked = 0, gone = false, flaky = 1, fetched = [], openedUrls = []

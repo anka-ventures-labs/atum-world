@@ -172,6 +172,49 @@ func grove(folder: String) -> void:
 		spans.sort()
 		expect(spans.size() == 2 and spans[0].x == 0.0 and spans[0].y == spans[1].x and spans[1].y > 1e6, "Plants without a shade, or with two: %s with a limit of %.0f" % [spans, limit])
 		plants.free()
+	# Budget controls (Wish 07): far_shadows = false skips far billboard SHADOWS_ONLY blocks; min_shadow_height skips shadows for short plants both with and without `shade`.
+	var low_rows := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 1.0, 10.0, 0.0, 0.0, 0.5, 1.0])
+	var g_nofar := Grove.new()
+	root.add_child(g_nofar)
+	g_nofar.open(folder.path_join("plants"), {"near": 20.0, "mid": 60.0, "shade": 35.0, "far_shadows": false, "min_shadow_height": 100.0})
+	g_nofar.plant("round", low_rows)
+	g_nofar.finish()
+	g_nofar.update(Vector3.ZERO)
+	var active_shades := g_nofar.get_children().filter(func(n): return n is MultiMeshInstance3D and n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and n.multimesh.instance_count > 0)
+	expect(active_shades.is_empty(), "far_shadows=false + high min_shadow_height must leave zero active shadow casters (got %d)" % active_shades.size())
+	g_nofar.free()
+	var g_midcut := Grove.new()
+	root.add_child(g_midcut)
+	g_midcut.open(folder.path_join("plants"), {"near": 20.0, "mid": 60.0, "shade": 0.0, "min_shadow_height": 100.0})
+	g_midcut.plant("round", low_rows)
+	g_midcut.finish()
+	g_midcut.update(Vector3.ZERO)
+	var mid_casters := g_midcut.get_children().filter(func(n): return n is MultiMeshInstance3D and n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	expect(mid_casters.is_empty(), "min_shadow_height must also disable mid form shadows when shade <= 0")
+	g_midcut.free()
+	for limit in [0.0, 35.0]:
+		var mixed := Grove.new()
+		root.add_child(mixed)
+		mixed.open(folder.path_join("plants"), {"near": 20.0, "mid": 60.0, "shade": limit, "min_shadow_height": 3.0})
+		var pair := PackedFloat32Array([0, 0, 0, 0, 0.1, 2, 0, 0, 0, 1])
+		for kind in ["round", "row"]: mixed.plant(kind, pair)
+		mixed.finish()
+		mixed.update(Vector3.ZERO)
+		for x in [0.0, 26.0]:
+			mixed.update(Vector3(x, 0, 0))
+			mixed._lay()
+			var far_count := 0
+			var close_count := 0
+			for n in mixed.get_children():
+				if not n is MultiMeshInstance3D or n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: continue
+				if n in mixed._far: far_count += n.multimesh.instance_count
+				else: close_count += n.multimesh.instance_count
+			expect(far_count == 1 and close_count == 1, "Only the full-size tree should cast at %.0f m (shade %.0f, far %d, close %d)" % [x, limit, far_count, close_count])
+		mixed.free()
+	var scrub := Thicket.new()
+	scrub.open(folder.path_join("plants"))
+	expect(not scrub.profile.get("far_shadows", false), "Grove defaults turned on distant shadows for wild scrub")
+	scrub.free()
 	var lawn := Lawn.new()
 	root.add_child(lawn)
 	lawn.setup(ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGB8)), Vector4(0, 0, 8, 8))

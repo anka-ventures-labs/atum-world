@@ -1,5 +1,19 @@
 # Change log
 
+## Browser walls, saves, outdoor budgets, packed pictures and desktop shelf · 2 January 2027
+
+From *Novino*'s browser wishes 07 to 11 (`origin/feat/living-town-8` `ef64695`), folded cleanly into the shared engine with defaults unchanged on desktop.
+
+- **Near walls in Chrome on NVIDIA OpenGL ES (`fronts/front.gdshaderinc`, wish 09):** Unrolled the two-iteration `for` loop in `anka_bills()` into two `anka_bill()` calls so Chrome 159 ANGLE/GL-EGL no longer silently drops depth-only and shadow draws of near walls.
+- **Browser saves (`interface/keep.gd`, `tools/play/web/pack.mjs`, wish 08):** `pack.mjs` patches Godot 4.7.2's `GodotFS.sync()` to queue one follow-up flush instead of dropping concurrent calls (`Already syncing!`) and exposes `window.atumSyncFS`. `interface/keep.gd` adds `erase(slot)`, `sync_status()`, `STORAGE_BLOCKED`, and on Web mirrors verified `ATUMKEEP` bytes and deletion tombstones synchronously into `localStorage` (`atum-keep:`) with first-use reconciliation and protection for both the primary and reserve. The queue reports errors, retries after failure and leaves unrelated IndexedDB transactions alone.
+- **Outdoor browser budgets (`lagoon/lagoon.gd`, `lagoon/still.gdshader`, `planting/grove.gd`, `roadside/spread.gd`, wish 07):** Opt-in `lagoon.ripple_octaves` (default 13) and `lagoon.sky_rays` (default 5, emitted only when `reflections` is true), `grove` `far_shadows` (default `true`) and `min_shadow_height` (default `0.0`, applied to both `shade > 0` shadow-only nodes and `shade <= 0` mid forms), and `Spread.lay()` `shadow_mesh` + `shadow_block` for low-poly shadow proxies in tighter cells.
+- **Stripped raw textures on Web (`pictures.gd`, wish 10):** `_source_md5()` falls back to `packed.json` when raw source files are absent from a browser pack, with thread-safe per-folder cache invalidation.
+- **Desktop shelf opt-in (`tools/play/web/shelf.js`, wish 11):** Desktop builds can now opt into IndexedDB disk-backed packs via `window.atumWeb = { shelf: true }` while staying off by default.
+
+Review reproduced stale and protected save conflicts, failed flushes, stripped plant textures, wrong shadow ranges and uneven sky sampling on invented inputs. The 13-wave default keeps its original spacing. The 4.7.2 single-threaded Web template patched twice identically. Native M2 captures are a separate check from the original Chrome/NVIDIA report. Browser reloads under real quota pressure and hardware-specific performance remain unmeasured here.
+
+Everything went into Atum World.
+
 ## What *Novino* still missed in the light and the ground · 2 January 2027
 
 From its own notes and its sixth wish, the skyline with its own patch. The new scene controls are optional. Compatibility uses half precision for the filtered skyline and threadless builds divide the work by default.

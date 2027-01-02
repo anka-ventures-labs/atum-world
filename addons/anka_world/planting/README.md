@@ -17,12 +17,14 @@ Calling `tufts.setup()` again replaces the old tiles and materials. Bind the new
 
 ### Rich evening foliage and temporal dither (`grove.gd`)
 
-Opt-in profile keys on `grove.open(folder, more)`, all `false` by default so existing shaders compile unchanged:
+The first four options on `grove.open(folder, more)` default to `false` and select shader variants.
 
 - `"rich_foliage": true`: organic tree-to-tree green drift, night lamp leaf balance, night desaturation/backlight restraint (no neon greens under warm street lamps), wax specular suppression, stronger sunlit backlight, close-up leaf normals/edge fade, clipped-hedge shaping and gap discard (auto-marked on kinds with `far < 0`), and weathered bark.
 - `"foliage_bunches": true`: far crown clump contrast, night saturation drop and AO (leave `false` on low-cost tiers).
 - `"round_crowns": true`: volumetric depth, bunch-by-bunch transitions across the diagonal, and world-space `LIGHT_VERTEX` lighting on far tree panes (skips bunch math in `IN_SHADOW_PASS` and uses explicit `textureLod`; leave `false` on low-cost tiers).
 - `"temporal_dither": true`: per-frame dither phase and camera-speed calm factor (`grove.set_temporal(turn, Grove.calm_for_speed(speed))`) for temporal upscalers. Adds zero samplers; works in both Forward+ and Compatibility.
+- `"far_shadows": false`: disables both distant billboard shadows and the separate shadow blocks beyond a positive `shade`. The default is `true` for `Grove` and `false` for `Thicket`. Hedge bodies stay shadowless at distance.
+- `"min_shadow_height": 0.65`: `Grove.plant` excludes plants below this scaled height in metres from near, middle and distant shadows. The default is `0.0`. Mixed far blocks can take a second draw. When `shade` is zero and middle shadows are enabled, the filtered shadow mesh extends through the middle range.
 
 ```gdscript
 var grove := Grove.new()

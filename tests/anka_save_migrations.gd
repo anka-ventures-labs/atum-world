@@ -35,6 +35,7 @@ func _run() -> void:
 	var work := OS.get_temp_dir().path_join("atum_mig_%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(work)
 	_test_mountain_three_versions_and_broken(work)
+	_test_browser_mirror_and_erase(work)
 	await _test_ferry_legacy_import_and_story_hook(work)
 	if ok:
 		print("ANKA SAVE MIGRATIONS OK, %d checks" % checks)
@@ -134,6 +135,190 @@ func _test_mountain_three_versions_and_broken(work: String) -> void:
 		"Mountain: v5 save refused by v4 Keep with Keep.NEWER")
 	check(not k4_new.write("auto", {"hour": 9.0}), "Mountain: v5 slot barred from overwrite")
 	check(FileAccess.get_sha256(k5.file("auto")) == n_sha, "Mountain: v5 save file bytes untouched")
+
+
+class _LockedKeep extends Keep:
+	func _look(path: String) -> Dictionary:
+		if path.ends_with(".old"): return {"locked": true}
+		return super._look(path)
+
+
+class _FakeWebStore extends RefCounted:
+	var items := {}
+	var syncs := 0
+	var blocked := false
+	func readItem(k: String) -> String: return str(items.get(k, ""))
+	func removeItem(k: String) -> bool:
+		items.erase(k)
+		return true
+	func saveAndSync(k: String, v: String, persistent: bool) -> int:
+		if blocked: return 0
+		items[k] = v
+		if persistent: syncs += 1
+		return 1
+	func requestSync() -> String:
+		syncs += 1
+		return "started"
+	func statusJson() -> String:
+		return JSON.stringify({"requested": syncs, "completed": syncs, "syncing": false, "dirty": false, "synced": true, "lastError": ""})
+
+
+func _test_browser_mirror_and_erase(work: String) -> void:
+	var store := _FakeWebStore.new()
+	var prefix := work.path_join("web_harbor")
+	var k1 := Keep.new(prefix, 2)
+	k1._web_store = store
+	check(k1.sync_status().get("supported", false), "WebKeep: sync_status reports supported")
+	check(k1.write("auto", {"coins": 42, "place": "pier"}), "WebKeep: write mirrors to web store")
+	check(store.syncs == 1 and str(store.items.get("atum-keep:" + k1.file("auto"), "")).begins_with("b64:"),
+		"WebKeep: saveAndSync wrote base64 ATUMKEEP payload and requested sync")
+
+	# Simulate browser reload where IDBFS dropped the last write (missing disk file): web mirror restores it.
+	DirAccess.remove_absolute(k1.file("auto"))
+	var k2 := Keep.new(prefix, 2)
+	k2._web_store = store
+	var restored := k2.read("auto", {"coins": 0, "place": ""})
+	check(int(restored.get("coins", 0)) == 42 and str(restored.get("place", "")) == "pier",
+		"WebKeep: fresh Keep reconciles missing disk file from web store (%s)" % [restored])
+	check(FileAccess.file_exists(k2.file("auto")), "WebKeep: reconciled save installed to disk")
+
+	# Corrupted bytes in web store are ignored and never overwrite a valid disk save.
+	var good_sha := FileAccess.get_sha256(k2.file("auto"))
+	store.items["atum-keep:" + k2.file("auto")] = "b64:" + Marshalls.raw_to_base64("GARBAGE".to_utf8_buffer())
+	var k3 := Keep.new(prefix, 2)
+	k3._web_store = store
+	check(int(k3.read("auto", {"coins": 0}).get("coins", 0)) == 42 and FileAccess.get_sha256(k3.file("auto")) == good_sha,
+		"WebKeep: corrupt web store payload ignored safely")
+
+	# Erase removes disk + .old and writes a deletion tombstone that suppresses resurrected disk files on reload.
+	check(k3.write("auto", {"coins": 77}), "WebKeep: second write creates .old backup")
+	check(FileAccess.file_exists(k3.file("auto") + ".old"), "WebKeep: .old exists before erase")
+	var pre_erase_bytes := FileAccess.get_file_as_bytes(k3.file("auto"))
+	check(k3.erase("auto"), "WebKeep: erase succeeds")
+	check(not k3.has("auto") and str(store.items.get("atum-keep:" + k3.file("auto"), "")).begins_with("del:"),
+		"WebKeep: erase removed disk files and wrote tombstone")
+	# Resurrect stale pre-erase file as if IDBFS had not flushed delete before reload.
+	var f := FileAccess.open(k3.file("auto"), FileAccess.WRITE)
+	f.store_buffer(pre_erase_bytes)
+	f.close()
+	var k4 := Keep.new(prefix, 2)
+	k4._web_store = store
+	check(not k4.has("auto") and k4.read("auto").is_empty(),
+		"WebKeep: deletion tombstone prevents stale disk save from resurrecting")
+
+	# Newer-version save mirrored in web store is preserved and refused with Keep.NEWER (never overwritten or erased).
+	var future_prefix := work.path_join("web_future")
+	var f_store := _FakeWebStore.new()
+	var k_v5 := Keep.new(future_prefix, 5)
+	k_v5._web_store = f_store
+	check(k_v5.write("auto", {"chapter": 9}), "WebKeep: wrote v5 save")
+	DirAccess.remove_absolute(k_v5.file("auto"))
+	var k_v2 := Keep.new(future_prefix, 2)
+	k_v2._web_store = f_store
+	check(k_v2.read("auto").is_empty() and k_v2.trouble == Keep.NEWER,
+		"WebKeep: reconciled v5 save refused with Keep.NEWER")
+	check(not k_v2.erase("auto") and k_v2.trouble == Keep.NEWER,
+		"WebKeep: erase refuses to delete newer-version save")
+	check(k_v2.has("auto") and k_v2.has("auto"), "WebKeep: future mirror vanished from the slot list")
+
+	# Storage blocked: write() fails with STORAGE_BLOCKED, tick() warns once then stays quiet.
+	var b_store := _FakeWebStore.new()
+	b_store.blocked = true
+	var kb := Keep.new(work.path_join("web_blocked"), 2)
+	kb._web_store = b_store
+	kb.every = 1.0
+	check(not kb.write("auto", {"x": 1}) and kb.trouble == Keep.STORAGE_BLOCKED,
+		"WebKeep: blocked storage reports Keep.STORAGE_BLOCKED")
+	check(not kb.tick(2.0, func(): return {"x": 2}) and kb.trouble == Keep.STORAGE_BLOCKED,
+		"WebKeep: first blocked tick reports STORAGE_BLOCKED")
+	check(kb.tick(2.0, func(): return {"x": 3}) and kb.trouble == "",
+		"WebKeep: subsequent blocked ticks suppress repeated warning")
+	b_store.blocked = false
+	check(kb.tick(2.0, func(): return {}), "WebKeep: storage recovered")
+	b_store.blocked = true
+	check(not kb.tick(2.0, func(): return {}), "WebKeep: a new outage warns again")
+
+	# An older primary and a newer reserve must both survive reconciliation.
+	var disk := Keep.new(work.path_join("reserve"), 2)
+	var path := disk.file("auto")
+	var key := "atum-keep:" + path
+	check(disk.write("auto", {"coins": 1}), "create primary")
+	var first := FileAccess.get_file_as_bytes(path)
+	var mirror := Keep.new(work.path_join("mirror"), 2)
+	check(mirror.write("auto", {"coins": 2}), "create mirror")
+	var second := FileAccess.get_file_as_bytes(mirror.file("auto"))
+	store.items[key] = "b64:" + Marshalls.raw_to_base64(second)
+	var locked := _LockedKeep.new(work.path_join("reserve"), 2)
+	locked._web_store = store
+	check(not locked.erase("auto") and locked.trouble == Keep.SHUT and FileAccess.get_file_as_bytes(path) == first,
+		"WebKeep: locked reserve allowed rotation before erase")
+	FileAccess.open(path, FileAccess.WRITE).store_buffer(first)
+	var reserve := Keep.new(path, 5)
+	check(reserve.write("old", {"coins": 3}), "create future reserve")
+	var future := FileAccess.get_file_as_bytes(path + ".old")
+	store.items[key] = "b64:" + Marshalls.raw_to_base64(second)
+	disk._web_store = store
+	disk.has("auto")
+	check(FileAccess.get_file_as_bytes(path) == first and FileAccess.get_file_as_bytes(path + ".old") == future,
+		"WebKeep: reconciliation overwrote a future reserve")
+	check(not disk.erase("auto") and disk.trouble == Keep.NEWER, "WebKeep: protected reserve blocks erase")
+
+	# A stale mirror cannot undo a more recent save recovered from .old.
+	DirAccess.remove_absolute(path)
+	FileAccess.open(path + ".old", FileAccess.WRITE).store_buffer(second)
+	store.items[key] = "b64:" + Marshalls.raw_to_base64(first)
+	var reload := Keep.new(work.path_join("reserve"), 2)
+	reload._web_store = store
+	check(reload.read("auto").get("coins") == 2, "WebKeep: an older mirror hid the newer backup")
+	store.items[key] = "del:%.6f" % (float(mirror._inspect_bytes(first).when))
+	reload = Keep.new(work.path_join("reserve"), 2)
+	reload._web_store = store
+	check(reload.read("auto").get("coins") == 2, "WebKeep: stale deletion removed newer backup")
+	FileAccess.open(path, FileAccess.WRITE).store_buffer(second)
+	FileAccess.open(path + ".old", FileAccess.WRITE).store_buffer(first)
+	store.items[key] = "del:%.6f" % (float(mirror._inspect_bytes(first).when) + 0.000001)
+	reload = Keep.new(work.path_join("reserve"), 2)
+	reload._web_store = store
+	check(reload.read("auto").get("coins") == 2 and FileAccess.file_exists(path + ".old") and not store.items.has(key),
+		"WebKeep: stale tombstone disturbed a newer slot's rotation")
+
+	# The refusal must apply before any file mutation, even on first access.
+	FileAccess.open(path, FileAccess.WRITE).store_buffer(first)
+	store.items[key] = "del:9999999999"
+	reload = Keep.new(work.path_join("reserve"), 2)
+	reload._web_store = store
+	reload.refuse("auto", Keep.SHUT)
+	check(not reload.erase("auto") and FileAccess.file_exists(path), "WebKeep: refused erase still applied tombstone")
+	store.items[key] = "b64:" + Marshalls.raw_to_base64(future)
+	DirAccess.make_dir_absolute(path + ".tmp")
+	reload = Keep.new(work.path_join("reserve"), 2)
+	reload._web_store = store
+	check(not reload.erase("auto") and reload.trouble == Keep.NEWER and str(store.items[key]).begins_with("b64:"),
+		"WebKeep: failed installation let erase replace a future mirror")
+	DirAccess.remove_absolute(path + ".tmp")
+	store.items[key] = "b64:" + Marshalls.raw_to_base64(second)
+	DirAccess.remove_absolute(path + ".old")
+	DirAccess.make_dir_absolute(path + ".tmp")
+	reload = Keep.new(work.path_join("reserve"), 2)
+	reload._web_store = store
+	check(reload.read("auto").is_empty() and reload.trouble == Keep.SHUT and not reload.erase("auto"),
+		"WebKeep: failed install of current save exposed stale data")
+	DirAccess.remove_absolute(path + ".tmp")
+	check(reload.read("auto").get("coins") == 2, "WebKeep: retry after a failed install")
+	store.items[key] = "b64:" + Marshalls.raw_to_base64(future)
+	check(not reload.write("auto", {"coins": 4}) and reload.trouble == Keep.NEWER,
+		"WebKeep: an older open tab overwrote a newer release")
+	store.items[key] = "del:9999999999"
+	var legacy := Keep.new(work.path_join("reserve"), 2)
+	legacy._web_store = store
+	check(not legacy._list(["auto"], false).is_empty() and FileAccess.file_exists(path),
+		"WebKeep: read-only legacy scan applied a tombstone")
+	var local := Keep.new(work.path_join("local"), 2)
+	check(local.write("auto", {"coins": 1}) and local.write("auto", {"coins": 2}), "Desktop: write and rotate")
+	local.refuse("auto", Keep.SHUT)
+	check(not local.erase("auto") and local.has("auto"), "Desktop: refused erase")
+	check(local.read("auto").get("coins") == 2 and local.erase("auto") and not local.has("auto"), "Desktop: explicit read reopens slot for deletion")
+	check(not Keep.new(path).sync_status().supported or OS.has_feature("web"), "Desktop has no browser store")
 
 
 class _StepOwner extends Node:
