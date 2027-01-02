@@ -26,3 +26,7 @@ Lives in `starter/story/`. Gives a complete, playable story game built on `addon
 - **Cost & limits:** lightweight JSON + low-poly stand-ins; no combat, stealth, vehicles or voice-over included out of the box.
 
 Verified by `tests/starter.py` (headless open, `tools/story/check.py --strict`, `lab/walker.gd` across both branches, opening hours and mid-run saves, mood/act, journal, touch fit, EN/VI switching, synthetic keyboard and gamepad input, and five hand-injected faults) and `tests/anka_story_host.gd` (a second unlike winter station story in French and German with a rover player, custom step kind and losable mission).
+
+## Second story example (`starter/examples/salt_watch/`)
+
+[Salt Watch](examples/salt_watch/README.md) is a second unlike story game (north-sea stone pier, EN/FR, maritime slate/brass palette, stacked 3.2 m tower deck with real `walking/climb.gd` ladder climbing) built by following [GAME_PLAYBOOK.md](../GAME_PLAYBOOK.md) and checked by `tests/example_salt_watch.py`.

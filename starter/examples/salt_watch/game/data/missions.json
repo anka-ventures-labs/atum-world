@@ -1,0 +1,237 @@
+{
+  "stops": [
+    {
+      "id": "dawn_watch",
+      "name": "m1.name",
+      "note": "m1.note",
+      "beats": [
+        {
+          "at": "start",
+          "kind": "card",
+          "id": "m1_start",
+          "data": {"kicker": "card.mission", "title": "m1.name", "short": true}
+        },
+        {
+          "after": "meet_claire",
+          "kind": "scene",
+          "id": "dawn_brief"
+        },
+        {
+          "after": "check_tides",
+          "kind": "paper",
+          "id": "tide_table",
+          "data": {
+            "title": "paper.tides.title",
+            "note": "paper.tides.note",
+            "pages": [
+              {
+                "heading": "paper.tides.heading",
+                "stamp": "paper.tides.stamp",
+                "rows": [
+                  ["paper.tides.open_k", "paper.tides.open_v"],
+                  ["paper.tides.tower_k", "paper.tides.tower_v"],
+                  ["paper.tides.sluice_k", "paper.tides.sluice_v"]
+                ],
+                "table": {
+                  "columns": ["paper.tides.col_hour", "paper.tides.col_level", "paper.tides.col_note"],
+                  "rows": [
+                    {"cells": ["06:30", "1.4 m", "paper.tides.r1"]},
+                    {"cells": ["08:00", "3.1 m", "paper.tides.r2"], "mark": true},
+                    {"cells": ["11:15", "4.6 m", "paper.tides.r3"]}
+                  ],
+                  "right": [1]
+                },
+                "text": "paper.tides.body",
+                "sign": "paper.tides.sign"
+              }
+            ]
+          }
+        },
+        {
+          "at": "end",
+          "kind": "card",
+          "id": "m1_done",
+          "data": {
+            "kicker": "card.complete",
+            "title": "m1.name",
+            "note": "m1.done_note",
+            "rows": [
+              ["card.duty", {"first": [[["fact chose.tower"], "duty.tower"], [["fact chose.sluice"], "duty.sluice"]], "else": "duty.none"}],
+              ["card.standing", {"standing": "claire"}],
+              ["card.next_hours", "08:00 – 13:00"]
+            ]
+          }
+        },
+        {
+          "at": "end",
+          "kind": "reward",
+          "id": "m1_reward",
+          "then": ["fact m1.logged"]
+        }
+      ],
+      "steps": [
+        {
+          "id": "meet_claire",
+          "kind": "talk",
+          "text": "step.meet_claire",
+          "label": "spot.talk_claire",
+          "mark": {"who": "claire", "place": "keeper_door"},
+          "fact": "met.claire",
+          "done": ["fact met.claire"]
+        },
+        {
+          "id": "choose_post",
+          "kind": "choice",
+          "text": "step.choose_post",
+          "choice": "duty_pick",
+          "when": ["step dawn_watch/meet_claire"],
+          "any": [
+            ["fact chose.tower"],
+            ["fact chose.sluice"]
+          ],
+          "then": [
+            "in 1 unless fact signal.sent: fact fog.thickening"
+          ]
+        },
+        {
+          "id": "check_tides",
+          "kind": "use",
+          "text": "step.check_tides",
+          "label": "spot.read_tides",
+          "mark": {"place": "boathouse_desk"},
+          "fact": "tides.read",
+          "when": ["step dawn_watch/choose_post"],
+          "done": ["fact tides.read"]
+        }
+      ]
+    },
+    {
+      "id": "morning_signal",
+      "name": "m2.name",
+      "note": "m2.note",
+      "when": ["done dawn_watch"],
+      "open": [8, 13],
+      "beats": [
+        {
+          "at": "start",
+          "kind": "card",
+          "id": "m2_start",
+          "data": {"kicker": "card.mission", "title": "m2.name", "short": true}
+        },
+        {
+          "after": "report_tower",
+          "kind": "scene",
+          "id": "wrap_tower"
+        },
+        {
+          "after": "report_sluice",
+          "kind": "scene",
+          "id": "wrap_sluice"
+        },
+        {
+          "at": "end",
+          "kind": "card",
+          "id": "watch_end",
+          "data": {
+            "kicker": "card.end_kicker",
+            "title": "card.end_title",
+            "note": "card.end_note",
+            "grand": true,
+            "ends": true,
+            "rows": [
+              ["card.duty", {"first": [[["fact chose.tower"], "duty.tower"], [["fact chose.sluice"], "duty.sluice"]], "else": "duty.none"}],
+              ["card.standing", {"standing": "claire"}],
+              ["card.henri", {"standing": "henri"}]
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "id": "trim_lamp",
+          "kind": "climb",
+          "text": "step.trim_lamp",
+          "label": "spot.trim_lamp",
+          "mark": {"place": "tower_lamp"},
+          "fact": "signal.done",
+          "requires": ["fact chose.tower"],
+          "done": ["fact signal.done"],
+          "then": ["fact signal.sent", "drop fact fog.thickening"]
+        },
+        {
+          "id": "turn_sluice",
+          "kind": "use",
+          "text": "step.turn_sluice",
+          "label": "spot.turn_sluice",
+          "mark": {"place": "sluice_valve"},
+          "fact": "signal.done",
+          "requires": ["fact chose.sluice"],
+          "done": ["fact signal.done"],
+          "then": ["fact signal.sent", "drop fact fog.thickening"]
+        },
+        {
+          "id": "report_tower",
+          "kind": "talk",
+          "text": "step.report_henri",
+          "label": "spot.talk_henri",
+          "mark": {"who": "henri", "place": "jetty_end"},
+          "fact": "watch.finished",
+          "requires": ["fact chose.tower"],
+          "when": ["step morning_signal/trim_lamp"],
+          "done": ["fact watch.finished"],
+          "then": ["bond henri 2 signal_clear"]
+        },
+        {
+          "id": "report_sluice",
+          "kind": "talk",
+          "text": "step.report_henri",
+          "label": "spot.talk_henri",
+          "mark": {"who": "henri", "place": "jetty_end"},
+          "fact": "watch.finished",
+          "requires": ["fact chose.sluice"],
+          "when": ["step morning_signal/turn_sluice"],
+          "done": ["fact watch.finished"],
+          "then": ["bond henri 2 signal_clear"]
+        }
+      ]
+    }
+  ],
+  "notices": [
+    {
+      "id": "fog_warning",
+      "fact": "fog.thickening",
+      "text": "hud.fog_warning"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "walk_pier",
+      "action": "move",
+      "at": ["dawn_watch/meet_claire"],
+      "text": "lesson.move",
+      "fingers": "lesson.move.fingers",
+      "done": ["moved"],
+      "priority": 10
+    },
+    {
+      "id": "wait_watch",
+      "action": "wait",
+      "at": ["morning_signal"],
+      "when": ["closed"],
+      "text": "lesson.wait",
+      "fingers": "lesson.wait.fingers",
+      "done": ["!closed"],
+      "priority": 9
+    },
+    {
+      "id": "climb_ladder",
+      "action": "climb",
+      "at": ["morning_signal/trim_lamp"],
+      "when": ["!closed", "!on_tower"],
+      "text": "lesson.climb",
+      "fingers": "lesson.climb.fingers",
+      "done": ["on_tower"],
+      "priority": 8
+    }
+  ]
+}
