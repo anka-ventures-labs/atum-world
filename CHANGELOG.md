@@ -6,6 +6,28 @@
 - Moving a horse to another cart or removing a team member or cart releases the previous team and its harness.
 - Wet paving can join a running mirror. The mirror stops when its camera goes away. Reopening the mirror, skyline, street lamps or grass rings clears the last place. Lamps and mirrors let unloaded materials go, and face lights discard dead crowd references and resume watching on re-entry.
 - Regression cases failed on the previous code in the story, touch, horse, evening light and water tests. Removing the stock bike sheet from the test path now fails the two-wheel check instead of silently dropping it.
+## Complete shared fights: unified host, forms, footwork, props, grab, disarm and lessons · 2 January 2027
+
+Row 14 of `docs/BACKLOG.md`. Brought the full combat host, Wing Chun & non-lethal prop forms, height-matched footwork, data-driven props, sparring lessons (generalized from *Novino* `feat/living-town-7`, `402b32f`), and sustained grab, human shield, disarm, mid-air weapon catch, and camera-aware encirclement (generalized from *Veil* `main`, `b904774`) into `addons/anka_world/fighting/`, so a game gets a complete fight from data and a few calls while keeping only its cast, places, story, rewards and tuning. Zero game names, places, languages or story appear in `addons/anka_world/`.
+
+- **Extended existing modules (backwards-compatible)**:
+  - `fighting/book.gd`: added `add_file()`, `add_data()`, `style_rules`, `prop_rules`, `use_style()`, `rules_for()`, `steps`, `props`, `sources`, `ensure_shuffles()`, and static `tip()`; added opt-in forms with provenance ([wing_chun.json](addons/anka_world/fighting/forms/wing_chun.json), [props_nonlethal.json](addons/anka_world/fighting/forms/props_nonlethal.json), [grappling.json](addons/anka_world/fighting/forms/grappling.json)).
+  - `fighting/motions.gd`: added `collars()`, `grip()`, `thumbs()`, `scale_hips()`, `fist()`, cached `library_for()`, and opt-in `opts` on `teach()`.
+  - `fighting/freeflow.gd`: added `reset()`, `cancel_threat()`, `clinched()`, `caught()`, `reply_active()`, `threat_active()`, `aim_dir()`, `launch()`, `travelling()`, and `settle` spacing.
+  - `fighting/turns.gd`: added optional `camera_pos` camera-lane avoidance, post-attack `peel_until`, unreachable-attacker `give_up_s` yield, and corner escape relief.
+  - `reacting/body.gd`: added `settle_puppet(dt)` and `detach()` for clean fight exit.
+- **New shared combat modules**:
+  - `fighting/host.gd`: unified `-Z` fight host putting shared `People.Controller` (`People.spawn()`, `Controller.setup()`, `StandIn`) or plain humanoid `Node3D` figures into a fight and cleanly out again, reusing `Flow`, `Turns`, `Body(..., Vector3.FORWARD)`, `Feet`, and `Wrists`. Non-lethal `SurrenderBears` by default, fighter separation, corner escape, `screen_open` invulnerability, ragdoll wall/floor containment, Jolt hit-stop pause, `Host.knock_over()`, and full pose/prop/physics cleanup on `end_fight()`.
+  - `fighting/footwork.gd`: synchronous height-matched knee/spine leaning, grounded `people/feet.gd` stepping, and `people/wrists.gd` prop `regrip()`/`limit()`.
+  - `fighting/props.gd` + [props.json](addons/anka_world/fighting/props.json): data-driven prop catalog (`bat`, `stick`, `brick` with source/stand-in provenance, extensible via `Props.register()`), hand-hollow alignment, ground `RigidBody3D`, and ballistic throwing.
+  - `fighting/grab.gd`: front/rear sustained grab with resistance, live two-hand contact IK, optional human shield interception, bounded break-free & player escape, throw, release, non-lethal subdue (`allow_lethal = false` by default), and disarm + atomic mid-air catch with double-tap grace; every capability independently toggleable.
+  - `fighting/lesson.gd`: safe sparring and move-teaching drill driver.
+- **Verification, faults, cost & visual review**:
+  - `tests/anka_fights.gd` (wired into `tests/run.sh` `things`): **59 checks, 0 failed, 0 skipped** across two unlike invented settings (1v4 unarmed alley of varied heights using `People.spawn()`/`Controller.setup()`, and open-yard duel with props, grab, shield & disarm on plain Rocketbox figures), plus missing-data checks.
+  - **8 hand-injected faults** each seen failing (`bad_facing`, `no_height_match`, `screen_hits`, `overlap_fighters`, `no_disarm_remove`, `no_shield`, `lethal_default`, `infinite_hold`).
+  - Alternating-turn CPU cost (headless Linux, Godot 4.7.2, 4 turns × 400 steps): bare `freeflow` + `turns` **12.5–14.3 µs/fighter/step**; full `Host` 1v4 alley **147.1–171.7 µs/fighter/step**; full `Host` 1v1 yard duel + prop + live `Grab` IK **312.6–321.7 µs/fighter/step** (includes shared-host noise).
+  - Visual inspection of 12 four-frame strips (`blow`, `block`, `fall`, `grab`, `disarm`, `end`, side & player cameras, Lavapipe Forward+; published as 254.4 KiB of 1100 px JPGs on orphan branch `pictures/fights` `6f931ced`, never merged) caught and fixed 4 defects: caught bat staying in `disarm_snatch` instead of entering `bat_guard`, held prop staying attached on grab start, `end_fight()` leaving `Actor` frozen in boxing guard instead of restoring idle, and tight rear-hold foot clearance / shoulder camera framing.
+  - Unproven: real GPU/M2/phone timing, live *Novino* and *Veil* switches, interactive motion playtest, and independent review. See [docs/plans/fights.md](docs/plans/fights.md).
 
 Everything went into Atum World.
 
