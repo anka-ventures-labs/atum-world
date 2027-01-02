@@ -257,6 +257,22 @@ func _test_ladder() -> void:
 	sharp.free()
 	vp.free()
 
+	# 5. Draw-call-bound slow phone (48 ms regardless of pixel scale): keeps resolution once pixel probe fails.
+	var draw_bound := Ladder.new()
+	draw_bound.enabled = true
+	draw_bound.pixel_budget = 1.6e6
+	draw_bound.ladder = Ladder.pixel_rungs(6, 0.7)
+	draw_bound.least_scale = 0.25
+	draw_bound.test_viewport_size = Vector2i(1170, 2532)
+	draw_bound.test_density = 3.0
+	root.add_child(draw_bound)
+	draw_bound.arrived()
+	_run_sim(draw_bound, func(_t: float) -> float: return 48.0, 35.0)
+	check(draw_bound._pixels_idle and is_equal_approx(draw_bound.share, 1.0),
+		"Draw-call-bound phone does not sacrifice resolution when fewer pixels do not help",
+		[draw_bound._pixels_idle, draw_bound.share, draw_bound.level, draw_bound.goal])
+	draw_bound.free()
+
 
 func _initialize() -> void:
 	await _test_rehearsal()

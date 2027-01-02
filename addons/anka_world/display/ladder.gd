@@ -137,6 +137,10 @@ var _saved_sig := ""
 var _last := 0
 var _web_clock := 0.0
 var _refined_saved := {}
+## Fewer pixels were tried at this pace and bought nothing, so they are not taken away.
+var _pixels_idle := false
+var _plunge_mean := 0.0
+var _plunge_share := 1.0
 var _vp_bound: Viewport = null
 
 
@@ -421,6 +425,8 @@ func arrived(keep_remembered := false) -> void:
 	_retry_from_detail = 0
 	_retry_from_share = 1.0
 	_floor_slow = 0
+	_pixels_idle = false
+	_plunge_mean = 0.0
 	_heat_time = 0.0
 	_cool_mean = 0.0
 	_steady_time = 0.0
@@ -584,7 +590,15 @@ func _slow(mean: float) -> void:
 		goal = 30
 		_retry_60 = _retry_60_next
 		var last := _last_index()
-		if mean >= CRITICAL:
+		if _plunge_mean <= 0.0:
+			_plunge_mean = mean
+			_plunge_share = _applied_share
+		elif not pending_scale and _applied_share < _plunge_share - 0.001 and mean > _plunge_mean * HELPS and not _pixels_idle:
+			_pixels_idle = true
+			share = _plunge_share
+		if _pixels_idle:
+			_set_state(last, last, share)
+		elif mean >= CRITICAL:
 			_set_state(last, last, _row_scale(last))
 		else:
 			var nd := mini(last, maxi(detail + 2, 4))
@@ -631,6 +645,7 @@ func _slow(mean: float) -> void:
 			_step_down_one()
 			return
 		# Fewer pixels did NOT help: restore resolution and probe geometry.
+		_pixels_idle = true
 		_probing = "geometry"
 		_probe_applied = true
 		_before = mean
@@ -740,6 +755,7 @@ func _well(mean: float, long: float) -> void:
 	_probe_applied = true
 	_raised = false
 	_floor_slow = 0
+	_plunge_mean = 0.0
 	if _trying_60:
 		_trying_60 = false
 		_retry_60_next = 120.0
@@ -809,16 +825,16 @@ func _drop_to_30() -> void:
 	var last := _last_index()
 	var target := mini(level, 3) if level >= 4 else mini(last, maxi(level + 1, 2))
 	var target_detail := mini(detail, 3) if detail >= 4 else mini(last, maxi(detail + 1, 2))
-	var target_share := share if (bound == "geometry" or _busy()) else _row_scale(target)
+	var target_share := share if (bound == "geometry" or _pixels_idle or _busy()) else _row_scale(target)
 	_set_state(target, target_detail, target_share)
 
 
 func _step_down_one() -> void:
 	var last := _last_index()
-	if bound == "geometry" or _busy():
+	if bound == "geometry" or _pixels_idle or _busy():
 		var nd := mini(last, detail + 1)
 		var nl := maxi(level, nd)
-		var ns := share if (bound == "geometry" or _busy()) else minf(share, _row_scale(nl))
+		var ns := share if (bound == "geometry" or _pixels_idle or _busy()) else minf(share, _row_scale(nl))
 		_set_state(nl, nd, ns)
 		return
 	var nl := mini(last, level + 1)
