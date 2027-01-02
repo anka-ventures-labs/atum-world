@@ -37,6 +37,7 @@ BUILTIN_DEFAULT_KEYS = {
     "key.group.move", "key.group.story", "key.move", "key.run", "key.use", "key.use.short",
     "key.wait", "key.wait.short", "key.journal", "key.journal.short", "key.tips",
     "key.pause", "key.hurry", "key.hurry.short", "key.skip", "key.skip.short", "set.master",
+    "spot.open_door", "spot.close_door", "hud.door_locked",
 }
 BUILTIN_MECHANICS: dict[str, dict[str, set[str]]] = {
     "climb": {
@@ -51,13 +52,16 @@ BUILTIN_MECHANICS: dict[str, dict[str, set[str]]] = {
         },
     },
     "drive": {
-        "steps": {"drive", "park"},
-        "conditions": {"driving", "riding_scooter", "in_vehicle", "parked", "parked_at", "vehicle_at"},
+        "steps": {"drive", "park", "stop_at"},
+        "conditions": {"driving", "riding_scooter", "in_vehicle", "parked", "parked_at", "vehicle_at", "pulled_over", "cruising"},
         "results": {"park_vehicle"},
-        "placeholders": {"enter", "handbrake", "view"},
+        "placeholders": {"enter", "handbrake", "view", "pull_over", "cruise_up", "cruise_down"},
         "words": {
             "key.enter", "key.enter.short", "key.exit_vehicle", "key.handbrake", "key.handbrake.short",
             "key.view", "key.view.short", "spot.enter_vehicle", "spot.ride_scooter", "hud.cannot_exit",
+            "key.pull_over", "key.pull_over.short", "key.rejoin",
+            "key.cruise_up", "key.cruise_up.short", "key.cruise_down", "key.cruise_down.short",
+            "hud.pulled_over", "hud.no_pullout", "hud.cruise_off",
         },
     },
     "horse": {
@@ -1611,6 +1615,13 @@ class StoryChecker:
                     elif not self._valid_vec3(row.get("at")):
                         self.err("invalid_horse", f"{hat}.at", "Horse row requires 'place' or finite 3-element 'at'")
 
+        def rows(spec, field, path):
+            items = spec.get(field, [])
+            if not isinstance(items, list):
+                self.err("invalid_place", f"{path}.{field}", f"{field} must be a list")
+                return []
+            return items
+
         # fights
         fights = self.place_doc.get("fights")
         if fights is not None:
@@ -1625,14 +1636,14 @@ class StoryChecker:
                         continue
                     if isinstance(fspec.get("place"), str) and fspec["place"]:
                         self._check_place_ref(fspec["place"], f"{fat}.place")
-                    for ridx, rival in enumerate(fspec.get("rivals", [])):
+                    for ridx, rival in enumerate(rows(fspec, "rivals", fat)):
                         if isinstance(rival, dict) and isinstance(rival.get("who"), str):
                             self._check_cast_ref(rival["who"], f"{fat}.rivals[{ridx}].who")
 
         # stealth (guards, hides, outfits)
         stealth_doc = self.place_doc.get("stealth")
         if isinstance(stealth_doc, dict):
-            for i, g in enumerate(stealth_doc.get("guards", [])):
+            for i, g in enumerate(rows(stealth_doc, "guards", "place.stealth")):
                 if isinstance(g, dict):
                     gid = str(g.get("id", f"guard_{i}"))
                     self.known_guards.add(gid)
@@ -1640,13 +1651,13 @@ class StoryChecker:
                         self._check_cast_ref(g["who"], f"place.stealth.guards[{i}].who")
                     if isinstance(g.get("place"), str):
                         self._check_place_ref(g["place"], f"place.stealth.guards[{i}].place")
-            for i, h in enumerate(stealth_doc.get("hides", [])):
+            for i, h in enumerate(rows(stealth_doc, "hides", "place.stealth")):
                 if isinstance(h, dict):
                     hid = str(h.get("id", f"hide_{i}"))
                     self.known_hides.add(hid)
                     if isinstance(h.get("place"), str):
                         self._check_place_ref(h["place"], f"place.stealth.hides[{i}].place")
-            for i, o in enumerate(stealth_doc.get("outfits", [])):
+            for i, o in enumerate(rows(stealth_doc, "outfits", "place.stealth")):
                 if isinstance(o, dict):
                     oid = str(o.get("id", o.get("outfit", f"outfit_{i}")))
                     self.known_outfits.add(oid)
@@ -1979,7 +1990,7 @@ class StoryChecker:
                 for ridx, rival in enumerate(step.get("rivals", []) if isinstance(step.get("rivals"), list) else []):
                     if isinstance(rival, dict) and isinstance(rival.get("who"), str):
                         self._check_cast_ref(rival["who"], f"{tat}.rivals[{ridx}].who")
-                for park_field in ("park_at", "drive_to"):
+                for park_field in ("park_at", "drive_to", "stop_at"):
                     if isinstance(step.get(park_field), str) and step[park_field]:
                         self._check_place_ref(step[park_field], f"{tat}.{park_field}")
 

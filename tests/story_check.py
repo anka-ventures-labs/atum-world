@@ -959,6 +959,16 @@ def test_faults() -> int:
     expect_error("step kind missing mechanic", bad, "missing_mechanic")
     tested += 1
 
+    for field in ("rivals", "guards", "hides", "outfits"):
+        bad = copy.deepcopy(good)
+        bad["manifest.json"]["mechanics"].update(fight=True, stealth=True)
+        if field == "rivals":
+            bad["place.json"]["fights"] = {"duel": {"rivals": None}}
+        else:
+            bad["place.json"]["stealth"] = {field: 4}
+        expect_error(f"invalid {field} list", bad, "invalid_place")
+        tested += 1
+
     return tested
 
 

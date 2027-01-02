@@ -10,6 +10,59 @@
 
 Everything went into Atum World.
 
+## A building's wall over its door keeps the eye out · 2 January 2027
+
+*Novino*'s `ground.overheads` is now in reach of a building from data: a row of `solids` with `"overhead": true` is drawn like any other, stops nobody who walks, and the eye behind them stays under it. `interior/rooms.gd`, tested in `tests/anka_rooms.gd` with a barn.
+
+Everything went into Atum World.
+
+## Water behind houses draws no mirror · 2 January 2027
+
+Ocean Park, stood from its package, took 35 ms in a street on an M2 (1280×720, full quality). Leaving out one part at a time showed that 10 of them went into the mirror of a lake that the row of shops hides: the mirror asked whether water lies in the frustum, not whether it can be seen.
+
+- `environment/mirror.gd` takes a `sight`, `environment/skyline.gd` answers it from its map of houses, `place/mounted.gd` joins them. The same street now takes 24.7 ms, 1,159 draw calls instead of 2,255, with the same picture; by evening 31 became 24. Where the lake is in view it still costs 6 to 7 ms. A wet street gets the mirror that hidden water leaves.
+- `place/mounted.gd` gives the skyline its map of houses also where no lamps stand.
+- `finish/finish.gd`: leaving out the plants no longer breaks off at the potted shrubs of the shops. Seen in Ocean Park, no test of its own.
+- `tools/play/place.py` no longer takes a folder for present where only Godot's side files of a dropped one are left. Found by taking Ocean Park into a game by its new list.
+- `tests/anka_walls_and_water.gd` looks at a lake from behind a house, between two, over the roof and from the shore.
+
+Everything went into Atum World.
+## The browser test finds the starter's end again · 2 January 2027
+
+`tests/stream.mjs` adds a line to the starter's `_exit_tree()` and looked for it in one line; with a mounted place it has three. Only the test changed.
+
+## Keep shared assets where the game uses them · 2 January 2027
+
+If a place needs an engine folder that the game has pinned somewhere else, taking the place now stops before moving that folder or replacing the mount. The game accepts a null shared list as empty, just like the package tool, and reports malformed entries before building the scene.
+
+Everything went into Atum World with tests for a custom asset path and both kinds of manifest.
+
+## The story clock runs with the lights off · 2 January 2027
+
+A mounted place with its lighting rig turned off can still open buildings and advance timed missions. Its rooms no longer ask a missing sun for light. A place sharing another host's rig still leaves time to that host.
+
+Everything went into Atum World with a mounted story that opens an office and checks the clock.
+
+## Keep old trips safe and give the player back control · 2 January 2027
+
+- Listing a save that cannot be upgraded protects it from autosaves. A missing upgrade step owner stops the upgrade. Old settings no longer run the game's save upgrades. Imports choose the newest matching trip and refuse newer formats.
+- Stairs take precedence over the ground beneath them. Automatic doors stay open while someone is in the way. A mounted story keeps its buildings, and visiting again no longer adds copies of the same floor.
+- Removing a building clears its obstacles and room sound. Leaving the game restores outdoor sound. Turning back or failing to load the next road releases the scene that was set aside.
+- Losing a horse or scooter releases the rider. Getting caught outside a mission no longer prevents later saves. A new game starts with the original doors, lessons, disguise and cruise controls.
+- The game and exporter follow the files named in the story manifest, including lists of mechanics. The story checker reports malformed fight and stealth lists without crashing.
+
+Everything went into Atum World with regression tests on invented trips.
+
+## A place names the shared folders it draws with · 2 January 2027
+
+Ocean Park stood in a fresh game without its plants and sand: they are Atum World's folders, the game had not pinned them, and nothing said so.
+
+- `place.package.json` takes an optional list `shared`. `tools/play/place.py take --engine` brings what the game lacks, `check` and `place/mounted.gd` refuse with the command that brings it.
+- `engine.py add` with several folders put them under `game/` also in a game whose project lies at the root. It now follows the addon's place.
+- `tests/place.py` and `tests/mounted_place.py` hold both, with an invented fen.
+
+Everything went into Atum World. The list of Ocean Park itself lies in its own package.
+
 ## Whoever gets up does so from where they lie · 2 January 2027
 
 Found and mended by *Novino*'s review. Somebody who had been knocked down stood bolt upright beside that place for one picture, up to 1.7 m away, lay there again and then got up.
@@ -88,8 +141,89 @@ Seen in *Veil*, which shows its name this way since today: without Godot's pictu
 - `tools/play/start_picture.gd` draws the name of a game on a plain ground without a screen, in the title face with its Vietnamese letters, and names it in `project.godot`. It keeps a picture of the game's own and every other line of the file.
 - `package_mac.py` notes when a game has no picture there. Both starters say how to make one.
 - `tests/starter.py` draws one and looks at it. Nobody has watched it on a phone, where a page of its own stands before the game.
+## Road story parts documentation, `engine.py` leaf trimming and `interior/rooms.gd` loader polish · 2 January 2027
+
+Completed cross-system documentation, export trimming and visual-review repairs across the six road-story modules.
+
+- `addons/anka_world/interior/rooms.gd`: added `folder`/`file`/`glb` spec aliases, `pictures_dir` lookup, `[color, roughness, metallic]` array finish shorthand, and +2.5 cm stair-tread overlap after inspecting the motion strip and Golden Gate Hotel comparison renders.
+- `tools/play/engine.py`: excludes unused opt-in leaf scripts (`interior/rooms.gd`, `streets/wayside.gd`, `onward/corridor.gd`) even when their module folder is pulled in by an unrelated shader or sibling, so a plain story game loads and packs none of the six road-story additions.
+- Updated `PLAYBOOK.md`, `GAME_PLAYBOOK.md` and added `docs/plans/road-story-parts.md` (file-by-file Wanderlust migration map).
 
 Everything went into Atum World.
+
+## Numbered save migrations and read-only legacy import (`interface/keep.gd`, `story/saves.gd`) · 2 January 2027
+
+Extracted Wanderlust's legacy save migration pattern (`game/older.gd`) into `addons/anka_world/interface/keep.gd`, `addons/anka_world/story/saves.gd` and `addons/anka_world/story/story_game.gd` so older save formats are upgraded in numbered steps on read without ever modifying the old save file on disk.
+
+- `addons/anka_world/interface/keep.gd`: added numbered migration steps (`add_step(to_version, fn)`, `migrate(from_version, data)`, `last_migration`) executed in ascending order on deep-copied payloads during `read()` and `all()` (leaving original bytes untouched, refusing failing steps cleanly with `Keep.SHUT` and barring overwrite), plus strictly read-only `Keep.import_legacy(sources)` for pre-`Keep` saves (zero sidecars or mutations on legacy files).
+- `addons/anka_world/story/saves.gd` & `story/story_game.gd`: added `register_step()`, `register_legacy()`, `import_legacy()`, built-in step `2`, and the `register_save_steps()` / `register_save_step()` hooks on `StoryGame`.
+- `tests/anka_save_migrations.gd` (wired into `tests/run.sh`): 27 checks across a Mountain Inn (v1 -> v2 -> v3 -> v4 from 3 versions ago with byte-for-byte SHA-256 preservation, failing step refusal, physically corrupt file rejection, newer v5 refusal) and a Ferry Quay (read-only raw `store_var` v0 legacy import + `StoryGame.register_save_steps()`), seen failing on a hand-injected migration-step fault.
+
+Everything went into Atum World.
+
+## Seamless road-to-road and road-to-town corridor handoff (`onward/corridor.gd`) · 2 January 2027
+
+Extracted Wanderlust's corridor graph and scene-crossing coordinator (`game/story/through.gd` and handoff sections of `game/story.gd`) into `addons/anka_world/onward/corridor.gd` so connected roads and towns pre-stage ahead of time and hand over the car without a black frame.
+
+- `addons/anka_world/onward/corridor.gd`: reads `connections.json` and optional `registration.json` (`ends`, `marks`, `detailed_marks`, `requires`/`unless`, `depart`); pre-stages upcoming scenes synchronously or incrementally (`stage_scene` + `poll_stage`) while the current scene stays rendered; cancels and releases unused staged scenes if the driver turns back; swaps atomically via `commit_scene` preserving capped speed, pose and autopilot (`handoff_pose`, `apply_ride_handoff`) and retires the old scene only after the new one is live; cools down safely on failed/unavailable targets without blanking.
+- `tests/anka_corridor.gd` (wired into `tests/run.sh`): 24 checks across a mountain valley road <-> tunnel town (left-hand, JSON files, async pre-staging, turn-back cancellation, zero-black-frame atomic swap) and a ferry quay <-> coastal road (right-hand, failed-target cooldown, lane-snapped handoff, bidirectional return); seen failing on a hand-injected turn-back cancellation fault.
+
+Everything went into Atum World.
+
+## Roadside stop register, aprons, bays and ways in/out (`streets/wayside.gd`) · 2 January 2027
+
+Added a shared data-driven register of roadside stops (fuel, chargers, viewpoints, cafes, restrooms, lodging) with apron/bay construction and entry/exit/walkway planning, replacing the reusable parts of Wanderlust's `game/journey.gd` stop selection, `through.gd` apron posts and `game/story/wayside.gd` while keeping prices and energy rules in the game.
+
+- `addons/anka_world/streets/wayside.gd`: reads stop arrays and `registration.json`-style `{services, aprons}` files (`open`, `open_data`, `add_stops`, `add_aprons`); queries `nearest()` and multi-stretch `ahead()` with caller-supplied `safe_range_m`, `prefer_service` and `filter` callables; plans `plan_stop()` entry/bay/exit poses and pedestrian `walk_target` (falling back from blocked authored bays to derived kerb turnouts); builds `build_apron()` paving, stall paint and solid fixture posts (or `synthesize_apron()` where no apron exists); shifts everything cleanly on `carry_over(by)`.
+- `tests/anka_wayside.gd` (wired into `tests/run.sh`): 23 checks across a left-hand mountain pass and a right-hand ferry quay highway covering file loading, caller budget filters, `safe_range_m` selection, multi-stretch look-ahead, authored aprons with solid posts, blocked-bay fallback, synthesized aprons, live `Driver` pull-in/rejoin and floating-origin `carry_over`; seen failing on a hand-injected blocked-bay fallback fault.
+
+Everything went into Atum World.
+
+## Pulling out, stopping by the way, nudged cruise and `stop_at` story steps · 2 January 2027
+
+Extended `streets/parking.gd`, `streets/driver.gd`, `streets/ride.gd` and `story/mechanics/drive.gd` so road stories share progressive roadside pull-ins, blocked-bay rerouting, continuous-traffic gap recovery, player-nudged cruise and data-driven `stop_at` / `pulled_over` story hooks, replacing Wanderlust's `game/story/approach.gd`, cruise helpers in `story.gd`, and pull-out orchestration in `pilot.gd`.
+
+- `addons/anka_world/streets/parking.gd`: added `turnout_progressive()` (tight-to-wide radii capped by `max_bay_distance`) and `approach_before()` (interior-lane approach lookup rejecting opposite-lane U-turns outside `own_rect`).
+- `addons/anka_world/streets/driver.gd` & `ride.gd`: added SI player-nudged cruise (`nudge_cruise`, `set_cruise`, `clear_cruise`, `pedal_for`, `cruise_hold`, `cruise_changed` signal; braking or handbrake cancels immediately), continuous-velocity mid-pull-off/rejoin player takeover (`pull_in_aborted("player")`), blocked-bay mid-approach fallback to an alternate bay ahead, courtesy nose-out merge intent after `gap_courtesy_after` and safe return to `"parked"` with `pull_in_aborted("no_gap")` after `gap_wait_max`, plus `is_pulled_over()`.
+- `addons/anka_world/story/mechanics/drive.gd` & `tools/story/check.py`: added `kind: "stop_at"` mission step, `pulled_over` and `cruising` conditions, `pull_over` (`KEY_G`, `arrive` icon) and `cruise_up`/`cruise_down` (`KEY_EQUAL`/`KEY_MINUS`, `more`/`less` icons) bindings with EN/VI labels, zero clashes across all five mechanics.
+- `tests/anka_pullout.gd` (wired into `tests/run.sh`): 35 checks across a left-hand mountain pass and a right-hand ferry quay covering blocked bays, continuous no-gap traffic, mid-manoeuvre player takeover, nudged cruise and `StoryGame` `stop_at`/`pulled_over`; seen failing on a hand-injected `gap_wait_max` fault.
+
+Everything went into Atum World.
+
+## Sound that knows inside from outside and venue beds from data · 2 January 2027
+
+Extended the shared acoustics and place-sound modules (`audio/acoustics.gd`, `audio/place_sound.gd`) so rooms muffle outdoor and cross-boundary sounds by their openings and venue beds/points/lines load from data, replacing Wanderlust's `game/story/heard.gd` and room-muffling parts of `ears.gd` without adding a second acoustics system.
+
+- `addons/anka_world/audio/acoustics.gd`: added room-zone registration (`add_rooms`, `add_building`, `remove_rooms`, `clear_rooms`, `room_at`, `room_step`, `outdoor_loss_db`, `room_loss_between`), smooth opening-driven muffling onto `Outdoors` (`muffle_outdoors_bus`) and tracked `AudioStreamPlayer3D` voices (`track(..., inside := false)`), and floating-origin `carry_over(by)` for room polygons and storeys. Zero cost when no rooms are registered.
+- `addons/anka_world/audio/place_sound.gd`: added `setup_venue()` for data-driven venue `"heard"` beds, points, line segments, multi-bank lookup with deferred bank retry (`pending_bank_count`), and automatic room-boundary muffling from `voices.acoustics`.
+- `addons/anka_world/story/story_game.gd`: registers loaded building rooms on `voices.acoustics` and attaches building `"heard"` entries lazily when `place.json` declares buildings and a sound bank is present.
+- `tests/anka_room_sound.gd` (wired into `tests/run.sh`): 29 checks across two unlike settings (a two-storey mountain inn and a rotated ferry quay terminal), verifying closed/open/partial opening muffling, cross-boundary indoor/outdoor voices, storey isolation, deferred bank loading, line emitters, floating-origin carry-over, and zero-overhead idle acoustics; seen failing on a hand-injected `acoustics.gd` room-loss fault.
+
+Everything went into Atum World.
+
+## Buildings with rooms, stairs, doors and baked light from data · 2 January 2027
+
+Extracted Wanderlust's venue shell and building loader pattern (`shell.gd`, `sm_dewey.gd`, `sm_bubueys.gd`, `sf_golden_gate.gd`) into a shared data-driven loader with zero place names or per-building scripts.
+
+- `addons/anka_world/interior/rooms.gd`: loads a building from JSON, a Dictionary, or a `.tscn` shell (`Floors`/`Solids`/`Anchors`), standing `Furnished` parts (with finish overrides, pictures, scan grain and `strip_finishes`), GLB/`.glb.bin`/`.glb.gz.bin` parts with plain finishes or baked `light*.png`/`tint*.png` maps, multi-storey floors with `storey: [low, high]` bounds, stepped walkable `stairs` flights, solid walls, named `anchors`, manual and automatic proximity `doors` (hinged leaves, doorway clearance guard, `scene_running` refusal), `rooms` polygons, `reach` proximity streaming, and eye-from-outside dimming and storey visibility culling.
+- `addons/anka_world/story/story_game.gd` & `tools/play/engine.py`: `place.json` `"buildings"` mounts `rooms.gd` lazily (zero overhead and excluded by `engine.py` when unused), registers building anchors into `places`, offers localized EN/VI door spots (`spot.open_door`, `spot.close_door`, `hud.door_locked`) suppressed during scenes, syncs sun lighting, and persists door state in saves.
+- `tests/anka_rooms.gd` (wired into `tests/run.sh`): 53 checks across two unlike invented buildings (a two-storey mountain inn and a rotated ferry quay terminal), standalone and inside `StoryGame`, seen failing on a hand-injected `scene_running` door-guard fault.
+## Mounted place host (`place/mounted.gd`) · 2 January 2027
+
+A game that mounts a place package under `res://places/<id>/` can now stand it through one shared engine call (`Mounted.stand(id, options)` and `Mounted.step(dt, eye)`), with zero place names, coordinates or tuning in `addons/anka_world/`.
+
+- Added `addons/anka_world/place/mounted.gd` (Systems layer) and [docs/plans/mounted-place.md](docs/plans/mounted-place.md) inventory: reads `place.package.json` and `data/place.json` (with RFC 7396 game overlays), configures `LightRig`/`Clock`/`Wet` (including `data/look.json` grading, depth air fog and moonlight), and stands `town`, `finish` (with opt-in rich rendering, live `data/finish.json` `over`, seasonal `shows`, `beside.bin`, `lawns.bin`, `sward.bin` and an invented-signs switch), `ground` and `plants`. Supports per-part disable/configure/replace, side-by-side multi-place mounting, `progress()`, `ground()`, `hulls()`, `places()` and leak-free `teardown()`.
+- Extended `addons/anka_world/finish/finish.gd` with opt-in `rich`, `beside_path`, `lawns_path`, `sward_path`, `place_root`, `apply_over()`, `apply_show()` and `set_trading()` (all off by default).
+- Added `addons/anka_world/shore/beach.gdshader` (trodden level beach sand with lawn-edge blend and sward) and `addons/anka_world/roadside/pits.gd` (stone-bordered street-tree pits on paving), and wired `lagoon/` (`reflections`, `detailed_shore`), `environment/mirror.gd`, `environment/skyline.gd`, `environment/canyon.gd`, `shore/sand_relief.gd`, `planting/lawn.gd` + `tufts.gd`, zebra crossings and parking concrete floors into `place/mounted.gd`.
+- Extended `roadside/ware.gdshader` (opt-in `worn` weathering and `joints` plaster lines, 0 extra samplers), `roadside/kit.gd` (`kerb_high`), `roadside/trade.gd` (`board`, `rail`, `flowers`, `boxes`, `tyres`), `streets/furniture.gd` (`open_set` for `set.json` + `furniture.json` + `lamps.json`, courts, roofs, rails, mesh fences, halos, pool culling, dark-stop exposure), added `streets/fences.gd` and `finish/shopfronts.gd` (trade-matched shop pavement dressing with invented-signs switch), and wired all of them into `place/mounted.gd`.
+- Added `addons/anka_world/lighting/porch.gd` (architectural canopy, round-roof, window, facing and basin night lights) and `addons/anka_world/architecture/landmarks.gd` (data-driven procedural landmarks with solids in `footing` and colonnade floors/bay lamps), and wired landmarks, porches and `landscape/far_country.gd` into `place/mounted.gd`.
+- Added `addons/anka_world/place/corridor.gd` (generic parcelled street-corridor streamer and coastal bay/sea loader) and `onward/road.gd` road-place standing in `place/mounted.gd`, so California street-corridor and coastal-road packages stand by the same call with zero place names in the engine.
+- Wired `starter/place/game/main.gd` and `addons/anka_world/story/story_game.gd` to stand a mounted place package via `place/mounted.gd` whenever `data/place.json` names `"place": "ID"` (games without `"place"` keep their exact previous path), added invented-place test `tests/mounted_place.py` / `tests/anka_mounted_place.gd` to `tests/run.sh`, and documented it in `PLAYBOOK.md`, `GAME_PLAYBOOK.md` and `addons/anka_world/place/README.md`.
+- Repaired dry-asphalt lamp-reflection glare on `cheap`/`middle` quality in `place/mounted.gd` (`skyline.streets` and `street_lamps` now gate on surface wetness), freed unparented `sun`/`moon`/`lut` children in `lighting/light_rig.gd` on predelete so swapping rigs leaks zero RIDs/ObjectDB instances, and skipped redundant initial `fill()` in `starter/place` during `--capture`.
+
+Everything went into Atum World.
+
+At the merge: a story game loads `place/mounted.gd` only when its `place.json` names a place. Loaded ahead it would have brought 548 engine files into the browser pack of every small game instead of 208. `tests/mounted_place.py` counts them.
 
 ## Every button of a mechanic has its own picture, and crouch is on Z · 2 January 2027
 
@@ -135,6 +269,13 @@ Found by mounting Ocean Park in a game fresh from the starter. The package keeps
 
 Everything went into Atum World.
 
+## Under the lintel · 2 January 2027
+
+Somebody walked into Wanderlust's café, and the camera behind them went through the wall over the door: only what stops a walker stopped the eye, and a door is open to a walker.
+
+- `ground.overheads` [holds what hangs above a head](addons/anka_world/walking/README.md#costs-and-limits), in the form of `blocks`. It stops the eye and nobody who walks. Checked in `tests/anka_craft.gd`, on a door that somebody goes through with the camera behind them.
+
+Stays in Wanderlust: where its doors are.
 ## Fourth round review · 2 January 2027
 
 - Place updates verify a changed engine requirement again. A stale mount in the lock cannot redirect an update or removal into game data.
@@ -1075,6 +1216,15 @@ Places can now live in their own lightweight Git repositories (text data in Git,
 Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py` and `starter.py`) across two unlike invented places (one with `store.py` packs + scene/texture/data, one text-only) in two unlike invented games at two different commits, plus real Godot 4.7.2 `--import`, `place.gd` overlays, real Mac `.app` export (`package_mac.py`), real Web export (`tools/play/web/{pack,publish}.mjs`), and four hand-injected faults (changed file, broken download, path with `..`, wrong engine) each confirmed failing.
 
 Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
+
+## The road goes on without a line · 2 January 2027
+
+Somebody drove Wanderlust's coast until the computer that serves it stopped, and stood before bare ground 5 km on: a road that comes in pieces was fetched only 3 km ahead.
+
+- `later.keep_ahead(paths)` [fetches what lies further on](addons/anka_world/onward/README.md#files-that-come-later) into the browser's store while nobody waits for anything, and `road.files_ahead(id, step, count)` names it. It takes none of the game's memory, never goes before what is wanted now and rests ten seconds when there is no line. In `tests/anka_browser.gd` and `tests/anka_profile_drive.gd`.
+- `chart.show_place()` takes the time of day for the map's lower right corner. In `tests/anka_panels.gd`.
+
+Stays in Wanderlust: how far ahead, which road follows at the end of one, and the words for somebody who waits.
 
 ## Two stops in a browser · 2 January 2027
 

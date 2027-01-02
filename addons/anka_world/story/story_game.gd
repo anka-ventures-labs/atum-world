@@ -71,6 +71,7 @@ var schedule_data := {}
 var rig := Rig.new()
 var clock: Clock
 var ground := Ground.new()
+var mounted: Node3D         # place/mounted.gd, loaded only when place.json names a mounted "place"
 var walker := Walker.new()
 var view := View.new()
 var sight: Sight
@@ -96,6 +97,7 @@ var loc: Loc
 var keys: Keys
 var settings: Settings
 var keep: Keep
+var _settings_keep: Keep
 var spots: Spots
 var marks: Marks
 var hint: Legend
@@ -129,6 +131,10 @@ var _mechanics := {}          # name -> adapter (loaded only when named in data 
 var _mechanic_order := []     # insertion order
 var _active_mechanic = null   # single mechanic currently owning player movement, or null for walker
 var _last_safe_pos := Vector3.INF
+var buildings := {}           # id -> interior/rooms.gd node (loaded only when place.json declares "buildings")
+var _building_order := []
+var _initial_buildings := {}
+var _place_sounds := []       # audio/place_sound.gd nodes for building "heard" tables (only when declared)
 
 
 func _ready() -> void:
@@ -155,6 +161,8 @@ func _exit_tree() -> void:
 		if m != null and m.has_method("dispose"): m.dispose()
 	_mechanics.clear()
 	_mechanic_order.clear()
+	if mounted != null: mounted.teardown()
+	if acoustics: acoustics.dispose()
 	if host: host.dispose()
 	cast_host.dispose()
 	if line: line.pending.clear()
@@ -219,12 +227,34 @@ func _load_dialogues() -> Dictionary:
 	return merged
 
 
-## Builds clock, sun/sky and simple ground boxes from place.json. Override for a real place.
+## Builds clock, sun/sky and simple ground boxes from place.json. When `place.json` names
+## `"place": "ID"`, stands that mounted place package via `place/mounted.gd`. Override for a custom place.
 func build_place() -> void:
+	var mounted_id := str(place.get("place", ""))
+	if not mounted_id.is_empty():
+		# By its name put together here, so that a game without one need not carry it (tools/play/engine.py knows).
+		mounted = (load(_addon_dir().path_join("place").path_join("mounted" + ".gd")) as GDScript).new()
+		add_child(mounted)
+		var opts := {"camera": camera, "quality": "auto", "immediate": true}
+		var extra_opts: Variant = place.get("mounted", {})
+		if extra_opts is Dictionary: opts.merge(extra_opts, true)
+		var over_facts: Variant = place.get("facts", {})
+		if over_facts is Dictionary and not over_facts.is_empty(): opts["facts"] = over_facts
+		if mounted.stand(mounted_id, opts):
+			if rig != null and rig.get_parent() == null: rig.free()
+			rig = mounted.rig
+			clock = mounted.clock
+			ground = mounted.ground()
+			sync_light(true)
+			_setup_buildings()
+			return
+		mounted.queue_free()
+		mounted = null
 	var lat := float(_num_field(place.get("latitude", 0.0), 0.0))
 	var decl := float(_num_field(place.get("declination", 0.0), 0.0))
 	var start_hour := float(place.get("hour", 12.0))
 	clock = Clock.new(lat, decl, start_hour)
+	if rig == null: rig = Rig.new()
 	add_child(rig)
 	var aero := float(_num_field(place.get("aerosol_depth", 0.14), 0.14))
 	rig.setup({"distance": 1.0, "even_sky": true, "atmosphere": {"aerosol_depth": aero}})
@@ -252,6 +282,96 @@ func build_place() -> void:
 		var bbox := make_box(entry.at, entry.size, Color(str(b.get("color", "#b8a890"))))
 		if entry.has("rotation"): bbox.rotation.y = float(entry.rotation)
 	sync_light(true)
+	_setup_buildings()
+
+
+func _addon_dir() -> String:
+	return (save_host.get_script() as Script).resource_path.get_base_dir().get_base_dir()
+
+
+## Mounts data-driven buildings declared in `place.json` `"buildings"` (loaded lazily: zero cost when omitted).
+func _setup_buildings() -> void:
+	var raw_list: Variant = place.get("buildings", [])
+	if not raw_list is Array or raw_list.is_empty():
+		return
+	var rpath := _addon_dir().path_join("interior").path_join("rooms" + ".gd")
+	var rscript: Variant = ResourceLoader.load(rpath)
+	if not rscript is GDScript:
+		push_error("StoryGame: could not load building loader at %s" % rpath)
+		return
+	if not place.has("places") or not place.places is Dictionary:
+		place["places"] = {}
+	for i in raw_list.size():
+		var item: Variant = raw_list[i]
+		if not item is Dictionary:
+			continue
+		var b: Node3D = rscript.new()
+		var opts := {"base_dir": _data_root}
+		if item.has("id"): opts["id"] = str(item.id)
+		if item.has("at"): opts["at"] = item.at
+		if item.has("yaw"): opts["yaw"] = float(item.yaw)
+		if item.has("reach"): opts["reach"] = float(item.reach)
+		var spec_arg: Variant = _data_path(str(item.path)) if item.has("path") else (_data_path(str(item.data)) if item.has("data") and item.data is String else item)
+		add_child(b)
+		if not b.open(spec_arg, opts):
+			b.queue_free()
+			continue
+		b.attach_to(ground)
+		var bid := str(b.venue_id)
+		buildings[bid] = b
+		_building_order.append(bid)
+		_initial_buildings[bid] = b.snapshot()
+		for aname in b.anchors:
+			var pt: Vector3 = b.anchors[aname]
+			var yaw: float = b.anchor_yaw(str(aname))
+			var rec := {"at": [pt.x, pt.y, pt.z], "yaw": yaw}
+			place.places["%s/%s" % [bid, str(aname)]] = rec
+			if not place.places.has(str(aname)):
+				place.places[str(aname)] = rec
+		if rig != null: b.sync_light(rig.sun_direction.y, rig.sun.visible)
+
+
+func _toggle_building_door(bid: String, did: String) -> void:
+	if not buildings.has(bid):
+		return
+	var b = buildings[bid]
+	if not is_instance_valid(b): return
+	b.scene_running = cinema.playing()
+	if not b.doors.has(did):
+		return
+	var want := not bool(b.doors[did].open)
+	if not b.set_door_open(did, want, ground, false, player_position()):
+		if bool(b.doors[did].get("locked", false)):
+			notice(ui.say("hud.door_locked"))
+
+
+func _sync_buildings(dt: float) -> void:
+	if _building_order.is_empty():
+		return
+	var in_scene := cinema.playing()
+	var blocked_ui := in_scene or line.blocked()
+	var eye := camera.global_position if camera.is_inside_tree() else player_eyes()
+	var actor := player_position()
+	var day_val := rig.day if rig != null else 1.0
+	if blocked_ui:
+		spots.clear("building.door.")
+	for bid in _building_order:
+		var b = buildings[bid]
+		if not is_instance_valid(b):
+			continue
+		b.scene_running = in_scene
+		b.step(dt, eye, actor, day_val)
+		if blocked_ui:
+			continue
+		for did in b.doors:
+			var d: Dictionary = b.doors[did]
+			if bool(d.get("auto", false)):
+				continue
+			var skey := "building.door.%s.%s" % [bid, str(did)]
+			var lbl := str(d.get("label", ""))
+			if lbl == "":
+				lbl = "spot.close_door" if bool(d.open) else "spot.open_door"
+			spots.offer(skey, d.world_at, float(d.get("radius", 2.0)), lbl, _toggle_building_door.bind(bid, str(did)), {}, {"action": "use"})
 
 
 static func _num_field(raw: Variant, fallback: float) -> float:
@@ -380,7 +500,7 @@ func ground_height_at(at: Vector3) -> float:
 func build_camera() -> void:
 	camera.fov = 60.0
 	camera.near = 0.05
-	camera.far = 2000.0
+	camera.far = maxf(camera.far, 2000.0) if mounted != null else 2000.0
 	add_child(camera)
 	camera.make_current()
 	view.set_mode("walk")
@@ -411,12 +531,40 @@ func build_audio() -> void:
 	var sound_base := str(place.get("sound_bank", "res://assets/sounds/story"))
 	if FileAccess.file_exists(sound_base + ".json") and FileAccess.file_exists(sound_base + ".bin"):
 		voices.bank = Bank.open(sound_base + ".json", sound_base + ".bin")
-	if bool(place.get("acoustics", false)):
+	var need_rooms := false
+	for bid in _building_order:
+		var b = buildings[bid]
+		if is_instance_valid(b) and not b.rooms.is_empty():
+			need_rooms = true
+			break
+	if bool(place.get("acoustics", false)) or need_rooms:
 		acoustics = Acoustics.new()
-		acoustics.ray = func(a: Vector3, b: Vector3) -> bool:
-			return sight != null and sight.reach(a, (b - a).normalized(), a.distance_to(b)) < a.distance_to(b) - 0.05
+		if bool(place.get("acoustics", false)):
+			acoustics.ray = func(a: Vector3, b: Vector3) -> bool:
+				return sight != null and sight.reach(a, (b - a).normalized(), a.distance_to(b)) < a.distance_to(b) - 0.05
+		else:
+			acoustics.probe_reverb = false
 		acoustics.setup()
 		voices.acoustics = acoustics
+		for bid in _building_order:
+			var b = buildings[bid]
+			if is_instance_valid(b) and not b.rooms.is_empty():
+				acoustics.add_building(b)
+				b.tree_exiting.connect(acoustics.remove_rooms.bind(bid))
+	if voices.bank != null:
+		var ps_script: GDScript = null
+		for bid in _building_order:
+			var b = buildings[bid]
+			if not is_instance_valid(b) or not b.data.has("heard"):
+				continue
+			if ps_script == null:
+				ps_script = ResourceLoader.load(_addon_dir().path_join("audio").path_join("place_sound" + ".gd")) as GDScript
+			if ps_script == null:
+				break
+			var ps: Node3D = ps_script.new()
+			add_child(ps)
+			ps.setup_venue(b.data, b.frame, b.anchors, voices.bank, voices)
+			_place_sounds.append(ps)
 
 
 ## Reads the `mechanics` table from manifest.json / place.json and loads ONLY named adapters.
@@ -427,8 +575,12 @@ func _collect_mechanic_table() -> Dictionary:
 		_merge_mechanics_spec(out, src)
 	var files: Variant = manifest.get("files", {})
 	if files is Dictionary and files.has("mechanics"):
-		var doc := read_json(_data_path(str(files.mechanics)))
-		_merge_mechanics_spec(out, doc.get("mechanics", doc))
+		var paths: Array = files.mechanics if files.mechanics is Array else [files.mechanics]
+		for name in paths:
+			var path := _data_path(str(name))
+			if not FileAccess.file_exists(path): continue
+			var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			_merge_mechanics_spec(out, doc.get("mechanics", doc) if doc is Dictionary else doc)
 	return out
 
 
@@ -609,15 +761,23 @@ func can_save() -> bool:
 func save_extra() -> Dictionary: return {}
 func restore_extra(_data: Dictionary) -> void: pass
 func upgrade_save(_from_version: int, data: Dictionary) -> Dictionary: return data
+func register_save_steps() -> void: pass
+func register_save_step(to_version: int, fn: Callable) -> void: save_host.register_step(to_version, fn)
 func step_extra(_dt: float) -> void: pass
 
 
 func _setup_ui() -> void:
+	register_save_steps()
 	save_host.setup(saves, save_version, upgrade_save)
 	keep = save_host.keep
+	_settings_keep = Keep.new(saves, save_host.version)
 	var all_extra_keys: Array = []
 	var shared_states := {}
 	var mech_words := {}
+	if not _building_order.is_empty():
+		var first_b = buildings[_building_order[0]]
+		if is_instance_valid(first_b) and first_b.get_script().has_method("words"):
+			mech_words.merge(first_b.get_script().words(), true)
 	for mname in _mechanic_order:
 		var m = _mechanics[mname]
 		all_extra_keys.append_array(m.keys())
@@ -632,6 +792,7 @@ func _setup_ui() -> void:
 		"manifest": manifest,
 		"data_root": _data_root,
 		"keep": keep,
+		"settings_keep": _settings_keep,
 		"line": line,
 		"extra_keys": all_extra_keys,
 		"shared_key_states": shared_states,
@@ -689,7 +850,11 @@ func place_point(id: Variant) -> Vector3:
 	if id is Vector3: return id
 	var places: Dictionary = place.get("places", {})
 	var row: Dictionary = places.get(str(id), {})
-	return vec3(row.at, Vector3.INF) if row.has("at") else Vector3.INF
+	if row.has("at"): return vec3(row.at, Vector3.INF)
+	if mounted != null:
+		var mrow: Dictionary = mounted.place_at(str(id))
+		if mrow.has("at"): return vec3(mrow.at, Vector3.INF)
+	return Vector3.INF
 
 
 func place_frame(id: String) -> Transform3D:
@@ -776,7 +941,10 @@ func start_new() -> void:
 	_clear_overlays()
 	clock.day = 0
 	clock.hour = float(place.get("hour", 12.0))
+	_restore_buildings({})
 	reset_player(_start_position(), _start_yaw())
+	for mname in _mechanic_order:
+		_mechanics[mname].restore({})
 	moved = false
 	finished = false
 	_met.clear()
@@ -961,7 +1129,7 @@ func _on_menu_picked(page: String, id: String) -> void:
 
 
 func _on_setting_changed(_id: String, _value: Variant) -> void:
-	keep.write("settings", settings.snapshot())
+	_settings_keep.write("settings", settings.snapshot())
 	_apply_camera_settings()
 	ui.clear_subtitle()
 
@@ -1020,16 +1188,20 @@ func _process(dt: float) -> void:
 
 func step_world(dt: float) -> void:
 	if not started:
+		if mounted != null: mounted.step(0.0, camera.global_position)
 		sync_light(false)
 		step_camera(dt)
 		return
-	clock.step(dt)
-	_sky += dt
-	if rig.is_inside_tree():
-		rig.time += dt
-		rig.toward = -camera.global_basis.z
-		sync_light(_sky > 0.25)
-	if _sky > 0.25: _sky = 0.0
+	if mounted != null:
+		mounted.step(dt, camera.global_position)
+	else:
+		clock.step(dt)
+		_sky += dt
+		if rig.is_inside_tree():
+			rig.time += dt
+			rig.toward = -camera.global_basis.z
+			sync_light(_sky > 0.25)
+		if _sky > 0.25: _sky = 0.0
 	if cinema.playing():
 		if _active_mechanic != null: release_player("scene")
 		cast_host.step_cinema(dt)
@@ -1056,11 +1228,14 @@ func step_world(dt: float) -> void:
 	step_camera(dt)
 	voices.listener = camera.global_position
 	if acoustics: acoustics.sync(dt, camera.global_position)
+	for ps in _place_sounds:
+		if is_instance_valid(ps): ps.sync(dt, camera.global_position)
 	regard.advance()
 	line.tick(dt)
 	host.tick(dt)
 	_check_notices()
 	_sync_wait_spot()
+	_sync_buildings(dt)
 	for mname in _mechanic_order:
 		_mechanics[mname].sync_spots()
 	step_extra(dt)
@@ -1069,10 +1244,18 @@ func step_world(dt: float) -> void:
 
 
 func sync_light(sky: bool) -> void:
-	if not rig.is_inside_tree() or clock == null: return
-	rig.sun_direction = clock.sun()
-	rig.update_light()
-	if sky: rig.update_sky()
+	if mounted != null:
+		mounted.light(sky)
+		if rig == null: return
+	else:
+		if not rig.is_inside_tree() or clock == null: return
+		rig.sun_direction = clock.sun()
+		rig.update_light()
+		if sky: rig.update_sky()
+	for bid in _building_order:
+		var b = buildings[bid]
+		if is_instance_valid(b):
+			b.sync_light(rig.sun_direction.y, rig.sun.visible)
 
 
 func sync_cast(dt: float) -> void:
@@ -1221,11 +1404,19 @@ func _active_hint_items() -> Array:
 
 
 func _start_position() -> Vector3:
-	return vec3(place.get("start", {}).get("at"), Vector3.ZERO)
+	if place.get("start") is Dictionary and place.start.has("at"):
+		return vec3(place.start.at, Vector3.ZERO)
+	if mounted != null:
+		return mounted.start_pose().at
+	return Vector3.ZERO
 
 
 func _start_yaw() -> float:
-	return float(place.get("start", {}).get("yaw", 0.0))
+	if place.get("start") is Dictionary and place.start.has("yaw"):
+		return float(place.start.yaw)
+	if mounted != null:
+		return float(mounted.start_pose().yaw)
+	return 0.0
 
 
 func snapshot() -> Dictionary:
@@ -1235,7 +1426,7 @@ func snapshot() -> Dictionary:
 	for mname in _mechanic_order:
 		var ms: Dictionary = _mechanics[mname].snapshot()
 		if not ms.is_empty(): mech_snap[mname] = ms
-	return {
+	var snap := {
 		"version": save_version,
 		"line": line.snapshot(),
 		"regard": regard_state.duplicate(true),
@@ -1252,6 +1443,22 @@ func snapshot() -> Dictionary:
 		"mechanics": mech_snap,
 		"extra": save_extra(),
 	}
+	if not _building_order.is_empty():
+		var bsnap := {}
+		for bid in _building_order:
+			var b = buildings[bid]
+			if is_instance_valid(b):
+				bsnap[bid] = b.snapshot()
+		snap["buildings"] = bsnap
+	return snap
+
+
+func _restore_buildings(saved: Variant) -> void:
+	for bid in _building_order:
+		var b = buildings[bid]
+		if not is_instance_valid(b): continue
+		var state: Variant = saved.get(bid) if saved is Dictionary else null
+		b.restore(state if state is Dictionary else _initial_buildings[bid], ground)
 
 
 func restore(data: Dictionary) -> void:
@@ -1263,6 +1470,7 @@ func restore(data: Dictionary) -> void:
 	var clean := Saves.sanitize(data, hpd, default_hour, def_player)
 	clock.day = int(clean.clock.day)
 	clock.hour = float(clean.clock.hour)
+	_restore_buildings(data.get("buildings"))
 	restore_player(clean.player)
 	moved = bool(clean.moved)
 	finished = bool(clean.finished)

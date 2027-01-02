@@ -387,6 +387,46 @@ def _check_engine(need, have, engine_repo, place_id, verified=None):
     )
 
 
+def _check_shared(raw):
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or not all(isinstance(p, str) and p.startswith("assets/") for p in raw):
+        raise PlaceError(f"{MANIFEST}: 'shared' must be a list of Atum World's folders under assets/")
+    return [_safe_rel(p, "shared entry") for p in raw]
+
+
+def _missing_shared(root, proj, shared, atum):
+    # Godot's side files stay behind when a folder goes, and are no folder.
+    def there(at): return any(f.is_file() and f.suffix not in (".import", ".uid") for f in at.rglob("*"))
+    lacks = [p for p in shared if not there(root / proj / p)]
+    # The engine pin maps each source to one destination. Adding it again would move it.
+    for source in lacks:
+        pinned = atum.get("trees", {}).get(source)
+        if pinned and root / pinned != root / proj / source:
+            raise PlaceError(f"{source} is already pinned at {pinned}. Refusing to move the game's files.")
+    return lacks
+
+
+def _lacks(root, proj, mount_rel):
+    """Atum World's own folders that a mounted place draws with and the game has not got."""
+    said = json.loads((root / mount_rel / MANIFEST).read_text())
+    return _missing_shared(root, proj, _check_shared(said.get("shared")), _read_atum_lock(root))
+
+
+def bring_shared(root, proj, entry, engine_repo):
+    root = Path(root).resolve()
+    lacks = _lacks(root, proj, entry["mount"])
+    if not lacks:
+        return
+    if engine_repo is None or not (root / "engine.py").is_file():
+        print(f"It also draws with folders of Atum World that this game lacks. Bring them: python3 engine.py add ENGINE {' '.join(lacks)}")
+        return
+    done = subprocess.run([sys.executable, str(root / "engine.py"), "add", str(Path(engine_repo).resolve()), *lacks], capture_output=True, text=True)
+    if done.returncode:
+        raise PlaceError(f"The place is mounted, but {', '.join(lacks)} could not be brought: {(done.stderr or done.stdout).strip()}")
+    print(f"Brought from Atum World: {', '.join(lacks)}")
+
+
 def _read_manifest(git, commit):
     try:
         rows = engine.read_tree(git, commit, MANIFEST)
@@ -432,6 +472,7 @@ def _read_manifest(git, commit):
         if not isinstance(optional_raw, list) or not all(isinstance(p, str) and p for p in optional_raw):
             raise PlaceError(f"{MANIFEST}: 'optional_packs' must be a list of pack names")
         optional_packs = sorted(set(optional_raw))
+    shared = _check_shared(said.get("shared"))
     pictures = _check_pictures(said.get("pictures"))
     if not holds and not store_path:
         raise PlaceError(f"{MANIFEST}: place must hold at least one path in 'holds' or a 'store' list")
@@ -444,6 +485,7 @@ def _read_manifest(git, commit):
         "store": store_path,
         "store_strip": store_strip,
         "optional_packs": optional_packs,
+        "shared": shared,
         "pictures": pictures,
         "raw": rows[0][2],
         "mode": rows[0][1],
@@ -675,6 +717,7 @@ def take(
         raise PlaceError(str(err)) from err
 
     manifest = _read_manifest(git, commit)
+    _missing_shared(root, proj, manifest["shared"], atum)
     place_id = manifest["id"]
     selected_packs = sorted(set(packs)) if packs else None
     if selected_packs is not None and not manifest["store"]:
@@ -879,6 +922,9 @@ def check(root, ids=None, *, engine_repo=None):
         try:
             entry = places[place_id]
             mount_rel, count = _verify_entry(root, place_id, entry, atum["commit"], engine_repo=engine_repo)
+            lacks = _lacks(root, lock.get("project", "game"), mount_rel)
+            if lacks:
+                raise PlaceError(f"{place_id} draws with folders of Atum World that this game lacks: python3 engine.py add ENGINE {' '.join(lacks)}")
             miss = entry.get("missing_packs") or []
             note = f", {len(miss)} optional pack(s) not mounted" if miss else ""
             print(f"{place_id} {entry['commit'][:7]}: ok ({count} files at {mount_rel}{note})")
@@ -933,7 +979,7 @@ def main(words):
     p_take.add_argument("--cache", help="local pack cache folder (else ATUM_STORE_CACHE or ~/.cache/atum/store)")
     p_take.add_argument("--offline", action="store_true", default=None, help="forbid network downloads; reuse mounted packs, cache, or local mirror/store")
     p_take.add_argument("--pack", action="append", dest="packs", help="mount only the named pack(s) from store.json (repeatable)")
-    p_take.add_argument("--engine", type=Path, help="Atum World clone to check minimum engine ancestry")
+    p_take.add_argument("--engine", type=Path, help="Atum World clone to check minimum engine ancestry and to bring the shared folders that the place names")
     p_take.add_argument("--root", type=Path, default=Path("."), help="Game root holding atum.lock.json")
     p_take.add_argument("--project", help="Godot project folder relative to --root (default: game or .)")
 
@@ -953,12 +999,13 @@ def main(words):
     args = parser.parse_args(words)
     engine_repo = getattr(args, "engine", None) or (Path(os.environ["ENGINE"]) if os.environ.get("ENGINE") else None)
     if args.cmd == "take":
-        take(
+        entry, _new = take(
             args.root, args.repo, args.commit,
             branch=args.branch, store_where=args.store,
             mirror=args.mirror, cache=args.cache, offline=args.offline,
             engine_repo=engine_repo, project=args.project, packs=args.packs,
         )
+        bring_shared(args.root, _read_lock(args.root).get("project", "game"), entry, engine_repo)
     elif args.cmd == "check":
         check(args.root, args.ids, engine_repo=engine_repo)
     elif args.cmd == "drop":

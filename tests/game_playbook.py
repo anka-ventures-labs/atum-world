@@ -31,6 +31,7 @@ BUILTIN_GD_METHODS = {"new", "connect", "emit", "call", "add_child", "free", "qu
 # Map short module/receiver names used in GAME_PLAYBOOK.md to their .gd file under ROOT.
 RECEIVER_TO_GD = {
     "Place": "addons/anka_world/place.gd",
+    "Mounted": "addons/anka_world/place/mounted.gd",
     "Climb": "addons/anka_world/walking/climb.gd",
     "climb": "addons/anka_world/walking/climb.gd",
     "ground": "addons/anka_world/walking/ground.gd",
