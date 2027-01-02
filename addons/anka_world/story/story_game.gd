@@ -403,7 +403,7 @@ func ground_height_at(at: Vector3) -> float:
 func build_camera() -> void:
 	camera.fov = 60.0
 	camera.near = 0.05
-	camera.far = 2000.0
+	camera.far = maxf(camera.far, 2000.0) if mounted != null else 2000.0
 	add_child(camera)
 	camera.make_current()
 	view.set_mode("walk")
