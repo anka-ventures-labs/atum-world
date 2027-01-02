@@ -155,6 +155,10 @@ func _test_mirrors_and_car_proxy() -> void:
 		"Car: only the proxy casts, including when there are plates")
 	car.open(folder, {"throws": false})
 	check(car._shadow_proxy == null and car._shades and not proxy.is_inside_tree(), "Car: reopen restores detailed shadows and detaches old proxy")
+	car.open(folder, {"throws": true, "probe": false})
+	check(car.lights.beam != null and car.lights.beam.shadow_enabled, "Car: low-beam headlight shadow_enabled defaults to true")
+	car.open(folder, {"throws": true, "probe": false, "beam_shadows": false})
+	check(car.lights.beam != null and not car.lights.beam.shadow_enabled, "Car: beam_shadows=false keeps headlight lit without shadow maps")
 	own.free()
 	town.free()
 

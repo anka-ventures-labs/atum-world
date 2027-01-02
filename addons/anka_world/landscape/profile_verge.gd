@@ -12,11 +12,18 @@ var _pinned := {}
 var _kinds := {}
 var _cells := {}
 var _bounds := Rect2()
+var _exclusions: Array[Dictionary] = []
+var _exclude_margin := 0.0
+var _exclude_crown := 0.0
 
 
 func _init(settings: Dictionary) -> void:
 	var kinds: Array = settings.get("kinds",[])
 	_names = kinds
+	_exclude_margin = _nonneg(settings.get("exclude_margin", 0.0))
+	_exclude_crown = _nonneg(settings.get("exclude_crown", 0.0))
+	var excl = settings.get("exclude")
+	if excl is Array: exclude(excl, _exclude_margin, _exclude_crown)
 	var cover: Dictionary = settings.get("cover",{})
 	for code: String in cover:
 		if code.length() != 1: continue
@@ -59,9 +66,135 @@ func _measured(p: Vector3) -> bool:
 	return false
 
 
+static func _nonneg(v: Variant, fallback := 0.0) -> float:
+	if not (v is int or v is float): return fallback
+	var f := float(v)
+	return f if is_finite(f) and f >= 0.0 else fallback
+
+
+static func _xz(v: Variant) -> Vector2:
+	if v is Vector2: return v
+	if v is Vector3: return Vector2(v.x, v.z)
+	if v is Array and v.size() >= 2 and (v[0] is int or v[0] is float) and (v[1] is int or v[1] is float):
+		return Vector2(float(v[0]), float(v[1]))
+	return Vector2(NAN, NAN)
+
+
+## Normalize one section-local XZ exclusion zone: Rect2, {rect}, {min, max}, or {at, size, turn?}, with optional margin (m) and crown (breadth share).
+static func zone(raw: Variant, default_margin := 0.0, default_crown := 0.0) -> Dictionary:
+	var dm := _nonneg(default_margin)
+	var dc := _nonneg(default_crown)
+	if raw is Rect2:
+		var r: Rect2 = raw
+		if not r.has_area() or not r.position.is_finite() or not r.size.is_finite(): return {}
+		return {"_norm": true, "center": r.get_center(), "half": r.size * 0.5, "cos": 1.0, "sin": 0.0, "margin": dm, "crown": dc, "aabb": r.grow(dm)}
+	if not raw is Dictionary: return {}
+	if raw.has("_norm"): return raw
+	var margin := _nonneg(raw.get("margin", dm), dm)
+	var crown := _nonneg(raw.get("crown", dc), dc)
+	var center := Vector2.ZERO
+	var half := Vector2.ZERO
+	var turn := 0.0
+	if raw.get("rect") is Rect2:
+		var r: Rect2 = raw.rect
+		if not r.has_area() or not r.position.is_finite() or not r.size.is_finite(): return {}
+		center = r.get_center()
+		half = r.size * 0.5
+	elif raw.has("min") and raw.has("max"):
+		var lo := _xz(raw.min)
+		var hi := _xz(raw.max)
+		if not lo.is_finite() or not hi.is_finite() or hi.x <= lo.x or hi.y <= lo.y: return {}
+		center = (lo + hi) * 0.5
+		half = (hi - lo) * 0.5
+	elif raw.has("at") and raw.has("size"):
+		center = _xz(raw.at)
+		var sz := _xz(raw.size)
+		if not center.is_finite() or not sz.is_finite() or sz.x <= 0.0 or sz.y <= 0.0: return {}
+		half = sz * 0.5
+		var t = raw.get("turn", 0.0)
+		if t is int or t is float:
+			turn = float(t)
+			if not is_finite(turn): return {}
+	else:
+		return {}
+	var c := cos(turn)
+	var s := sin(turn)
+	var ex := absf(c) * (half.x + margin) + absf(s) * (half.y + margin)
+	var ez := absf(s) * (half.x + margin) + absf(c) * (half.y + margin)
+	var aabb := Rect2(center - Vector2(ex, ez), Vector2(ex * 2.0, ez * 2.0))
+	return {"_norm": true, "center": center, "half": half, "cos": c, "sin": s, "margin": margin, "crown": crown, "aabb": aabb}
+
+
+## Add section-local XZ exclusion zones so roadside decks, overlooks and landmarks stay free of foliage.
+func exclude(raw_zones: Array, default_margin := -1.0, default_crown := -1.0) -> void:
+	var dm := _exclude_margin if default_margin < 0.0 else _nonneg(default_margin)
+	var dc := _exclude_crown if default_crown < 0.0 else _nonneg(default_crown)
+	for raw in raw_zones:
+		var z := zone(raw, dm, dc)
+		if not z.is_empty(): _exclusions.append(z)
+
+
+## True when a root at `p` (with optional crown `breadth` in metres) falls inside any exclusion zone.
+func excluded(p: Vector3, breadth := 0.0) -> bool:
+	if _exclusions.is_empty(): return false
+	var at := Vector2(p.x, p.z)
+	var b := maxf(breadth, 0.0) if is_finite(breadth) else 0.0
+	for z: Dictionary in _exclusions:
+		var pad: float = b * z.crown
+		if not (z.aabb as Rect2).grow(pad).has_point(at): continue
+		var d := at - (z.center as Vector2)
+		# Local axes for Basis(Vector3.UP, turn): X = (cos, -sin), Z = (sin, cos).
+		var lx: float = d.x * z.cos - d.y * z.sin
+		var lz: float = d.x * z.sin + d.y * z.cos
+		var h: Vector2 = z.half
+		var reach: float = z.margin + pad
+		if absf(lx) <= h.x + reach and absf(lz) <= h.y + reach: return true
+	return false
+
+
+## Record exclusion zones and prune any already-stored roots inside them. Returns the local Rect2 covering removed roots (empty if none).
+func clear(raw_zones: Array, default_margin := -1.0, default_crown := -1.0) -> Rect2:
+	var before := _exclusions.size()
+	exclude(raw_zones, default_margin, default_crown)
+	if _exclusions.size() == before or _cells.is_empty(): return Rect2()
+	var added := _exclusions.slice(before)
+	var area := Rect2()
+	var any := false
+	for key in _cells.keys():
+		var rows: PackedFloat32Array = _cells[key]
+		var kept := PackedFloat32Array()
+		var dirty := false
+		for i in range(0, rows.size(), STRIDE):
+			var at := Vector2(rows[i + 1], rows[i + 3])
+			var b := maxf(rows[i + 6], 0.0)
+			var drop := false
+			for z: Dictionary in added:
+				var pad: float = b * z.crown
+				if not (z.aabb as Rect2).grow(pad).has_point(at): continue
+				var d := at - (z.center as Vector2)
+				var lx: float = d.x * z.cos - d.y * z.sin
+				var lz: float = d.x * z.sin + d.y * z.cos
+				var h: Vector2 = z.half
+				var reach: float = z.margin + pad
+				if absf(lx) <= h.x + reach and absf(lz) <= h.y + reach:
+					drop = true
+					break
+			if drop:
+				dirty = true
+				var spot := Rect2(at - Vector2.ONE * 0.5, Vector2.ONE)
+				area = spot if not any else area.merge(spot)
+				any = true
+			else:
+				kept.append_array(rows.slice(i, i + STRIDE))
+		if dirty:
+			if kept.is_empty(): _cells.erase(key)
+			else: _cells[key] = kept
+	return area
+
+
 func accepts(code: int, colour: Color, p: Vector3, cell: Vector3i, road: Object) -> bool:
 	if not _kinds.has(code): return false
-	if _measured(p): return false
+	if _measured(p) or excluded(p, 0.0): return false
 	var spec: Dictionary = _kinds[code]
 	# Developed ground can still contain planted strips. Use this optional
 	# gate only where colour was sampled, and keep grey surfaces bare.
@@ -73,15 +206,17 @@ func accepts(code: int, colour: Color, p: Vector3, cell: Vector3i, road: Object)
 			and not is_finite(road.sample(p.x,p.z+gap).x) and not is_finite(road.sample(p.x,p.z-gap).x))
 
 
-func add(code: int, p: Vector3, cell: Vector3i) -> void:
+func add(code: int, p: Vector3, cell: Vector3i) -> bool:
 	var recipe: Dictionary = _kinds[code]
 	var seed := hash(cell)
 	var twist := hash(Vector3i(cell.z,cell.x,cell.y))
 	var kind: int = recipe.use[posmod(twist,recipe.use.size())]
 	var height := lerpf(recipe.h.x,recipe.h.y,float((seed>>16)&65535)/65535.)
 	var breadth := lerpf(recipe.w.x,recipe.w.y,float((twist>>16)&65535)/65535.)
+	if excluded(p, breadth): return false
 	var turn := TAU * float(twist & 65535) / 65536.
 	_store(kind,p,turn,height,breadth)
+	return true
 
 
 ## One that somebody has planted beside a house. Neighbours of another survey leave it its place.
@@ -93,13 +228,15 @@ func garden(rule: Dictionary, shrub: bool, p: Vector3, seed: int) -> void:
 	if kind < 0: return
 	var tall: Array = rule.get("low" if shrub else "height",[1.,2.])
 	var wide: Array = rule.get("low_breadth" if shrub else "breadth",[1.,2.])
-	_store(kind,p,TAU*float(twist & 65535)/65536.,lerpf(tall[0],tall[1],float((seed>>4)&4095)/4095.),lerpf(wide[0],wide[1],float((twist>>12)&4095)/4095.))
+	var breadth := lerpf(wide[0],wide[1],float((twist>>12)&4095)/4095.)
+	if excluded(p, breadth): return
+	_store(kind,p,TAU*float(twist & 65535)/65536.,lerpf(tall[0],tall[1],float((seed>>4)&4095)/4095.),breadth)
 
 
 ## Measured roots take precedence over estimates in the area of the crown.
 func fix(species: String, p: Vector3, turn: float, height: float, breadth: float) -> void:
 	var kind := _names.find(species)
-	if kind < 0 or minf(height,breadth) <= 0.: return
+	if kind < 0 or minf(height,breadth) <= 0. or excluded(p, breadth): return
 	var gap := clampf(breadth*.46,.5,CELL)
 	for x in range(floori((p.x-gap)/CELL),floori((p.x+gap)/CELL)+1):
 		for z in range(floori((p.z-gap)/CELL),floori((p.z+gap)/CELL)+1):

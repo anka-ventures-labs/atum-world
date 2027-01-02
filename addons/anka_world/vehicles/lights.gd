@@ -58,13 +58,14 @@ static func pattern() -> Image:
 
 ## `kerb` is 1 where people drive on the right. Rows of a crowd of cars leave `throws` off: their lamps shine, but light nothing.
 ## `glow_day` false suppresses the indicator OmniLight3Ds in daylight (`night <= 0.05`) while keeping the lamps blinking.
-func setup(plan: Dictionary, kerb := 1, throws := true, glow_day := true) -> void:
+## `beam_shadows` false keeps the low-beam SpotLight3D lit without shadow maps (avoids wide-cone striping in WebGL 2 / gl_compatibility).
+func setup(plan: Dictionary, kerb := 1, throws := true, glow_day := true, beam_shadows := true) -> void:
 	_own = plan.get("own_turns", [])
 	_day = plan.get("day", true)
 	_saloon = plan.get("saloon", [])
 	_glow_day = glow_day and bool(plan.get("glow_day", true))
 	if not throws: return
-	if plan.has("beam"): _throw(plan.beam, kerb)
+	if plan.has("beam"): _throw(plan.beam, kerb, beam_shadows)
 	for end in plan.get("glow", {}):
 		for side in ["l", "r"]:
 			var at: Array = plan.glow[end]
@@ -80,7 +81,7 @@ func setup(plan: Dictionary, kerb := 1, throws := true, glow_day := true) -> voi
 			glows[end.left(1) + side] = glow
 
 
-func _throw(plan: Dictionary, kerb: int) -> void:
+func _throw(plan: Dictionary, kerb: int, beam_shadows := true) -> void:
 	var from := Vector3(plan.at[0], plan.at[1], plan.at[2])
 	beam = SpotLight3D.new()
 	add_child(beam)
@@ -103,7 +104,7 @@ func _throw(plan: Dictionary, kerb: int) -> void:
 		beam.spot_angle_attenuation = 2.0
 		if not _pattern: _pattern = ImageTexture.create_from_image(pattern())
 		beam.light_projector = _pattern if kerb == 1 else _mirrored()
-	beam.shadow_enabled = true
+	beam.shadow_enabled = beam_shadows
 	beam.visible = false
 	bounce = OmniLight3D.new()
 	add_child(bounce)

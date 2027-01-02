@@ -26,6 +26,7 @@ var _foliage: Thicket
 var _roots := Verge.View.new()
 var _planted_at := Vector2i.ZERO
 var _seen := Vector2.INF
+var _extra_exclude := {}
 
 
 static func _digest(data: PackedByteArray) -> String:
@@ -449,13 +450,37 @@ func _share_out() -> void:
 	if options.has("growth"): _share_growth()
 
 
+## Exclude roadside foliage inside section-local XZ rectangles (see Verge.zone) for `section_id`.
+## Applies immediately to a loaded section (invalidating affected Thicket tiles safely) and persists across reloads.
+func exclude_foliage(section_id: String, zones: Array, margin := 0.0, crown := 0.0) -> bool:
+	var parsed: Array = []
+	for raw in zones:
+		var z := Verge.zone(raw, margin, crown)
+		if not z.is_empty(): parsed.append(z)
+	if parsed.is_empty(): return false
+	var list: Array = _extra_exclude.get_or_add(section_id, [])
+	list.append_array(parsed)
+	if not stretches.has(section_id): return false
+	var part: Part = stretches[section_id]
+	if part.scene == null or part.scene.growth == null: return false
+	# Wait for any background Thicket task reading Verge._cells before mutating it.
+	if _foliage: _foliage.forget(Rect2())
+	var area: Rect2 = part.scene.growth.clear(parsed)
+	if area.has_area() and _foliage:
+		_foliage.forget(Rect2(area.position + Vector2(part.position.x, part.position.z), area.size))
+	return area.has_area()
+
+
 func _share_growth() -> void:
 	var next := Verge.View.new()
 	var ids := stretches.keys()
 	ids.sort_custom(func(a,b): return _numbers[a] < _numbers[b])
 	for id: String in ids:
 		var part: Part = stretches[id]
-		if part.scene.growth: next.parts[id] = [part.scene.growth,Vector2(part.position.x,part.position.z)]
+		if part.scene.growth:
+			if _extra_exclude.has(id) and not _roots.parts.has(id):
+				part.scene.growth.clear(_extra_exclude[id])
+			next.parts[id] = [part.scene.growth,Vector2(part.position.x,part.position.z)]
 	if _foliage:
 		# The ground can span kilometres either side. Invalidate only changed
 		# patches, never the whole visible planting at a distant load.
