@@ -240,6 +240,7 @@ if command -v node >/dev/null; then
   node tests/web_speed.mjs
   node tests/web_phone.mjs
   node tests/web_phone_speed.mjs
+  node tests/web_packs.mjs
 fi
 "${GODOT:-godot}" --headless --path . --script tests/anka_scripts.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
@@ -387,12 +388,15 @@ for shot in window timber freight house stop convoy flight; do
 done
 fi
 if part things; then
-for case_id in spatial gameplay regard guards staging scenes camera steam; do
+for case_id in spatial gameplay regard guards staging scenes camera cutaway steam; do
   "${GODOT:-godot}" --headless --path . --quit-after 120 --script "tests/anka_$case_id.gd" >"$log" 2>&1 || { cat "$log"; exit 1; }
   cat "$log"
   grep -iq "^ANKA $case_id OK" "$log"
   if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 done
+"${GODOT:-godot}" --headless --rendering-method gl_compatibility --path . --quit-after 120 --script tests/anka_cutaway.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep -q '^ANKA CUTAWAY OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 300 --script tests/anka_contact.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^anka contact passed' "$log"

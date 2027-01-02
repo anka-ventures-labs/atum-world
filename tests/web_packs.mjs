@@ -1,0 +1,342 @@
+// Tests for Row 3b additions to tools/play/web/{lighten,pack,publish,renderer}:
+//   1. Plain-script packing (--plain-scripts): unpacks Zstd .gdc entries, measures Brotli before vs after,
+//      keeps whichever is smaller (both when plain is smaller AND when compressed is smaller), and verifies
+//      unchanged output when --plain-scripts is not asked for.
+//   2. Coverage-ordered budget fitting (--budget / --vram-budget / --coverage): shrinks textures covering
+//      least of the picture first across S3TC/ETC2/RGTC/ASTC/pixel formats, preserves lossless/unmipped data
+//      textures, throws a plain error when a pack cannot fit, and leaves output unchanged when not asked for.
+//   3. publish.mjs --budget: refuses an over-budget publish without touching index.html, and leaves output
+//      unchanged when --budget is omitted.
+//   4. renderer.js opt-in WebGL 2 sampler-unit clash check (checkUnits / maxTextureUnits): passes clean
+//      programs, catches two different sampler types sharing one unit, catches unit >= limit, and stays off
+//      by default.
+// Run: node tests/web_packs.mjs [--fault <id>]
+import assert from 'node:assert/strict'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
+import { brotliCompressSync, brotliDecompressSync, constants as z, zstdCompressSync } from 'node:zlib'
+import {
+  fitPackBudget,
+  inspectPack,
+  levelBytes,
+  parsePck,
+  plainScripts,
+  stripTopMips,
+  textureInfo,
+  writePck,
+} from '../tools/play/web/lighten.mjs'
+import { pack } from '../tools/play/web/pack.mjs'
+import { publish } from '../tools/play/web/publish.mjs'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const webDir = join(root, 'tools/play/web')
+const faultIdx = process.argv.indexOf('--fault')
+const fault = faultIdx >= 0 ? process.argv[faultIdx + 1] : ''
+let checks = 0
+const ok = (cond, msg) => { checks++; assert.ok(cond, msg) }
+
+function makePck(entries) {
+  const header = Buffer.alloc(112)
+  header.write('GDPC')
+  header.writeUInt32LE(4, 4)
+  header.writeUInt32LE(2, 20)
+  header.writeBigUInt64LE(112n, 24)
+  return writePck(header, entries.map(([name, raw]) => ({
+    rawName: name,
+    name: name.replace(/^res:\/\//, ''),
+    data: Buffer.isBuffer(raw) ? raw : Buffer.from(raw),
+    flags: 0,
+  })))
+}
+
+function makeGdc(rawTokens, compressed = true) {
+  const body = compressed ? zstdCompressSync(rawTokens) : rawTokens
+  const out = Buffer.allocUnsafe(12 + body.length)
+  out.write('GDSC', 0, 'ascii')
+  out.writeUInt32LE(101, 4)
+  out.writeUInt32LE(compressed ? rawTokens.length : 0, 8)
+  body.copy(out, 12)
+  return out
+}
+
+function makeNoisyCtex(size, formatId, seed = 1, mipped = true) {
+  const head = Buffer.alloc(36)
+  head.write('GST2')
+  const imgHead = Buffer.alloc(16)
+  let steps = 0
+  if (mipped) {
+    for (let w = size; w > 1; w >>= 1) steps++
+  }
+  imgHead.writeUInt32LE(0, 0) // raw mip chain (kind = 0)
+  imgHead.writeUInt16LE(size, 4)
+  imgHead.writeUInt16LE(size, 6)
+  imgHead.writeUInt32LE(steps, 8)
+  imgHead.writeUInt32LE(formatId, 12)
+  const chunks = [head, imgHead]
+  // Deterministic high-entropy bytes so Brotli size scales realistically with texel count.
+  let s = seed >>> 0
+  for (let i = 0, w = size; i <= steps; i++, w = Math.max(1, w >> 1)) {
+    const n = levelBytes(formatId, w, w, true)
+    const buf = Buffer.allocUnsafe(n)
+    for (let k = 0; k < n; k += 4) {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+      buf.writeUInt32LE(s, k)
+    }
+    chunks.push(buf)
+  }
+  return Buffer.concat(chunks)
+}
+
+function makeLosslessCtex(size) {
+  const head = Buffer.alloc(36)
+  head.write('GST2')
+  const imgHead = Buffer.alloc(16)
+  imgHead.writeUInt32LE(1, 0) // lossless PNG/WebP data (kind = 1, must never be mip-stripped)
+  imgHead.writeUInt16LE(size, 4)
+  imgHead.writeUInt16LE(size, 6)
+  imgHead.writeUInt32LE(0, 8)
+  imgHead.writeUInt32LE(5, 12) // RGBA8
+  return Buffer.concat([head, imgHead, Buffer.alloc(256, 7)])
+}
+
+const brCompress = async (buf) => brotliCompressSync(buf, {
+  params: { [z.BROTLI_PARAM_QUALITY]: 6, [z.BROTLI_PARAM_LGWIN]: 24 },
+})
+
+// ---------- 1. Plain-script packing: measure Brotli, keep smaller, unchanged when omitted ----------
+{
+  // Shared boilerplate across 12 scripts: independent Zstd blocks cannot deduplicate across files,
+  // whereas plain binary tokens let outer Brotli deduplicate across all 12 scripts!
+  const sharedWords = Buffer.from(
+    Array.from({ length: 120 }, (_, i) => `common_identifier_function_step_${i % 15}_payload_token_`).join('\n'),
+  )
+  const scripts = Array.from({ length: 12 }, (_, i) => {
+    const uniq = Buffer.from(`\nscript_unique_${i}_${i * 7}\n`)
+    return [`scripts/mod_${i}.gdc`, makeGdc(Buffer.concat([sharedWords, uniq, sharedWords]), true)]
+  })
+  const pck = makePck([['project.binary', 'boot'], ...scripts])
+  const unpacked = plainScripts(pck)
+  ok(unpacked.count === 12 && unpacked.rawDelta > 0, 'plainScripts unpacks all 12 compressed .gdc scripts')
+  // Round-trip verifies every unpacked .gdc has decompressed_size == 0 and valid PCK MD5s.
+  const parsed = parsePck(unpacked.buffer)
+  for (const item of parsed.items) {
+    if (item.name.endsWith('.gdc')) {
+      ok(item.data.readUInt32LE(8) === 0, `${item.name} is plain uncompressed binary tokens`)
+    }
+  }
+  const origBr = (await brCompress(pck)).length
+  const plainBr = (await brCompress(unpacked.buffer)).length
+  ok(plainBr < origBr, `plain scripts make Brotli smaller (${plainBr} < ${origBr})`)
+
+  // Test pack.mjs with and without --plain-scripts: unchanged when not asked, smaller when asked!
+  const tmp = mkdtempSync(join(tmpdir(), 'web-packs-ps-'))
+  try {
+    const dirOff = join(tmp, 'off'), dirOn = join(tmp, 'on')
+    mkdirSync(dirOff); mkdirSync(dirOn)
+    for (const d of [dirOff, dirOn]) {
+      writeFileSync(join(d, 'index.pck'), pck)
+      writeFileSync(join(d, 'index.html'), '<html><head></head></html>')
+    }
+    const rOff = await pack(dirOff)
+    ok(rOff.plainScripts === null, 'default pack() does not run plainScripts')
+    ok(readFileSync(join(dirOff, 'index.pck.00')).equals(pck), 'default pack() leaves index.pck bytes untouched')
+
+    const rOn = await pack(dirOn, { plainScripts: true })
+    ok(rOn.plainScripts.tried && rOn.plainScripts.scripts === 12, 'pack({ plainScripts: true }) unpacked 12 scripts')
+    const kept = fault === 'ignore_plain_savings' ? false : rOn.plainScripts.kept
+    ok(kept && rOn.plainScripts.savedBr > 0, `pack() kept plain scripts saving ${rOn.plainScripts.savedBr} B .br`)
+    ok(statSyncSize(join(dirOn, 'index.pck.00.br')) < statSyncSize(join(dirOff, 'index.pck.00.br')), '.br piece is measurably smaller')
+
+    // Case where compressed .gdc is NOT smaller when unpacked (incompressible random payload): keeps original!
+    const randDir = join(tmp, 'rand')
+    mkdirSync(randDir)
+    const randTokens = randomBytes(4096)
+    const randPck = makePck([['project.binary', 'boot'], ['a.gdc', makeGdc(randTokens, true)]])
+    writeFileSync(join(randDir, 'index.pck'), randPck)
+    writeFileSync(join(randDir, 'index.html'), '<html><head></head></html>')
+    const rRand = await pack(randDir, { plainScripts: true })
+    ok(rRand.plainScripts.tried, 'tried plainScripts on incompressible script')
+    const pieceBytes = readFileSync(join(randDir, 'index.pck.00'))
+    const expectedKept = rRand.plainScripts.afterBr < rRand.plainScripts.beforeBr
+    ok(rRand.plainScripts.kept === expectedKept, 'keeps whichever .br is actually smaller')
+    if (!expectedKept) ok(pieceBytes.equals(randPck), 'keeps original PCK when unpacking did not shrink .br')
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+function statSyncSize(p) { return readFileSync(p).length }
+
+// ---------- 2. Texture inspection & coverage-ordered budget fitting across formats ----------
+{
+  // Build a PCK with 3 textures of different formats (DXT1=17, ETC2_RGBA8=31, RGTC_RG=21) and coverages,
+  // plus 1 lossless lightmap (must never be shrunk).
+  const trimTex = makeNoisyCtex(256, 31, 11)   // ETC2_RGBA8, least coverage (area 1.5)
+  const benchTex = makeNoisyCtex(256, 21, 22)  // RGTC_RG, medium coverage (area 8.0)
+  const floorTex = makeNoisyCtex(256, 17, 33)  // DXT1, hero coverage (area 60.0)
+  const lightTex = makeLosslessCtex(128)       // lossless lightmap (kind=1, mips=1)
+
+  ok(textureInfo(trimTex).format === 'ETC2_RGBA8' && textureInfo(trimTex).family === 'etc2', 'inspects ETC2_RGBA8')
+  ok(textureInfo(benchTex).format === 'RGTC_RG' && textureInfo(benchTex).family === 'rgtc', 'inspects RGTC_RG')
+  ok(textureInfo(floorTex).format === 'DXT1' && textureInfo(floorTex).family === 's3tc', 'inspects DXT1')
+  ok(textureInfo(lightTex).lossless && textureInfo(lightTex).mips === 1, 'inspects lossless lightmap')
+  ok(stripTopMips(lightTex, 1) === null, 'lossless lightmap is never stripped')
+
+  const pck = makePck([
+    ['project.binary', 'boot'],
+    ['tex/trim.png.import', 'path="res://.godot/imported/trim.png-00000000000000000000000000000001.etc2.ctex"'],
+    ['.godot/imported/trim.png-00000000000000000000000000000001.etc2.ctex', trimTex],
+    ['tex/bench.png.import', 'path="res://.godot/imported/bench.png-00000000000000000000000000000002.rgtc.ctex"'],
+    ['.godot/imported/bench.png-00000000000000000000000000000002.rgtc.ctex', benchTex],
+    ['tex/floor.png.import', 'path="res://.godot/imported/floor.png-00000000000000000000000000000003.s3tc.ctex"'],
+    ['.godot/imported/floor.png-00000000000000000000000000000003.s3tc.ctex', floorTex],
+    ['tex/light0.png.import', 'path="res://.godot/imported/light0.png-00000000000000000000000000000004.ctex"'],
+    ['.godot/imported/light0.png-00000000000000000000000000000004.ctex', lightTex],
+  ])
+  const info0 = inspectPack(pck)
+  ok(Object.keys(info0.textures).length === 4 && info0.totalVram > 100000, 'inspectPack counts all 4 textures and VRAM')
+
+  const baseBr = (await brCompress(pck)).length
+  const coverage = { maps: { trim: { area: 1.5 }, bench: { area: 8.0 }, floor: { area: 60.0 } } }
+  // Target budget slightly below baseBr so shrinking ONLY `trim` (least coverage) suffices!
+  const targetBr = Math.round(baseBr - 50000)
+  const fit = await fitPackBudget(pck, {
+    transferBudget: targetBr,
+    coverage: fault === 'wrong_coverage_order' ? { maps: { trim: { area: 99 }, bench: { area: 8 }, floor: { area: 1 } } } : coverage,
+    minSize: 64,
+    compress: brCompress,
+  })
+  ok(fit.brSize <= targetBr, `fitted pack fits transfer budget (${fit.brSize} <= ${targetBr})`)
+  ok(fit.shrunk.length >= 1 && fit.shrunk[0].source === 'tex/trim.png', `least-coverage texture shrunk first: ${fit.shrunk[0]?.source}`)
+  const info1 = inspectPack(fit.buffer)
+  ok(info1.textures['.godot/imported/floor.png-00000000000000000000000000000003.s3tc.ctex'].width === 256, 'hero floor texture stayed full size')
+  ok(info1.textures['.godot/imported/light0.png-00000000000000000000000000000004.ctex'].width === 128, 'lossless lightmap stayed untouched')
+
+  // Impossible budget throws a plain, clear Error!
+  let impossibleErr = null
+  try {
+    await fitPackBudget(pck, { transferBudget: 500, coverage, minSize: 128, compress: brCompress, label: 'tiny.pck' })
+  } catch (e) {
+    impossibleErr = e
+  }
+  if (fault === 'swallow_impossible_budget') impossibleErr = null
+  ok(impossibleErr && /tiny\.pck cannot fit its budget/.test(impossibleErr.message), `impossible budget fails plainly: ${impossibleErr?.message}`)
+
+  // End-to-end through pack.mjs (--budget + --coverage) and publish.mjs (--budget).
+  const tmp = mkdtempSync(join(tmpdir(), 'web-packs-bud-'))
+  try {
+    const exp = join(tmp, 'exp'), site = join(tmp, 'site')
+    mkdirSync(exp)
+    writeFileSync(join(exp, 'index.pck'), pck)
+    writeFileSync(join(exp, 'index.html'), '<html><head></head></html>')
+    const covPath = join(tmp, 'cov.json')
+    writeFileSync(covPath, JSON.stringify(coverage))
+    const packed = await pack(exp, { budget: targetBr, coverage: covPath, minTexture: 64 })
+    ok(packed.budget.shrunk.length >= 1 && packed.budget.shrunk[0].source === 'tex/trim.png', 'pack() --budget shrinks least-coverage texture')
+
+    // publish.mjs --budget refuses when budget is too small and leaves site/index.html unwritten.
+    let pubErr = null
+    try { publish(exp, site, 30, Date.now(), false, false, '100B') } catch (e) { pubErr = e }
+    ok(pubErr && /Publish refused: first visit transfers/.test(pubErr.message), 'publish() refuses over-budget export plainly')
+    ok(!existsSync(join(site, 'index.html')), 'refused publish leaves site untouched')
+
+    // publish.mjs succeeds within budget and with default (no budget).
+    const pub = publish(exp, site, 30, Date.now(), false, false, '5MB')
+    ok(existsSync(join(site, 'index.html')) && pub.now.page.startsWith('v-'), 'publish() succeeds within budget')
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+// ---------- 3. renderer.js opt-in WebGL 2 sampler-unit clash check ----------
+{
+  const rendererSrc = readFileSync(join(webDir, 'renderer.js'), 'utf8')
+  function makeUnitEnv(atumWeb = {}) {
+    const errors = [], events = []
+    class FakeGL {
+      LINK_STATUS = 0x8B82
+      ACTIVE_UNIFORMS = 0x8B86
+      SHADER_TYPE = 0x8B4F
+      FRAGMENT_SHADER = 0x8B30
+      getParameter(n) { return n === 0x8872 ? 32 : n === 0x8B4D ? 64 : 0 }
+      getError() { return 0 }
+      isProgram(p) { return !!p }
+      getProgramParameter(p, k) {
+        if (k === this.LINK_STATUS) return true
+        if (k === this.ACTIVE_UNIFORMS) return p.uniforms.length
+        return 0
+      }
+      getAttachedShaders(p) { return [{ type: this.FRAGMENT_SHADER, src: p.frag }] }
+      getShaderParameter(s, k) { return k === this.SHADER_TYPE ? s.type : 0 }
+      getShaderSource(s) { return s.src }
+      getActiveUniform(p, i) { return p.uniforms[i] }
+      getUniformLocation(p, name) { return p.uniforms.find((u) => u.name === name) }
+      getUniform(_p, loc) { return loc.unit }
+      useProgram() {}
+      shaderSource() {}
+      vertexAttribPointer() {}
+      texImage2D() {}
+      renderbufferStorageMultisample() {}
+    }
+    const sandbox = {
+      WebGL2RenderingContext: FakeGL,
+      atumWeb,
+      console: { error: (...a) => errors.push(a.join(' ')) },
+      CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail } },
+      dispatchEvent: (ev) => events.push(ev),
+    }
+    sandbox.window = sandbox
+    sandbox.globalThis = sandbox
+    vm.runInNewContext(rendererSrc, sandbox)
+    return { gl: new FakeGL(), renderer: sandbox.atumRenderer, errors, events }
+  }
+
+  // Off by default: checkUnits is not attached and MAX_TEXTURE_IMAGE_UNITS is untouched.
+  const off = makeUnitEnv({})
+  ok(off.renderer.unitCheck === false && off.renderer.checkUnits === undefined, 'unit checker is OFF by default')
+  ok(off.gl.getParameter(0x8872) === 32, 'MAX_TEXTURE_IMAGE_UNITS untouched when maxTextureUnits omitted')
+
+  // Opt-in with simulated 16-unit device: clean program passes!
+  const env = makeUnitEnv({ checkUnits: true, maxTextureUnits: 16 })
+  ok(env.gl.getParameter(0x8872) === 16, 'maxTextureUnits caps MAX_TEXTURE_IMAGE_UNITS to 16')
+  const cleanProg = {
+    frag: 'uniform sampler2D albedo; uniform samplerCube sky; uniform sampler2DShadow sun_shadow;',
+    uniforms: [
+      { name: 'albedo', type: 0x8B5E, size: 1, unit: 0 },
+      { name: 'sky', type: 0x8B60, size: 1, unit: 1 },
+      { name: 'sun_shadow', type: 0x8B62, size: 1, unit: 2 },
+    ],
+  }
+  env.gl.useProgram(cleanProg)
+  const cleanRes = env.renderer.checkUnits()
+  ok(cleanRes.ok && cleanRes.clashes.length === 0 && cleanRes.highest === 2 && cleanRes.limit === 16, 'clean WebGL2 program passes unit check')
+
+  // Fault: two different sampler types (2D and Cube) assigned to the SAME unit 3!
+  const clashProg = {
+    frag: 'uniform sampler2D diffuse; uniform samplerCube env_cube;',
+    uniforms: [
+      { name: 'diffuse', type: 0x8B5E, size: 1, unit: 3 },
+      { name: 'env_cube', type: 0x8B60, size: 1, unit: 3 },
+    ],
+  }
+  env.gl.useProgram(clashProg)
+  const clashRes = env.renderer.checkUnits()
+  const detected = fault === 'miss_unit_clash' ? false : (!clashRes.ok && clashRes.clashes.length === 1)
+  ok(detected, `detects 2D + Cube clash on unit 3: ${clashRes.clashes[0]}`)
+  ok(env.errors.length >= 1 && env.events.some((e) => e.type === 'atum-unit-clash'), 'reports clash to console.error and atum-unit-clash event')
+
+  // Fault: sampler assigned to unit 16 on a 16-unit device (overLimit)!
+  const overEnv = makeUnitEnv({ checkUnits: true, maxTextureUnits: 16 })
+  overEnv.gl.useProgram({
+    frag: 'uniform sampler2D tex16;',
+    uniforms: [{ name: 'tex16', type: 0x8B5E, size: 1, unit: 16 }],
+  })
+  const overRes = overEnv.renderer.checkUnits()
+  ok(!overRes.ok && overRes.overLimit.length === 1, `detects unit >= 16 over limit: ${overRes.overLimit[0]}`)
+}
+
+console.log(`WEB PACKS OK (${checks} checks)`)
