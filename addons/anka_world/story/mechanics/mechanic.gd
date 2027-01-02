@@ -25,7 +25,7 @@ func keys() -> Array: return []
 func shared_key_states() -> Dictionary: return {}
 
 
-## Default player-facing words `{key: english_text}` when a game's table does not override them.
+## Default player-facing words `{key: text or {"en": ..., "vi": ...}}` when a game's table does not override them.
 func words() -> Dictionary: return {}
 
 

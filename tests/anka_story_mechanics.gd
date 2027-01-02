@@ -348,6 +348,13 @@ func _test_climb_data_only(base: String) -> void:
 	game.player.position = game.walker.body
 	game.player.rotation.y = 0.0
 	game._unhandled_input(_key(KEY_C, true))
+	game.step_world(0.05)
+	check(game.loc.t("key.use.short") == "Use" and game.loc.t("key.journal.short") == "Book",
+		"Default short key words fall back cleanly in loc for touch buttons")
+	check(game.touch.buttons.filter(func(b): return b.id == "use").is_empty(),
+		"Touch use button hidden while climbing with no spot nearby")
+	check(not game._active_hint_items().is_empty(),
+		"Active climb mechanic supplies desktop legend hint items")
 	Input.parse_input_event(_key(KEY_W, true))
 	Input.flush_buffered_events()
 	for _i in 240:
@@ -1121,6 +1128,8 @@ func _test_fight_and_lesson_data_only(base: String) -> void:
 	check(fm.has_player() and game.line.holds(["fighting"]), "Sparring lesson starts from spot")
 	check(not fm.host.allow_lethal and not fm.host.grab.allow_lethal, "Fight is non-lethal by default")
 	check(game.view.mode == "fight", "Camera switches to fight mode")
+	check(game._step_goal_mark(game.line.current_step()).is_empty(),
+		"Start-fight goal mark hidden while actively fighting")
 	check(game.touch.buttons.filter(func(b): return b.id == "strike").size() == 1,
 		"Touch strike button visible during fight")
 	check(not game.save_slot("1"), "Save refused in the middle of a fight")
@@ -1412,8 +1421,8 @@ func _test_stealth_data_only(base: String) -> void:
 func _test_all_five_mechanics_no_clashes(base: String) -> void:
 	var dir := base.path_join("data")
 	_write_json(dir.path_join("manifest.json"), {
-		"languages": ["en"],
-		"language_names": {"en": "English"},
+		"languages": ["en", "vi"],
+		"language_names": {"en": "English", "vi": "Tiếng Việt"},
 		"mechanics": {"climb": {"rope": true}, "drive": true, "horse": true, "fight": true, "stealth": true},
 		"cast": ["player"],
 		"places": ["start"],
@@ -1423,7 +1432,7 @@ func _test_all_five_mechanics_no_clashes(base: String) -> void:
 		"files": {
 			"stops": "missions.json", "dialogues": [], "choices": "choices.json",
 			"place": "place.json", "people": "people.json", "regard": "regard.json",
-			"schedules": "schedules.json", "texts": {"en": "words/en.json"},
+			"schedules": "schedules.json", "texts": {"en": "words/en.json", "vi": "words/vi.json"},
 		},
 	})
 	_write_json(dir.path_join("place.json"), {
@@ -1442,7 +1451,8 @@ func _test_all_five_mechanics_no_clashes(base: String) -> void:
 	_write_json(dir.path_join("schedules.json"), {})
 	_write_json(dir.path_join("choices.json"), {})
 	_write_json(dir.path_join("missions.json"), {"stops": [], "lessons": []})
-	_write_json(dir.path_join("words/en.json"), {"game.title": "All Five", "game.sub": "S", "game.end": "E", "p": "P"})
+	_write_json(dir.path_join("words/en.json"), {"game.title": "All Five", "game.sub": "S", "game.end": "E", "p": "P", "key.climb.short": "Scale"})
+	_write_json(dir.path_join("words/vi.json"), {"game.title": "Cả Năm", "game.sub": "S", "game.end": "E", "p": "P"})
 
 	var game := StoryGame.new()
 	game.data_dir = dir
@@ -1454,4 +1464,9 @@ func _test_all_five_mechanics_no_clashes(base: String) -> void:
 	check(game._mechanics.size() == 5, "All 5 built-in mechanics loaded together from data")
 	check(game.keys.clashes().is_empty(), "All 5 mechanics together have zero key/pad clashes: %s" % [game.keys.clashes()])
 	check(Touch.faults_in(game.keys.rows).is_empty(), "All 5 mechanics together have zero touch faults: %s" % [Touch.faults_in(game.keys.rows)])
+	check(game.loc.t("key.climb.short") == "Scale" and game.loc.t("key.enter.short") == "Drive" and game.loc.t("key.mount.short") == "Mount" and game.loc.t("key.strike.short") == "Strike" and game.loc.t("key.hide.short") == "Hide",
+		"English mechanic defaults resolve and yield to game table overrides")
+	game.loc.set_language("vi")
+	check(game.loc.t("key.climb.short") == "Leo" and game.loc.t("key.enter.short") == "Lái" and game.loc.t("key.mount.short") == "Lên ngựa" and game.loc.t("key.strike.short") == "Đánh" and game.loc.t("key.hide.short") == "Nấp",
+		"Vietnamese mechanic defaults resolve cleanly on language switch")
 	await _close_scene(game)

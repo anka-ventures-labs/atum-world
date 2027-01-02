@@ -257,6 +257,25 @@ func keys() -> Array:
 	]
 
 
+func words() -> Dictionary:
+	return {
+		"key.crouch": {"en": "Crouch", "vi": "Cúi thấp"},
+		"key.crouch.short": {"en": "Crouch", "vi": "Cúi"},
+		"key.hide": {"en": "Hide", "vi": "Ẩn nấp"},
+		"key.hide.short": {"en": "Hide", "vi": "Nấp"},
+		"key.unhide": {"en": "Step out", "vi": "Bước ra"},
+		"key.disguise": {"en": "Change outfit", "vi": "Đổi trang phục"},
+		"key.disguise.short": {"en": "Outfit", "vi": "Đổi đồ"},
+		"spot.hide": {"en": "Hide", "vi": "Ẩn nấp"},
+		"spot.leave_hide": {"en": "Step out", "vi": "Bước ra"},
+		"spot.disguise": {"en": "Change outfit", "vi": "Đổi trang phục"},
+		"hud.spotted": {"en": "Spotted!", "vi": "Bị phát hiện!"},
+		"hud.hidden": {"en": "Hidden", "vi": "Đang ẩn nấp"},
+		"hud.disguised": {"en": "Outfit changed", "vi": "Đã đổi trang phục"},
+		"hud.caught_retry": {"en": "Caught — try again", "vi": "Bị bắt — thử lại"},
+	}
+
+
 func steps() -> Dictionary:
 	return {"kind:stealth": _run_stealth_step, "kind:sneak": _run_stealth_step}
 

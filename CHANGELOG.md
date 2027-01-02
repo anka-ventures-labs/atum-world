@@ -1,5 +1,34 @@
 # Change log
 
+## Story mechanics switched on by data, and six gaps from Salt Watch · 2 January 2027
+
+Closed the gap where a story game still had to wire each shared mechanic by hand: `addons/anka_world/story/` now loads thin mechanic adapters lazily from `manifest.json` / `place.json` `"mechanics"` rows, bringing their keys, gamepad, touch buttons, camera modes, spots, mission steps, conditions, words, saves and `tools/play/engine.py` export lists with them. A game that names no mechanics loads zero extra adapter files.
+
+- **Mechanics host and five adapters (`addons/anka_world/story/mechanics/{mechanic,climb,drive,horse,fight,stealth}.gd`, `story_game.gd`, `screens.gd`, `saves.gd`, `cast.gd`):**
+  - Single-owner player handover (`claim_player()` / `release_player()`), with guaranteed recovery (`let_go`) on scenes, resets, loads, leaving, falling or a freed mount/vehicle. Custom game mechanics can register in the same contract (`register_mechanic()`).
+  - **`climb`** (`walking/climb.gd`, `rope.gd`): ladders, ledges, pipes, fixed/grapple ropes; `climb`/`rope` steps; `climbing`/`climbed`/`on_rope` conditions; saves refused mid-climb. *Salt Watch*'s `starter/examples/salt_watch/game/main.gd` dropped all hand-wired climbing and shrank from **285 to 146 lines** (only 16 lines of game overrides — palette and brass lantern — outside `capture()`).
+  - **`drive`** (`streets/ride.gd`, `vehicles/{car,drive,contact,scooter}.gd`, `people/astride.gd`): cars and scooters with helmet + foot-on-road IK, optional built `streets/town.gd`, `drive`/`park` steps, `driving`/`in_vehicle`/`on_scooter`/`vehicle_at` conditions, `summon_vehicle` result, saves refused while driving.
+  - **`horse`** (`horses/{mount,rider,reins}.gd`): rideable horses/mules/oxen, `ride_horse`/`horse` steps, `riding_horse`/`on_horse`/`horse_at` conditions, `summon_horse` result, saves refused while mounted.
+  - **`fight`** (`fighting/{host,lesson}.gd`): close-quarters fights and sparring lessons (`fight`/`fight_lesson` steps) with `win`/`lose` outcome branching, `fight_won`/`fight_lost`/`lesson_done` conditions, non-lethal default (`"lethal": true` required to kill), saves refused mid-fight; guarded `fighting/host.gd` `_release_fighter()` for tree exit and `story/cast.gd` against overwriting borrowed fighter transforms.
+  - **`stealth`** (`stealth/{pursuit,hunt,guard,senses}.gd`): patrolling guards, wall cover, crouch, hiding spots, outfits/disguises, `crouched`/`hidden`/`spotted`/`wanted`/`disguised`/`outfit`/`alert`/`in_zone` conditions, `outfit`/`clear_heat`/`alert_guards` results, and retryable `stealth`/`sneak` steps that reset guards/player on catch without reloading.
+  - All five mechanics verified loaded together with zero key/gamepad clashes and zero touch slot faults (`Touch.faults_in`); 57 new short player-facing strings (English and Vietnamese) live in each adapter's `words()` and merge cleanly beneath a game's language tables (leaving `interface/words.gd` untouched).
+- **Six gaps from *Salt Watch* (each verified failing on old code first):**
+  - `camera/sight.gd`, `walking/ground.gd`, `interior/furnished.gd`: floors without explicit `ceiling` apply the 2.35 m default ceiling only indoors (`floor.indoor` or `ground.indoor`, set automatically by `Furnished`).
+  - `story/screens.gd`, `story_game.gd`: any key/touch action may dynamically hide its button via `action_available(action)` or `"when"` callable; `screens.gd` merges `DEFAULT_WORDS` underneath language tables so minimal games never show raw keys like `key.journal.short`.
+  - `story_game.gd`, `people/controller.gd`: wired `view.close()` into `visible_only_as_shadow` so the player body never blocks the lens when the camera pulls right behind the head.
+  - `interface/lesson_card.gd`: replaced hardcoded dark teal badge ink with `Look.legible(Color(Look.plate, 1.0), Look.fresh)`.
+  - `story_game.gd`, `tools/story/check.py`: mission steps may set `"action"` for their goal mark button and `"way"`/`"via"` waypoints; active climbing/fighting suppresses stale start marks.
+  - `interface/leaf.gd`: stacks a paper's stamp above its heading on narrow upright phones when placing them side by side would wrap the heading into a skinny column (verified on *Salt Watch*'s French upright tide log).
+- **Checker & export (`tools/story/check.py`, `tools/play/engine.py`):** validates mechanic names, enabled mechanics, holds, vehicles, horses, fights, stealth zones, step kinds, conditions, `action` and `way`/`via` (`tests/story_check.py`: 90 fault cases); `engine.py` reads `manifest.json` / `place.json` `"mechanics"` so exports keep only declared adapters and exclude unused ones (`tests/play_tools.py`).
+- **Verification & cost:**
+  - New `tests/anka_story_mechanics.gd` (108 checks, wired into `tests/run.sh`): exercises all 5 mechanics data-only across two unlike invented settings (quarry/ridge yard and harbour depot) with `Walker` (keys, gamepad, touch, save/load before & after, save refused mid-action, scene mid-action, reset mid-action, lose/retry branches) plus all 5 loaded simultaneously with English/Vietnamese word defaults and game overrides.
+  - 10 additional hand-injected faults (checker, export exclusion, touch overflow, runtime unknown mechanic) plus all 6 gap tests seen failing before fixes.
+  - Alternating-turn `step_world` cost on mechanic-free `starter/story` (4 turns × 400 steps, headless Linux under shared load ~25): `4,073.9–10,664.7 µs/step` before (`218b8c7f`) vs `3,418.8–5,422.6 µs/step` after — overlapping ranges (shared-machine noise, zero measurable overhead). `compare_views.py` on `starter/story`: `02_settings_words` `0.00/255` and `05_credits` `0.00/255`; `01_title` `3.82/255` (`5.68%` pixels) solely because the outdoor courtyard title camera is no longer pushed in by `sight.gd`'s old phantom 2.35 m ceiling.
+  - 16 curated desktop (`1280×720`), lying phone (`1688×780`), upright phone (`780×1688`) and *Salt Watch* JPGs (`839.3 KiB < 2.5 MB`) published on orphan branch `pictures/mechanics-by-data` (`31601ae`, never merged). Visual review caught and fixed stale climb/fight goal marks, missing desktop active-mechanic key hints, unmerged `DEFAULT_WORDS` short labels on minimal stories, and dead `use` touch buttons while climbing/driving/riding.
+  - Not proven: real phone/gamepad hardware in hand, real GPU frame timing (all pictures drawn on software Vulkan `llvmpipe`), live street traffic driving in a full built `streets/town.gd` from data, human playtest feel for fights/stealth/horses, and switching existing studio games onto the adapters.
+
+Everything went into Atum World.
+
 ## Going back to an engine without the game playbook · 2 January 2027
 
 `tools/play/engine.py` takes `GAME_PLAYBOOK.md` along since this round, and refused every commit from before it. A game can pin those again. `tests/play_tools.py` failed on it.

@@ -139,6 +139,20 @@ func keys() -> Array:
 	return out
 
 
+func words() -> Dictionary:
+	return {
+		"key.climb": {"en": "Climb", "vi": "Leo"},
+		"key.climb.short": {"en": "Climb", "vi": "Leo"},
+		"key.climb.drop": {"en": "Drop", "vi": "Thả tay"},
+		"key.rope": {"en": "Throw rope", "vi": "Ném dây"},
+		"key.rope.short": {"en": "Rope", "vi": "Dây"},
+		"spot.climb_up": {"en": "Climb up", "vi": "Leo lên"},
+		"spot.climb_down": {"en": "Climb down", "vi": "Leo xuống"},
+		"hud.no_hold": {"en": "Nothing to climb here", "vi": "Không có chỗ bám ở đây"},
+		"hud.no_rope_anchor": {"en": "Nowhere to throw the rope", "vi": "Không có điểm móc dây"},
+	}
+
+
 func steps() -> Dictionary:
 	var out := {"kind:climb": _run_climb_step}
 	if _grapple_enabled: out["kind:rope"] = _run_rope_step
@@ -358,6 +372,14 @@ func goal_mark(step: Dictionary) -> Dictionary:
 	if info.is_empty(): return {}
 	var at: Vector3 = game.player_position()
 	var want_end := str(step.get("to", "top"))
+	if climb != null and climb.active():
+		var dest: Vector3 = info.land if want_end == "top" else info.foot
+		return {
+			"at": dest + Vector3.UP * 1.4,
+			"key": "",
+			"label": game.ui.say(step.get("label", info.spot_up if want_end == "top" else info.spot_down)),
+			"near": 1.0,
+		}
 	if want_end == "top" and at.y < info.land.y - 1.0:
 		return {
 			"at": info.foot + Vector3.UP * 1.4,

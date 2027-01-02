@@ -111,10 +111,10 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 	keys = Keys.new(key_rows)
 	var extra_words: Dictionary = cfg.get("extra_words", {})
 	for wk in extra_words:
-		if not _extra_words.has(wk): _extra_words[wk] = str(extra_words[wk])
+		if not _extra_words.has(wk): _extra_words[wk] = extra_words[wk]
 	var key_ids := {}
 	for row in key_rows: key_ids[str(row.id)] = true
-	loc = _make_loc(manifest, data_root, key_ids)
+	loc = _make_loc(manifest, data_root, key_ids, _extra_words)
 
 	var keep = cfg.get("keep")
 	var lang_names := _language_names(manifest, loc.languages)
@@ -216,7 +216,11 @@ func say(what: Variant, vars := {}, caps := Callable()) -> String:
 	var out := loc.t(key, vars, caps) if loc else key
 	if out == key:
 		if Words.WORDS.has(key): return Words.say(loc, key, vars, caps)
-		if _extra_words.has(key): return str(_extra_words[key]).format(vars)
+		if _extra_words.has(key):
+			var raw_w: Variant = _extra_words[key]
+			if raw_w is Dictionary:
+				return loc.pick(raw_w, vars, caps) if loc else str(raw_w.get("en", raw_w.values()[0] if raw_w else "")).format(vars)
+			return str(raw_w).format(vars)
 		if DEFAULT_WORDS.has(key): return DEFAULT_WORDS[key].format(vars)
 	return out
 
@@ -286,6 +290,8 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 			if not away.has(str(a)): away.append(str(a))
 		if ctx.has("can_wait") and not bool(ctx.get("can_wait", false)) and not away.has("wait"):
 			away.append("wait")
+		if spot_row.is_empty() and (t_state != "play" or bool(ctx.get("hide_empty_use", false))) and not away.has("use"):
+			away.append("use")
 		var avail_fn: Variant = ctx.get("action_available", Callable())
 		var has_avail: bool = avail_fn is Callable and avail_fn.is_valid()
 		for row in keys.rows:
@@ -349,6 +355,9 @@ func sync_hud(dt: float, ctx: Dictionary) -> void:
 	if not spot_row.is_empty():
 		rows.append([[spot_row.cap, say(spot_row.label, spot_row.get("vars", {}), keys.cap), 1.0]])
 	if keys.device != "touch":
+		var extra_hints: Array = ctx.get("hint_items", [])
+		if not extra_hints.is_empty():
+			rows.append(extra_hints)
 		rows.append([[keys.cap("journal"), say("ui.journal"), 0.65], [keys.cap("pause"), say("key.pause"), 0.65]])
 	hint.show_rows(rows)
 	var lrow: Dictionary = ctx.get("lesson", {})
@@ -605,7 +614,15 @@ func _build_menu(manifest: Dictionary, keep, cfg: Dictionary) -> void:
 	menu.pages = pages
 
 
-static func _make_loc(manifest: Dictionary, data_root: String, key_ids := {}) -> Loc:
+static func _pick_default_word(raw: Variant, lang: String) -> String:
+	if raw is Dictionary:
+		if raw.has(lang): return str(raw[lang])
+		if raw.has("en"): return str(raw["en"])
+		return str(raw.values()[0]) if not raw.is_empty() else ""
+	return str(raw)
+
+
+static func _make_loc(manifest: Dictionary, data_root: String, key_ids := {}, extra_words := {}) -> Loc:
 	var langs: Array = []
 	for l in manifest.get("languages", []):
 		if l is String and l != "": langs.append(l)
@@ -638,7 +655,18 @@ static func _make_loc(manifest: Dictionary, data_root: String, key_ids := {}) ->
 	}
 	for opt in ["money", "grouping", "caps", "default_name", "name_pattern"]:
 		if manifest.has(opt): loc_cfg[opt] = manifest[opt]
-	return Loc.new(loc_cfg)
+	var out := Loc.new(loc_cfg)
+	# Merge built-in story and enabled-mechanic defaults underneath each language table
+	# so Touch, SettingsScreen and HUD never show raw keys while game tables still win.
+	for lang in out.languages:
+		var code := str(lang)
+		var tbl: Dictionary = out._ui.get(code, {})
+		for dk in DEFAULT_WORDS:
+			if not tbl.has(dk): tbl[dk] = DEFAULT_WORDS[dk]
+		for ek in extra_words:
+			if not tbl.has(ek): tbl[ek] = _pick_default_word(extra_words[ek], code)
+		out._ui[code] = tbl
+	return out
 
 
 static func _language_names(manifest: Dictionary, langs: Array) -> Dictionary:

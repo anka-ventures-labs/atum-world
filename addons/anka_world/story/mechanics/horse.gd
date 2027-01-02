@@ -100,6 +100,18 @@ func shared_key_states() -> Dictionary:
 	return {"move": ["horse"], "look": ["horse"], "run": ["horse"], "use": ["horse"], "tips": ["horse"]}
 
 
+func words() -> Dictionary:
+	return {
+		"key.mount": {"en": "Mount / dismount", "vi": "Lên / xuống ngựa"},
+		"key.mount.short": {"en": "Mount", "vi": "Lên ngựa"},
+		"key.dismount": {"en": "Dismount", "vi": "Xuống ngựa"},
+		"key.horse_jump": {"en": "Jump", "vi": "Nhảy"},
+		"key.horse_jump.short": {"en": "Jump", "vi": "Nhảy"},
+		"spot.mount_horse": {"en": "Mount horse", "vi": "Lên ngựa"},
+		"hud.cannot_dismount": {"en": "Slow down before dismounting", "vi": "Giảm tốc trước khi xuống ngựa"},
+	}
+
+
 func steps() -> Dictionary:
 	return {"kind:ride_horse": _run_ride_step, "kind:horse": _run_ride_step}
 

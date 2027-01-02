@@ -1127,7 +1127,8 @@ func _resolve_mark_target(mk: Dictionary) -> Vector3:
 func _step_goal_mark(step: Dictionary) -> Dictionary:
 	for mname in _mechanic_order:
 		var mm: Dictionary = _mechanics[mname].goal_mark(step)
-		if not mm.is_empty(): return mm
+		if not mm.is_empty():
+			return {} if bool(mm.get("hide", false)) else mm
 	var raw_way: Variant = step.get("way", step.get("via"))
 	var ways: Array = raw_way if raw_way is Array else ([raw_way] if raw_way is Dictionary else [])
 	for wp in ways:
@@ -1191,12 +1192,32 @@ func _sync_hud(dt: float) -> void:
 		"asks_skip": cinema.asks(),
 		"lesson": line.current_lesson(),
 		"can_wait": can_wait,
+		"hide_empty_use": _active_mechanic != null,
 		"touch_state": _state(),
 		"action_available": action_available,
 		"calls": action_calls(),
 		"shows": action_shows(),
+		"hint_items": _active_hint_items(),
 		"goal_marks": goal_marks,
 	})
+
+
+func _active_hint_items() -> Array:
+	if _active_mechanic == null: return []
+	var st := _state()
+	var shows: Dictionary = action_shows()
+	var out := []
+	for row in _active_mechanic.keys():
+		if not row is Dictionary: continue
+		var rid := str(row.get("id", ""))
+		if rid == "": continue
+		var states: Array = row.get("in", [])
+		if not states.is_empty() and not states.has(st): continue
+		if not action_available(rid): continue
+		var lbl_key := str(shows.get(rid, {}).get("short", row.get("short", row.get("says", rid))))
+		out.append([keys.cap(rid), ui.say(lbl_key), 0.9])
+		if out.size() >= 4: break
+	return out
 
 
 func _start_position() -> Vector3:

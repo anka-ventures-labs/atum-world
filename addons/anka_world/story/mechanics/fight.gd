@@ -97,6 +97,28 @@ func shared_key_states() -> Dictionary:
 	return {"move": ["fight"], "look": ["fight"], "tips": ["fight"]}
 
 
+func words() -> Dictionary:
+	return {
+		"key.strike": {"en": "Strike", "vi": "Đánh"},
+		"key.strike.short": {"en": "Strike", "vi": "Đánh"},
+		"key.heavy": {"en": "Heavy blow", "vi": "Đòn mạnh"},
+		"key.heavy.short": {"en": "Heavy", "vi": "Mạnh"},
+		"key.counter": {"en": "Counter / guard", "vi": "Đỡ / phản đòn"},
+		"key.counter.short": {"en": "Guard", "vi": "Đỡ"},
+		"key.dodge": {"en": "Dodge", "vi": "Né"},
+		"key.dodge.short": {"en": "Dodge", "vi": "Né"},
+		"key.grab": {"en": "Grab / throw", "vi": "Giữ / quật"},
+		"key.grab.short": {"en": "Grab", "vi": "Giữ"},
+		"key.disarm": {"en": "Disarm", "vi": "Tước vũ khí"},
+		"key.disarm.short": {"en": "Disarm", "vi": "Tước"},
+		"spot.fight": {"en": "Fight", "vi": "Đấu"},
+		"spot.spar": {"en": "Spar", "vi": "Đấu tập"},
+		"hud.fight_won": {"en": "Bout won", "vi": "Thắng trận"},
+		"hud.fight_lost": {"en": "Beaten", "vi": "Thua trận"},
+		"hud.lesson_done": {"en": "Drill mastered", "vi": "Hoàn thành bài tập"},
+	}
+
+
 func steps() -> Dictionary:
 	return {"kind:fight": _run_fight_step, "kind:fight_lesson": _run_fight_step}
 
@@ -330,6 +352,12 @@ func action_available(action: String) -> bool:
 	if action in ["strike", "heavy", "counter", "dodge", "grab", "disarm"]:
 		return _active and not Screen.any_open()
 	return true
+
+
+func goal_mark(step: Dictionary) -> Dictionary:
+	if _active and str(step.get("kind", "")) in ["fight", "fight_lesson"]:
+		return {"hide": true}
+	return {}
 
 
 func sync_spots() -> void:

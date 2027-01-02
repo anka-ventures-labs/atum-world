@@ -195,6 +195,21 @@ func shared_key_states() -> Dictionary:
 	return {"move": ["drive"], "look": ["drive"], "use": ["drive"], "tips": ["drive"]}
 
 
+func words() -> Dictionary:
+	return {
+		"key.enter": {"en": "Get in / out", "vi": "Lên / xuống xe"},
+		"key.enter.short": {"en": "Drive", "vi": "Lái"},
+		"key.exit_vehicle": {"en": "Get out", "vi": "Xuống xe"},
+		"key.handbrake": {"en": "Handbrake", "vi": "Phanh tay"},
+		"key.handbrake.short": {"en": "Brake", "vi": "Phanh"},
+		"key.view": {"en": "Change view", "vi": "Đổi góc nhìn"},
+		"key.view.short": {"en": "View", "vi": "Góc"},
+		"spot.enter_vehicle": {"en": "Get in", "vi": "Lên xe"},
+		"spot.ride_scooter": {"en": "Ride scooter", "vi": "Đi xe máy"},
+		"hud.cannot_exit": {"en": "Stop before getting out", "vi": "Dừng xe trước khi xuống"},
+	}
+
+
 func steps() -> Dictionary:
 	return {"kind:drive": _run_drive_step, "kind:park": _run_park_step}
 
