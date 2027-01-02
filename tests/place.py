@@ -946,6 +946,147 @@ def main():
             assert say_place("check", "--root", gdir)[0] == 0
         print("PASS onward/road.gd streaming and seam crossing inside full and partial mounted places")
 
+        # --- Invented Places D & E: slate_cove (with `pictures` rules) & pebble_pier (no `pictures` key) ---
+        slate_repo = work / "place-slate-cove"
+        run("git", "init", "-q", slate_repo)
+        (slate_repo / "assets/plants").mkdir(parents=True)
+        (slate_repo / "CREDITS.md").write_text("# Slate Cove Credits\n\nInvented texture fixture (CC0).\n")
+        (slate_repo / "assets/rock_diff.png").write_bytes(tiny_png(256, 256, (120, 110, 95)))
+        (slate_repo / "assets/rock_nor_gl.png").write_bytes(tiny_png(256, 256, (128, 128, 255)))
+        (slate_repo / "assets/ground.png").write_bytes(tiny_png(256, 256, (90, 120, 80)))
+        (slate_repo / "assets/light0.png").write_bytes(tiny_png(128, 128, (200, 190, 175)))
+        (slate_repo / "assets/plants/fern.leaf.bin").write_bytes(tiny_png(128, 128, (50, 140, 60)))
+
+        # Invalid `pictures` manifests must be refused cleanly by place.py take.
+        bad_game = work / "bad-pictures-game"
+        make_godot_project(bad_game / "game", "Bad Pictures")
+        write_atum_lock(bad_game, eng_v2)
+        for bad_name, bad_pics, expected_err in [
+            ("no_why", {"rules": [{"match": "*.png", "mode": "lossless"}]}, "why"),
+            ("bad_mode", {"default": {"mode": "bogus"}}, "mode"),
+            ("bad_normal", {"rules": [{"match": "*.png", "normal_map": "sideways", "why": "test"}]}, "normal_map"),
+            ("bad_match", {"rules": [{"match": "../escape.png", "mode": "lossless", "why": "test"}]}, "match"),
+        ]:
+            (slate_repo / "place.package.json").write_text(json.dumps({
+                "format": 1, "id": "slate_cove", "holds": ["assets"], "engine": eng_v2, "credits": "CREDITS.md",
+                "pictures": bad_pics,
+            }, indent=1) + "\n")
+            bad_sha = commit_all(slate_repo, f"bad pictures {bad_name}", branch="main")
+            refused_place(expected_err, "take", slate_repo, bad_sha, "--root", bad_game)
+
+        (slate_repo / "place.package.json").write_text(json.dumps({
+            "format": 1,
+            "id": "slate_cove",
+            "holds": ["assets"],
+            "engine": eng_v2,
+            "credits": "CREDITS.md",
+            "pictures": {
+                "default": {"mode": "vram", "mipmaps": True},
+                "rules": [
+                    {"match": "**/*_nor_gl.*", "normal_map": "enabled", "why": "OpenGL tangent-space normal maps for PBR surfaces"},
+                    {"match": "assets/ground.png", "high_quality": True, "why": "Terrain orthophoto needs high-quality block compression"},
+                    {"match": "**/light*.png", "mode": "lossless", "mipmaps": False, "why": "Baked lightmap: lossless without mipmaps avoids chart seam bleed"},
+                ],
+            },
+        }, indent=1) + "\n")
+        slate_c1 = commit_all(slate_repo, "slate_cove v1", branch="main")
+
+        pebble_repo = work / "place-pebble-pier"
+        run("git", "init", "-q", pebble_repo)
+        (pebble_repo / "assets").mkdir(parents=True)
+        (pebble_repo / "CREDITS.md").write_text("# Pebble Pier Credits\n\nInvented plain texture fixture (CC0).\n")
+        (pebble_repo / "assets/wall.png").write_bytes(tiny_png(256, 256, (160, 155, 145)))
+        (pebble_repo / "place.package.json").write_text(json.dumps({
+            "format": 1, "id": "pebble_pier", "holds": ["assets"], "engine": eng_v2, "credits": "CREDITS.md",
+        }, indent=1) + "\n")
+        pebble_c1 = commit_all(pebble_repo, "pebble_pier v1", branch="main")
+
+        pic_game = work / "pic-game"
+        make_godot_project(pic_game / "game", "Picture Game", with_addons=True)
+        write_atum_lock(pic_game, eng_v2)
+        assert say_place("take", slate_repo, slate_c1, "--root", pic_game)[0] == 0
+        assert say_place("take", pebble_repo, pebble_c1, "--root", pic_game)[0] == 0
+
+        # Fresh mount of slate_cove (has `pictures` in manifest) already writes minimal .import sidecars before --import!
+        slate_mount = pic_game / "game/places/slate_cove"
+        pebble_mount = pic_game / "game/places/pebble_pier"
+        assert (slate_mount / "assets/rock_diff.png.import").is_file()
+        assert "compress/mode=2" in (slate_mount / "assets/rock_diff.png.import").read_text()
+        assert "compress/normal_map=1" in (slate_mount / "assets/rock_nor_gl.png.import").read_text()
+        assert "compress/high_quality=true" in (slate_mount / "assets/ground.png.import").read_text()
+        assert "compress/mode=0" in (slate_mount / "assets/light0.png.import").read_text()
+        assert "mipmaps/generate=false" in (slate_mount / "assets/light0.png.import").read_text()
+
+        # Simulate an already-mounted game whose .import sidecars were Godot's uncompressed defaults (mode=0, mipmaps=false).
+        for p in [
+            slate_mount / "assets/rock_diff.png.import",
+            slate_mount / "assets/rock_nor_gl.png.import",
+            slate_mount / "assets/ground.png.import",
+            slate_mount / "assets/light0.png.import",
+        ]:
+            p.unlink()
+        imp_raw = run(GODOT, "--headless", "--path", pic_game / "game", "--import")
+        assert "ERROR:" not in imp_raw, imp_raw
+        assert "compress/mode=0" in (slate_mount / "assets/rock_diff.png.import").read_text()
+        assert "compress/mode=0" in (pebble_mount / "assets/wall.png.import").read_text()
+
+        # packed.py must report the mounted places are not packed yet!
+        packed_before = subprocess.run([sys.executable, str(ROOT / "tools/play/packed.py"), str(pic_game / "game")], capture_output=True, text=True)
+        assert packed_before.returncode != 0, packed_before.stdout + packed_before.stderr
+
+        pic_probe_script = (
+            'extends SceneTree\n'
+            'func _initialize() -> void:\n'
+            '\tvar out := {}\n'
+            '\tfor rel in [\n'
+            '\t\t"res://places/slate_cove/assets/rock_diff.png",\n'
+            '\t\t"res://places/slate_cove/assets/rock_nor_gl.png",\n'
+            '\t\t"res://places/slate_cove/assets/ground.png",\n'
+            '\t\t"res://places/slate_cove/assets/light0.png",\n'
+            '\t\t"res://places/pebble_pier/assets/wall.png",\n'
+            '\t]:\n'
+            '\t\tvar tex := load(rel) as Texture2D\n'
+            '\t\tvar img := tex.get_image()\n'
+            '\t\tout[rel] = {"compressed": img.is_compressed(), "mipmaps": img.has_mipmaps(), "bytes": img.get_data().size(), "format": img.get_format()}\n'
+            '\tprint("PIC_PROBE " + JSON.stringify(out))\n'
+            '\tquit(0)\n'
+        )
+        (pic_game / "game/probe_pics.gd").write_text(pic_probe_script)
+        before_out = run(GODOT, "--headless", "--path", pic_game / "game", "--script", "probe_pics.gd")
+        before_info = json.loads([l for l in before_out.splitlines() if l.startswith("PIC_PROBE ")][0].split(" ", 1)[1])
+        assert not before_info["res://places/slate_cove/assets/rock_diff.png"]["compressed"]
+        assert not before_info["res://places/pebble_pier/assets/wall.png"]["compressed"]
+
+        # Run tools/play/pack.gd on the mounted game: must pack BOTH .import textures (per manifest/default) AND .leaf.bin!
+        pack_out = run(GODOT, "--headless", "--path", pic_game / "game", "--script", ROOT / "tools/play/pack.gd")
+        assert "ERROR:" not in pack_out, pack_out
+        assert say_place("check", "--root", pic_game)[0] == 0
+
+        after_out = run(GODOT, "--headless", "--path", pic_game / "game", "--script", "probe_pics.gd")
+        after_info = json.loads([l for l in after_out.splitlines() if l.startswith("PIC_PROBE ")][0].split(" ", 1)[1])
+        for rel, ratio in (
+            ("res://places/slate_cove/assets/rock_diff.png", 4),
+            ("res://places/slate_cove/assets/ground.png", 2),
+            ("res://places/pebble_pier/assets/wall.png", 4),
+        ):
+            assert after_info[rel]["compressed"], (rel, after_info[rel])
+            assert after_info[rel]["mipmaps"], (rel, after_info[rel])
+            assert after_info[rel]["bytes"] * ratio <= before_info[rel]["bytes"], (rel, before_info[rel], after_info[rel])
+        nor_after = after_info["res://places/slate_cove/assets/rock_nor_gl.png"]
+        assert nor_after["compressed"] and nor_after["mipmaps"], nor_after
+        assert "compress/normal_map=1" in (slate_mount / "assets/rock_nor_gl.png.import").read_text()
+        assert "compress/high_quality=true" in (slate_mount / "assets/ground.png.import").read_text()
+        light_after = after_info["res://places/slate_cove/assets/light0.png"]
+        assert not light_after["compressed"] and not light_after["mipmaps"], light_after
+        assert (pic_game / "game/data/pictures/packed.json").is_file()
+        packed_book = json.loads((pic_game / "game/data/pictures/packed.json").read_text())
+        assert "res://places/slate_cove/assets/plants/fern.leaf.bin" in packed_book["from"], packed_book
+
+        # packed.py must now pass cleanly!
+        packed_after = subprocess.run([sys.executable, str(ROOT / "tools/play/packed.py"), str(pic_game / "game")], capture_output=True, text=True)
+        assert packed_after.returncode == 0, packed_after.stdout + packed_after.stderr
+        print("PASS place.package.json pictures rules, pack.gd and packed.py on invented places")
+
         # --- Clean drop ---
         assert say_place("drop", "chalk_ridge", "--root", game1)[0] == 0
         assert not (game1 / "game/places/chalk_ridge").exists()
