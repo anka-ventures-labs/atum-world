@@ -394,7 +394,7 @@ to display space on that renderer. Mobile keeps the packed surface and linear in
 
 Copies of a folder, richer copies, their shadows and those of hulls share a draw for every `stretch` metres of street (80, a square on the map; set it before `add()`). Each draw has a box of its own, so the
 engine leaves out what is behind the eye, and in every shadow map what no light reaches. A low sun behind the eye still throws the shadow of a bus that one does not see. Whoever crosses into the next stretch is
-the only one written. A stretch that everybody has left gives its node to the next. Number plates and the dark under a vehicle stay one draw each: two triangles a vehicle.
+the only one written. A stretch that everybody has left gives its node to the next. Number plates and the dark under a vehicle stay one draw each: they are a handful of triangles.
 
 | M2, 1280×720, `tests/far_vehicles_bench.gd`, three turns | one draw a folder | 80 m |
 | --- | --- | --- |

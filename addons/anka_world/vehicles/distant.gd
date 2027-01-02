@@ -1,5 +1,5 @@
 extends Node3D
-## Vehicles some way off: all of one folder are one draw, each with its own paint, lamps and number. For streets/fleet.gd.
+## Vehicles some way off: all of one folder in one stretch of street are one draw, each with its own paint, lamps and number. For streets/fleet.gd.
 ##
 ##   distant.add("res://assets/cars/van")                       # far.glb.bin by tools/vehicles/far.py, or drawn by hand
 ##   distant.begin()
