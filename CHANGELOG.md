@@ -3,6 +3,7 @@
 ## The list of single files on a Mac · 2 January 2027
 
 `tools/play/files.py` took the class `Piece` for a file `Piece.py` on a Mac, whose disk does not tell capital letters apart, and refused a correct list. It compares names exactly now. Seen failing on a Mac before, and passing there and in `tests/play_tools.py` after.
+
 ## Game playbook verified against the code, and a second story game · 2 January 2027
 
 Rewrote `GAME_PLAYBOOK.md` (after merging pull request 133 to preserve its history) to describe only what exists in Atum World today, and proved it end to end by building a second unlike story game (*Salt Watch* / *Veille du Sel*) outside the repository from the document alone.

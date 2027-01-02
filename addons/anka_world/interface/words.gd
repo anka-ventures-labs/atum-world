@@ -131,7 +131,7 @@ const WORDS := {
 	"ui.set.keep_no": "Undo",
 	# touch.gd: what a hint says when there is no button for it
 	"ui.touch.stick": "Stick",
-	"ui.touch.edge": "Stick to edge",
+	"ui.touch.edge": "Stick, all the way",
 	"ui.touch.look": "Drag",
 	"ui.touch.hold": "Hold {what}",
 	"ui.touch.twice": "{what} twice",
