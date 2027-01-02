@@ -374,6 +374,13 @@ func lesson_cards() -> void:
 	# Overlong token fails fits()
 	card.present({"key_label": "SUPERLONGKEYLABEL"}, "A".repeat(40), cap, "Look", "Very long hide tips text")
 	check(not card.fits(), "lesson card: detects overflow")
+	# Badge ink comes from Look.legible() on any Look.fresh colour (including dark teal or amber).
+	var saved_fresh := Look.fresh
+	for swatch in [Color("98f0ce"), Color("e09a36"), Color("183548"), Color("0d3934")]:
+		Look.fresh = swatch
+		var ink := LessonCard.badge_ink()
+		check(Look.contrast(ink, Look.fresh) >= 4.5, "lesson card: badge ink legible on %s (contrast %.2f)" % [swatch.to_html(), Look.contrast(ink, Look.fresh)])
+	Look.fresh = saved_fresh
 	card.free()
 
 
