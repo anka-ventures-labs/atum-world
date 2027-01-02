@@ -311,20 +311,42 @@ func _test_setting_alley_1v4_heights() -> void:
 	host.fighter_beaten.connect(func(w, out): beaten_list.append([w.id, out]))
 
 	# Knock down runner with a heavy blow -> falls inside alley walls -> rises -> flees!
+	if fault == "no_ragdoll_fall" and f_run.body:
+		f_run.body.detach()
+		f_run.body = null
+	var had_body := f_run.body != null
+	var run_hips_i := f_run.skeleton.find_bone("Hips") if is_instance_valid(f_run.skeleton) else -1
+	var start_hips_y := (f_run.skeleton.global_transform * f_run.skeleton.get_bone_global_pose(run_hips_i).origin).y if run_hips_i >= 0 else 0.95
 	host.set_style("wing_chun")
 	host.step(DT, {"pressed": {"heavy": true}})
 	var ragdoll_ok := true
+	var saw_down := false
+	var saw_ragdoll_sim := false
+	var saw_lies := false
+	var min_hips_y := INF
 	for _k in 450:
 		host.step(DT, {})
 		await physics_frame
-		if f_run.body and f_run.state == Host.Fighter.DOWN:
-			var hp: Vector3 = f_run.body.ragdoll.bones.Hips.global_position
-			if absf(hp.x) > 2.35 or hp.y < -0.15:
-				ragdoll_ok = false
+		if f_run.state == Host.Fighter.DOWN:
+			saw_down = true
+		if f_run.body:
+			if f_run.body.ragdoll.is_running():
+				saw_ragdoll_sim = true
+			if f_run.body.state == Host.Body.LIES:
+				saw_lies = true
+			if f_run.state == Host.Fighter.DOWN or f_run.body.ragdoll.is_running():
+				var hp: Vector3 = f_run.body.ragdoll.bones.Hips.global_position
+				min_hips_y = minf(min_hips_y, hp.y)
+				if absf(hp.x) > 2.35 or hp.y < -0.15:
+					ragdoll_ok = false
 		if fled[0]: break
 	check(f_run.beaten, "Runner beaten non-lethally (deaths=%d)" % host.tally.deaths)
 	check(host.tally.deaths == 0, "Non-lethal alley fight has zero deaths")
-	check(ragdoll_ok, "Physical ragdoll fall stayed inside alley walls and above floor")
+	check(had_body and saw_down and saw_ragdoll_sim and saw_lies,
+		"Runner actually fell with active ragdoll physics (body=%s down=%s sim=%s lies=%s)" % [str(had_body), str(saw_down), str(saw_ragdoll_sim), str(saw_lies)])
+	check(min_hips_y < start_hips_y - 0.35 and min_hips_y < 0.55,
+		"Physical ragdoll hips dropped to the floor (start_y=%.2f min_y=%.2f)" % [start_hips_y, min_hips_y])
+	check(ragdoll_ok and saw_ragdoll_sim, "Physical ragdoll fall stayed inside alley walls and above floor")
 	check(fled[0] or f_run.state == Host.Fighter.FLEE or f_run.state == Host.Fighter.OUT,
 		"Beaten rival with outcome='flee' gets up and flees (state=%d, fled=%s)" % [f_run.state, str(fled[0])])
 

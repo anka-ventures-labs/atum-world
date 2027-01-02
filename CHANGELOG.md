@@ -1,5 +1,14 @@
 # Change log
 
+## Requiring a real physical fall in the fight ragdoll check · 2 January 2027
+
+`tests/anka_fights.gd` initialised `ragdoll_ok := true` and only checked bounds when `f_run.body and f_run.state == Host.Fighter.DOWN`, so it passed even when `f_run.body` was missing or no ragdoll simulation or hip drop ever occurred.
+
+- Recorded the standing hip height before the heavy knockdown blow and required `f_run.body != null`, `Host.Fighter.DOWN`, active ragdoll physics (`ragdoll.is_running()`), `Host.Body.LIES`, a real physical hip drop (`min_hips_y < start_hips_y - 0.35` and `< 0.55`), and wall/floor bounds throughout the fall.
+- Added `--fault no_ragdoll_fall`: the previous test falsely passed (`70` checks, `0` failures) while the updated test fails with `3` failures (`exit 1`) and passes normally (`72` checks, `0` failures, `0` skips).
+
+Everything went into Atum World.
+
 ## Turning off the display density floor on every path · 2 January 2027
 
 `addons/anka_world/display/ladder.gd` kept `1 / density` active even with `density_floor = false`, because `Panel.share()` and `Panel.plan_budget()` always clamped to `1 / density` and `effective_viewport_scale()` only post-clamped upward with `maxf(s, least_scale)`.
