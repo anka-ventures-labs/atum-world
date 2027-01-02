@@ -22,6 +22,7 @@ const Visitors := preload("res://addons/anka_world/people/visitors.gd")
 const Gathering := preload("res://addons/anka_world/people/gathering.gd")
 const Dash := preload("res://addons/anka_world/streets/dash.gd")
 const Finish := preload("res://addons/anka_world/finish/finish.gd")
+const Mounted := preload("res://addons/anka_world/place/mounted.gd")
 const Threads := preload("res://addons/anka_world/threads.gd")
 const Life := preload("res://addons/anka_world/streets/life.gd")
 const Hud := preload("hud.gd")
@@ -40,7 +41,7 @@ var place: Dictionary
 var yaw := 0.0
 var pitch := 0.0
 var rain := 0.0
-var rig := Rig.new()
+var rig: Rig
 var clock: Clock
 var drops := Rain.new()
 var wet := Wet.new()
@@ -49,6 +50,8 @@ var camera := Camera3D.new()
 var town: Town
 ## What the streets are dressed in, or null.
 var finish: Finish
+## Mounted place package stood by one call when data/place.json names `"place": "ID"`, or null.
+var mounted: Mounted
 ## Everybody else in the streets, or null.
 var life: Life
 var ride: Ride
@@ -74,21 +77,25 @@ func _ready() -> void:
 	# On another thread, while the town is made ready.
 	if DirAccess.dir_exists_absolute(CAR): Ride.Car.ahead(CAR)
 	place = JSON.parse_string(FileAccess.get_file_as_string("res://data/place.json"))
-	facts()
-	clock = Clock.new(place.latitude.value, place.declination.value, place.hour)
-	add_child(rig)
-	rig.setup({"distance": 1.0, "even_sky": true, "atmosphere": {"aerosol_depth": place.aerosol_depth.value}})
-	rig.sun.shadow_enabled = true
-	var world := WorldEnvironment.new()
-	world.environment = rig.environment
-	add_child(world)
+	var mounted_id := str(place.get("place", ""))
+	if mounted_id.is_empty():
+		facts()
+		clock = Clock.new(place.latitude.value, place.declination.value, place.hour)
+		rig = Rig.new()
+		add_child(rig)
+		rig.setup({"distance": 1.0, "even_sky": true, "atmosphere": {"aerosol_depth": place.aerosol_depth.value}})
+		rig.sun.shadow_enabled = true
+		var world := WorldEnvironment.new()
+		world.environment = rig.environment
+		add_child(world)
 	add_child(drops)
 	drops.setup()
-	build()
 	camera.fov = 62.0
 	camera.near = 0.05
 	camera.far = 4000.0
 	add_child(camera)
+	if mounted_id.is_empty(): build()
+	else: build_mounted(mounted_id)
 	light(true)
 	var args := OS.get_cmdline_user_args()
 	if args.has("--capture"):
@@ -113,7 +120,34 @@ func _ready() -> void:
 
 
 # Whoever closes the game right after something new came into view would wait for ever.
-func _exit_tree() -> void: Threads.settle()
+func _exit_tree() -> void:
+	if mounted: mounted.teardown()
+	Threads.settle()
+
+
+## Stand a mounted place package (`res://places/<id>/`) named by `"place"` in data/place.json.
+func build_mounted(mounted_id: String) -> void:
+	mounted = Mounted.new()
+	add_child(mounted)
+	var opts := {"camera": camera, "wet": wet, "quality": "auto", "immediate": not OS.get_cmdline_user_args().has("--capture")}
+	var extra_opts: Variant = place.get("mounted", {})
+	if extra_opts is Dictionary: opts.merge(extra_opts, true)
+	var over_facts: Variant = place.get("facts", {})
+	if over_facts is Dictionary and not over_facts.is_empty(): opts["facts"] = over_facts
+	if not mounted.stand(mounted_id, opts):
+		push_error("Failed to stand mounted place '%s'" % mounted_id)
+		return
+	if rig != null and rig.get_parent() == null: rig.free()
+	rig = mounted.rig
+	clock = mounted.clock
+	town = mounted.town
+	finish = mounted.finish
+	walker.setup(mounted.ground())
+	var start := mounted.start_pose()
+	walker.place(start.at)
+	yaw = start.yaw
+	if town and finish and bool(place.get("life", true)): come_alive(start.at)
+	if town and FileAccess.file_exists(CAR + "/sheet.json"): drive_in(start.at)
 
 
 # What the town and its finish know better than a stand-in.
@@ -283,6 +317,10 @@ func box(at: Vector3, size: Vector3, colour: Color) -> void:
 
 # The sky is drawn anew when somebody could tell the difference.
 func light(sky := false) -> void:
+	if mounted:
+		mounted.set_weather(rain)
+		mounted.light(sky)
+		return
 	rig.sun_direction = clock.sun()
 	rig.cover = minf(rain * 2.0, 1.0)
 	rig.update_light()
@@ -345,12 +383,13 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
-	clock.step(dt)
-	_sky += dt
-	rig.time += dt
-	rig.toward = -camera.global_basis.z
-	light(_sky > 0.25)
-	if _sky > 0.25: _sky = 0.0
+	if not mounted:
+		clock.step(dt)
+		_sky += dt
+		rig.time += dt
+		rig.toward = -camera.global_basis.z
+		light(_sky > 0.25)
+		if _sky > 0.25: _sky = 0.0
 	wet.step(dt, rain)
 	var wish: Vector2 = hud.keys.way("move", state())
 	var seated := state() == "car"
@@ -365,10 +404,14 @@ func _process(dt: float) -> void:
 		walker.step(dt, wish, yaw, RUN if hud.keys.held("run", "foot") else WALK)
 		camera.position = walker.eye(yaw)
 		camera.rotation = Vector3(pitch, yaw, 0)
-	if town: town.follow(camera.position)
-	if finish:
-		finish.follow(camera.position)
-		finish.weather(wet)
+	if mounted:
+		mounted.set_weather(rain)
+		mounted.step(dt, camera.position)
+	else:
+		if town: town.follow(camera.position)
+		if finish:
+			finish.follow(camera.position)
+			finish.weather(wet)
 	if life:
 		life.fleet.eyes = ride.car.mirrors.eyes() if ride and ride.car.mirrors else []
 		life.show_at(dt, camera, {"daylight": rig.day, "rain": rain})
@@ -418,8 +461,10 @@ func restore(from: Dictionary) -> void:
 	# Streets may have changed since, or be gone.
 	var at: Vector3 = town.footing.standing(from.at) if town else from.at
 	if at.is_finite() and not is_nan(walker.ground.floor_height_at(at)): walker.place(at)
-	if town: town.fill(walker.body)
-	if finish: finish.fill(walker.body)
+	if mounted: mounted.fill(walker.body)
+	else:
+		if town: town.fill(walker.body)
+		if finish: finish.fill(walker.body)
 	light(true)
 
 
@@ -446,10 +491,15 @@ func show_view(view: Dictionary) -> bool:
 		yaw = camera.rotation.y
 		pitch = camera.rotation.x
 	camera.fov = view.get("fov", 62.0)
-	if town: town.fill(camera.position)
-	if finish:
-		finish.fill(camera.position)
-		finish.weather(wet)
+	if mounted:
+		mounted.set_weather(rain, rain)
+		mounted.fill(camera.position)
+		mounted.light(true, float(view.hour))
+	else:
+		if town: town.fill(camera.position)
+		if finish:
+			finish.fill(camera.position)
+			finish.weather(wet)
 	if life:
 		life.hour(view.hour)
 		life.fill(camera.position)
@@ -470,8 +520,16 @@ func capture(folder: String) -> void:
 	target.add_child(camera)
 	camera.current = true
 	var records := {}
-	var list = JSON.parse_string(FileAccess.get_file_as_string(args[args.find("--views") + 1] if args.has("--views") else "res://data/views.json"))
-	for view in list.views if list is Dictionary else list:
+	var view_rows: Array = []
+	if args.has("--views"):
+		var list = JSON.parse_string(FileAccess.get_file_as_string(args[args.find("--views") + 1]))
+		view_rows = list.views if list is Dictionary else list
+	else:
+		var local_list: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/views.json")) if FileAccess.file_exists("res://data/views.json") else []
+		var local_rows: Array = local_list.views if local_list is Dictionary else (local_list if local_list is Array else [])
+		var all_starter := local_rows.is_empty() or local_rows.all(func(v): return v is Dictionary and str(v.get("from", "")) == "starter")
+		view_rows = mounted.views() if (mounted != null and all_starter and not mounted.views().is_empty()) else local_rows
+	for view in view_rows:
 		if only and not only.has(view.id): continue
 		if not show_view(view):
 			print("Left out, there is no car: ", view.id)
@@ -487,6 +545,9 @@ func capture(folder: String) -> void:
 			if i == 12: mirror.about(camera.position, rig.day, true)
 			for node in [town, finish, life]:
 				if node: node.visible = i > 8
+			if mounted:
+				mounted.step(0.0, camera.position)
+				clock.hour = view.hour
 			light(true)
 			drops.sync(1 / 60.0, camera.position, rain, rig.day)
 			if life: life.show_at(1 / 60.0, camera, {"daylight": rig.day, "rain": rain})

@@ -510,6 +510,8 @@ def _story_mechanics_in(project_root, skip):
             ingest(doc["mechanics"])
         if path.name == "place.json" and isinstance(doc.get("buildings"), list) and doc["buildings"]:
             extras.add("interior/rooms.gd")
+        if path.name == "place.json" and isinstance(doc.get("place"), str) and doc["place"]:
+            extras.add("place/mounted.gd")
         if path.name == "manifest.json":
             files = doc.get("files")
             if isinstance(files, dict) and isinstance(files.get("mechanics"), str):
