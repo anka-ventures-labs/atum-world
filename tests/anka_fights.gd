@@ -330,6 +330,7 @@ func _test_setting_alley_1v4_heights() -> void:
 
 	# End fight cleanly: verify borrowed People.Controller returns to stage upright, drops combat guard, and can walk!
 	var summary := host.end_fight()
+	check(host.fight.fighters.is_empty(), "Released fighters leave no records behind")
 	await process_frame
 	check(summary.tally.blows > 0, "end_fight() returns fight tally")
 	check(Engine.time_scale == 1.0, "end_fight() restores Engine.time_scale to 1.0")
@@ -350,6 +351,29 @@ func _test_setting_alley_1v4_heights() -> void:
 		tall_ctrl.step(DT)
 	check(tall_ctrl.global_position.distance_to(before_walk) > 0.25 and tall_ctrl.player.current_animation == "Walk",
 		"Borrowed Controller resumes normal walking cleanly after end_fight()")
+
+	# Another encounter on the same host must accept movement straight away.
+	var owned := AnimationLibrary.new()
+	tall_ctrl.player.add_animation_library("fight", owned)
+	tall_ctrl.player.speed_scale = 0.75
+	var again := host.add_fighter({"person": tall_ctrl, "at": Vector3.ZERO, "side": 0})
+	Engine.time_scale = 0.5
+	host.step(DT, {"move": Vector3.RIGHT})
+	check(again.global_position.x > 0.01, "Second fight accepts player input")
+	check(is_equal_approx(Engine.time_scale, 0.5), "Disabled hit stop leaves the game's clock alone")
+	host.settings.slow_motion = 1.0
+	host.pulse(1.0, true)
+	host.step(DT)
+	host.end_fight()
+	check(tall_ctrl.player.has_animation_library("fight") and tall_ctrl.player.get_animation_library("fight") == owned and is_equal_approx(tall_ctrl.player.speed_scale, 0.75),
+		"Borrowed controller keeps its own animation library and playback speed")
+	check(is_equal_approx(Engine.time_scale, 0.5), "Ending during hit stop restores the game's clock")
+	Engine.time_scale = 1.0
+	# A rejected borrow must never delete a game's scene node.
+	var unrigged := Node3D.new()
+	stage.add_child(unrigged)
+	check(host.add_fighter({"figure": unrigged}) == null and is_instance_valid(unrigged) and unrigged.get_parent() == stage,
+		"Rejected figure remains with its owner")
 
 	stage.free()
 	await process_frame
@@ -568,6 +592,29 @@ func _test_lesson_and_toggles_and_rates() -> void:
 		winds.append(coach.wind)
 	check(winds[0] < 100.0 and absf(winds[0] - winds[1]) < 0.01 and absf(winds[1] - winds[2]) < 0.01,
 		"20/60/144 Hz strike damage agrees (%.1f / %.1f / %.1f)" % [winds[0], winds[1], winds[2]])
+
+	# Use the documented lesson rows. Count actions, not frames spent holding a button.
+	host.fight.reset()
+	host.ai = false
+	var jabs := host.start_lesson({"target": "jab", "need": 2})
+	for _i in 2:
+		host.fight.reset()
+		host.step(DT, {"pressed": {"strike": true}})
+		for _k in 40: host.step(DT)
+	check(not jabs.active and jabs.passed == 2, "Documented jab lesson finishes after two hits")
+	host.fight.reset()
+	host.equip("stick", coach)
+	var disarm := host.start_lesson({"kind": "disarm"})
+	host.step(DT, {"pressed": {"disarm": true}})
+	check(not disarm.active and disarm.passed == 1 and coach.prop == null, "Disarm alone completes its drill")
+	var block := host.start_lesson({"drill": "block", "lead_in_s": 0.0, "windup_s": 0.22})
+	for _k in 20: host.step(DT, {"held": {"counter": true}})
+	check(not block.active and block.passed == 1, "Guarding at contact completes the block drill")
+	var counter := host.start_lesson({"kind": "counter", "lead_in_s": 0.0, "windup_s": 0.22})
+	for _k in 20: host.step(DT)
+	check(counter.active and counter.passed == 0, "An expired attack never counts as a counter")
+	for _k in 110: host.step(DT, {"pressed": {"counter": true}})
+	check(not counter.active and counter.passed == 1, "Deflecting the next attack completes the counter drill")
 
 	host.end_fight()
 	stage.free()

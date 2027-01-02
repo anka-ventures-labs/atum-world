@@ -816,9 +816,13 @@ func cut_short() -> void:
 	_shut()
 
 
+func _exit_tree() -> void:
+	cut_short()
+
+
 ## Restore the camera to eye level temporarily so caller code can move the player, then call `land()`.
 func stand() -> void:
-	if not up or camera == null: return
+	if not up or not is_instance_valid(camera) or not camera.is_inside_tree(): return
 	camera.global_transform = eye
 	camera.fov = lens
 	camera.near = near
@@ -1164,7 +1168,7 @@ func _shut() -> void:
 	if on_refine.is_valid(): on_refine.call(1.0)
 	if environment != null and _before.has("fog"):
 		environment.fog_density = _before.fog
-	if sun != null and _before.has("shadow_far"):
+	if is_instance_valid(sun) and _before.has("shadow_far"):
 		sun.directional_shadow_max_distance = _before.shadow_far
 		sun.directional_shadow_split_1 = _before.shadow_split
 	closed.emit()

@@ -342,6 +342,17 @@ def main():
         assert json.loads((game2 / "places/chalk_ridge/data/trail.json").read_text())["length_m"] == 940
         assert say_place("check", "--root", game2)[0] == 0
         # Fault 1 (wrong engine): game2 on eng_v1 cannot take salt_c2 (which needs eng_v2).
+        old_pin = (game2 / "places.lock.json").read_bytes()
+        refused_place("Pass --engine", "take", salt_repo, salt_c2, "--store", shelf, "--root", game2)
+        assert (game2 / "places.lock.json").read_bytes() == old_pin
+        # A stale or hand-edited lock must never authorize removal outside places/<id>.
+        wrong = json.loads(old_pin)
+        wrong["places"]["chalk_ridge"]["mount"] = "data"
+        shutil.copytree(game2 / "places/chalk_ridge", game2 / "data")
+        (game2 / "places.lock.json").write_text(json.dumps(wrong))
+        refused_place("mount", "drop", "chalk_ridge", "--root", game2)
+        assert (game2 / "data/data/trail.json").is_file()
+        (game2 / "places.lock.json").write_bytes(old_pin)
         refused_place(
             "needs Atum World",
             "take", salt_repo, salt_c2, "--store", shelf, "--engine", eng_repo, "--root", game2,

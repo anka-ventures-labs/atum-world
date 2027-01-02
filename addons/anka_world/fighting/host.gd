@@ -497,6 +497,7 @@ var _over := false
 var _stop := 0.0
 var _slow := 0.0
 var _still := false
+var _previous_scale := -1.0
 var _wish := Vector3.ZERO
 var _sprint := false
 var _floor_cb: Callable
@@ -521,8 +522,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if _still: _set_physics_paused(false)
-	if Engine.time_scale != 1.0: Engine.time_scale = 1.0
+	_restore_time()
 
 
 ## Adds a learned technique id (or array of ids) used by Book rules.
@@ -595,6 +595,10 @@ func add_fighter(spec: Dictionary) -> Fighter:
 	if not _bind_body(f, spec):
 		f.free()
 		return null
+	if _over:
+		_over = false
+		history.clear()
+		for key in tally: tally[key] = 0
 	add_child(f)
 	var at: Vector3 = spec.get("at", Vector3.ZERO)
 	var gy := floor_height(at)
@@ -632,6 +636,9 @@ func _bind_body(f: Fighter, spec: Dictionary) -> bool:
 	var fig_in = spec.get("figure")
 	if person_in is Controller:
 		var ctrl := person_in as Controller
+		if not is_instance_valid(ctrl.figure): return false
+		var rigs := ctrl.figure.find_children("*", "Skeleton3D", true, false)
+		if rigs.is_empty(): return false
 		var prev_parent := ctrl.get_parent()
 		var prev_xform := ctrl.global_transform if ctrl.is_inside_tree() else ctrl.transform
 		var was_fig_proc := false
@@ -644,7 +651,7 @@ func _bind_body(f: Fighter, spec: Dictionary) -> bool:
 			if "player" in ctrl.figure and is_instance_valid(ctrl.figure.player):
 				was_fig_anim = String(ctrl.figure.player.current_animation)
 				ctrl.figure.player.stop()
-			var rig_node: Skeleton3D = ctrl.skeleton if is_instance_valid(ctrl.skeleton) else (ctrl.figure.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D if not ctrl.figure.find_children("*", "Skeleton3D", true, false).is_empty() else null)
+			var rig_node: Skeleton3D = ctrl.skeleton if is_instance_valid(ctrl.skeleton) else rigs[0] as Skeleton3D
 			if rig_node != null:
 				var c_mod := rig_node.get_node_or_null("Contacts")
 				if c_mod != null and "active" in c_mod:
@@ -655,8 +662,6 @@ func _bind_body(f: Fighter, spec: Dictionary) -> bool:
 		ctrl.transform = Transform3D.IDENTITY
 		f.person = ctrl
 		f.figure = ctrl.figure
-		var rigs := f.figure.find_children("*", "Skeleton3D", true, false)
-		if rigs.is_empty(): return false
 		f.skeleton = ctrl.skeleton if is_instance_valid(ctrl.skeleton) else rigs[0] as Skeleton3D
 		if had_setup:
 			f.player = ctrl.player
@@ -682,14 +687,14 @@ func _bind_body(f: Fighter, spec: Dictionary) -> bool:
 		return true
 	if fig_in is Node3D:
 		var fig := fig_in as Node3D
+		var rigs := fig.find_children("*", "Skeleton3D", true, false)
+		if rigs.is_empty(): return false
 		var prev_parent := fig.get_parent()
 		var prev_xform := fig.global_transform if fig.is_inside_tree() else fig.transform
 		var prev_rot := fig.rotation
 		if prev_parent: prev_parent.remove_child(fig)
 		f.add_child(fig)
 		fig.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
-		var rigs := fig.find_children("*", "Skeleton3D", true, false)
-		if rigs.is_empty(): return false
 		f.figure = fig
 		f.skeleton = rigs[0] as Skeleton3D
 		var ap := AnimationPlayer.new()
@@ -734,6 +739,10 @@ func _attach_ragdoll(f: Fighter, spec: Dictionary) -> void:
 
 func _teach_fighter(f: Fighter) -> void:
 	var rig := f.skeleton
+	f._restore.motion_scale = rig.motion_scale
+	f._restore.speed_scale = f.player.speed_scale
+	if f.player.has_animation_library("fight"):
+		f._restore.library = f.player.get_animation_library("fight")
 	var hips_i := rig.find_bone("Hips")
 	if hips_i >= 0:
 		rig.motion_scale = rig.get_bone_global_rest(hips_i).origin.y
@@ -807,13 +816,12 @@ func end_fight() -> Dictionary:
 		lesson.stop(false)
 	grab.clear_all(self)
 	fight.reset()
+	fight.fighters.clear()
+	fight.combo = Streak.Combo.new()
 	turns.reset()
 	_taking.clear()
 	_tossing.clear()
-	_stop = 0.0
-	_slow = 0.0
-	if _still: _set_physics_paused(false)
-	Engine.time_scale = 1.0
+	_restore_time()
 	var summary := {
 		"tally": tally.duplicate(true),
 		"standing_rivals": standing().size(),
@@ -839,6 +847,7 @@ func end_fight() -> Dictionary:
 
 
 func _release_fighter(f: Fighter) -> void:
+	var rec := f._restore
 	if is_instance_valid(f.prop):
 		f.prop.queue_free()
 		f.prop = null
@@ -849,10 +858,12 @@ func _release_fighter(f: Fighter) -> void:
 		f.player.stop()
 		if f.player.has_animation_library("fight"):
 			f.player.remove_animation_library("fight")
+		if rec.has("library"): f.player.add_animation_library("fight", rec.library)
+		f.player.speed_scale = rec.speed_scale
 	if is_instance_valid(f.skeleton):
+		f.skeleton.motion_scale = rec.motion_scale
 		f.skeleton.reset_bone_poses()
 	var final_xform := f.global_transform
-	var rec := f._restore
 	if rec.get("kind") == "person" and is_instance_valid(rec.node):
 		var ctrl := rec.node as Controller
 		if is_instance_valid(rec.parent):
@@ -1715,17 +1726,32 @@ func _set_physics_paused(on: bool) -> void:
 		PhysicsServer3D.space_set_active(w.space, not on)
 
 
+func _restore_time() -> void:
+	_stop = 0.0
+	_slow = 0.0
+	if _still: _set_physics_paused(false)
+	if _previous_scale >= 0.0:
+		Engine.time_scale = _previous_scale
+		_previous_scale = -1.0
+
+
 func _step_time_fx(dt: float) -> void:
+	if _previous_scale < 0.0:
+		if _stop <= 0.0 and _slow <= 0.0: return
+		_previous_scale = Engine.time_scale
 	var real := dt / maxf(Engine.time_scale, 0.01)
 	var stood := _stop > 0.0
 	if _stop > 0.0:
 		_stop -= real
-		Engine.time_scale = 0.02
+		Engine.time_scale = minf(_previous_scale, 0.02)
 	elif _slow > 0.0:
 		_slow -= real
-		Engine.time_scale = 0.32
-	elif Engine.time_scale != 1.0:
-		Engine.time_scale = 1.0 if _still else minf(1.0, Engine.time_scale * 1.5)
+		Engine.time_scale = minf(_previous_scale, 0.32)
+	elif _still or Engine.time_scale * 1.5 >= _previous_scale:
+		_restore_time()
+		return
+	else:
+		Engine.time_scale *= 1.5
 	if stood != _still:
 		_set_physics_paused(stood)
 

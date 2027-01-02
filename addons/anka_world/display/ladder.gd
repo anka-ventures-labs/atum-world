@@ -184,6 +184,7 @@ func _process(dt: float) -> void:
 	if pending_scale and not _busy():
 		pending_scale = false
 		_applied_share = share
+		apply_viewport()
 		_emit_scale(effective_viewport_scale())
 		_publish_web()
 	if _paused() or Engine.time_scale < 0.99:

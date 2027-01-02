@@ -1,5 +1,17 @@
 # Change log
 
+## Fourth round review · 2 January 2027
+
+- Place updates verify a changed engine requirement again. A stale mount in the lock cannot redirect an update or removal into game data.
+- Another fight on the same host accepts input. A rejected figure stays with its owner, borrowed animation settings and libraries come back, and hit stop restores the game's clock. Lessons recognise the documented forms and drills and count the player's actions.
+- Deferred scale changes reach the bound viewport. Removing an open cutaway restores the camera, shared materials and rendering scale.
+- Resumed checks verify the command script, row, log and output hashes. A command using `{project}` still gets an isolated copy when the Godot rows are already cached.
+- The shared fighting and landscape notes keep game names outside the addon. Source commits remain in the credits.
+
+Regression cases failed before the repairs in `tests/place.py`, `tests/anka_fights.gd`, `tests/anka_phone_display.gd`, `tests/anka_cutaway.gd` and `tests/play_tools.py`.
+
+Everything went into Atum World.
+
 ## Going back to an engine without the game playbook · 2 January 2027
 
 `tools/play/engine.py` takes `GAME_PLAYBOOK.md` along since this round, and refused every commit from before it. A game can pin those again. `tests/play_tools.py` failed on it.

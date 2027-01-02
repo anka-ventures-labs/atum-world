@@ -238,6 +238,19 @@ func _test_ladder() -> void:
 	sharp.test_density = 2.0
 	sharp.apply_viewport()
 	check(is_equal_approx(vp.scaling_3d_scale, 0.5), "Retina 2x floors at 1/density = 0.5", vp.scaling_3d_scale)
+	# Exercise the real deferred path without an on_scale callback writing the viewport.
+	sharp.pixel_budget = 2.6e6
+	sharp.apply_viewport()
+	var walking_scale := vp.scaling_3d_scale
+	combat.busy = true
+	sharp.is_busy = func() -> bool: return combat.busy
+	sharp.share = 0.65
+	sharp.apply()
+	check(sharp.pending_scale and is_equal_approx(vp.scaling_3d_scale, walking_scale), "Busy viewport stays put")
+	combat.busy = false
+	sharp._process(0.016)
+	check(not sharp.pending_scale and vp.scaling_3d_scale < walking_scale and is_equal_approx(vp.scaling_3d_scale, sharp_scales[-1]),
+		"Deferred cut reaches the bound viewport and the callback together", [vp.scaling_3d_scale, sharp_scales[-1]])
 	# Unbind cleanly drops signal connections.
 	sharp.unbind_viewport()
 	check(not vp.size_changed.is_connected(sharp.apply_viewport), "unbind_viewport disconnects size_changed")

@@ -94,16 +94,16 @@ Include `addons/anka_world/fighting/forms/*.json` and `addons/anka_world/fightin
   - Full `Host` 1v1 yard duel with held prop + live two-hand `Grab` IK (2 Rocketbox fighters): **312.6–321.7 µs / fighter / step**.
   - Bake time (headless M2 / Linux): ~140–412 ms per distinct rest-skeleton mould (cached by `Motions.library_for()`).
 - **Limits**:
-  - Software Lavapipe renders only; real GPU frame time, interactive game feel, and live Novino/Veil integration are not measured here.
+  - Software Lavapipe renders only; real GPU frame time, interactive game feel, and live game integration are not measured here.
   - `footwork.gd` height-matching bends knees/spine up to ±0.42 rad; very steep staircases or > 0.6 m height gaps still rely on host step/ledge positioning.
   - `host.gd` ragdoll falls require Jolt Physics (`physics/3d/physics_engine == "Jolt Physics"`) and a humanoid rig with `Hips`, `Spine`, `Head`, and limb bones; otherwise `host.gd` falls back to scripted `sit_down` knockdowns.
   - Procedural `Props` meshes (`bat`, `stick`, `brick`) are stand-ins; games supply real meshes via `Props.register()` or `spec.prop_node`.
 
 ## Provenance & tests
 
-- Core forms (`boxing.json`, `muay_thai.json`), `freeflow.gd`, `turns.gd`, `knockback.gd`, `streak.gd`, `eye.gd`: studio-authorized reuse from Veil (`455b0181` & `b904774`).
-- `host.gd`, `footwork.gd`, `props.gd`, `lesson.gd`, `forms/wing_chun.json`, `forms/props_nonlethal.json`: studio-authorized generalization from Novino (`feat/living-town-7`, `402b32f`).
-- `grab.gd`, `forms/grappling.json`, `turns.gd` encirclement extensions: studio-authorized generalization from Veil (`main`, `b904774`).
+- Core forms (`boxing.json`, `muay_thai.json`), `freeflow.gd`, `turns.gd`, `knockback.gd`, `streak.gd`, `eye.gd`: studio-authorized reuse (`455b0181` & `b904774`).
+- `host.gd`, `footwork.gd`, `props.gd`, `lesson.gd`, `forms/wing_chun.json`, `forms/props_nonlethal.json`: studio-authorized generalization (`feat/living-town-7`, `402b32f`).
+- `grab.gd`, `forms/grappling.json`, `turns.gd` encirclement extensions: studio-authorized generalization (`main`, `b904774`).
 - Reference photos checked for biomechanics (reference only, nothing copied): Wikimedia Commons boxing jab/guard, rear holds, self-defense & judo disarm categories (URLs recorded in [docs/plans/fights.md](../../../docs/plans/fights.md)).
 - Run:
   - `python3 tests/circles.py`

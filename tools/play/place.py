@@ -136,6 +136,9 @@ def _read_lock(root, new=False):
     project = data.get("project", "game")
     if project != ".":
         _safe_rel(project, "project")
+    for place_id, entry in data["places"].items():
+        if not ID_RE.fullmatch(place_id) or not isinstance(entry, dict) or entry.get("mount") != _mount_rel(project, place_id):
+            raise PlaceError(f"{place_id}: invalid mount in {LOCK_NAME}")
     return data
 
 
@@ -430,7 +433,7 @@ def take(
 
     verified_engine = _check_engine(
         manifest["engine"], atum_commit, engine_repo, place_id,
-        verified=old_entry.get("engine_verified") if old_entry else None,
+        verified=old_entry.get("engine_verified") if old_entry and old_entry["engine"] == manifest["engine"] else None,
     )
 
     mount_rel = _mount_rel(proj, place_id)

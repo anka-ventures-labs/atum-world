@@ -106,6 +106,11 @@ def _watched_files(project, folder, row):
         found.append(local_script)
     elif shared_script.is_file():
         found.append(shared_script)
+    # Command scripts often live beside the checks, outside the game being tested.
+    for arg in row.get("cmd", []):
+        script = Path(str(arg).replace("{folder}", str(folder)).replace("{project}", str(project)))
+        if script.suffix in {".py", ".sh", ".js", ".mjs", ".cjs", ".gd"} and script.is_file():
+            found.append(script.resolve())
     return sorted(set(found))
 
 
@@ -118,44 +123,35 @@ def step_digest(project, folder, row, cache):
         except ValueError:
             rel = p.as_posix()
         seen.append([rel, _digest_file(p, cache)])
-    meta = {
-        "name": row["name"],
-        "args": row.get("args", []),
-        "cmd": row.get("cmd"),
-        "draw": bool(row.get("draw")),
-        "passed": row.get("passed", ""),
-        "promises": row.get("promises", []),
-        "files": seen,
-    }
+    meta = {"row": row, "files": seen}
     return hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
 
 
-def _leaves_exist(folder, row):
-    for raw in row.get("leaves", []):
-        p = Path(raw)
-        if not p.is_absolute():
-            p = (folder / p).resolve()
-        if not p.is_file():
-            return False
-    return True
+def _outputs(folder, row, log):
+    paths = [log, *(folder / raw for raw in row.get("leaves", []))]
+    if not all(path.is_file() for path in paths):
+        return None
+    return [_digest_file(path, {}) for path in paths]
 
 
 def kept_evidence(resume_dir, folder, row, mark):
     """Return a cached passing evidence dict for `row` if inputs and output leaves match, else None."""
     ev_path = Path(resume_dir) / f"{_step_key(row)}.json"
-    if not ev_path.is_file() or not _leaves_exist(folder, row):
+    if not ev_path.is_file():
         return None
     try:
         found = json.loads(ev_path.read_text())
     except (OSError, ValueError):
         return None
-    if found.get("schema") != EVIDENCE_SCHEMA or found.get("looked_at") != mark:
+    if not isinstance(found, dict) or found.get("schema") != EVIDENCE_SCHEMA or found.get("looked_at") != mark:
+        return None
+    if not found.get("outputs") or found["outputs"] != _outputs(folder, row, ev_path.with_suffix(".log")):
         return None
     # Failed steps are always retried: it may have been the machine rather than the build.
     return found if found.get("ok") else None
 
 
-def save_evidence(resume_dir, row, mark, ok, seconds, why, out):
+def save_evidence(resume_dir, tests_dir, row, mark, ok, seconds, why, out):
     folder = Path(resume_dir)
     folder.mkdir(parents=True, exist_ok=True)
     key = _step_key(row)
@@ -169,6 +165,7 @@ def save_evidence(resume_dir, row, mark, ok, seconds, why, out):
         "seconds": round(seconds, 2),
         "why": why,
         "leaves": list(row.get("leaves", [])),
+        "outputs": _outputs(tests_dir, row, folder / f"{key}.log") if ok else None,
     }
     (folder / f"{key}.json").write_text(json.dumps(record, indent=1) + "\n")
 
@@ -290,13 +287,14 @@ def main():
         print(f"{len(rows)} checks passed ({skipped} kept)")
         return
     needs_godot = any(not row.get("cmd") for row, _, _ in todo)
-    if not needs_godot:
+    needs_copy = needs_godot or any("{project}" in str(token) for row, _, _ in todo for token in row["cmd"])
+    if not needs_copy:
         for row, label, mark in todo:
             began = time.time()
             out, why = run(godot, project, folder, row, spec.get("seconds", 240))
             secs = time.time() - began
             if resume_dir:
-                save_evidence(resume_dir, row, mark, why is None, secs, why, out)
+                save_evidence(resume_dir, folder, row, mark, why is None, secs, why, out)
             print(f"{'FAIL' if why else 'ok  '} {label} {secs:.0f} s" + (f": {why}" if why else ""), flush=True)
             if why:
                 print(out[-6000:], flush=True)
@@ -311,22 +309,26 @@ def main():
         clone = ["cp", "-Rc" if sys.platform == "darwin" else "-R", str(project), str(copy)]
         subprocess.run(clone, check=True)
         shutil.copytree(folder, copy / "tests", dirs_exist_ok=True)
-        settings = (copy / "project.godot").read_text()
-        # Another name is another user:// folder, so a test can never touch a real trip.
-        settings = re.sub(r"(?m)^(config/name|config/custom_user_dir_name|config/use_custom_user_dir)=.*\n", "", settings)
-        settings = settings.replace("[application]\n", f'[application]\nconfig/name="{Path(work).name}"\n', 1)
-        if Path(work).name not in settings:
-            raise SystemExit("project.godot has no [application] section")
-        (copy / "project.godot").write_text(settings)
-        # Pictures and models load only after Godot has imported them.
-        said, code = ended([godot, "--headless", "--path", str(copy), "--import"], 600)
-        if code is None: raise SystemExit("The import ran out of time\n" + said[-6000:])
+        settings_file = copy / "project.godot"
+        if needs_godot or settings_file.is_file():
+            settings = settings_file.read_text()
+            # Another name is another user:// folder, so a test can never touch a real trip.
+            settings = re.sub(r"(?m)^(config/name|config/custom_user_dir_name|config/use_custom_user_dir)=.*$", "", settings)
+            settings = settings.replace("[application]\n", f'[application]\nconfig/name="{Path(work).name}"\n', 1)
+            if Path(work).name not in settings:
+                raise SystemExit("project.godot has no [application] section")
+            if settings_file.is_symlink(): settings_file.unlink()
+            settings_file.write_text(settings)
+        if needs_godot:
+            # Pictures and models load only after Godot has imported them.
+            said, code = ended([godot, "--headless", "--path", str(copy), "--import"], 600)
+            if code is None: raise SystemExit("The import ran out of time\n" + said[-6000:])
         for row, label, mark in todo:
             began = time.time()
             out, why = run(godot, copy, folder, row, spec.get("seconds", 240))
             secs = time.time() - began
             if resume_dir:
-                save_evidence(resume_dir, row, mark, why is None, secs, why, out)
+                save_evidence(resume_dir, folder, row, mark, why is None, secs, why, out)
             print(f"{'FAIL' if why else 'ok  '} {label} {secs:.0f} s" + (f": {why}" if why else ""), flush=True)
             if why:
                 print(out[-6000:], flush=True)

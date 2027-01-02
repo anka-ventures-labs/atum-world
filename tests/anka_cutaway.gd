@@ -216,7 +216,11 @@ func _test_flat_building() -> void:
 	check(not cut._fill_light.visible and is_equal_approx(cut._fill_light.light_energy, 0.0), "fill light zeroed and hidden on close")
 	check(refine_calls.back() == 1.0, "on_refine restored to 1.0 on close", refine_calls)
 
+	cut.lift()
+	cut.step(0.3)
 	cut.free()
+	check(baked_wall.shader == orig_baked_shader and cam.global_transform.is_equal_approx(cam_xf) and refine_calls.back() == 1.0,
+		"Removing an open cutaway restores the shared shader, camera and scale")
 	b.scene.free()
 
 

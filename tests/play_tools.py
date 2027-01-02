@@ -655,6 +655,21 @@ def test_files_and_resume(work):
     # Run 6 (--again): forces full re-run even when unchanged.
     run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, "--again")
     assert len(counter.read_text().splitlines()) == 8
+    leaf1.write_text("damaged")
+    (ev_dir / "second.log").unlink()
+    result = run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
+    assert "kept" not in result and leaf1.read_text() == "first" and (ev_dir / "second.log").is_file(), result
+    helper.write_text("raise SystemExit(1)\n")
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, bad="Failed: first, second")
+    # When only the command is left to run, {project} must still denote a disposable copy.
+    (proj / "project.godot").write_text('config_version=5\n[application]\nconfig/name="Original"\n')
+    helper.write_text("import sys\nfrom pathlib import Path\n"
+                      "p = Path(sys.argv[1])\n(p / 'data.txt').write_text('test')\n"
+                      "assert 'Original' not in (p / 'project.godot').read_text()\n")
+    checks_json.write_text(json.dumps({"project": "../game", "tests": [
+        {"name": "isolated", "cmd": [sys.executable, str(helper), "{project}"]}]}))
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
+    assert data_file.read_text() == "v2"
     print("PASS check.py --resume: skips unchanged passes, retries failures, invalidates on missing leaf/input edit/--again")
 
 
