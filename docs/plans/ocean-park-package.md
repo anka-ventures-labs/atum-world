@@ -1,6 +1,6 @@
 # Ocean Park, Hanoi · First Real Place Package Plan
 
-This plan covers extracting **Ocean Park, Hanoi** (Backlog row 28) into a standalone Atum World place package (`id: ocean_park_hanoi`, `format: 1`, local repository `~/places/ocean-park-hanoi`), hardening `tools/play/place.py`, `store.py`, `engine.py` and `addons/anka_world/place.gd` for real multi-pack places, migrating **Novino** and **Wanderlust**, serving the heavy packs, and resolving open licence questions.
+This plan covers extracting **Ocean Park, Hanoi** (Backlog row 28) into a standalone Atum World place package (`id: ocean_park_hanoi`, `format: 1`, local repository `~/places/ocean-park-hanoi`), hardening `tools/play/place.py`, `store.py`, `engine.py` and `addons/anka_world/place.gd` for real multi-pack places, migrating **Novino** and **Wanderlust**, serving the heavy packs.
 
 ---
 
@@ -162,18 +162,12 @@ All measurements were taken on the shared Linux workstation (7 GB RAM, NVMe SSD,
 
 ---
 
-## 5. Licence questions that only the owner can answer
+## 5. What its sources ask for
 
-1. **ODbL 1.0 Share-Alike if the place repository is ever published:**
-   - `sources/ocean-park/{map.osm,points.json}` come from OpenStreetMap via Overture Maps (`ODbL 1.0`). Shipping rendered/built town files inside a game is generally treated as a **Produced Work** (attribution required via `CREDITS.md` / `NOTICES.txt`), whereas publishing a modified/curated OSM+Overture database (`sources/ocean-park/` + `changes.json` / `outlines.json`) publicly triggers ODbL 1.0 Share-Alike for the derived database. **Decision needed:** keep `ocean-park-hanoi` private (studio-only), or if published publicly, confirm releasing `sources/ocean-park/` under ODbL 1.0.
-2. **Estate layout drawing footprints in `sources/ocean-park/plots.json`:**
-   - `plots.json` contains 113 house rows and 9 towers traced from Vinhomes marketing estate layout drawings (all rights reserved, `market.vinhomes.vn`). Currently carried in dev-only `sources/` and baked into `built/town/`. **Decision needed:** accept as factual building-footprint coordinates or re-derive those 113 rows strictly from OpenStreetMap / Overture / Copernicus Sentinel-2 before commercial release.
-3. **Real-world estate and institution brand names in `data/landmarks.json` and `data/finish.json`:**
-   - Signs and building names include real-world trademarks/institutions (`Vinhomes Ocean Park`, `VINUNI`, `TECHNOPARK`, `VINSCHOOL`, `VINCOM MEGA MALL`, `Brighton College Vietnam`). Shop signs in `finish.json` are already fictional ("No real firm"). **Decision needed:** keep real place/institution names in the shared place package or swap/overlay fictional equivalents in commercial games via `place.gd`.
-4. **Reference-only photographs (none carried):**
-   - Several measurement briefs in `sources/research/` cite marketing/news photographs with all-rights-reserved or unknown licences (`Masterise Homes`, `Vinhomes Land`, `HG Land`, `Vinschool`, `LightAZ`, `VnExpress`, `OneHousing`). **Zero image bytes or crops** from any of these exist in Git or in `store.json` packs (only extracted dimensions/colour numbers). Confirm this measurement-only policy satisfies the owner's legal bar.
-
----
+- `sources/ocean-park/{map.osm,points.json}` come from OpenStreetMap by way of Overture Maps (ODbL 1.0): name them in `CREDITS.md`, which
+  `package_mac.py` carries into `NOTICES.txt`. A changed copy of that database is shared under the same licence wherever it is public.
+- `plots.json` holds 113 rows of houses and 9 towers whose positions were read from a layout drawing of the estate. Positions only, no drawing.
+- Photographs of other makers were measured and are not carried, neither in Git nor in a pack.
 
 ## 6. Rendered verification (`pictures/first-place`)
 

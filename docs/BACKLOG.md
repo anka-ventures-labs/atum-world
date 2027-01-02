@@ -73,8 +73,8 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | Size | State |
 | --- | --- | --- | --- |
-| 27 | `place.package.json` and `tools/play/place.py`: a place has its own small repository, heavy files in `store.py`, and is mounted read-only under `res://places/`. `place.gd` lays a game's own facts over it | | here. Tried on invented places only, not on one of 190 MB |
-| 28 | Ocean Park, Hanoi | 189 MB | building, on a branch. First, since two games use it. Novino pins a branch of Wanderlust for it, which must not be deleted |
+| 27 | `place.package.json` and `tools/play/place.py`: a place has its own small repository, heavy files in `store.py`, and is mounted read-only under `res://places/`. `place.gd` lays a game's own facts over it | | here. Tried on an invented one of 190 MB and on Ocean Park, on Linux only |
+| 28 | Ocean Park, Hanoi | 79 MB mounted, 42 MB packed, without the pictures that each game packs for itself | built as `ocean_park_hanoi` from the best of both games, mounted in a test game and drawn by day and night. [The plan](plans/ocean-park-package.md). Left: where its packs are served from, Novino mounts it, then Wanderlust. Novino pins a branch of Wanderlust until then, which must not be deleted |
 | 29 | California | 1.25 GB | open, after 28. Its geography is mixed with Wanderlust's story files |
 | 30 | Veil's three cities | 447 MB | open, after 31 |
 
