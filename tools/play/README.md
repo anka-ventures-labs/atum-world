@@ -52,11 +52,13 @@ Made for Ocean Park, where the first start from a fresh clone had failed after 2
 
 ## Packing pictures
 
-Without it a place looks the same and the card holds four times as much of its scans, leaves, goods and people: in Ocean Park 1,085 MB in all in place of 750. It must run
+Without it a place looks the same and the card holds three to four times as much of its scans, leaves, goods, terrain orthophotos and people: in Ocean Park 1,085 MB in all in place of 750; in a standalone test game mounting California packages, 733 to 869 MB in place of 225 to 270. It must run
 
-- once after cloning or making a place, since `data/pictures` is built and lies in no repository,
-- before an export, which takes the folder along,
-- after a new or changed scan, plant, cast of people, shelf of goods, or vehicle, and after an engine update that brings any of those. Maps, streets and fronts do not matter.
+- once after cloning or making a place, since `data/pictures` and local `.import` sidecars are built and lie in no repository,
+- before an export, which takes `data/pictures` and `.godot/imported/` along,
+- after a new or changed scan, plant, cast of people, shelf of goods, vehicle or mounted place, and after an engine update that brings any of those. Maps, streets and fronts do not matter.
+
+`pack.gd` also walks every mounted place under `res://places/<id>/`, packs its `*.leaf.bin` foliage sheets into `data/pictures`, ensures every image's `.import` sidecar matches `place.package.json`'s optional `"pictures"` rules (defaulting to VRAM compression with mipmaps), and runs Godot `--import` when any `.import` sidecar was updated or has not yet built its compressed `.ctex`. `packed.py` checks both `data/pictures/packed.json` and mounted place `.import` sidecars.
 
 The first time takes some four seconds for each million pixels: two minutes for a quarter of Saigon and nine for Ocean Park, on four cores that others used as well. After that only what is new is packed. A game started from the editor's program without it says so once.
 
@@ -317,6 +319,7 @@ A reusable place (streets, terrain, buildings, lighting facts, local assets and 
 - `store` (optional): relative path to a `store.json` in the commit; omit for text-only places. Every pack in that `store.json` is fetched and verified via `store.py` and unpacked into the staged mount before swap. Keep dev-only source packs in a separate file (e.g. `sources/store.json`).
 - `store_strip` (optional): relative POSIX directory prefix (e.g. `"game/"`) stripped from unpacked `store.json` paths whose `holds` all lie under it, *after* `store.unpack()` verifies the archive against its unchanged `holds`, `leave`, `size`, `files`, `contents` and `sha256`. Lets a place carry over immutable packs from an earlier layout without rebuilding them.
 - `optional_packs` (optional): list of pack names in `store.json` that may be absent from the configured store/mirror/cache. Missing optional packs are skipped with a warning and recorded in `places.lock.json` under `"missing_packs"`, while corrupt or hash-mismatched optional packs still fail hard. Re-running `place.py take` once those packs arrive mounts them incrementally while hard-link-reusing unchanged packs.
+- `pictures` (optional): declarative texture import settings for `.png`, `.jpg`, `.jpeg` and `.webp` files in the mounted place (since place packages may hold no `.import` files). Supports `"default"` and ordered `"rules"` (`match` POSIX glob with `*`, `?`, `**`; required non-empty `"why"`; any of `mode`: `"vram"` | `"lossless"`, `mipmaps`: `true` | `false`, `high_quality`: `true` | `false`, `normal_map`: `"auto"` | `"enabled"` | `"disabled"`). When `"pictures"` is declared, `place.py take` writes the matching `.import` sidecars immediately before Godot `--import`; when omitted, `tools/play/pack.gd` and `packed.py` default mounted place images to `mode: "vram"` and `mipmaps: true`.
 
 ### Read-only mounts, `.import` sidecars and `.godot/imported/` (measured in Godot 4.7.2)
 

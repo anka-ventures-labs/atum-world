@@ -157,8 +157,18 @@ func _walk_place(root_dir: String, rel_dir: String, pictures: Dictionary, counts
 		for ext in PICTURE_EXTS:
 			if low.ends_with(ext):
 				counts.checked += 1
-				if _ensure_import(res_path, _picture_settings(rel, pictures)):
+				var settings := _picture_settings(rel, pictures)
+				if _ensure_import(res_path, settings):
 					counts.updated += 1
+					counts.needs_import = true
+				elif not bool(counts.needs_import):
+					var txt := FileAccess.get_file_as_string(res_path + ".import")
+					if not txt.contains("dest_files=["):
+						counts.needs_import = true
+					elif String(settings.mode) == "vram" and not txt.contains("\"vram_texture\": true"):
+						counts.needs_import = true
+					elif String(settings.mode) == "lossless" and txt.contains("\"vram_texture\": true"):
+						counts.needs_import = true
 				break
 	for sd in subdirs:
 		var next_rel := sd if rel_dir.is_empty() else rel_dir + "/" + sd
@@ -166,7 +176,7 @@ func _walk_place(root_dir: String, rel_dir: String, pictures: Dictionary, counts
 
 
 func _pack_places() -> Dictionary:
-	var counts := {"places": 0, "checked": 0, "updated": 0, "leaves": 0}
+	var counts := {"places": 0, "checked": 0, "updated": 0, "leaves": 0, "needs_import": false}
 	for id in Place.mounted():
 		counts.places += 1
 		var manifest := Place.manifest(id)
@@ -198,7 +208,7 @@ func run() -> void:
 	if game:
 		game.queue_free()
 		await process_frame
-	if int(place_counts.updated) > 0:
+	if bool(place_counts.needs_import):
 		var proj := ProjectSettings.globalize_path("res://")
 		var out := []
 		var rc := OS.execute(OS.get_executable_path(), ["--headless", "--path", proj, "--import"], out, true)

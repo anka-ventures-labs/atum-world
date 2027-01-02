@@ -48,6 +48,11 @@ def _check_places(game):
                 for key, val in want.items():
                     if have.get(key) != val:
                         return f"places/{mount.name}/{rel} is not packed for the graphics card ({key}={have.get(key)!r}, want {val!r}).", True, leaves
+                raw_text = sidecar.read_text(encoding="utf-8", errors="replace")
+                if want["compress/mode"] == "2" and '"vram_texture": false' in raw_text:
+                    return f"places/{mount.name}/{rel} needs Godot --import to build its VRAM texture.", True, leaves
+                if want["compress/mode"] == "0" and '"vram_texture": true' in raw_text:
+                    return f"places/{mount.name}/{rel} needs Godot --import to rebuild its lossless texture.", True, leaves
     return None, True, leaves
 
 
