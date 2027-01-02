@@ -349,20 +349,19 @@ func _farthest_other(at: Vector3, keep_id := "", occupied := {}, soon := Vector3
 	return farthest
 
 
-# Those of a stretch's files that this screen and this look need, out of manifest.json.
-func _files(id: String) -> PackedStringArray:
-	var raw_files: Array = _manifest.get(id, [])
-	var skip_growth := not look.is_empty() and not look.has("plants")
-	var file_set := {}
-	for rel_v in raw_files: file_set[String(rel_v)] = true
+func _files(id: String) -> PackedStringArray: return needed(_manifest.get(id, []), look.is_empty() or look.has("plants"))
+
+
+## Those of a stretch's files in manifest.json that this screen fetches: one of the two kinds of picture, and what grows only where plants are wanted.
+static func needed(names: Array, plants := true) -> PackedStringArray:
 	var use_bptc := OS.has_feature("bptc")
 	var files := PackedStringArray()
-	for rel_v in raw_files:
-		var rel := String(rel_v)
-		if skip_growth and rel == "growth.bin": continue
+	for name in names:
+		var rel := String(name)
+		if not plants and rel == "growth.bin": continue
 		# If a manifest offers both .atex (BC7) and .webp fallback, fetch only the one this GPU supports.
-		if rel.ends_with(".atex") and file_set.has(rel.get_basename() + ".webp") and not use_bptc: continue
-		if rel.ends_with(".webp") and file_set.has(rel.get_basename() + ".atex") and use_bptc: continue
+		if rel.ends_with(".atex") and names.has(rel.get_basename() + ".webp") and not use_bptc: continue
+		if rel.ends_with(".webp") and names.has(rel.get_basename() + ".atex") and use_bptc: continue
 		files.append(rel)
 	return files
 
