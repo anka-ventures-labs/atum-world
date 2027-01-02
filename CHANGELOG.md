@@ -1,5 +1,16 @@
 # Change log
 
+## Water behind houses draws no mirror · 2 January 2027
+
+Ocean Park, stood from its package, took 35 ms in a street on an M2 (1280×720, full quality). Leaving out one part at a time showed that 10 of them went into the mirror of a lake that the row of shops hides: the mirror asked whether water lies in the frustum, not whether it can be seen.
+
+- `environment/mirror.gd` takes a `sight`, `environment/skyline.gd` answers it from its map of houses, `place/mounted.gd` joins them. The same street now takes 24.7 ms, 1,159 draw calls instead of 2,255, with the same picture; by evening 31 became 24. Where the lake is in view it still costs 6 to 7 ms. A wet street gets the mirror that hidden water leaves.
+- `place/mounted.gd` gives the skyline its map of houses also where no lamps stand.
+- `finish/finish.gd`: leaving out the plants no longer breaks off at the potted shrubs of the shops. Seen in Ocean Park, no test of its own.
+- `tests/anka_walls_and_water.gd` looks at a lake from behind a house, between two, over the roof and from the shore.
+
+Everything went into Atum World.
+
 ## A place names the shared folders it draws with · 2 January 2027
 
 Ocean Park stood in a fresh game without its plants and sand: they are Atum World's folders, the game had not pinned them, and nothing said so.

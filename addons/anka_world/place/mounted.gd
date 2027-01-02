@@ -585,6 +585,8 @@ func _setup_water_and_ground() -> void:
 					mirror = Mirror.new()
 					add_child(mirror)
 					mirror.setup(camera, rig.environment, lakes.water_places())
+					if skyline != null:
+						mirror.sight = func(eye: Vector3, way: Vector2, far: float) -> float: return skyline.sight(to_local(eye), way, far)
 					if finish != null: mirror.street(finish.paving.materials())
 					_parts["mirror"] = mirror
 				elif skyline != null and finish != null:
@@ -790,8 +792,6 @@ func _setup_furniture_and_fences() -> void:
 				_parts["furniture"] = furniture
 				if _part_enabled("lamps") and not furniture.lamps.heads().is_empty():
 					_parts["lamps"] = furniture.lamps
-					if skyline != null and not _finish_dir.is_empty() and finish != null and finish.book.get("maps") is Dictionary and finish.book.maps.has("town"):
-						skyline.hang(furniture.lamps.heads(), _finish_dir.path_join("lies.bin"), finish.book.maps.town)
 			else:
 				furniture.queue_free()
 				furniture = null
@@ -807,6 +807,9 @@ func _setup_furniture_and_fences() -> void:
 			else:
 				furniture.queue_free()
 				furniture = null
+	# The map of houses is the mirror's too, so it comes whether or not lamps stand.
+	if skyline != null and not _finish_dir.is_empty() and finish != null and finish.book.get("maps") is Dictionary and finish.book.maps.has("town"):
+		skyline.hang(furniture.lamps.heads() if _parts.has("lamps") else PackedVector3Array(), _finish_dir.path_join("lies.bin"), finish.book.maps.town)
 	if _replacements.has("lamps"):
 		_mount_replacement("lamps")
 	if finish != null and finish.shopfronts != null:

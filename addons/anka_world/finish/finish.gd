@@ -387,8 +387,10 @@ func dress(town: Node3D) -> void:
 	_stand(rule)
 	if shopfronts != null:
 		shopfronts.add_wares(self)
-		shopfronts.plant(grove)
-		grove.finish()
+		# A grove that holds no plants, by the maker's wish or for want of their folder, has no pots either.
+		if not grove.book.is_empty():
+			shopfronts.plant(grove)
+			grove.finish()
 	_grounds(rule)
 	# Plants and street furniture stand in the shade of the same houses.
 	for mat in grove.materials() + [ware, fallen, _trays, _menus] + bars: still.bind(mat)
