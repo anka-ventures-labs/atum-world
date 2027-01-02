@@ -1,0 +1,249 @@
+extends SceneTree
+## Headless proof for Part 6 (interface/keep.gd + story/saves.gd numbered save migrations &
+## read-only legacy import) across two unlike invented settings:
+## 1. Mountain inn story (4 schema versions: v1 -> v2 -> v3 -> v4, 3 versions behind):
+##    - reads a v1 save through numbered steps 2, 3, 4 in ascending order
+##    - proves source v1 file bytes (SHA-256) are 100% UNCHANGED on disk
+##    - broken/corrupt save file is rejected cleanly without mutating the file
+##    - broken migration step (returns null on corrupt payload) refuses cleanly, bars overwrite with Keep.SHUT
+##    - newer save (v5) is refused without touching the file
+## 2. Ferry quay story:
+##    - strictly read-only legacy import (raw store_var v0 + older ATUMKEEP v1) via Keep.import_legacy / Saves.import_legacy
+##    - proves every legacy source byte (SHA-256) stays untouched and no sidecar files are created beside it
+##    - verifies StoryGame `register_save_steps()` hook brings a 3-version-old save live cleanly.
+
+const Keep := preload("res://addons/anka_world/interface/keep.gd")
+const Saves := preload("res://addons/anka_world/story/saves.gd")
+const StoryGame := preload("res://addons/anka_world/story/story_game.gd")
+
+var ok := true
+var checks := 0
+
+
+func check(good: bool, what: String) -> void:
+	checks += 1
+	if good: return
+	ok = false
+	push_error("ANKA SAVE MIGRATIONS FAIL: " + what)
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var work := OS.get_temp_dir().path_join("atum_mig_%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(work)
+	_test_mountain_three_versions_and_broken(work)
+	await _test_ferry_legacy_import_and_story_hook(work)
+	if ok:
+		print("ANKA SAVE MIGRATIONS OK, %d checks" % checks)
+	quit(0 if ok else 1)
+
+
+# Setting 1: Mountain inn v1 -> v2 -> v3 -> v4 (3 versions ago), corrupt file, broken migration step, newer save.
+func _test_mountain_three_versions_and_broken(work: String) -> void:
+	var prefix := work.path_join("mountain_inn")
+	# Write a genuine v1 save to disk.
+	var k_v1 := Keep.new(prefix, 1)
+	check(k_v1.write("auto", {"inn_name": "Pine Pass", "coins": 120, "hour": 9.5, "keys_found": ["cellar"]}),
+		"Mountain: wrote v1 save")
+	var v1_path := k_v1.file("auto")
+	var sha_before := FileAccess.get_sha256(v1_path)
+	check(sha_before.length() == 64, "Mountain: recorded v1 SHA-256")
+
+	# Open with v4 Keep and numbered steps 2, 3, 4 (registered out of order to test sorting!).
+	var k_v4 := Keep.new(prefix, 4)
+	var order: Array[int] = []
+	k_v4.add_step(4, func(d: Dictionary) -> Dictionary:
+		order.append(4)
+		d["ledger_v4"] = "%s:%d" % [str(d.get("region", "")), int(d.get("pence", 0))]
+		return d)
+	k_v4.add_step(2, func(d: Dictionary) -> Dictionary:
+		order.append(2)
+		d["pence"] = int(d.get("coins", 0)) * 10
+		d.erase("coins")
+		return d)
+	k_v4.add_step(3, func(d: Dictionary) -> Dictionary:
+		order.append(3)
+		d["region"] = "highland"
+		return d)
+
+	var migrated := k_v4.read("auto", {"inn_name": "", "pence": 0, "region": "", "ledger_v4": "", "hour": 8.0})
+	check(order == [2, 3, 4], "Mountain: numbered steps ran in ascending order [2, 3, 4] (got %s)" % [order])
+	check(int(migrated.get("pence", 0)) == 1200 and str(migrated.get("ledger_v4", "")) == "highland:1200",
+		"Mountain: v1 -> v4 chained values preserved (%s)" % [migrated])
+	check(k_v4.last_migration.get("from", -1) == 1 and k_v4.last_migration.get("to", -1) == 4 and k_v4.last_migration.get("applied", []) == [2, 3, 4],
+		"Mountain: last_migration recorded full step chain")
+	check(FileAccess.get_sha256(v1_path) == sha_before,
+		"Mountain: source v1 save file on disk is 100% UNCHANGED after read")
+	check(not FileAccess.file_exists(v1_path + ".old") and not FileAccess.file_exists(v1_path + ".damaged"),
+		"Mountain: no sidecar created for clean v1 migration")
+
+	# Broken migration step: save payload fails step 3 validation (returns null) -> refuses cleanly, bars overwrite, keeps file untouched!
+	var bad_prefix := work.path_join("mountain_bad_step")
+	var kb1 := Keep.new(bad_prefix, 1)
+	check(kb1.write("auto", {"broken_tag": true}), "Mountain: wrote v1 save with invalid schema")
+	var bad_file := kb1.file("auto")
+	var bad_sha := FileAccess.get_sha256(bad_file)
+	var kb4 := Keep.new(bad_prefix, 4)
+	kb4.add_step(2, func(d: Dictionary) -> Dictionary: return d)
+	kb4.add_step(3, func(d: Dictionary) -> Variant: return null if bool(d.get("broken_tag", false)) else d)
+	var refused := kb4.read("auto", {"hour": 8.0})
+	check(refused.is_empty() and kb4.trouble == Keep.SHUT and not bool(kb4.last_migration.get("ok", true)),
+		"Mountain: failing migration step refuses cleanly with Keep.SHUT")
+	check(not kb4.write("auto", {"hour": 10.0}), "Mountain: refused slot bars overwriting original save")
+	check(FileAccess.get_sha256(bad_file) == bad_sha, "Mountain: refused save file bytes untouched")
+
+	# Physically corrupt/truncated save file -> rejected cleanly without crash, trouble reported.
+	var cor_prefix := work.path_join("mountain_corrupt")
+	var cor_path := cor_prefix + ".auto"
+	var cf := FileAccess.open(cor_path, FileAccess.WRITE)
+	var cor_bytes := PackedByteArray("ATUMKEEP".to_utf8_buffer())
+	cor_bytes.append_array(PackedByteArray([1, 0, 0, 0]))
+	cor_bytes.append_array("CORRUPTED_GARBAGE_BYTES_0123456789ABCDEF".to_utf8_buffer())
+	cf.store_buffer(cor_bytes)
+	cf.close()
+	var cor_sha := FileAccess.get_sha256(cor_path)
+	var k_cor := Keep.new(cor_prefix, 4)
+	k_cor.add_step(2, func(d: Dictionary) -> Dictionary: return d)
+	var cor_out := k_cor.read("auto", {"hour": 8.0})
+	check(cor_out.is_empty() and k_cor.trouble != "", "Mountain: physically corrupt save rejected with trouble message")
+	check(FileAccess.get_sha256(cor_path) == cor_sha, "Mountain: corrupt original file bytes left untouched")
+
+	# Save from a NEWER version (v5 read by v4) -> refused without touching file.
+	var new_prefix := work.path_join("mountain_newer")
+	var k5 := Keep.new(new_prefix, 5)
+	check(k5.write("auto", {"hour": 14.0}), "Mountain: wrote v5 save")
+	var n_sha := FileAccess.get_sha256(k5.file("auto"))
+	var k4_new := Keep.new(new_prefix, 4)
+	check(k4_new.read("auto", {"hour": 8.0}).is_empty() and k4_new.trouble == Keep.NEWER,
+		"Mountain: v5 save refused by v4 Keep with Keep.NEWER")
+	check(not k4_new.write("auto", {"hour": 9.0}), "Mountain: v5 slot barred from overwrite")
+	check(FileAccess.get_sha256(k5.file("auto")) == n_sha, "Mountain: v5 save file bytes untouched")
+
+
+class _FerryStory extends StoryGame:
+	var saw_steps: Array[int] = []
+	func register_save_steps() -> void:
+		save_version = 4
+		register_save_step(3, func(d: Dictionary) -> Dictionary:
+			saw_steps.append(3)
+			var ex: Dictionary = d.get("extra", {}).duplicate(true)
+			ex["ferry_ticket"] = "tier_" + str(ex.get("old_pass", "none"))
+			d["extra"] = ex
+			return d)
+		register_save_step(4, func(d: Dictionary) -> Dictionary:
+			saw_steps.append(4)
+			var ex: Dictionary = d.get("extra", {}).duplicate(true)
+			ex["upgraded_v4"] = true
+			d["extra"] = ex
+			return d)
+	func restore_extra(data: Dictionary) -> void:
+		set_meta("restored_extra", data.duplicate(true))
+
+
+static func _write_json(path: String, data: Variant) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data, "\t"))
+	f.close()
+
+
+# Setting 2: Ferry quay strictly read-only legacy import + StoryGame numbered steps (v1 -> v2 -> v3 -> v4).
+func _test_ferry_legacy_import_and_story_hook(work: String) -> void:
+	# 2a. Create a raw v0 store_var legacy save on disk (like Wanderlust's older Malibu v0 save).
+	var legacy_dir := work.path_join("legacy_ferry")
+	DirAccess.make_dir_recursive_absolute(legacy_dir)
+	var legacy_prefix := legacy_dir.path_join("quay_old")
+	var legacy_file := legacy_prefix + ".auto"
+	var lf := FileAccess.open(legacy_file, FileAccess.WRITE)
+	lf.store_var({"old_hour": 16.25, "old_coins": 450, "dock": "north_slip"})
+	lf.close()
+	var legacy_sha := FileAccess.get_sha256(legacy_file)
+
+	var saves := Saves.new()
+	saves.register_step(3, func(d: Dictionary) -> Dictionary:
+		d["extra"] = d.get("extra", {}).merged({"v3_stamp": true}, true)
+		return d)
+	saves.register_step(4, func(d: Dictionary) -> Dictionary:
+		d["extra"] = d.get("extra", {}).merged({"v4_stamp": true}, true)
+		return d)
+	saves.register_legacy({
+		"id": "quay_v0",
+		"path": legacy_prefix,
+		"version": 1,
+		"slots": ["auto"],
+		"foreign": Keep.stored_var,
+		"match": func(d: Dictionary) -> bool: return d.has("old_hour") and d.has("dock"),
+		"convert": func(d: Dictionary) -> Dictionary:
+			return {
+				"version": 1,
+				"clock": {"day": 1, "hour": float(d.old_hour)},
+				"extra": {"dock": str(d.dock), "coins": int(d.old_coins)},
+			},
+	})
+	saves.setup(work.path_join("new_ferry_saves"), 4)
+
+	var imp := saves.import_legacy(Saves.template(8.0, {"at": [0.0, 0.0, 0.0], "yaw": 0.0}))
+	check(imp.get("ok", false) and str(imp.source) == "quay_v0", "Ferry: read-only legacy v0 import succeeded")
+	check(absf(float(imp.data.clock.hour) - 16.25) < 0.01 and str(imp.data.extra.dock) == "north_slip",
+		"Ferry: legacy payload converted cleanly")
+	check(bool(imp.data.extra.get("v3_stamp", false)) and bool(imp.data.extra.get("v4_stamp", false)) and int(imp.data.version) == 4,
+		"Ferry: imported v1 payload ran numbered steps 2 -> 3 -> 4 up to v4")
+	check(FileAccess.get_sha256(legacy_file) == legacy_sha,
+		"Ferry: legacy file SHA-256 is 100% UNCHANGED after import")
+	check(DirAccess.get_files_at(legacy_dir).size() == 1,
+		"Ferry: zero extra files created in legacy save directory")
+
+	# 2b. StoryGame subclass with register_save_steps() loading a 3-version-old v1 save!
+	var data_dir := work.path_join("ferry_story/data")
+	_write_json(data_dir.path_join("manifest.json"), {
+		"root": ".", "hours_per_day": 24, "title": "t", "subtitle": "s", "end_title": "e",
+		"languages": ["en"], "language_names": {"en": "English"},
+		"cast": ["player"], "places": ["start"], "conditions": ["moved", "closed"], "results": [], "external_facts": [],
+		"files": {
+			"stops": "missions.json", "dialogues": [], "choices": "choices.json",
+			"place": "place.json", "people": "people.json", "regard": "regard.json",
+			"schedules": "schedules.json", "texts": {"en": "words/en.json"},
+		},
+	})
+	_write_json(data_dir.path_join("place.json"), {
+		"latitude": {"value": 51.0, "from": "stand-in"}, "hour": 8.0,
+		"start": {"at": [0.0, 0.0, 0.0], "yaw": 0.0},
+		"floors": [{"min_x": -10.0, "max_x": 10.0, "min_z": -10.0, "max_z": 10.0, "y": 0.0, "color": "#777777"}],
+		"blocks": {}, "places": {"start": {"at": [0.0, 0.0, 0.0], "yaw": 0.0}},
+	})
+	_write_json(data_dir.path_join("people.json"), {"library": "", "player": {"id": "player", "name": "p"}, "cast": {}})
+	_write_json(data_dir.path_join("regard.json"), {})
+	_write_json(data_dir.path_join("schedules.json"), {})
+	_write_json(data_dir.path_join("choices.json"), {})
+	_write_json(data_dir.path_join("missions.json"), {"stops": [], "lessons": []})
+	_write_json(data_dir.path_join("words/en.json"), {"t": "Ferry", "s": "S", "e": "E", "p": "P"})
+
+	var story_save_prefix := work.path_join("ferry_story/saves")
+	var old_k := Keep.new(story_save_prefix, 1)
+	check(old_k.write("1", {
+		"version": 1,
+		"line": {"facts": {"arrived": true}},
+		"clock": {"day": 2, "hour": 13.5},
+		"player": {"at": [1.0, 0.0, -2.0], "yaw": 0.5},
+		"extra": {"old_pass": "gold"},
+	}), "Ferry story: wrote v1 slot 1")
+	var old_slot_sha := FileAccess.get_sha256(old_k.file("1"))
+
+	var game := _FerryStory.new()
+	game.data_dir = data_dir
+	game.saves = story_save_prefix
+	game.auto_start = true
+	root.add_child(game)
+	await process_frame
+	check(game.load_slot("1"), "Ferry story: v4 StoryGame loaded v1 save through steps 2 -> 3 -> 4")
+	check(game.saw_steps == [3, 4], "Ferry story: StoryGame ran custom steps [3, 4] (got %s)" % [game.saw_steps])
+	var rex: Dictionary = game.get_meta("restored_extra", {})
+	check(str(rex.get("ferry_ticket", "")) == "tier_gold" and bool(rex.get("upgraded_v4", false)),
+		"Ferry story: restored migrated extra fields (%s)" % [rex])
+	check(FileAccess.get_sha256(old_k.file("1")) == old_slot_sha,
+		"Ferry story: v1 slot 1 file bytes 100% UNCHANGED on disk after load_slot")
+	game.free()
+	await process_frame

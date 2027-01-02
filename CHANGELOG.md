@@ -1,5 +1,15 @@
 # Change log
 
+## Numbered save migrations and read-only legacy import (`interface/keep.gd`, `story/saves.gd`) · 2 January 2027
+
+Extracted Wanderlust's legacy save migration pattern (`game/older.gd`) into `addons/anka_world/interface/keep.gd`, `addons/anka_world/story/saves.gd` and `addons/anka_world/story/story_game.gd` so older save formats are upgraded in numbered steps on read without ever modifying the old save file on disk.
+
+- `addons/anka_world/interface/keep.gd`: added numbered migration steps (`add_step(to_version, fn)`, `migrate(from_version, data)`, `last_migration`) executed in ascending order on deep-copied payloads during `read()` and `all()` (leaving original bytes untouched, refusing failing steps cleanly with `Keep.SHUT` and barring overwrite), plus strictly read-only `Keep.import_legacy(sources)` for pre-`Keep` saves (zero sidecars or mutations on legacy files).
+- `addons/anka_world/story/saves.gd` & `story/story_game.gd`: added `register_step()`, `register_legacy()`, `import_legacy()`, built-in step `2`, and the `register_save_steps()` / `register_save_step()` hooks on `StoryGame`.
+- `tests/anka_save_migrations.gd` (wired into `tests/run.sh`): 27 checks across a Mountain Inn (v1 -> v2 -> v3 -> v4 from 3 versions ago with byte-for-byte SHA-256 preservation, failing step refusal, physically corrupt file rejection, newer v5 refusal) and a Ferry Quay (read-only raw `store_var` v0 legacy import + `StoryGame.register_save_steps()`), seen failing on a hand-injected migration-step fault.
+
+Everything went into Atum World.
+
 ## Seamless road-to-road and road-to-town corridor handoff (`onward/corridor.gd`) · 2 January 2027
 
 Extracted Wanderlust's corridor graph and scene-crossing coordinator (`game/story/through.gd` and handoff sections of `game/story.gd`) into `addons/anka_world/onward/corridor.gd` so connected roads and towns pre-stage ahead of time and hand over the car without a black frame.

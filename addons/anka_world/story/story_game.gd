@@ -727,10 +727,13 @@ func can_save() -> bool:
 func save_extra() -> Dictionary: return {}
 func restore_extra(_data: Dictionary) -> void: pass
 func upgrade_save(_from_version: int, data: Dictionary) -> Dictionary: return data
+func register_save_steps() -> void: pass
+func register_save_step(to_version: int, fn: Callable) -> void: save_host.register_step(to_version, fn)
 func step_extra(_dt: float) -> void: pass
 
 
 func _setup_ui() -> void:
+	register_save_steps()
 	save_host.setup(saves, save_version, upgrade_save)
 	keep = save_host.keep
 	var all_extra_keys: Array = []

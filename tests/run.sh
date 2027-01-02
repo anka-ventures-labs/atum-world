@@ -283,6 +283,9 @@ if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 3000 --script res://tests/anka_corridor.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA CORRIDOR OK' "$log"
 if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script res://tests/anka_save_migrations.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA SAVE MIGRATIONS OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script res://tests/anka_manoeuvre.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA MANOEUVRE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
