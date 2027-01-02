@@ -76,19 +76,50 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(source)
 	Pictures.packing = false
 	asked[0] = 0
+	var Grove := preload("res://addons/anka_world/planting/grove.gd")
+	check(Grove.picture(source) != null, "stripped leaf bypassed the picture manifest")
 	var stripped := Pictures.one([source], make)
 	check(stripped != null and asked[0] == 0 and stripped.get_image().get_format() == Image.FORMAT_BPTC_RGBA, "packed.json MD5 fallback did not find packed .bin when raw source was stripped")
-	stripped = null
 	# Switching Pictures.folder must invalidate the cached manifest rather than reusing the previous folder's hashes.
 	var other_folder := work.path_join("pictures_empty")
 	DirAccess.make_dir_recursive_absolute(other_folder)
 	var prev_folder := Pictures.folder
 	Pictures.folder = other_folder
 	check(Pictures._source_md5(source) == "", "stale packed.json manifest survived folder switch")
+	check(Pictures.one([source], func(): return null) == null, "held texture escaped its packed folder")
+	var loose := Pictures.one([source + ".first"], func(): return pixels)
+	check(loose != null and Pictures.one([source + ".other"], func(): return null) == null, "missing sources shared one empty digest")
+	stripped = null
+	for bad in ['{"from":{', JSON.stringify({"from": {source: 12}}), JSON.stringify({"from": {source: "wrong"}})]:
+		Pictures.folder = prev_folder
+		Pictures._source_md5(source)
+		Pictures.folder = other_folder
+		FileAccess.open(other_folder.path_join("packed.json"), FileAccess.WRITE).store_string(bad)
+		check(Pictures._source_md5(source) == "", "invalid packed digest accepted")
+	DirAccess.remove_absolute(other_folder.path_join("packed.json"))
 	Pictures.folder = prev_folder
+	check(Pictures._source_md5(source) != "", "valid manifest no longer found")
+	check(Pictures.tidy() == 1 and Pictures._source_md5(source) != "", "tidy destroyed the only recorded source digest")
 	var restore_f := FileAccess.open(source, FileAccess.WRITE)
 	restore_f.store_buffer(raw_backup)
 	restore_f.close()
+	draw.call(Color.RED)
+	check(Pictures._source_md5(source) == FileAccess.get_md5(source), "manifest overrode a changed raw source")
+	Pictures.tidy()
+	var changed := FileAccess.get_md5(source)
+	DirAccess.remove_absolute(source)
+	check(Pictures._source_md5(source) == changed, "tidy kept stale hashes")
+	var readers: Array[Thread] = []
+	for i in 4:
+		var reader := Thread.new()
+		reader.start(func():
+			for j in 32:
+				if Pictures._source_md5(source) != changed: return false
+			return true)
+		readers.append(reader)
+	Pictures.tidy()
+	for reader in readers: check(reader.wait_to_finish() == true, "parallel manifest lookup lost a source during tidy")
+	draw.call(Color.RED)
 	# A page puts a pack away as soon as all in it is read. Whoever asks again gets what is held, and nobody looks for the file.
 	var packer := PCKPacker.new()
 	packer.pck_start(work.path_join("leaves.pck"))
@@ -125,7 +156,6 @@ func _initialize() -> void:
 	lf = FileAccess.open(leaf_path, FileAccess.WRITE)
 	lf.store_buffer(Pictures.encode_image(leaf_img, Image.COMPRESS_BPTC))
 	lf.close()
-	var Grove := preload("res://addons/anka_world/planting/grove.gd")
 	var leaf: Texture2D = Grove.picture(leaf_path)
 	check(leaf != null and leaf.get_image().get_format() == Image.FORMAT_BPTC_RGBA and leaf.get_image().has_mipmaps(), "a grove does not read a packed picture")
 	lf = FileAccess.open(leaf_path, FileAccess.WRITE)

@@ -7,7 +7,7 @@ extends SceneTree
 # MODE:
 #   off       - all new settings off (must match starting commit 9bef384c pixel-for-pixel)
 #   fixture   - credited Novino runtime shader replacements & reference water/shore shaders
-#   settings  - new Atum World module settings (must match fixture < 1/255 average)
+#   settings  - new Atum World module settings (must match fixture < 1/255 average). Pass "budget" as the fourth argument for 7 ripples and 3 sky rays.
 #   wet_film  - paving.wet_film = true without planar mirror (skyline street lamp + car streaks)
 #   place_b   - northern brick market town (latitude 55.9 N, brick/slate, stone quay, darker water)
 #   fault     - settings mode with one named fault injected (4th arg)
@@ -247,6 +247,9 @@ func _initialize() -> void:
 	if use_settings:
 		lakes.reflections = fault != "lagoon_reflections_off"
 		lakes.detailed_shore = fault != "lagoon_shore_off"
+		if mode == "settings" and fault == "budget":
+			lakes.ripple_octaves = 7
+			lakes.sky_rays = 3
 	lakes.open(data_dir.path_join("shores.glb.bin"), meta.water, "res://assets/finish/common")
 	var water_mat: ShaderMaterial = lakes.materials["lake"]
 	var shore_mat: ShaderMaterial = lakes.materials["lake shore"]

@@ -24,112 +24,66 @@ const _WEB_PREFIX := "atum-keep:"
 const _WEB_HELPER_JS := """(() => {
 if (window.__atumKeep) return;
 const st = { requested: 0, completed: 0, syncing: false, dirty: false, lastError: '', lastDoneMs: 0, idbOk: true };
-let forceCb = null, errCb = null, hooked = false;
-function hookIDB() {
-  if (hooked || typeof IDBDatabase === 'undefined') return;
-  hooked = true;
-  const origTx = IDBDatabase.prototype.transaction;
-  IDBDatabase.prototype.transaction = function(names, mode, ...rest) {
-    const list = Array.isArray(names) ? names : [names];
-    const isIdbfsWrite = mode === 'readwrite' && list.includes('FILE_DATA');
-    let tx;
-    try {
-      tx = origTx.call(this, names, mode, ...rest);
-    } catch (e) {
-      if (isIdbfsWrite) {
-        st.syncing = false;
-        const msg = String(e?.name || e?.message || 'IDBTransactionFailed');
-        st.lastError = msg;
-        st.idbOk = false;
-        if (errCb) { try { errCb(msg); } catch {} }
-      }
-      throw e;
-    }
-    try {
-      if (isIdbfsWrite) {
-        const gen = st.requested;
-        st.syncing = true;
-        tx.addEventListener('complete', () => {
-          st.syncing = false;
-          st.completed = Math.max(st.completed, gen);
-          st.lastError = '';
-          st.lastDoneMs = Date.now();
-          st.idbOk = true;
-          if (errCb) { try { errCb(''); } catch {} }
-          if (st.requested > st.completed || st.dirty) { st.dirty = false; followUp(); }
-        });
-        const onFail = () => {
-          st.syncing = false;
-          const msg = String(tx.error?.name || tx.error?.message || 'IDBTransactionFailed');
-          st.lastError = msg;
-          if (msg === 'QuotaExceededError' || msg === 'SecurityError' || msg === 'InvalidStateError') st.idbOk = false;
-          if (errCb) { try { errCb(msg); } catch {} }
-        };
-        tx.addEventListener('abort', onFail);
-        tx.addEventListener('error', onFail);
-      }
-    } catch {}
-    return tx;
-  };
-}
-function runAtum() {
-  st.syncing = true;
+let forceCb = null, blocked = false;
+const deletes = new Map();
+function flush() {
   const gen = st.requested;
-  Promise.resolve(window.atumSyncFS()).then((err) => {
+  st.syncing = true;
+  st.dirty = false;
+  function done(error) {
     st.syncing = false;
-    if (err) {
-      const msg = String(err?.name || err?.message || err);
-      st.lastError = msg;
-      if (msg.includes('Quota') || msg.includes('Security')) st.idbOk = false;
-      if (errCb) { try { errCb(msg); } catch {} }
-    } else {
-      st.completed = Math.max(st.completed, gen);
-      st.lastError = '';
+    st.idbOk = !error;
+    st.lastError = error ? String(error.name || error.message || error) : '';
+    if (!error) {
+      st.completed = gen;
       st.lastDoneMs = Date.now();
-      st.idbOk = true;
-      if (errCb) { try { errCb(''); } catch {} }
-      if (st.requested > st.completed || st.dirty) { st.dirty = false; runAtum(); }
+      blocked = false;
+      for (const [key, entry] of deletes) {
+        if (entry.gen > gen) continue;
+        // Never remove a replacement written by another tab while we flushed.
+        try { if (localStorage.getItem(key) === entry.old) localStorage.removeItem(key); } catch {}
+        deletes.delete(key);
+      }
     }
-  });
-}
-function followUp() {
-  if (typeof window.atumSyncFS === 'function') runAtum();
-  else if (forceCb) setTimeout(() => { try { forceCb(); } catch {} }, 0);
+    if (st.dirty) flush();
+  }
+  try {
+    Promise.resolve(window.atumSyncFS()).then(done, e => done(e || 'SyncFailed'));
+  } catch (e) { done(e || 'SyncFailed'); }
 }
 function triggerSync() {
   st.requested++;
-  if (typeof window.atumSyncFS === 'function') {
-    if (st.syncing) { st.dirty = true; return 'queued'; }
-    runAtum();
-    return 'started';
+  if (typeof window.atumSyncFS !== 'function') {
+    // An unpacked template has no completion callback. Never infer success from
+    // another FILE_DATA transaction on the page.
+    if (forceCb) forceCb();
+    return 'requested';
   }
   if (st.syncing) { st.dirty = true; return 'queued'; }
-  if (forceCb) { try { forceCb(); } catch {} }
-  return 'requested';
+  flush();
+  return 'started';
 }
-hookIDB();
 try { navigator.storage?.persist?.().catch(() => {}); } catch {}
 window.__atumKeep = {
-  setCallbacks(f, e) { forceCb = f; errCb = e; },
+  setCallback(f) { forceCb = f; },
   readItem(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
-  writeItem(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
   removeItem(k) { try { localStorage.removeItem(k); return true; } catch { return false; } },
   saveAndSync(k, v, persistent) {
     let lsOk = false;
-    try { localStorage.setItem(k, v); lsOk = true; } catch {
-      try { localStorage.removeItem(k); } catch {}
+    deletes.delete(k);
+    try { localStorage.setItem(k, v); lsOk = true; } catch {}
+    if (persistent && !lsOk && v.startsWith('del:')) {
+      try { deletes.set(k, { gen: st.requested + 1, old: localStorage.getItem(k) }); } catch {}
     }
-    const idbOk = Boolean(persistent) && st.idbOk && !st.lastError;
-    if (idbOk) triggerSync();
-    return lsOk ? 1 : (idbOk ? 2 : 0);
+    // Keep the last good copy on quota failure. A failed flush must not
+    // disable every future attempt in this session.
+    if (persistent) triggerSync();
+    blocked = !lsOk && !(persistent && st.idbOk);
+    return lsOk ? 1 : (blocked ? 0 : 2);
   },
-  requestSync() { return triggerSync(); },
+  requestSync: triggerSync,
   statusJson() {
-    return JSON.stringify({
-      requested: st.requested, completed: st.completed, syncing: st.syncing,
-      dirty: st.dirty, synced: st.requested <= st.completed && !st.syncing && !st.dirty,
-      lastError: st.lastError, lastDoneMs: st.lastDoneMs, idbOk: st.idbOk,
-    });
+    return JSON.stringify({ ...st, synced: !blocked && !st.lastError && st.requested === st.completed });
   },
 };
 })()"""
@@ -155,8 +109,6 @@ var _warned_blocked := false
 var _web_store: Variant = null
 static var _web_helper: JavaScriptObject = null
 static var _web_force_cb: Variant = null
-static var _web_err_cb: Variant = null
-static var _web_idb_error := ""
 static var _last := 0.0
 
 
@@ -207,16 +159,22 @@ func migrate(from_version: int, data: Dictionary) -> Dictionary:
 func file(slot: String) -> String: return "%s.%s" % [_path, slot]
 
 
-func write(slot: String, data: Dictionary) -> bool:
-	_reconcile(slot)
+func _may_change(slot: String) -> bool:
 	trouble = ""
 	var path := file(slot)
 	# Nothing is put in the place of what this game could not read, not even once it could: whoever plays began without it. Read it first.
 	if _shut.has(slot): return _fail(_shut[slot])
+	if not _reconcile(slot, true): return false
 	for name in [path, path + ".old"]:
 		var there := _look(name)
 		if there.get("locked", false): return _bar(slot, SHUT)
 		if there.get("version", 0) > _version: return _bar(slot, NEWER)
+	return true
+
+
+func write(slot: String, data: Dictionary) -> bool:
+	if not _may_change(slot): return false
+	var path := file(slot)
 	_last = maxf(Time.get_unix_time_from_system(), _last + 1e-5)
 	var whole := {}.merged(data)
 	whole[WHEN] = _last
@@ -235,20 +193,15 @@ func write(slot: String, data: Dictionary) -> bool:
 	# A damaged one is no reserve, but somebody may still get something out of it.
 	if FileAccess.file_exists(path) and DirAccess.rename_absolute(path, path + (".old" if _look(path).get("data") != null else ".damaged")) != OK: return _fail()
 	if DirAccess.rename_absolute(path + ".tmp", path) != OK: return _fail()
+	if not OS.has_feature("web") and _web_store == null: return true
 	return _mirror_web(path, "b64:" + Marshalls.raw_to_base64(FileAccess.get_file_as_bytes(path)))
 
 
 ## Deletes a slot and its .old backup. On Web, records a tombstone in localStorage and flushes IDBFS so a reload cannot resurrect it.
 func erase(slot: String) -> bool:
-	_reconcile(slot)
-	trouble = ""
-	if _shut.has(slot): return _fail(_shut[slot])
+	if not _may_change(slot): return false
 	var path := file(slot)
-	for name in [path, path + ".old"]:
-		var there := _look(name)
-		if there.get("locked", false): return _bar(slot, SHUT)
-		if there.get("version", 0) > _version: return _bar(slot, NEWER)
-	for name in [path, path + ".old", path + ".tmp"]:
+	for name in [path + ".tmp", path + ".old", path]:
 		if FileAccess.file_exists(name) and DirAccess.remove_absolute(name) != OK:
 			return _fail()
 	if _store() == null and not OS.has_feature("web"): return true
@@ -285,9 +238,9 @@ func _fail(why := "Could not save") -> bool:
 ## What was saved, or {}. `like` is what the game would save now: whatever the file lacks, or has as something else, is taken from there, so that a game which
 ## has learned to keep more still reads its old saves. What the file has besides is kept.
 func read(slot: String, like := {}) -> Dictionary:
-	_reconcile(slot)
 	trouble = ""
 	_shut.erase(slot)
+	if not _reconcile(slot): return {}
 	var path := file(slot)
 	for name in [path, path + ".old"]:
 		var found := _look(name)
@@ -339,9 +292,13 @@ static func _same_kind(a, b) -> bool:
 ## All that can be read in these slots, [{"slot", "data", "file", "when"}, ...], the newest first, whether it is a slot's last one or the one before. For a game that finds out only when it tries
 ## whether a place is still there, and goes on with the first that will do. A failed migration of the current save bars overwriting it, just as in read().
 func all(slots: Array) -> Array:
-	for slot in slots: _reconcile(str(slot))
+	return _list(slots, true)
+
+
+func _list(slots: Array, reconcile: bool) -> Array:
 	var out := []
 	for slot in slots:
+		if reconcile and not _reconcile(slot): continue
 		var read_current := false
 		for more in ["", ".old"]:
 			var found := _look(file(slot) + more)
@@ -371,11 +328,11 @@ func aside(save: Dictionary) -> bool:
 
 
 func has(slot: String) -> bool:
-	_reconcile(slot)
+	if not _reconcile(slot): return true
 	return FileAccess.file_exists(file(slot)) or FileAccess.file_exists(file(slot) + ".old")
 
 
-## Every frame. `make` is only called when it is time. False if a save was due and failed.
+## Every frame. False on failure, except repeated STORAGE_BLOCKED warnings until a save succeeds.
 func tick(dt: float, make: Callable, slot := "auto") -> bool:
 	_since += dt
 	if _since < every: return true
@@ -422,7 +379,8 @@ static func import_legacy(sources: Array) -> Dictionary:
 			reader.foreign = foreign_cb
 		var slots: Array = raw.get("slots", ["auto", "manual"])
 		var match_cb: Callable = raw.get("match", Callable())
-		for row in reader.all(slots):
+		# Legacy import must never install a mirror or apply a tombstone to the source.
+		for row in reader._list(slots, false):
 			if not newest.is_empty() and row.when <= newest.when: break
 			if not row.get("data") is Dictionary:
 				continue
@@ -450,6 +408,7 @@ func _look(path: String) -> Dictionary:
 		var before: Variant = foreign.call(path) if foreign.is_valid() else null
 		return {"version": 0, "data": before, "when": float(FileAccess.get_modified_time(path))} if before is Dictionary else {}
 	var out := {"version": from.get_32(), "data": null}
+	if out.version > _version: return out
 	var sum := from.get_buffer(32)
 	var body := from.get_buffer(from.get_length() - from.get_position())
 	if sum != _sum(body): return out
@@ -472,8 +431,7 @@ static func _bridge() -> JavaScriptObject:
 	_web_helper = JavaScriptBridge.get_interface("__atumKeep")
 	if _web_helper:
 		_web_force_cb = JavaScriptBridge.create_callback(func(_args): JavaScriptBridge.force_fs_sync())
-		_web_err_cb = JavaScriptBridge.create_callback(func(args): _web_idb_error = str(args[0]) if args.size() > 0 else "IDBError")
-		_web_helper.setCallbacks(_web_force_cb, _web_err_cb)
+		_web_helper.setCallback(_web_force_cb)
 	return _web_helper
 
 
@@ -497,7 +455,7 @@ func _request_sync() -> void:
 func _mirror_web(path: String, value: String) -> bool:
 	var h: Variant = _store()
 	if h == null and not OS.has_feature("web"): return true
-	var persistent := (OS.is_userfs_persistent() if OS.has_feature("web") else true) and _web_idb_error.is_empty()
+	var persistent := not OS.has_feature("web") or OS.is_userfs_persistent()
 	var saved := 0
 	if h != null and not value.is_empty():
 		saved = int(h.saveAndSync(_web_key(path), value, persistent))
@@ -505,90 +463,99 @@ func _mirror_web(path: String, value: String) -> bool:
 		JavaScriptBridge.force_fs_sync()
 		saved = 2
 	if saved > 0:
+		if saved == 1: _reconciled[path] = value.sha256_text()
 		_warned_blocked = false
 		return true
 	return _fail(STORAGE_BLOCKED)
 
 
-func _reconcile(slot: String) -> void:
-	if _reconciled.has(slot): return
+func _reconcile(slot: String, before_change := false) -> bool:
 	var h: Variant = _store()
-	if h == null: return
-	_reconciled[slot] = true
+	if h == null: return true
 	var path := file(slot)
+	if not before_change and _reconciled.has(path): return true
 	var raw := str(h.readItem(_web_key(path)))
-	if raw.is_empty(): return
+	if _shut.has(slot): return raw.is_empty()
+	# Another tab may have installed a future save since we opened this slot.
+	var fingerprint := raw.sha256_text()
+	if _reconciled.get(path) == fingerprint: return true
+	_reconciled.erase(path)
 	if raw.begins_with("del:"):
-		_reconcile_delete(path, raw.substr(4), h)
+		if not _reconcile_delete(path, raw.substr(4), h): return _bar(slot, SHUT)
 	elif raw.begins_with("b64:"):
-		_reconcile_bytes(path, raw.substr(4))
+		var why := _reconcile_bytes(path, raw.substr(4))
+		if why: return _bar(slot, why)
+	_reconciled[path] = fingerprint
+	return true
 
 
-func _reconcile_delete(path: String, when_str: String, h: Variant) -> void:
-	if not when_str.is_valid_float(): return
+func _reconcile_delete(path: String, when_str: String, h: Variant) -> bool:
+	if not when_str.is_valid_float(): return true
 	var del_when := float(when_str)
-	if not is_finite(del_when) or del_when <= 0.0: return
+	if not is_finite(del_when) or del_when <= 0.0: return true
 	_last = maxf(_last, del_when)
 	var primary := _look(path)
 	var backup := _look(path + ".old")
-	if primary.get("locked", false) or backup.get("locked", false): return
-	if primary.get("version", 0) > _version or backup.get("version", 0) > _version: return
-	if primary.get("data") != null and float(primary.get("when", -INF)) > del_when:
+	for info in [primary, backup]:
+		if info.get("locked", false) or info.get("version", 0) > _version: return true
+	if primary.get("data") != null and primary.when > del_when:
 		h.removeItem(_web_key(path))
-		return
+		return true
 	var removed := false
-	for name in [path, path + ".old"]:
-		if FileAccess.file_exists(name):
-			var info := primary if name == path else backup
-			if info.get("data") == null or float(info.get("when", -INF)) <= del_when:
-				if DirAccess.remove_absolute(name) == OK: removed = true
+	var newer := false
+	for name in [path + ".old", path]:
+		var info := primary if name == path else backup
+		if info.get("data") != null and float(info.when) > del_when:
+			newer = true
+		elif FileAccess.file_exists(name):
+			if DirAccess.remove_absolute(name) != OK: return false
+			removed = true
+	if newer: h.removeItem(_web_key(path))
 	if removed: _request_sync()
+	return true
 
 
-func _reconcile_bytes(path: String, b64: String) -> void:
+# A future mirror stays in its own store. Even a failed install must bar a write or erase.
+func _reconcile_bytes(path: String, b64: String) -> String:
+	if b64.length() < 60 or b64.length() % 4 != 0: return ""
 	var bytes := Marshalls.base64_to_raw(b64)
 	var ls_info := _inspect_bytes(bytes)
-	if ls_info.is_empty(): return
-	var file_info := _look(path)
-	if file_info.get("locked", false): return
-	if file_info.get("version", 0) > _version: return
-	var ls_ver: int = int(ls_info.version)
-	if ls_ver > _version:
-		_install_bytes(path, bytes, file_info, ls_ver)
-		return
-	var ls_when: float = float(ls_info.when)
-	_last = maxf(_last, ls_when)
-	if file_info.get("data") != null and float(file_info.get("when", -INF)) >= ls_when:
-		return
-	_install_bytes(path, bytes, file_info, ls_ver)
+	if ls_info.is_empty(): return ""
+	if ls_info.version > _version: return NEWER
+	var primary := _look(path)
+	var backup := _look(path + ".old")
+	_last = maxf(_last, ls_info.when)
+	for info in [primary, backup]:
+		if info.get("locked", false) or info.get("version", 0) > _version: return ""
+		if info.get("data") != null and info.when >= ls_info.when: return ""
+	return "" if _install_bytes(path, bytes, primary, backup) else SHUT
 
 
-func _install_bytes(path: String, bytes: PackedByteArray, file_info: Dictionary, expect_ver: int) -> void:
+func _install_bytes(path: String, bytes: PackedByteArray, primary: Dictionary, backup: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var tmp := path + ".tmp"
 	var out := FileAccess.open(tmp, FileAccess.WRITE)
-	if not out: return
+	if not out: return false
 	out.store_buffer(bytes)
 	out.flush()
 	var fine := out.get_error() == OK
 	out.close()
-	if not fine:
+	if not fine or FileAccess.get_file_as_bytes(tmp) != bytes:
 		DirAccess.remove_absolute(tmp)
-		return
-	var check := _look(tmp)
-	var valid := (int(check.get("version", 0)) == expect_ver) if expect_ver > _version else (check.get("data") != null)
-	if not valid:
-		DirAccess.remove_absolute(tmp)
-		return
+		return false
 	if FileAccess.file_exists(path):
-		var dest := path + (".old" if file_info.get("data") != null else ".damaged")
-		if DirAccess.rename_absolute(path, dest) != OK:
+		var dest := path + (".old" if primary.get("data") != null else ".damaged")
+		# If a previous rotation was interrupted, keep the more recent reserve.
+		if primary.get("when", -INF) < backup.get("when", -INF) and primary.get("data") != null:
+			dest = ""
+		if dest and DirAccess.rename_absolute(path, dest) != OK:
 			DirAccess.remove_absolute(tmp)
-			return
-	if DirAccess.rename_absolute(tmp, path) == OK:
-		_request_sync()
-	else:
+			return false
+	if DirAccess.rename_absolute(tmp, path) != OK:
 		DirAccess.remove_absolute(tmp)
+		return false
+	_request_sync()
+	return true
 
 
 # Verify raw ATUMKEEP bytes in memory with the same magic, version, SHA-256 and WHEN checks as _look().
