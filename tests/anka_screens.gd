@@ -1471,7 +1471,7 @@ func settings_page(game) -> void:
 	one.part("language").grab_focus()
 	await key(KEY_RIGHT)
 	await frames()
-	check(game.loc.language == "en" and one.focused() == "language" and one.text.contains("Text and language"), of + ": the language, at " + one.focused())
+	check(game.loc.language == "en" and one.focused() == "language" and one.text.contains("Text & language"), of + ": the language, at " + one.focused())
 	await pad(JOY_BUTTON_DPAD_LEFT)
 	check(game.loc.language == Games.LANGUAGE[game.name], of + ": and back")
 	# A press on the left half goes back.

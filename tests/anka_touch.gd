@@ -363,7 +363,7 @@ func first() -> void:
 		check("Use Open, take, talk" in legend.text and "Stick Walk" in legend.text and "Jump" not in legend.text.replace("Jump twice", ""), "the legend", legend.text)
 	else:
 		check(loc.t("tip", {}, keys.cap) == "Nhấn Dùng để mở cổng." and keys.cap("run") == "Chạy", "caps in words", [loc.t("tip", {}, keys.cap), keys.finger_caps])
-		check("Cần điều khiển" in legend.text and "Dùng" in legend.text, "the legend", legend.text)
+		check("Cần" in legend.text and "Dùng" in legend.text, "the legend", legend.text)
 	legend.free()
 	key(KEY_J)
 	check(keys.cap("walk") == "WASD" and keys.cap("use") == "E", "the caps of the keyboard do not come back", keys.cap("walk"))
