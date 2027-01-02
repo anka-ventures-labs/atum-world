@@ -78,6 +78,73 @@ Seen in *Veil*, which shows its name this way since today: without Godot's pictu
 - `tools/play/start_picture.gd` draws the name of a game on a plain ground without a screen, in the title face with its Vietnamese letters, and names it in `project.godot`. It keeps a picture of the game's own and every other line of the file.
 - `package_mac.py` notes when a game has no picture there. Both starters say how to make one.
 - `tests/starter.py` draws one and looks at it. Nobody has watched it on a phone, where a page of its own stands before the game.
+## Road story parts documentation, `engine.py` leaf trimming and `interior/rooms.gd` loader polish · 2 January 2027
+
+Completed cross-system documentation, export trimming and visual-review repairs across the six road-story modules.
+
+- `addons/anka_world/interior/rooms.gd`: added `folder`/`file`/`glb` spec aliases, `pictures_dir` lookup, `[color, roughness, metallic]` array finish shorthand, and +2.5 cm stair-tread overlap after inspecting the motion strip and Golden Gate Hotel comparison renders.
+- `tools/play/engine.py`: excludes unused opt-in leaf scripts (`interior/rooms.gd`, `streets/wayside.gd`, `onward/corridor.gd`) even when their module folder is pulled in by an unrelated shader or sibling, so a plain story game loads and packs none of the six road-story additions.
+- Updated `PLAYBOOK.md`, `GAME_PLAYBOOK.md` and added `docs/plans/road-story-parts.md` (file-by-file Wanderlust migration map).
+
+Everything went into Atum World.
+
+## Numbered save migrations and read-only legacy import (`interface/keep.gd`, `story/saves.gd`) · 2 January 2027
+
+Extracted Wanderlust's legacy save migration pattern (`game/older.gd`) into `addons/anka_world/interface/keep.gd`, `addons/anka_world/story/saves.gd` and `addons/anka_world/story/story_game.gd` so older save formats are upgraded in numbered steps on read without ever modifying the old save file on disk.
+
+- `addons/anka_world/interface/keep.gd`: added numbered migration steps (`add_step(to_version, fn)`, `migrate(from_version, data)`, `last_migration`) executed in ascending order on deep-copied payloads during `read()` and `all()` (leaving original bytes untouched, refusing failing steps cleanly with `Keep.SHUT` and barring overwrite), plus strictly read-only `Keep.import_legacy(sources)` for pre-`Keep` saves (zero sidecars or mutations on legacy files).
+- `addons/anka_world/story/saves.gd` & `story/story_game.gd`: added `register_step()`, `register_legacy()`, `import_legacy()`, built-in step `2`, and the `register_save_steps()` / `register_save_step()` hooks on `StoryGame`.
+- `tests/anka_save_migrations.gd` (wired into `tests/run.sh`): 27 checks across a Mountain Inn (v1 -> v2 -> v3 -> v4 from 3 versions ago with byte-for-byte SHA-256 preservation, failing step refusal, physically corrupt file rejection, newer v5 refusal) and a Ferry Quay (read-only raw `store_var` v0 legacy import + `StoryGame.register_save_steps()`), seen failing on a hand-injected migration-step fault.
+
+Everything went into Atum World.
+
+## Seamless road-to-road and road-to-town corridor handoff (`onward/corridor.gd`) · 2 January 2027
+
+Extracted Wanderlust's corridor graph and scene-crossing coordinator (`game/story/through.gd` and handoff sections of `game/story.gd`) into `addons/anka_world/onward/corridor.gd` so connected roads and towns pre-stage ahead of time and hand over the car without a black frame.
+
+- `addons/anka_world/onward/corridor.gd`: reads `connections.json` and optional `registration.json` (`ends`, `marks`, `detailed_marks`, `requires`/`unless`, `depart`); pre-stages upcoming scenes synchronously or incrementally (`stage_scene` + `poll_stage`) while the current scene stays rendered; cancels and releases unused staged scenes if the driver turns back; swaps atomically via `commit_scene` preserving capped speed, pose and autopilot (`handoff_pose`, `apply_ride_handoff`) and retires the old scene only after the new one is live; cools down safely on failed/unavailable targets without blanking.
+- `tests/anka_corridor.gd` (wired into `tests/run.sh`): 24 checks across a mountain valley road <-> tunnel town (left-hand, JSON files, async pre-staging, turn-back cancellation, zero-black-frame atomic swap) and a ferry quay <-> coastal road (right-hand, failed-target cooldown, lane-snapped handoff, bidirectional return); seen failing on a hand-injected turn-back cancellation fault.
+
+Everything went into Atum World.
+
+## Roadside stop register, aprons, bays and ways in/out (`streets/wayside.gd`) · 2 January 2027
+
+Added a shared data-driven register of roadside stops (fuel, chargers, viewpoints, cafes, restrooms, lodging) with apron/bay construction and entry/exit/walkway planning, replacing the reusable parts of Wanderlust's `game/journey.gd` stop selection, `through.gd` apron posts and `game/story/wayside.gd` while keeping prices and energy rules in the game.
+
+- `addons/anka_world/streets/wayside.gd`: reads stop arrays and `registration.json`-style `{services, aprons}` files (`open`, `open_data`, `add_stops`, `add_aprons`); queries `nearest()` and multi-stretch `ahead()` with caller-supplied `safe_range_m`, `prefer_service` and `filter` callables; plans `plan_stop()` entry/bay/exit poses and pedestrian `walk_target` (falling back from blocked authored bays to derived kerb turnouts); builds `build_apron()` paving, stall paint and solid fixture posts (or `synthesize_apron()` where no apron exists); shifts everything cleanly on `carry_over(by)`.
+- `tests/anka_wayside.gd` (wired into `tests/run.sh`): 23 checks across a left-hand mountain pass and a right-hand ferry quay highway covering file loading, caller budget filters, `safe_range_m` selection, multi-stretch look-ahead, authored aprons with solid posts, blocked-bay fallback, synthesized aprons, live `Driver` pull-in/rejoin and floating-origin `carry_over`; seen failing on a hand-injected blocked-bay fallback fault.
+
+Everything went into Atum World.
+
+## Pulling out, stopping by the way, nudged cruise and `stop_at` story steps · 2 January 2027
+
+Extended `streets/parking.gd`, `streets/driver.gd`, `streets/ride.gd` and `story/mechanics/drive.gd` so road stories share progressive roadside pull-ins, blocked-bay rerouting, continuous-traffic gap recovery, player-nudged cruise and data-driven `stop_at` / `pulled_over` story hooks, replacing Wanderlust's `game/story/approach.gd`, cruise helpers in `story.gd`, and pull-out orchestration in `pilot.gd`.
+
+- `addons/anka_world/streets/parking.gd`: added `turnout_progressive()` (tight-to-wide radii capped by `max_bay_distance`) and `approach_before()` (interior-lane approach lookup rejecting opposite-lane U-turns outside `own_rect`).
+- `addons/anka_world/streets/driver.gd` & `ride.gd`: added SI player-nudged cruise (`nudge_cruise`, `set_cruise`, `clear_cruise`, `pedal_for`, `cruise_hold`, `cruise_changed` signal; braking or handbrake cancels immediately), continuous-velocity mid-pull-off/rejoin player takeover (`pull_in_aborted("player")`), blocked-bay mid-approach fallback to an alternate bay ahead, courtesy nose-out merge intent after `gap_courtesy_after` and safe return to `"parked"` with `pull_in_aborted("no_gap")` after `gap_wait_max`, plus `is_pulled_over()`.
+- `addons/anka_world/story/mechanics/drive.gd` & `tools/story/check.py`: added `kind: "stop_at"` mission step, `pulled_over` and `cruising` conditions, `pull_over` (`KEY_G`, `arrive` icon) and `cruise_up`/`cruise_down` (`KEY_EQUAL`/`KEY_MINUS`, `more`/`less` icons) bindings with EN/VI labels, zero clashes across all five mechanics.
+- `tests/anka_pullout.gd` (wired into `tests/run.sh`): 35 checks across a left-hand mountain pass and a right-hand ferry quay covering blocked bays, continuous no-gap traffic, mid-manoeuvre player takeover, nudged cruise and `StoryGame` `stop_at`/`pulled_over`; seen failing on a hand-injected `gap_wait_max` fault.
+
+Everything went into Atum World.
+
+## Sound that knows inside from outside and venue beds from data · 2 January 2027
+
+Extended the shared acoustics and place-sound modules (`audio/acoustics.gd`, `audio/place_sound.gd`) so rooms muffle outdoor and cross-boundary sounds by their openings and venue beds/points/lines load from data, replacing Wanderlust's `game/story/heard.gd` and room-muffling parts of `ears.gd` without adding a second acoustics system.
+
+- `addons/anka_world/audio/acoustics.gd`: added room-zone registration (`add_rooms`, `add_building`, `remove_rooms`, `clear_rooms`, `room_at`, `room_step`, `outdoor_loss_db`, `room_loss_between`), smooth opening-driven muffling onto `Outdoors` (`muffle_outdoors_bus`) and tracked `AudioStreamPlayer3D` voices (`track(..., inside := false)`), and floating-origin `carry_over(by)` for room polygons and storeys. Zero cost when no rooms are registered.
+- `addons/anka_world/audio/place_sound.gd`: added `setup_venue()` for data-driven venue `"heard"` beds, points, line segments, multi-bank lookup with deferred bank retry (`pending_bank_count`), and automatic room-boundary muffling from `voices.acoustics`.
+- `addons/anka_world/story/story_game.gd`: registers loaded building rooms on `voices.acoustics` and attaches building `"heard"` entries lazily when `place.json` declares buildings and a sound bank is present.
+- `tests/anka_room_sound.gd` (wired into `tests/run.sh`): 29 checks across two unlike settings (a two-storey mountain inn and a rotated ferry quay terminal), verifying closed/open/partial opening muffling, cross-boundary indoor/outdoor voices, storey isolation, deferred bank loading, line emitters, floating-origin carry-over, and zero-overhead idle acoustics; seen failing on a hand-injected `acoustics.gd` room-loss fault.
+
+Everything went into Atum World.
+
+## Buildings with rooms, stairs, doors and baked light from data · 2 January 2027
+
+Extracted Wanderlust's venue shell and building loader pattern (`shell.gd`, `sm_dewey.gd`, `sm_bubueys.gd`, `sf_golden_gate.gd`) into a shared data-driven loader with zero place names or per-building scripts.
+
+- `addons/anka_world/interior/rooms.gd`: loads a building from JSON, a Dictionary, or a `.tscn` shell (`Floors`/`Solids`/`Anchors`), standing `Furnished` parts (with finish overrides, pictures, scan grain and `strip_finishes`), GLB/`.glb.bin`/`.glb.gz.bin` parts with plain finishes or baked `light*.png`/`tint*.png` maps, multi-storey floors with `storey: [low, high]` bounds, stepped walkable `stairs` flights, solid walls, named `anchors`, manual and automatic proximity `doors` (hinged leaves, doorway clearance guard, `scene_running` refusal), `rooms` polygons, `reach` proximity streaming, and eye-from-outside dimming and storey visibility culling.
+- `addons/anka_world/story/story_game.gd` & `tools/play/engine.py`: `place.json` `"buildings"` mounts `rooms.gd` lazily (zero overhead and excluded by `engine.py` when unused), registers building anchors into `places`, offers localized EN/VI door spots (`spot.open_door`, `spot.close_door`, `hud.door_locked`) suppressed during scenes, syncs sun lighting, and persists door state in saves.
+- `tests/anka_rooms.gd` (wired into `tests/run.sh`): 53 checks across two unlike invented buildings (a two-storey mountain inn and a rotated ferry quay terminal), standalone and inside `StoryGame`, seen failing on a hand-injected `scene_running` door-guard fault.
 
 Everything went into Atum World.
 

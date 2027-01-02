@@ -129,6 +129,9 @@ var _mechanics := {}          # name -> adapter (loaded only when named in data 
 var _mechanic_order := []     # insertion order
 var _active_mechanic = null   # single mechanic currently owning player movement, or null for walker
 var _last_safe_pos := Vector3.INF
+var buildings := {}           # id -> interior/rooms.gd node (loaded only when place.json declares "buildings")
+var _building_order := []
+var _place_sounds := []       # audio/place_sound.gd nodes for building "heard" tables (only when declared)
 
 
 func _ready() -> void:
@@ -252,6 +255,94 @@ func build_place() -> void:
 		var bbox := make_box(entry.at, entry.size, Color(str(b.get("color", "#b8a890"))))
 		if entry.has("rotation"): bbox.rotation.y = float(entry.rotation)
 	sync_light(true)
+	_setup_buildings()
+
+
+func _addon_dir() -> String:
+	return (save_host.get_script() as Script).resource_path.get_base_dir().get_base_dir()
+
+
+## Mounts data-driven buildings declared in `place.json` `"buildings"` (loaded lazily: zero cost when omitted).
+func _setup_buildings() -> void:
+	var raw_list: Variant = place.get("buildings", [])
+	if not raw_list is Array or raw_list.is_empty():
+		return
+	var rpath := _addon_dir().path_join("interior").path_join("rooms" + ".gd")
+	var rscript: Variant = ResourceLoader.load(rpath)
+	if not rscript is GDScript:
+		push_error("StoryGame: could not load building loader at %s" % rpath)
+		return
+	if not place.has("places") or not place.places is Dictionary:
+		place["places"] = {}
+	for i in raw_list.size():
+		var item: Variant = raw_list[i]
+		if not item is Dictionary:
+			continue
+		var b: Node3D = rscript.new()
+		var opts := {"base_dir": _data_root}
+		if item.has("id"): opts["id"] = str(item.id)
+		if item.has("at"): opts["at"] = item.at
+		if item.has("yaw"): opts["yaw"] = float(item.yaw)
+		if item.has("reach"): opts["reach"] = float(item.reach)
+		var spec_arg: Variant = _data_path(str(item.path)) if item.has("path") else (_data_path(str(item.data)) if item.has("data") and item.data is String else item)
+		add_child(b)
+		if not b.open(spec_arg, opts):
+			b.queue_free()
+			continue
+		b.attach_to(ground)
+		var bid := str(b.venue_id)
+		buildings[bid] = b
+		_building_order.append(bid)
+		for aname in b.anchors:
+			var pt: Vector3 = b.anchors[aname]
+			var yaw: float = b.anchor_yaw(str(aname))
+			var rec := {"at": [pt.x, pt.y, pt.z], "yaw": yaw}
+			place.places["%s/%s" % [bid, str(aname)]] = rec
+			if not place.places.has(str(aname)):
+				place.places[str(aname)] = rec
+		b.sync_light(rig.sun_direction.y, rig.sun.visible)
+
+
+func _toggle_building_door(bid: String, did: String) -> void:
+	if not buildings.has(bid):
+		return
+	var b = buildings[bid]
+	b.scene_running = cinema.playing()
+	if not b.doors.has(did):
+		return
+	var want := not bool(b.doors[did].open)
+	if not b.set_door_open(did, want, ground, false, player_position()):
+		if bool(b.doors[did].get("locked", false)):
+			notice(ui.say("hud.door_locked"))
+
+
+func _sync_buildings(dt: float) -> void:
+	if _building_order.is_empty():
+		return
+	var in_scene := cinema.playing()
+	var blocked_ui := in_scene or line.blocked()
+	var eye := camera.global_position if camera.is_inside_tree() else player_eyes()
+	var actor := player_position()
+	var day_val := rig.day if rig != null else 1.0
+	if blocked_ui:
+		spots.clear("building.door.")
+	for bid in _building_order:
+		var b = buildings[bid]
+		if not is_instance_valid(b):
+			continue
+		b.scene_running = in_scene
+		b.step(dt, eye, actor, day_val)
+		if blocked_ui:
+			continue
+		for did in b.doors:
+			var d: Dictionary = b.doors[did]
+			if bool(d.get("auto", false)):
+				continue
+			var skey := "building.door.%s.%s" % [bid, str(did)]
+			var lbl := str(d.get("label", ""))
+			if lbl == "":
+				lbl = "spot.close_door" if bool(d.open) else "spot.open_door"
+			spots.offer(skey, d.world_at, float(d.get("radius", 2.0)), lbl, _toggle_building_door.bind(bid, str(did)), {}, {"action": "use"})
 
 
 static func _num_field(raw: Variant, fallback: float) -> float:
@@ -411,12 +502,39 @@ func build_audio() -> void:
 	var sound_base := str(place.get("sound_bank", "res://assets/sounds/story"))
 	if FileAccess.file_exists(sound_base + ".json") and FileAccess.file_exists(sound_base + ".bin"):
 		voices.bank = Bank.open(sound_base + ".json", sound_base + ".bin")
-	if bool(place.get("acoustics", false)):
+	var need_rooms := false
+	for bid in _building_order:
+		var b = buildings[bid]
+		if is_instance_valid(b) and not b.rooms.is_empty():
+			need_rooms = true
+			break
+	if bool(place.get("acoustics", false)) or need_rooms:
 		acoustics = Acoustics.new()
-		acoustics.ray = func(a: Vector3, b: Vector3) -> bool:
-			return sight != null and sight.reach(a, (b - a).normalized(), a.distance_to(b)) < a.distance_to(b) - 0.05
+		if bool(place.get("acoustics", false)):
+			acoustics.ray = func(a: Vector3, b: Vector3) -> bool:
+				return sight != null and sight.reach(a, (b - a).normalized(), a.distance_to(b)) < a.distance_to(b) - 0.05
+		else:
+			acoustics.probe_reverb = false
 		acoustics.setup()
 		voices.acoustics = acoustics
+		for bid in _building_order:
+			var b = buildings[bid]
+			if is_instance_valid(b) and not b.rooms.is_empty():
+				acoustics.add_building(b)
+	if voices.bank != null:
+		var ps_script: GDScript = null
+		for bid in _building_order:
+			var b = buildings[bid]
+			if not is_instance_valid(b) or not b.data.has("heard"):
+				continue
+			if ps_script == null:
+				ps_script = ResourceLoader.load(_addon_dir().path_join("audio").path_join("place_sound" + ".gd")) as GDScript
+			if ps_script == null:
+				break
+			var ps: Node3D = ps_script.new()
+			add_child(ps)
+			ps.setup_venue(b.data, b.frame, b.anchors, voices.bank, voices)
+			_place_sounds.append(ps)
 
 
 ## Reads the `mechanics` table from manifest.json / place.json and loads ONLY named adapters.
@@ -609,15 +727,22 @@ func can_save() -> bool:
 func save_extra() -> Dictionary: return {}
 func restore_extra(_data: Dictionary) -> void: pass
 func upgrade_save(_from_version: int, data: Dictionary) -> Dictionary: return data
+func register_save_steps() -> void: pass
+func register_save_step(to_version: int, fn: Callable) -> void: save_host.register_step(to_version, fn)
 func step_extra(_dt: float) -> void: pass
 
 
 func _setup_ui() -> void:
+	register_save_steps()
 	save_host.setup(saves, save_version, upgrade_save)
 	keep = save_host.keep
 	var all_extra_keys: Array = []
 	var shared_states := {}
 	var mech_words := {}
+	if not _building_order.is_empty():
+		var first_b = buildings[_building_order[0]]
+		if is_instance_valid(first_b) and first_b.get_script().has_method("words"):
+			mech_words.merge(first_b.get_script().words(), true)
 	for mname in _mechanic_order:
 		var m = _mechanics[mname]
 		all_extra_keys.append_array(m.keys())
@@ -1056,11 +1181,14 @@ func step_world(dt: float) -> void:
 	step_camera(dt)
 	voices.listener = camera.global_position
 	if acoustics: acoustics.sync(dt, camera.global_position)
+	for ps in _place_sounds:
+		if is_instance_valid(ps): ps.sync(dt, camera.global_position)
 	regard.advance()
 	line.tick(dt)
 	host.tick(dt)
 	_check_notices()
 	_sync_wait_spot()
+	_sync_buildings(dt)
 	for mname in _mechanic_order:
 		_mechanics[mname].sync_spots()
 	step_extra(dt)
@@ -1073,6 +1201,10 @@ func sync_light(sky: bool) -> void:
 	rig.sun_direction = clock.sun()
 	rig.update_light()
 	if sky: rig.update_sky()
+	for bid in _building_order:
+		var b = buildings[bid]
+		if is_instance_valid(b):
+			b.sync_light(rig.sun_direction.y, rig.sun.visible)
 
 
 func sync_cast(dt: float) -> void:
@@ -1235,7 +1367,7 @@ func snapshot() -> Dictionary:
 	for mname in _mechanic_order:
 		var ms: Dictionary = _mechanics[mname].snapshot()
 		if not ms.is_empty(): mech_snap[mname] = ms
-	return {
+	var snap := {
 		"version": save_version,
 		"line": line.snapshot(),
 		"regard": regard_state.duplicate(true),
@@ -1252,6 +1384,14 @@ func snapshot() -> Dictionary:
 		"mechanics": mech_snap,
 		"extra": save_extra(),
 	}
+	if not _building_order.is_empty():
+		var bsnap := {}
+		for bid in _building_order:
+			var b = buildings[bid]
+			if is_instance_valid(b):
+				bsnap[bid] = b.snapshot()
+		snap["buildings"] = bsnap
+	return snap
 
 
 func restore(data: Dictionary) -> void:
@@ -1282,6 +1422,11 @@ func restore(data: Dictionary) -> void:
 	for mname in _mechanic_order:
 		var md: Variant = mech_data.get(mname, {})
 		_mechanics[mname].restore(md if md is Dictionary else {})
+	var bdata: Variant = data.get("buildings", {})
+	if bdata is Dictionary:
+		for bid in _building_order:
+			if bdata.has(bid) and bdata[bid] is Dictionary and is_instance_valid(buildings[bid]):
+				buildings[bid].restore(bdata[bid], ground)
 	restore_extra(clean.extra)
 	started = true
 	sync_light(true)

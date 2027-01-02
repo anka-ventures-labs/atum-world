@@ -268,9 +268,24 @@ if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 30000 --script res://tests/anka_story_mechanics.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA STORY MECHANICS OK' "$log"
 if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script res://tests/anka_rooms.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA ROOMS OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --script res://tests/anka_parking.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA PARKING OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script res://tests/anka_pullout.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA PULLOUT OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script res://tests/anka_wayside.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA WAYSIDE OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script res://tests/anka_corridor.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA CORRIDOR OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 3000 --script res://tests/anka_save_migrations.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+grep '^ANKA SAVE MIGRATIONS OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then cat "$log"; exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 600 --script res://tests/anka_manoeuvre.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
 grep '^ANKA MANOEUVRE OK' "$log"
 if grep -q 'ERROR:' "$log"; then exit 1; fi
@@ -411,6 +426,10 @@ if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 "${GODOT:-godot}" --headless --path . --quit-after 1500 --script tests/anka_acoustics.gd -- "$work" >"$log" 2>&1 || { cat "$log"; exit 1; }
 cat "$log"
 grep -q '^ANKA ACOUSTICS OK' "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --path . --quit-after 600 --script tests/anka_room_sound.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q '^ANKA ROOM SOUND OK' "$log"
 if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 if python3 -c 'import numpy' 2>/dev/null; then
   python3 tests/sound_bank.py

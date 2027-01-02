@@ -165,7 +165,17 @@ func _spawn_vehicle(raw: Dictionary) -> void:
 		"is_ride": is_ride,
 		"radius": float(raw.get("radius", BOARD_RADIUS)),
 		"lean": 0.0,
+		"cruise": 0.0,
+		"cruise_hold": false,
+		"cruise_step": float(raw.get("cruise_step", 2.5)),
+		"cruise_min": float(raw.get("cruise_min", 5.0)),
+		"cruise_max": float(raw.get("cruise_max", 36.0)),
+		"pulled_over": false,
 	}
+	if is_ride and ride != null:
+		ride.driver.cruise_step = float(_vehicles[vid].cruise_step)
+		ride.driver.cruise_min = float(_vehicles[vid].cruise_min)
+		ride.driver.cruise_max = float(_vehicles[vid].cruise_max)
 	_order.append(vid)
 	if car_node != null and vkind == "scooter":
 		car_node.stand = 1.0
@@ -188,6 +198,21 @@ func keys() -> Array:
 			"says": "key.view", "short": "key.view.short", "icon": "eye",
 			"group": "key.group.move", "in": ["drive"], "touch": {"drive": "top"},
 		},
+		{
+			"id": "pull_over", "keys": [KEY_G], "pad": [JOY_BUTTON_RIGHT_SHOULDER],
+			"says": "key.pull_over", "short": "key.pull_over.short", "icon": "arrive",
+			"group": "key.group.move", "in": ["drive"], "touch": {"drive": "near"},
+		},
+		{
+			"id": "cruise_up", "keys": [KEY_EQUAL],
+			"says": "key.cruise_up", "short": "key.cruise_up.short", "icon": "more",
+			"group": "key.group.move", "in": ["drive"], "touch": {"drive": "side"},
+		},
+		{
+			"id": "cruise_down", "keys": [KEY_MINUS],
+			"says": "key.cruise_down", "short": "key.cruise_down.short", "icon": "less",
+			"group": "key.group.move", "in": ["drive"], "touch": {"drive": "side"},
+		},
 	]
 
 
@@ -208,11 +233,22 @@ func words() -> Dictionary:
 		"spot.enter_vehicle": {"en": "Get in", "vi": "Lên xe"},
 		"spot.ride_scooter": {"en": "Ride scooter", "vi": "Đi xe máy"},
 		"hud.cannot_exit": {"en": "Stop before getting out", "vi": "Dừng xe trước khi xuống"},
+		"key.pull_over": {"en": "Pull over / rejoin", "vi": "Tấp lề / nhập làn"},
+		# "Pull over" is too wide for a round button, which then leaves its picture out.
+		"key.pull_over.short": {"en": "Pull in", "vi": "Tấp lề"},
+		"key.rejoin": {"en": "Rejoin", "vi": "Nhập làn"},
+		"key.cruise_up": {"en": "Cruise faster", "vi": "Tăng giữ tốc độ"},
+		"key.cruise_up.short": {"en": "Faster", "vi": "Nhanh"},
+		"key.cruise_down": {"en": "Cruise slower", "vi": "Giảm giữ tốc độ"},
+		"key.cruise_down.short": {"en": "Slower", "vi": "Chậm"},
+		"hud.pulled_over": {"en": "Pulled over", "vi": "Đã tấp lề"},
+		"hud.no_pullout": {"en": "No clear shoulder here", "vi": "Không có lề trống ở đây"},
+		"hud.cruise_off": {"en": "Cruise off", "vi": "Tắt giữ tốc độ"},
 	}
 
 
 func steps() -> Dictionary:
-	return {"kind:drive": _run_drive_step, "kind:park": _run_park_step}
+	return {"kind:drive": _run_drive_step, "kind:park": _run_park_step, "kind:stop_at": _run_stop_at_step}
 
 
 func _step_target_point(step: Dictionary, key_name: String) -> Vector3:
@@ -269,6 +305,114 @@ func _run_park_step(run: int) -> void:
 		if not await game.host.later(run): return
 
 
+func _run_stop_at_step(run: int) -> void:
+	var step: Dictionary = game.host.current_step()
+	var want_vid := str(step.get("vehicle", ""))
+	var target := _step_target_point(step, "stop_at")
+	var radius := float(step.get("radius", 12.0))
+	var max_spd := float(step.get("speed", 0.5))
+	var need_exit := bool(step.get("exit", false))
+	var need_clear := bool(step.get("clear_lane", true))
+	var auto_pull := bool(step.get("auto", false))
+	var auto_asked := false
+	while game.host.is_live(run):
+		var check_ids: Array = [want_vid] if want_vid != "" else _order
+		for vid in check_ids:
+			if not _vehicles.has(vid): continue
+			var v: Dictionary = _vehicles[vid]
+			if not is_instance_valid(v.node) or not target.is_finite(): continue
+			if auto_pull and not auto_asked and _active_id == vid and v.is_ride and ride != null and ride.driver.driving_itself() and ride.driver.parking_state() == "":
+				var d_auto := Vector2(v.pose.origin.x - target.x, v.pose.origin.z - target.z).length()
+				if d_auto <= float(step.get("auto_radius", 180.0)):
+					auto_asked = true
+					pull_over(target, {"progressive": true, "max_bay_distance": maxf(radius, 18.0)})
+			var dist := Vector2(v.pose.origin.x - target.x, v.pose.origin.z - target.z).length()
+			var spd := absf(_vehicle_speed(v))
+			var exit_ok: bool = (not need_exit) or (_active_id != vid)
+			var clear_ok := (not need_clear) or _vehicle_pulled_over(v, target, radius)
+			if dist <= radius and spd <= max_spd and exit_ok and clear_ok and game.line.is_open():
+				var fid := str(step.get("fact", ""))
+				if fid != "": game.line.set_fact(fid)
+				game.line.tick(0.0)
+				game.save_slot("auto")
+				return
+		if not await game.host.later(run): return
+
+
+func _vehicle_pulled_over(v: Dictionary, target := Vector3.INF, radius := INF) -> bool:
+	if v.is_empty() or not is_instance_valid(v.node): return false
+	if v.is_ride and ride != null:
+		return ride.driver.is_pulled_over(target, radius)
+	if target.is_finite():
+		var d := Vector2(v.pose.origin.x - target.x, v.pose.origin.z - target.z).length()
+		if d > radius: return false
+	return absf(_vehicle_speed(v)) <= 0.5 and (bool(v.get("pulled_over", false)) or target.is_finite())
+
+
+func _vehicle_cruising(v: Dictionary) -> bool:
+	if v.is_empty(): return false
+	if v.is_ride and ride != null:
+		return ride.driver.cruise > 0.0 and (ride.driver.driving_itself() or ride.driver.cruise_hold)
+	return float(v.get("cruise", 0.0)) > 0.0 and bool(v.get("cruise_hold", false))
+
+
+## Requests a roadside pull-over near `target` (or ahead of the car when INF), or rejoins if already parked.
+func pull_over(target := Vector3.INF, opts := {}) -> Dictionary:
+	if _active_id == "" or not _vehicles.has(_active_id):
+		return {"ok": false, "reason": "not_seated"}
+	var v: Dictionary = _vehicles[_active_id]
+	if v.is_ride and ride != null:
+		var ps := ride.driver.parking_state()
+		if ps in ["parked", "wait_gap"]:
+			var ok := ride.rejoin(opts.get("continue_to", Vector3.INF))
+			return {"ok": ok, "action": "rejoin"}
+		if ps in ["approach", "pull_off"]:
+			var ok := ride.cancel_pull_in(opts.get("continue_to", Vector3.INF))
+			return {"ok": ok, "action": "cancel"}
+		var pt := target
+		if not pt.is_finite():
+			pt = v.pose.origin - v.pose.basis.z * 35.0
+		var res := ride.pull_in(pt, opts)
+		if not res.get("ok", false):
+			game.notice(game.ui.say("hud.no_pullout"))
+		return res
+	# Plain ground vehicle without a street network: toggle gentle brake-to-stop pulled_over flag.
+	if bool(v.get("pulled_over", false)) and absf(_vehicle_speed(v)) <= 0.5:
+		v.pulled_over = false
+		return {"ok": true, "action": "rejoin"}
+	v.cruise_hold = false
+	v.drive.stop(v.pose.basis.get_euler().y)
+	v.pulled_over = true
+	game.notice(game.ui.say("hud.pulled_over"))
+	return {"ok": true, "action": "parked"}
+
+
+## Nudges cruise speed up or down by `steps` increments of `cruise_step` (m/s).
+func nudge_cruise(steps: int) -> float:
+	if _active_id == "" or not _vehicles.has(_active_id): return 0.0
+	var v: Dictionary = _vehicles[_active_id]
+	if v.is_ride and ride != null:
+		var res := ride.nudge_cruise(steps)
+		if res <= 0.0: game.notice(game.ui.say("hud.cruise_off"))
+		return res
+	var step_mps := maxf(float(v.get("cruise_step", 2.5)), 0.5)
+	var cur := float(v.get("cruise", 0.0))
+	var base := cur
+	if cur <= 0.0 or not bool(v.get("cruise_hold", false)):
+		var snap := snappedf(absf(float(v.drive.speed)), step_mps)
+		base = (cur - step_mps) if (cur > snap and steps > 0) else snap
+	var min_c := float(v.get("cruise_min", 5.0))
+	var raw_target := base + float(steps) * step_mps
+	if steps > 0 and raw_target < min_c:
+		raw_target = min_c
+	var next := clampf(snappedf(raw_target, step_mps), 0.0, float(v.get("cruise_max", 36.0)))
+	if next < min_c - 1e-3: next = 0.0
+	v.cruise = next
+	v.cruise_hold = next > 0.0
+	if next <= 0.0: game.notice(game.ui.say("hud.cruise_off"))
+	return next
+
+
 func ask(w: PackedStringArray) -> bool:
 	if w.is_empty(): return false
 	match w[0]:
@@ -279,6 +423,27 @@ func ask(w: PackedStringArray) -> bool:
 		"in_vehicle":
 			if _active_id == "": return false
 			return w.size() < 2 or _active_id == w[1]
+		"cruising":
+			if _active_id == "" or not _vehicles.has(_active_id): return false
+			return _vehicle_cruising(_vehicles[_active_id])
+		"pulled_over":
+			var vid := ""
+			var pid := ""
+			var rad := 12.0
+			if w.size() >= 2:
+				if _vehicles.has(w[1]):
+					vid = w[1]
+					if w.size() >= 3: pid = w[2]
+					if w.size() >= 4: rad = float(w[3])
+				else:
+					pid = w[1]
+					if w.size() >= 3: rad = float(w[2])
+			var pt: Vector3 = game.place_point(pid) if pid != "" else Vector3.INF
+			if pid != "" and not pt.is_finite(): return false
+			var ids: Array = [vid] if vid != "" else ([_active_id] if _active_id != "" else _order)
+			for cid in ids:
+				if _vehicle_pulled_over(_vehicles.get(cid, {}), pt, rad): return true
+			return false
 		"parked":
 			if w.size() < 2:
 				return _active_id == "" and not _order.is_empty()
@@ -422,6 +587,19 @@ func on_action(action: String) -> bool:
 		else:
 			_view_mode = "wide" if _view_mode == "chase" else "chase"
 		return true
+	if action == "pull_over" and _active_id != "":
+		var target := Vector3.INF
+		var cur_step: Dictionary = game.host.current_step()
+		if str(cur_step.get("kind", "")) == "stop_at":
+			target = _step_target_point(cur_step, "stop_at")
+		pull_over(target, {"progressive": true})
+		return true
+	if action == "cruise_up" and _active_id != "":
+		nudge_cruise(1)
+		return true
+	if action == "cruise_down" and _active_id != "":
+		nudge_cruise(-1)
+		return true
 	return false
 
 
@@ -432,7 +610,7 @@ func action_available(action: String) -> bool:
 		if _active_id != "": return true
 		if game.active_mechanic() != null and game.active_mechanic() != self: return false
 		return _nearest_vehicle_id(game.player_position()) != ""
-	if action in ["handbrake", "view"]:
+	if action in ["handbrake", "view", "pull_over", "cruise_up", "cruise_down"]:
 		return _active_id != ""
 	return true
 
@@ -451,13 +629,18 @@ func _leaves() -> String:
 
 func action_shows() -> Dictionary:
 	if _active_id != "":
-		return {"enter": {"short": _leaves(), "icon": "leave"}}
+		var out := {"enter": {"short": _leaves(), "icon": "leave"}}
+		var v: Dictionary = _vehicles.get(_active_id, {})
+		var parked_now: bool = (v.get("is_ride", false) and ride != null and ride.driver.parking_state() in ["parked", "wait_gap"]) or bool(v.get("pulled_over", false))
+		if parked_now:
+			out["pull_over"] = {"short": "key.rejoin", "icon": "straight"}
+		return out
 	return {}
 
 
 func goal_mark(step: Dictionary) -> Dictionary:
 	var skind := str(step.get("kind", ""))
-	if skind not in ["drive", "park"]: return {}
+	if skind not in ["drive", "park", "stop_at"]: return {}
 	var want_vid := str(step.get("vehicle", ""))
 	var at: Vector3 = game.player_position()
 	if _active_id == "" or (want_vid != "" and _active_id != want_vid):
@@ -472,11 +655,13 @@ func goal_mark(step: Dictionary) -> Dictionary:
 			"label": game.ui.say("spot.ride_scooter" if v.kind == "scooter" else "spot.enter_vehicle"),
 			"near": 1.0 if at.distance_to(vpos) < 12.0 else 0.5,
 		}
-	var dest := _step_target_point(step, "park_at" if skind == "park" else "drive_to")
+	var key_field := "stop_at" if skind == "stop_at" else ("park_at" if skind == "park" else "drive_to")
+	var dest := _step_target_point(step, key_field)
 	if not dest.is_finite(): return {}
 	var v: Dictionary = _vehicles[_active_id]
 	var dist := Vector2(v.pose.origin.x - dest.x, v.pose.origin.z - dest.z).length()
-	if skind == "park" and bool(step.get("exit", false)) and dist <= float(step.get("radius", 4.0)) and absf(_vehicle_speed(v)) <= float(step.get("speed", 0.5)):
+	var def_rad := 12.0 if skind == "stop_at" else 4.0
+	if skind in ["park", "stop_at"] and bool(step.get("exit", false)) and dist <= float(step.get("radius", def_rad)) and absf(_vehicle_speed(v)) <= float(step.get("speed", 0.5)):
 		return {
 			"at": v.pose.origin + Vector3.UP * 1.6,
 			"key": game.keys.cap("enter"),
@@ -485,7 +670,7 @@ func goal_mark(step: Dictionary) -> Dictionary:
 		}
 	return {
 		"at": dest + Vector3.UP * 1.6,
-		"key": "",
+		"key": game.keys.cap("pull_over") if skind == "stop_at" else "",
 		"label": game.ui.say(step.get("label", step.get("text", ""))),
 		"near": 1.0 if at.distance_to(dest) < 18.0 else 0.5,
 	}
@@ -564,7 +749,20 @@ func step(dt: float) -> void:
 				ride.car.light(game.rig)
 		else:
 			var prev_yaw: float = v.pose.basis.get_euler().y
-			var next_pose: Transform3D = v.drive.step(v.pose, clampf(wish.y, -1.0, 1.0), clampf(-wish.x, -1.0, 1.0), hand, safe_dt)
+			var pedal := clampf(wish.y, -1.0, 1.0)
+			if absf(pedal) > 0.05 or absf(wish.x) > 0.05:
+				v.pulled_over = false
+			if bool(v.get("cruise_hold", false)) and float(v.get("cruise", 0.0)) > 0.0:
+				if hand or pedal < -0.05:
+					v.cruise_hold = false
+				elif absf(pedal) <= 0.01:
+					var want_v := float(v.cruise)
+					var cur_v := float(v.drive.speed)
+					if cur_v <= want_v + 0.3:
+						var c: Dictionary = v.drive.car
+						var pull := minf(float(c.pull), float(c.power) / maxf(float(c.mass), 1.0) / maxf(cur_v, 1.0))
+						pedal = clampf((float(c.roll) + float(c.drag) * cur_v * cur_v + (want_v - cur_v) * 0.9) / maxf(pull, 0.1), 0.0, 0.75)
+			var next_pose: Transform3D = v.drive.step(v.pose, pedal, clampf(-wish.x, -1.0, 1.0), hand, safe_dt)
 			var gy: float = game.ground.floor_height_at(next_pose.origin)
 			if not is_nan(gy): next_pose.origin.y = gy
 			if _free_for(v, next_pose):
@@ -673,7 +871,12 @@ func snapshot() -> Dictionary:
 		var v: Dictionary = _vehicles[vid]
 		if not is_instance_valid(v.node): continue
 		var o: Vector3 = v.pose.origin
-		vs[vid] = {"at": [o.x, o.y, o.z], "yaw": v.pose.basis.get_euler().y}
+		vs[vid] = {
+			"at": [o.x, o.y, o.z],
+			"yaw": v.pose.basis.get_euler().y,
+			"cruise": ride.driver.cruise if (v.is_ride and ride != null) else float(v.get("cruise", 0.0)),
+			"pulled_over": _vehicle_pulled_over(v),
+		}
 	return {"vehicles": vs, "active": _active_id}
 
 
@@ -686,6 +889,13 @@ func restore(data: Dictionary) -> void:
 			var at: Vector3 = game.vec3(row.get("at"), _vehicles[vid].initial.origin)
 			var yaw := float(row.get("yaw", 0.0))
 			_place_vehicle(_vehicles[vid], Transform3D(Basis(Vector3.UP, yaw), at))
+			var saved_c := float(row.get("cruise", 0.0))
+			_vehicles[vid].cruise = saved_c
+			_vehicles[vid].cruise_hold = false
+			_vehicles[vid].pulled_over = bool(row.get("pulled_over", false))
+			if _vehicles[vid].is_ride and ride != null:
+				ride.driver.cruise = saved_c
+				ride.driver.cruise_hold = false
 	var active_saved := str(data.get("active", ""))
 	if active_saved != "" and _vehicles.has(active_saved):
 		var v: Dictionary = _vehicles[active_saved]

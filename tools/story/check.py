@@ -37,6 +37,7 @@ BUILTIN_DEFAULT_KEYS = {
     "key.group.move", "key.group.story", "key.move", "key.run", "key.use", "key.use.short",
     "key.wait", "key.wait.short", "key.journal", "key.journal.short", "key.tips",
     "key.pause", "key.hurry", "key.hurry.short", "key.skip", "key.skip.short", "set.master",
+    "spot.open_door", "spot.close_door", "hud.door_locked",
 }
 BUILTIN_MECHANICS: dict[str, dict[str, set[str]]] = {
     "climb": {
@@ -51,13 +52,16 @@ BUILTIN_MECHANICS: dict[str, dict[str, set[str]]] = {
         },
     },
     "drive": {
-        "steps": {"drive", "park"},
-        "conditions": {"driving", "riding_scooter", "in_vehicle", "parked", "parked_at", "vehicle_at"},
+        "steps": {"drive", "park", "stop_at"},
+        "conditions": {"driving", "riding_scooter", "in_vehicle", "parked", "parked_at", "vehicle_at", "pulled_over", "cruising"},
         "results": {"park_vehicle"},
-        "placeholders": {"enter", "handbrake", "view"},
+        "placeholders": {"enter", "handbrake", "view", "pull_over", "cruise_up", "cruise_down"},
         "words": {
             "key.enter", "key.enter.short", "key.exit_vehicle", "key.handbrake", "key.handbrake.short",
             "key.view", "key.view.short", "spot.enter_vehicle", "spot.ride_scooter", "hud.cannot_exit",
+            "key.pull_over", "key.pull_over.short", "key.rejoin",
+            "key.cruise_up", "key.cruise_up.short", "key.cruise_down", "key.cruise_down.short",
+            "hud.pulled_over", "hud.no_pullout", "hud.cruise_off",
         },
     },
     "horse": {
@@ -1979,7 +1983,7 @@ class StoryChecker:
                 for ridx, rival in enumerate(step.get("rivals", []) if isinstance(step.get("rivals"), list) else []):
                     if isinstance(rival, dict) and isinstance(rival.get("who"), str):
                         self._check_cast_ref(rival["who"], f"{tat}.rivals[{ridx}].who")
-                for park_field in ("park_at", "drive_to"):
+                for park_field in ("park_at", "drive_to", "stop_at"):
                     if isinstance(step.get(park_field), str) and step[park_field]:
                         self._check_place_ref(step[park_field], f"{tat}.{park_field}")
 
