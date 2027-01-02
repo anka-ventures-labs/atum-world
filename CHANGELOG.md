@@ -1,5 +1,16 @@
 # Change log
 
+## Six faults that Mirasa found · 2 January 2027
+
+*Mirasa* moved to the fourth round and looked at it in Chrome and on a Mac. It brought a repair for each fault, and a test that fails without it.
+
+- `camera/cutaway.gd`: a screen or a lit sign keeps the picture that it glows with when a room is cut open. It turned white. A touch that the phone takes away chooses no room.
+- `display/ladder.gd`: where fewer pixels bring no speed, they are not taken away. A phone held up by the number of draws lost its sharpness for nothing. `refine()` gives back all that the ladder had learnt while walking.
+- `tools/play/check.py`: a row with a command of its own fails when Godot prints a script error. It was kept as passed.
+- `tools/play/web/renderer.js`: `mend: false` counts texture units without the repairs to the picture, and the fullest program is named.
+
+Everything went into Atum World. Not seen on a real phone.
+
 ## The name of a game while it starts · 2 January 2027
 
 Seen in *Veil*, which shows its name this way since today: without Godot's picture the window stays empty and dark until the first frame, 14 s on a Mac mini.
