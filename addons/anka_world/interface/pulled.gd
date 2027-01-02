@@ -25,14 +25,17 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if Self.any_open() and not Self.top().is_ancestor_of(self):
+		_finger = -1
+		return
 	# That mouse comes before the finger, and a slider jumps to where it is pressed.
 	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
-		if is_visible_in_tree() and _slider_at(make_input_local(event).position): get_viewport().set_input_as_handled()
+		if event.pressed and is_visible_in_tree() and _slider_at(make_input_local(event).position): get_viewport().set_input_as_handled()
 		return
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag) or not is_visible_in_tree(): return
 	var at: Vector2 = make_input_local(event).position
 	if event is InputEventScreenTouch and event.pressed:
-		if _finger >= 0 or not Rect2(Vector2.ZERO, size).has_point(at): return
+		if _finger >= 0 and event.index != _finger or not Rect2(Vector2.ZERO, size).has_point(at): return
 		_finger = event.index
 		_from = at
 		_at = at

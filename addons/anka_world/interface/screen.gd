@@ -130,7 +130,6 @@ static func unfit(window: Window) -> void:
 	# First, for the window tells that its size changed, which comes back here.
 	window.remove_meta(FITTED)
 	window.size_changed.disconnect(was.again)
-	density = was.density
 	window.content_scale_size = was.size
 	window.content_scale_aspect = was.aspect
 
@@ -140,7 +139,7 @@ static func _fit_again(window: Window) -> void:
 	var real: float = how[2] if how[2] > 0.0 else DisplayServer.screen_get_scale() if DisplayServer.get_name() != "headless" else 1.0
 	var fits := units(Vector2(window.size) / maxf(1.0, real), how[0], how[1])
 	if fits == Vector3.ZERO: return
-	density = fits.z
+	window.get_meta(FITTED).density = fits.z
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	# Setting it tells that the size changed, and that comes back here until nothing is new.
 	if window.content_scale_size != Vector2i(Vector2(fits.x, fits.y).round()): window.content_scale_size = Vector2i(Vector2(fits.x, fits.y).round())
@@ -180,6 +179,7 @@ func _room() -> Vector2: return size if size.x > 1.0 and size.y > 1.0 else Vecto
 
 
 static func _density(on: Control) -> float:
+	if on.is_inside_tree() and on.get_viewport().has_meta(FITTED): return on.get_viewport().get_meta(FITTED).density
 	if density > 0.0: return density
 	if not on.is_inside_tree() or not on.get_viewport() is Window or DisplayServer.get_name() == "headless": return 1.0
 	# What the project's own stretching already does is not done twice.
@@ -680,6 +680,10 @@ func _input(event: InputEvent) -> void:
 	if finger != touch:
 		touch = finger
 		refresh()
+	# Refuse the press too, or a tap begun too soon can answer on release. Its mouse comes first.
+	if (event is InputEventScreenTouch or event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION) and event.pressed and _age < maxf(guard, settles):
+		get_viewport().set_input_as_handled()
+		return
 	if _take(event) or _common(event): get_viewport().set_input_as_handled()
 
 

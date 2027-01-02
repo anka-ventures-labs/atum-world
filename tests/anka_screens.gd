@@ -473,6 +473,11 @@ func choices(game) -> void:
 	one._age = one.guard + 0.01
 	await tap(one.part("a"))
 	check(heard.is_empty() and one.is_open(), of + ": answered by the finger of the fight before it")
+	var strikes := one.part("a").get_global_rect().get_center()
+	finger(strikes, true)
+	one._age = one.settles + 0.01
+	finger(strikes, false)
+	check(heard.is_empty() and one.is_open(), of + ": a tap that began too early answered on release")
 	one.settles = one._age + 0.3
 	await wait(0.35)
 	check(not one.early(), of + ": slow motion holds it up")

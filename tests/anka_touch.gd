@@ -910,6 +910,40 @@ func pulled() -> void:
 	finger(0, at + Vector2(75, 0), false)
 	await frames(2)
 	check(sliders[1].value > 35.0 and sliders[0].value == 20.0 and list.scroll_vertical == 0, "a finger across a slider does not move it", sliders[1].value)
+	# A question over the settings has a button exactly over a slider.
+	var over := Page.new()
+	layer.add_child(over)
+	over.raise()
+	await frames()
+	at = over.part("go").get_global_rect().get_center()
+	list.position += at - sliders[0].get_global_rect().get_center()
+	finger(0, at)
+	finger(0, at, false)
+	check(over.did == 1 and sliders[0].value == 20.0, "a tap went through the question to the slider", [over.did, sliders[0].value])
+	over.shut()
+	# A browser may lose the end of a touch and give its number to the next one.
+	finger(0, at)
+	drag(0, at + Vector2(40, 0), Vector2(40, 0))
+	finger(0, at)
+	drag(0, at - Vector2(0, 50), Vector2(0, -50))
+	finger(0, at - Vector2(0, 50), false)
+	check(list.scroll_vertical >= 45, "after a lost touch the list cannot be pulled", list.scroll_vertical)
+	list.scroll_vertical = 0
+	var button := page.press("by", "By", func(): page.did += 1)
+	rows.add_child(button)
+	rows.move_child(button, 1)
+	await frames(3)
+	at = button.get_global_rect().get_center()
+	finger(0, at)
+	drag(0, at - Vector2(0, 52), Vector2(0, -52))
+	finger(0, at - Vector2(0, 52), false)
+	check(not button.has_meta("held") and page.did == 0, "letting go over a slider left a button held", [page.did, button.has_meta("held")])
+	list.scroll_vertical = 0
+	await frames(2)
+	at = button.get_global_rect().get_center()
+	finger(0, at)
+	finger(0, at, false)
+	check(page.did == 1, "a button did not work after scrolling", [page.did, button.has_meta("held")])
 
 
 # A card or a scene comes up under a thumb that still strikes.
@@ -922,6 +956,8 @@ func settles() -> void:
 	var were := touch.buttons.map(func(b): return [b.id, b.slot])
 	# A tap that was meant for what went before ends in the new state, and a second one begins there.
 	finger(1, air())
+	# The main button can be away in the first frame of the new state.
+	now(to, {"settles": 0.3, "away": ["next" if loc == null else "use"]})
 	now(to, {"settles": 0.3})
 	game.clean()
 	finger(1, air(), false)
@@ -931,6 +967,11 @@ func settles() -> void:
 		finger(2, b.rect.get_center(), false)
 	finger(2, air())
 	finger(2, air(), false)
+	# A mark may say the same thing as a button that was there before.
+	touch.prompts = [[Rect2(air(), Vector2.ZERO).grow(20), "pause"]]
+	finger(2, air())
+	finger(2, air(), false)
+	touch.prompts = []
 	await frames(2)
 	check(game.heard.is_empty(), "a tap that was meant for the fight", game.heard)
 	# What stood there before answers, and the stick runs.
@@ -993,6 +1034,13 @@ func points_() -> void:
 	Screen.fit_points(root, 1280.0, 360.0, 3.0)
 	await frames(2)
 	check(touch.size.is_equal_approx(Vector2(844, 390)) and Screen.point(touch, touch.size) == 1.0, "one unit is one point of a phone with three pixels for each", [touch.size, Screen.point(touch, touch.size)])
+	var small := Window.new()
+	small.size = Vector2i(480, 240)
+	small.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	root.add_child(small)
+	Screen.fit_points(small, 1280.0, 360.0, 1.0)
+	small.free()
+	check(Screen.point(touch, touch.size) == 1.0, "a closed window changed the size of the phone's controls", Screen.point(touch, touch.size))
 	# It is turned, and then it is somebody else's small one. Asking twice is asking once.
 	Screen.fit_points(root, 1280.0, 360.0, 3.0)
 	root.size = Vector2i(1170, 2532)

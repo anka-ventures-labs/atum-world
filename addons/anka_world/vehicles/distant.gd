@@ -161,6 +161,12 @@ static func richer(folder: String) -> String:
 ## The richer copy of a folder that was added without it, made by `whole` on another thread. It wears the same finishes and throws no shadow: the light one does.
 func give(folder: String, mesh: ArrayMesh) -> void:
 	var model: Dictionary = models[folder]
+	# A fleet can dress again with the same folder. Keep its draws, including those waiting for another stretch.
+	if model.mid:
+		model.mid.multimesh.mesh = mesh
+		for part: Part in model.parts.mids.values(): part.node.multimesh.mesh = mesh
+		for spare in model.spare.mids: spare.multimesh.mesh = mesh
+		return
 	var node: MultiMeshInstance3D = model.node
 	var mid := _twin(node, mesh)
 	# Paint mirrors the light copy in its place.

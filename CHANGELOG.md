@@ -1,5 +1,14 @@
 # Change log
 
+## Sixth round review · 2 January 2027
+
+- A tap on a question no longer moves a slider behind it. Letting go over a slider releases the button where the pull began. A new touch with the same number starts afresh if a browser lost the last release.
+- A tap begun while a question settles cannot answer it on release. A mark and a button absent on the first frame of a new state also wait. Each fitted window keeps its own point size, so closing it leaves the others alone.
+- Giving a fleet the richer copy of a model again replaces it in standing and spare draws without leaving another node behind.
+- The windowed vehicle test now measures the body and shadow separately from the ground shade and plates. On the M2 those added 12 triangles in Forward+ and 14 in Compatibility. The latter keeps paint in half precision, which the test now checks.
+
+Reproduced in Godot 4.7.2 with synthetic fingers in `tests/anka_touch.gd` and `tests/anka_screens.gd`, and with two stretches in `tests/anka_far_vehicles.gd`. Everything went into Atum World.
+
 ## What a browser version of *Novino* found wrong in the engine · 2 January 2027
 
 *Novino* keeps a list of wishes (`docs/engine-wishes` there). The first five are here, two of them with its own patches.

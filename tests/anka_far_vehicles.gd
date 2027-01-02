@@ -29,6 +29,7 @@ func run(args: PackedStringArray) -> void:
 		await stretches_cull_and_shadow()
 		moving_across_stretches()
 		hold_let_done_across_stretches()
+		richer_again()
 		if failed == 0: print("ANKA FAR VEHICLES OK: %d checks" % checks)
 		quit(mini(failed, 1))
 	else: shown(args)
@@ -87,7 +88,15 @@ func tested() -> void:
 			if one == null: continue
 			check(one.global_basis.is_equal_approx(at.basis), "vehicle %d is turned" % i)
 			# Without a window Godot keeps no such numbers.
-			if DisplayServer.get_name() != "headless": check(one.multimesh.get_instance_custom_data(0).is_equal_approx(Distant.told([at, Color(i / 400.0, 0.5, 0.2), i % 32, 0])), "vehicle %d wears another paint or other lamps" % i)
+			if DisplayServer.get_name() != "headless":
+				var want := Distant.told([at, Color(i / 400.0, 0.5, 0.2), i % 32, 0])
+				# Compatibility stores the paint in half precision. The lamp bits are exact.
+				if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+					var half := PackedByteArray([0, 0])
+					for channel in 3:
+						half.encode_half(0, want[channel])
+						want[channel] = half.decode_half(0)
+				check(one.multimesh.get_instance_custom_data(0).is_equal_approx(want), "vehicle %d wears another paint or other lamps" % i)
 			check(one.custom_aabb.size.length() < 20.0 and one.custom_aabb.grow(0.01).encloses(one.multimesh.mesh.get_aabb()), "vehicle %d has a box of %s" % [i, one.custom_aabb.size])
 			check(one.layers & eye.cull_mask and one.layers & 0xFFFFF == 0, "a camera sees vehicle %d twice" % i)
 		else: check(one == null or maxf(absf(at.origin.x), absf(at.origin.z)) < 135.0, "vehicle %d is too far off for the picture" % i)
@@ -215,12 +224,13 @@ func stretches_cull_and_shadow() -> void:
 	if DisplayServer.get_name() != "headless":
 		var env := Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color(0.6, 0.7, 0.85)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_energy = 0.25; cam.environment = env
-		sfar.visible = false
+		# Change only the body and its shadow. The ground shade and plates have draws of their own.
+		for part in vis_cells + shd_cells: part.node.visible = false
 		for _f in 3: await RenderingServer.frame_post_draw
 		var lit_img := root.get_texture().get_image()
 		var base_vis := RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
 		var base_shd := RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
-		sfar.visible = true
+		for part in vis_cells + shd_cells: part.node.visible = true
 		for _f in 3: await RenderingServer.frame_post_draw
 		var shd_img := root.get_texture().get_image()
 		var bus_vis := RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) - base_vis
@@ -299,6 +309,29 @@ func hold_let_done_across_stretches() -> void:
 		check(drawn(far, folder, "rows") == spots.size() - 1 - i, "let(%d) leaves %d drawn" % [i, spots.size() - 1 - i])
 	far.begin(); far.finish()
 	check(drawn(far, folder, "rows") == 0 and far.written == 0, "after letting all, 0 drawn and 0 written")
+	far.free()
+
+
+func richer_again() -> void:
+	# A fleet can dress again with the same folder. Neither the old mesh nor another node should stay behind.
+	var folder := "res://assets/cars/model_y"
+	var far := Distant.new()
+	root.add_child(far)
+	far.add(folder)
+	var model: Dictionary = far.models[folder]
+	far.begin()
+	far.hold(folder, 1)
+	far.put(folder, stands(0), Color.WHITE, 0, {}, false, false, true)
+	far.done()
+	far.put(folder, stands(2), Color.GRAY, 0, {}, false, false, true)
+	far.finish()
+	far.begin()
+	far.finish()
+	var nodes := far.get_child_count()
+	var next: ArrayMesh = model.mid.multimesh.mesh.duplicate()
+	far.give(folder, next)
+	check(far.get_child_count() == nodes, "giving the richer copy again leaks a node")
+	check(model.parts.mids.values()[0].node.multimesh.mesh == next and model.spare.mids[0].multimesh.mesh == next, "a standing or spare stretch kept the old mesh")
 	far.free()
 
 
