@@ -116,7 +116,8 @@ static func _tuft(blades: int) -> ArrayMesh:
 
 
 func update(eye: Vector3) -> void:
-	visible = eye.y - level < 9.0
+	# Over the highest ground, for from the brow of a hill the middle of its square is far below.
+	visible = eye.y - level - rise < 9.0
 	if not visible: return
 	material.set_shader_parameter("eye", eye)
 	# The grid stands still at the origin and its parts are looked for around the eye.
