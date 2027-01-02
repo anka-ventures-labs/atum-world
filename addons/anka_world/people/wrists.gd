@@ -4,6 +4,7 @@ extends RefCounted
 ## people/player.gd does it on a handlebar.
 ##
 ##   var wrists := Wrists.new(skeleton)
+##   var wrists := Wrists.new(skeleton, {"LeftHand": "Bip01_L_Hand", ...})    a skeleton that names its bones otherwise
 ##   wrists.place("right", at, elbow, palm)           in the space of the skeleton: where the palm goes, where the elbow points, where the palm looks
 ##   wrists.shape("right", Wrists.SHAPES.grip)
 ##   wrists.limit()                                   last of all, after any animation
@@ -37,6 +38,7 @@ const SHAPES := {
 const FINGERS := ["Index", "Middle", "Ring", "Little"]
 
 var rig: Skeleton3D
+var _names := {}
 var hands := {}
 
 
@@ -67,15 +69,18 @@ class Hand:
 	var thumb := []
 
 
-func _init(on: Skeleton3D) -> void:
+## `names` gives the bone of this skeleton for each humanoid name that it calls otherwise. A hand without an upper
+## arm, a forearm and a hand bone is left out, and so is a finger without its three joints.
+func _init(on: Skeleton3D, names := {}) -> void:
 	rig = on
+	_names = names
 	for name in ["Left", "Right"]:
 		var h := Hand.new()
 		h.side = 1.0 if name == "Left" else -1.0
-		h.clavicle = rig.find_bone(name + "Shoulder")
-		h.upper = rig.find_bone(name + "UpperArm")
-		h.lower = rig.find_bone(name + "LowerArm")
-		h.hand = rig.find_bone(name + "Hand")
+		h.clavicle = _find(name + "Shoulder")
+		h.upper = _find(name + "UpperArm")
+		h.lower = _find(name + "LowerArm")
+		h.hand = _find(name + "Hand")
 		if -1 in [h.upper, h.lower, h.hand]: continue
 		for bone in [h.clavicle, h.upper, h.lower, h.hand]: if bone >= 0: h.back[bone] = _rest(bone).basis.orthonormalized().inverse()
 		var a := _rest(h.upper).origin
@@ -84,9 +89,9 @@ func _init(on: Skeleton3D) -> void:
 		h.to_elbow = b - a
 		h.to_wrist = c - b
 		var fore := h.to_wrist.normalized()
-		var index := rig.find_bone(name + "IndexProximal")
-		var middle := rig.find_bone(name + "MiddleProximal")
-		var little := rig.find_bone(name + "LittleProximal")
+		var index := _find(name + "IndexProximal")
+		var middle := _find(name + "MiddleProximal")
+		var little := _find(name + "LittleProximal")
 		if -1 in [index, middle, little]:
 			h.ahead = fore
 			h.across = Vector3.BACK.slide(fore).normalized()
@@ -113,8 +118,12 @@ func _init(on: Skeleton3D) -> void:
 func _rest(bone: int) -> Transform3D: return rig.get_bone_global_rest(bone)
 
 
+func _find(name: String) -> int:
+	return rig.find_bone(str(_names.get(name, name)))
+
+
 func _joint(name: String) -> Dictionary:
-	var bone := rig.find_bone(name)
+	var bone := _find(name)
 	if bone < 0: return {}
 	var parent := rig.get_bone_parent(bone)
 	return {"bone": bone, "rest": rig.get_bone_rest(bone).basis.get_rotation_quaternion(), "above": rig.get_bone_global_rest(parent).basis.get_rotation_quaternion() if parent >= 0 else Quaternion.IDENTITY}

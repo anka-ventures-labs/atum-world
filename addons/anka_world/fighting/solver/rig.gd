@@ -48,6 +48,8 @@ static var _names := {}
 var skeleton: Skeleton3D
 var figure: Node3D
 var ok := false
+## The names that were found on this skeleton, as names() gives them.
+var map := {}
 ## Metres of the figure for one reference metre.
 var scale := 1.0
 ## Real bone of each joint, or -1.
@@ -106,6 +108,15 @@ static func names(kind) -> Dictionary:
 	return out
 
 
+## For People.Wrists and whatever else asks for humanoid names: the bone of this skeleton for each of them.
+func humanoid_names() -> Dictionary:
+	var out := {}
+	var usual := names("humanoid")
+	for id in usual:
+		if map.has(id) and str(map[id]) != str(usual[id]): out[usual[id]] = map[id]
+	return out
+
+
 static func _canonical(i: int) -> String:
 	if i < ARM: return ["Pelvis", "Spine", "Spine1", "Spine2", "Neck", "Head"][i]
 	if i < LEG:
@@ -134,7 +145,7 @@ func setup(on: Skeleton3D, within: Node3D = null, kind = "", height := 0.0) -> b
 	skeleton = on
 	figure = within if within != null else on
 	if not is_instance_valid(on): return false
-	var map := {}
+	map = {}
 	for try in ([kind] if (kind is Dictionary or str(kind) != "") else ["humanoid", "rocketbox", "raw", "raw_bip"]):
 		map = names(try)
 		if on.find_bone(str(map.get("Pelvis", ""))) >= 0 and on.find_bone(str(map.get("L Thigh", ""))) >= 0: break

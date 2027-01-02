@@ -108,6 +108,10 @@ class Leg:
 	## What was worked out this frame.
 	var ankle := Vector3.ZERO
 	var sole := []
+	## Where the ankle was left by whoever placed it before, in the world, how the shoe was turned and whether it stood.
+	var seed := Vector3.INF
+	var seed_yaw := 0.0
+	var seed_down := false
 
 
 func _init(on: Skeleton3D) -> void:
@@ -319,6 +323,27 @@ func reset() -> void:
 		leg.last = Vector3.INF
 		leg.felt = Vector3.INF
 		leg.spread = 0.0
+		leg.seed = Vector3.INF
+
+
+## Takes the shoes over from something else that placed them: a fighter whose body was worked out, a body that got up.
+## `at` is the figure in the world as step() gets it. `ankles` are the two ankles in the world as they were drawn last,
+## `yaws` how each shoe was turned about the vertical there (0 looks along +Z of the world), and `stood` which of them
+## carried weight: the left one first in all three.
+## From the next step() on a standing figure the shoes begin there and go to where the clip wants them by a step of
+## their own, in place of jumping there. Thrown away by reset() and by a step() that is a jump away.
+func take_over(at: Transform3D, ankles: Array[Vector3], yaws: PackedFloat32Array, stood: Array[bool]) -> void:
+	if legs.size() < 2 or legs[0].toe < 0: return
+	reset()
+	_at = at.origin
+	_heads = _yaw(at.basis)
+	_spins = 0.0
+	for i in 2:
+		var leg := legs[i]
+		if not (ankles[i] as Vector3).is_finite(): continue
+		leg.seed = ankles[i]
+		leg.seed_yaw = yaws[i]
+		leg.seed_down = stood[i]
 
 
 # --- what a walk does
@@ -479,6 +504,15 @@ func step(dt: float, at: Transform3D, floor_at := Callable(), velocity := Vector
 			hangs = true
 			shows.append([goal, turned, worlds[i][1]])
 			continue
+		if leg.seed.is_finite():
+			# Taken over: the shoe is where it was left and turned as it was, and it stands if it stood there.
+			leg.offset = (leg.seed - goal) * Vector3(1, 0, 1)
+			leg.ground = _height(floor_at, leg.seed, at.origin.y)
+			leg.left_ground = leg.ground
+			leg.down = leg.seed_down and not walks
+			leg.yaw = leg.seed_yaw
+			leg.holds = -1
+			leg.seed = Vector3.INF
 		var flat := _flat(leg, goal, turned, floor_at, at.origin.y)
 		turned = flat * turned
 		if walks: _walk(leg, legs[1 - i], dt, at, to_world, goal, turned, low, floor_at, velocity, walks.legs[i], how, stretch, way)

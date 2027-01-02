@@ -10,9 +10,15 @@ extends RefCounted
 ##       one.raised = "fists"
 ##       one.other = two.view                              # whom it fights, as that one's solver shows it
 ##       one.start("jab", book.solved("jab"))              # seconds that it takes
-##       one.step(dt)                                      # every physics tick: clock, pose, bones
-##       wrists.limit()                                    # People.Wrists stays the last word on every wrist
+##       one.step(dt)                                      # every physics tick: clock, pose, bones, wrist limits
 ##       one.observe()                                     # after the bones are final: what the others may see
+##
+## People.Wrists has the last word on every wrist. Alone, step() calls it. Somebody who calls it later anyway, as a
+## People.Controller and fighting/host.gd do, sets `limits = false`. In a controller that is alive and on foot:
+##
+##       one.join(person)                                  # after all that the controller does, before its wrist limit
+##       one.engage = 1.0                                  # the share of the body that is the solver's
+##       one.leave()                                       # gives the shoes back to people/feet.gd where they stand
 ##
 ## Spaces: the figure looks along +Z with +X to its left. Goals are written in reference metres, which are the metres
 ## of a body 1.81 m tall (measure.gd). `world` takes them to the world and carries the size of this body: no node and
@@ -36,6 +42,7 @@ const Hands := preload("hands.gd")
 const Legs := preload("legs.gd")
 const Watch := preload("watch.gd")
 const Defence := preload("defence.gd")
+const Wrists := preload("../../people/wrists.gd")
 
 const FULL := 0
 const NEAR := 1
@@ -109,6 +116,13 @@ var scale := 1.0
 var floor_at := Callable()
 var lod := FULL
 var waits := false
+## True for a solver that calls People.Wrists.limit() itself at the end of step(). `wrists` is made at setup.
+var limits := true
+var wrists: Wrists
+## Keeps the shoes where a clip had them when the body is taken over from it, in place of putting them into a stance.
+var takes_over := false
+## The share of the body that is the solver's inside a People.Controller (join()).
+var engage := 1.0
 ## The one the game is played as stands differently and leads.
 var lead := false
 var leading := 0.0
@@ -140,7 +154,8 @@ var response_side := 0.0
 var whirl := 0.0
 var choke := NAN
 
-## What is being done: its name, the row of hands.gd it is drawn like, that row, and what kind it is.
+## What is being done: the name it was begun under, the form it is drawn as (twice, for the files that ask either
+## way), the row of hands.gd for it, and what kind it is.
 var action := ""
 var form := ""
 var like := ""
@@ -196,6 +211,13 @@ var _ground_y := PackedFloat32Array([0., 0., 0., 0.])
 var _ground_next := 0
 var _w2 := PackedFloat32Array()
 var _damp2 := PackedFloat32Array()
+var _free := false
+var _person: WeakRef
+var _before := Callable()
+var _stood: Array[bool] = [true, true]
+var _ankles: Array[Vector3] = [Vector3.INF, Vector3.INF]
+var _yaws := PackedFloat32Array([0., 0.])
+var _handed := false
 
 
 ## `how` may have height (metres, when the skeleton does not say it), girth (1 for the reference build), lead, seed and
@@ -211,6 +233,8 @@ func setup(skeleton: Skeleton3D, figure: Node3D = null, how := {}) -> bool:
 	arm_k = (measure.arm + measure.knuckle[0].length()) / (Measure.UPPER_ARM + Measure.FOREARM + Measure.HAND)
 	reach.setup(rig, measure)
 	_grips = Grip.build(rig, measure.from_written)
+	wrists = how.get("wrists") as Wrists
+	if wrists == null: wrists = Wrists.new(skeleton, rig.humanoid_names())
 	lead = bool(how.get("lead", false))
 	number = int(how.get("seed", id))
 	style = posmod(number, 4)
@@ -232,11 +256,13 @@ func setup(skeleton: Skeleton3D, figure: Node3D = null, how := {}) -> bool:
 func start(name: String, how: Dictionary, quick := 1.0, step_ := 0.0, turn_ := 0.0) -> float:
 	var kind: int = FAMILIES.get(how.get("family", ""), NONE)
 	if not ok or kind == NONE: return 0.0
+	_place()
 	var template := str(how.get("like", name))
 	if kind == HAND and not Hands.HAND.has(template): return 0.0
 	defence.type = ""
-	form = name
+	# What it is called by whoever plays it, and the form that it is drawn as.
 	action = name
+	form = template
 	like = template
 	family = kind
 	row = Hands.HAND[template] if kind == HAND else []
@@ -250,6 +276,7 @@ func start(name: String, how: Dictionary, quick := 1.0, step_ := 0.0, turn_ := 0
 	spent = 0.0
 	_due = false
 	_landed = false
+	_free = false
 	_held_for = 0.0
 	contact_target = Vector3.INF
 	committed_target = Vector3.INF
@@ -259,8 +286,8 @@ func start(name: String, how: Dictionary, quick := 1.0, step_ := 0.0, turn_ := 0
 		until_hit = 0.0
 		recovery = 0.0
 		if bool(how.get("evades", false)):
-			var slip := 1.0 if name.ends_with("left") else (-1.0 if name.ends_with("right") else duck_side)
-			defence.enter(name, incoming, slip, float(how.get("until", .184)), false)
+			var slip := 1.0 if template.ends_with("left") else (-1.0 if template.ends_with("right") else duck_side)
+			defence.enter(template, incoming, slip, float(how.get("until", .184)), false)
 	else:
 		until_hit = maxf(.02, float(how.get("lands", .2)))
 		recovery = float(how.get("recovers", .2))
@@ -298,6 +325,17 @@ func spacing(how: Dictionary, whom: State = null) -> float:
 	return metres - (long - sqrt(long * long - rise * rise))
 
 
+## A step into range for the blow that was just begun: `to` is where the other stands and `metres` how far apart the
+## two are to be when it lands. Whoever moves the body moves it. This lets the feet show it.
+func approach(to: Vector3, metres: float) -> void:
+	travel = ((to - world.origin) * FLAT).length() - metres
+	reach.gait.approach(self, to, metres)
+
+
+## True from the start of a blow until it has landed.
+func pending() -> bool: return attacks() and not _landed
+
+
 func remaining() -> float:
 	return maxf(.001, (span - spent) / rate) if action != "" else 0.0
 
@@ -313,9 +351,15 @@ func land() -> void:
 	if attacks() and not _landed: _due = true
 
 
+## The host gives the moment up, as when a turn is taken away: the blow goes on by its own clock and meets nobody.
+func go_on() -> void:
+	_free = true
+
+
 func stop() -> void:
 	action = ""
 	form = ""
+	like = ""
 	family = NONE
 	_phase = 0.0
 	_due = false
@@ -484,21 +528,22 @@ func step(dt: float, share := 1.0) -> bool:
 	if not ok or dt <= 0.0: return false
 	_place()
 	var lands := _clock(dt)
-	if lod == OFF or share <= 0.0:
-		if lands: _lose_contact()
-		_let_go()
-		return false
 	if lod == FAR:
 		integrate(dt)
 		if lands: _lose_contact()
 		_let_go()
 		_nod()
 		return false
+	if lod == OFF or share <= 0.0:
+		if lands: _lose_contact()
+		_let_go()
+		return false
 	_tick += 1
 	if lod == NEAR and (_tick & 1) == 1 and not lands and owned:
 		# Every second tick the body is held where it was in the world and nothing is worked out.
 		_skipped += dt
 		rig.again(rig.place().affine_inverse() * _solved_at, share)
+		if limits: wrists.limit()
 		return true
 	var whole := dt + _skipped
 	_skipped = 0.0
@@ -513,7 +558,60 @@ func step(dt: float, share := 1.0) -> bool:
 	rig.flush(share)
 	_solved_at = rig.place()
 	owned = true
+	if limits: wrists.limit()
 	return true
+
+
+## Puts this solver into a People.Controller that is alive, poses and is on foot: it then runs inside the controller's
+## own step(), after clip, feet, head, arms and what is held, and before the controller limits the wrists. Whatever
+## was in `perform` before still runs first. False for a controller with another skeleton.
+func join(person) -> bool:
+	if not ok or person == null or person.skeleton != rig.skeleton: return false
+	leave()
+	_person = weakref(person)
+	_before = person.perform
+	person.perform = _in_person
+	limits = false
+	takes_over = true
+	return true
+
+
+## Takes it out again, puts back what was in `perform`, and hands the shoes to people/feet.gd where they stand.
+func leave() -> void:
+	var person = _person.get_ref() if _person != null else null
+	_person = null
+	if person == null: return
+	if person.perform == _in_person: person.perform = _before
+	_before = Callable()
+	if owned: hand_over(person.feet)
+	_let_go()
+
+
+## Gives the shoes to a People.Feet where this solver has them, so that it steps from there to where its clip wants
+## them. Call it once, on the tick at which the body is no longer all the solver's.
+func hand_over(feet) -> void:
+	if feet == null or not ok or not (reach.shoes[0] as Vector3).is_finite(): return
+	for i in 2:
+		# The solver counts from the right and people/feet.gd from the left.
+		var mine := 1 - i
+		var heading: Vector3 = turned * (rig.basis(Rig.leg(mine, Rig.FOOT)) * Z)
+		_ankles[i] = reach.shoes[mine]
+		_yaws[i] = atan2(heading.x, heading.z)
+		_stood[i] = reach.planted[mine]
+	feet.take_over(rig.place(), _ankles, _yaws, _stood)
+
+
+func _in_person(dt: float) -> void:
+	if _before.is_valid(): _before.call(dt)
+	var person = _person.get_ref() if _person != null else null
+	if person == null or dt <= 0.0: return
+	# Nobody fights from a chair, and a blend into or out of one is the controller's.
+	var share := 0.0 if person.is_seated() else clampf(engage, 0.0, 1.0)
+	if share >= 1.0: _handed = false
+	elif owned and not _handed:
+		hand_over(person.feet)
+		_handed = true
+	step(dt, share)
 
 
 func _let_go() -> void:
@@ -541,7 +639,7 @@ func _clock(dt: float) -> bool:
 	if not _landed:
 		if _due:
 			lands = true
-		elif waits:
+		elif waits and not _free:
 			# The host owns the moment: hold just short of it.
 			if spent >= until_hit * HOLDS_AT:
 				spent = until_hit * HOLDS_AT
@@ -725,7 +823,7 @@ func perform(dt: float) -> void:
 	challenge = window(feint, .01, .17, .48) if feint >= .0 else .0
 	var p := _pose
 	p.reset()
-	p.form = like if attack else form
+	p.form = form
 	p.turn = turn
 	whirl = .0
 	choke = NAN

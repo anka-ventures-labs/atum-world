@@ -29,6 +29,7 @@ const Footwork := preload("footwork.gd")
 const Props := preload("props.gd")
 const Grab := preload("grab.gd")
 const Lesson := preload("lesson.gd")
+const Solver := preload("solver/solver.gd")
 const Body := preload("../reacting/body.gd")
 const Controller := preload("../people/controller.gd")
 const Feet := preload("../people/feet.gd")
@@ -51,6 +52,9 @@ const MIN_SEPARATION := 0.56 # metres between fighter capsule centres so nobody 
 const LOW_WALL_Y := 0.4
 const WALL_MARGIN := 0.15
 const DEFAULT_BASICS := ["kick", "shoulder", "catch_knee", "wrist_palm", "flying"]
+## Seconds over which a solved body takes a fighter over from a clip, and over which it lets go again.
+const ENGAGE_S := 0.18
+const YIELD_S := 0.14
 const STYLE_GUARDS := {"boxing": "fists", "muay_thai": "fists", "wing_chun": "wc_guard"}
 const DEFAULT_REPERTOIRE := {
 	"blows": ["jab", "cross", "hook"],
@@ -143,6 +147,21 @@ class Fighter extends CharacterBody3D:
 	var _again := false
 	var _stall_time := 0.0
 	var _last_goal_pos := Vector3.INF
+	## A body that is worked out each tick (solver/solver.gd). Null in a fight in which nobody's is. A fighter who did
+	## not ask for it (`solved` false) has one all the same, which only tells the others what is seen of this one.
+	var solver: Solver
+	var solved := false
+	## The share of the pose that is the solver's: eased to 1 as it takes the body, to 0 as a clip gets it back.
+	var solves := 0.0
+	## A level of Solver to keep this fighter at, or -1 for what the host picks by distance.
+	var solver_lod := -1
+	var _clip_until := -INF
+	var _handed := false
+	var _lands := false
+	var _struck_tick := -1
+	var _spacing := 1.0
+	var _blow := ""
+	var _blow_at := -INF
 	## Restoration record so borrowed People.Controller or plain figures leave the fight cleanly.
 	var _restore := {}
 
@@ -162,8 +181,26 @@ class Fighter extends CharacterBody3D:
 		var way := (at - global_position) * FLAT
 		if way.length_squared() > 1e-4: face(way)
 
+	## Begins a move and returns the seconds it takes. The clip always plays. A fighter whose body is worked out begins
+	## the same move in the solver too, which then has the body, and the clip is what shows when it lets go.
 	func act(clip: String) -> float:
 		if state not in [FIGHTS, HELD] or not is_instance_valid(player): return 0.0
+		var long := _act_clip(clip)
+		if solver == null: return long
+		_blow = clip if long > 0.0 and host.book.hits.has(clip) else ""
+		_blow_at = host.now()
+		if not solved: return long
+		var took: float = host._solve_act(self, clip) if state == FIGHTS else 0.0
+		if took <= 0.0:
+			# A move that the solver cannot draw: the clip has the body until it is over.
+			solver.stop()
+			if long > 0.0: _clip_until = busy_until
+			return long
+		_clip_until = -INF
+		busy_until = host.now() + took
+		return took
+
+	func _act_clip(clip: String) -> float:
 		var full := "fight/" + clip
 		if not player.has_animation(full): return 0.0
 		if host.book.steps.has(clip):
@@ -221,6 +258,7 @@ class Fighter extends CharacterBody3D:
 		_again = false
 		host.tally.falls += 1
 		_twist = 0.0
+		_forget_solver()
 		if figure: figure.rotation.y = PI
 		if body:
 			if is_instance_valid(player): player.stop()
@@ -237,6 +275,7 @@ class Fighter extends CharacterBody3D:
 		if body and is_instance_valid(body.player):
 			body.player.stop()
 		if footwork: footwork.reset()
+		_forget_solver()
 		if beaten:
 			if outcome == "flee":
 				state = FLEE
@@ -252,6 +291,15 @@ class Fighter extends CharacterBody3D:
 			state = FIGHTS
 			busy_until = host.now() + 0.3
 			pose("fists")
+
+	# After a fall, a throw or a seat nothing of what the solver carried from tick to tick is true any more.
+	func _forget_solver() -> void:
+		if solver == null: return
+		solver.reset()
+		solves = 0.0
+		_handed = false
+		_clip_until = -INF
+		_blow = ""
 
 	func _struggle() -> void:
 		_tries = _since + 1.0
@@ -405,13 +453,15 @@ class Fighter extends CharacterBody3D:
 			footwork.went(global_position, dt)
 		_pace = 0.0
 
-	## Advances manual AnimationPlayer, runs synchronous Footwork + Grab IK + Wrists.limit() + prop align.
+	## The pose under everything else: advances the manual AnimationPlayer and runs Footwork, unless the legs are all
+	## the solver's. Then come solve_pose(), Grab IK, and finish_pose() with Wrists.limit() and the prop.
 	func update_pose(dt: float, target_fighter: Fighter) -> void:
 		if state == DOWN or not is_instance_valid(player) or not is_instance_valid(skeleton):
 			return
+		var share := _ease_solver(dt)
 		skeleton.reset_bone_poses()
 		player.advance(dt)
-		if footwork:
+		if footwork and share < 0.999:
 			var stands := state in [FIGHTS, HELD, LEAVES, FLEE] and not (body and body.ragdoll and body.ragdoll.is_running())
 			var prop_hits := 0.0
 			if prop and "spec" in prop:
@@ -427,6 +477,28 @@ class Fighter extends CharacterBody3D:
 				"prop_hits": prop_hits,
 				"floor_at": host._floor_cb,
 			})
+
+	# How much of the body is the solver's on this tick. On the tick at which that is no longer all of it, the shoes
+	# are handed to Footwork where they stand, so that they step back under the clip and do not jump there.
+	func _ease_solver(dt: float) -> float:
+		if solver == null or not solved: return 0.0
+		host._aim_solver(self)
+		var want := 1.0 if solver.lod < Solver.FAR and host._may_solve(self) else 0.0
+		solves = move_toward(solves, want, dt / (ENGAGE_S if want > solves else YIELD_S))
+		if solves >= 1.0: _handed = false
+		elif solver.owned and not _handed:
+			if footwork: solver.hand_over(footwork.feet)
+			_handed = true
+		return solves
+
+	## Lays the solved body over the pose. `lands` on the tick at which this fighter's blow arrives: the host solves
+	## that one after everybody else, so that the fist meets the other as that one is drawn.
+	func solve_pose(dt: float, lands := false) -> void:
+		if solver == null or not solved or state == DOWN or not is_instance_valid(skeleton): return
+		var before := solver.touched
+		if lands: solver.land()
+		solver.step(dt, solves)
+		if solver.touched != before: _struck_tick = host._tick
 
 	func finish_pose() -> void:
 		if state == DOWN or not is_instance_valid(skeleton): return
@@ -480,7 +552,13 @@ var learned := {}
 var impact_scale := 1.0
 var flee_distance := 14.0
 var flee_max_s := 6.0
-var settings := {"combat_camera": 1.0, "slow_motion": 0.0, "shockwave": 1.0, "camera_shake": 0.6}
+## `solver` is "clips" for bodies that are played from clips unless a fighter is added with {"solver": true}, or
+## "solved" for every fighter whose skeleton can be worked out (solver/solver.gd). Read when a fighter is added.
+var settings := {"combat_camera": 1.0, "slow_motion": 0.0, "shockwave": 1.0, "camera_shake": 0.6, "solver": "clips"}
+## Metres from `camera` beyond which a solved fighter is worked out every second tick, is left to its clip, and is
+## only timed (Solver.NEAR, FAR, OFF). The one played and whoever trades a blow with that one are always worked out
+## in full. Estimated, not yet judged on a street full of people. Without a camera everybody is.
+var solver_ranges := Vector3(9.0, 18.0, 45.0)
 
 ## Counters and history for tests and games.
 var tally := {"blows": 0, "surrenders": 0, "deaths": 0, "falls": 0, "held_in_bounds": 0, "blocks": 0, "grabs": 0, "disarms": 0, "catches": 0}
@@ -501,6 +579,11 @@ var _previous_scale := -1.0
 var _wish := Vector3.ZERO
 var _sprint := false
 var _floor_cb: Callable
+var _solver_floor: Callable
+var _any_solved := false
+var _rival_due: Fighter
+var _rival_harm := 0.0
+var _rival_red := false
 
 
 func _init(forms_book: Book = null, extra_books := []) -> void:
@@ -511,6 +594,7 @@ func _init(forms_book: Book = null, extra_books := []) -> void:
 	grab = Grab.new()
 	grab.allow_lethal = allow_lethal
 	_floor_cb = Callable(self, "floor_height")
+	_solver_floor = Callable(self, "_ground_under")
 	for id in DEFAULT_BASICS:
 		learned[id] = true
 
@@ -608,6 +692,7 @@ func add_fighter(spec: Dictionary) -> Fighter:
 	f.rotation.y = float(spec.get("yaw", 0.0))
 	_attach_ragdoll(f, spec)
 	_teach_fighter(f)
+	_give_solver(f, bool(spec.get("solver", str(settings.get("solver", "clips")) == "solved")), spec)
 	if f.bears and f.bears.has_signal("surrendered"):
 		f.bears.surrendered.connect(_on_surrendered.bind(f))
 	if f.side == 0 and player == null:
@@ -627,6 +712,7 @@ func add_fighter(spec: Dictionary) -> Fighter:
 	# Set initial pose immediately so bones are valid on frame 0.
 	f.update_pose(0.001, null)
 	f.finish_pose()
+	_observe(f)
 	fighter_entered.emit(f)
 	return f
 
@@ -758,6 +844,184 @@ func _teach_fighter(f: Fighter) -> void:
 	f.footwork.prewarm(f.player)
 
 
+# --- Bodies that are worked out (solver/solver.gd)
+
+func _give_solver(f: Fighter, asks: bool, spec := {}) -> void:
+	if not asks and not _any_solved: return
+	var one := Solver.new()
+	var how := {"wrists": f.footwork.wrists if f.footwork else null}
+	for key in ["height", "girth", "seed", "names"]:
+		if spec.has(key): how[key] = spec[key]
+	if not one.setup(f.skeleton, f.figure, how):
+		# A skeleton without the limbs it takes: this one is played from clips and nobody reads its body.
+		return
+	# Host limits every wrist once, in finish_pose().
+	one.limits = false
+	one.takes_over = true
+	one.floor_at = _solver_floor
+	f.solver = one
+	f.solved = asks
+	if asks and not _any_solved:
+		_any_solved = true
+		# Those who were here before are seen by the new one.
+		for other in _all_fighters():
+			if other != f and other.solver == null: _give_solver(other, false)
+
+
+# The height of the ground for a solver, or NAN where nothing was found: it then takes the ground of the figure.
+func _ground_under(at: Vector3) -> float:
+	if floor_at.is_valid(): return float(floor_at.call(at))
+	var hit := ray(at + Vector3.UP * 0.65, at + Vector3.DOWN * 1.25, scenery_mask)
+	return float(hit.position.y) if not hit.is_empty() else NAN
+
+
+# Whether this fighter's body could be the solver's at all, and whether it is to be now.
+func _can_solve(f: Fighter) -> bool:
+	if not f.solved or f.solver == null or f.state != Fighter.FIGHTS or book.mirrored: return false
+	if is_instance_valid(f.prop) or grab.holding(f) or grab.is_held(f): return false
+	if f.body and f.body.ragdoll and f.body.ragdoll.is_running(): return false
+	return book.solved(f.stance).get("family", "") == "guard"
+
+
+func _may_solve(f: Fighter) -> bool:
+	if not _can_solve(f) or now() < f._clip_until: return false
+	# Nobody runs in a guard: the clip has a fighter who sprints.
+	return not (is_instance_valid(f.player) and f.player.current_animation == &"Run")
+
+
+# Whom a fighter fights, and whose blow that fighter has to read.
+func _foe_of(f: Fighter) -> Fighter:
+	if f != player: return player if is_instance_valid(player) else null
+	if is_instance_valid(fight.target) and fight.target is Fighter: return fight.target as Fighter
+	if turns.active != null and is_instance_valid(turns.active.actor): return turns.active.actor as Fighter
+	var best: Fighter
+	var least := INF
+	for r in rivals:
+		if not is_instance_valid(r) or r.beaten or r.state != Fighter.FIGHTS: continue
+		var d := r.global_position.distance_squared_to(f.global_position)
+		if d < least:
+			least = d
+			best = r
+	return best
+
+
+func _aim_solver(f: Fighter) -> void:
+	var s := f.solver
+	var foe := _foe_of(f)
+	s.other = foe.solver.view if foe != null and foe.solver != null else null
+	s.reader = s.other
+	if f == player:
+		var threat: Fighter = turns.active.actor as Fighter if turns.active != null and is_instance_valid(turns.active.actor) else null
+		s.reader = threat.solver.view if threat != null and threat.solver != null else null
+	s.lead = f == player
+	s.raised = str(book.solved(f.stance).get("raised", "fists"))
+	s.lod = _lod_of(f)
+
+
+func _lod_of(f: Fighter) -> int:
+	if f.solver_lod >= 0: return f.solver_lod
+	if f == player or not is_instance_valid(camera): return Solver.FULL
+	if f == fight.target or (turns.active != null and is_same(turns.active.actor, f)): return Solver.FULL
+	var d := camera.global_position.distance_to(f.global_position)
+	if d < solver_ranges.x: return Solver.FULL
+	if d < solver_ranges.y: return Solver.NEAR
+	return Solver.FAR if d < solver_ranges.z else Solver.OFF
+
+
+# Begins a move in a fighter's solver. 0 when that move, or this fighter now, is not worked out.
+func _solve_act(f: Fighter, clip: String) -> float:
+	var how := book.solved(clip)
+	if not how.has("family") or how.family == "guard" or not _can_solve(f): return 0.0
+	var s := f.solver
+	# The other may have been moved since the bones of the last tick were read: a blow is begun at where that one is.
+	var foe := _foe_of(f)
+	if foe != null: _observe(foe)
+	_aim_solver(f)
+	s.incoming = fight.incoming() if f == player else ""
+	var took := s.start(clip, how)
+	if took <= 0.0 or not s.attacks(): return took
+	# The host owns the moment at which a blow lands: the solver holds just short of it until land().
+	s.waits = true
+	s.threat = f != player and bool(f.next_blow.get("red", false))
+	if foe != null:
+		f._spacing = s.spacing(how, foe.solver.view if foe.solver != null else null)
+		s.commit_line()
+		s.approach(foe.global_position, f._spacing)
+	return took
+
+
+# What the others may see of a fighter, once the bones of this tick are final.
+func _observe(f: Fighter) -> void:
+	var s := f.solver
+	if s == null: return
+	s.observe(not f.beaten and f.state in [Fighter.FIGHTS, Fighter.HELD])
+	if s.attacks() or f._blow == "" or now() >= f.busy_until: return
+	# A blow that is played from a clip is read like one that is worked out.
+	var hit: Dictionary = book.hits.get(f._blow, {})
+	if hit.is_empty(): return
+	var v := s.view
+	v.idle = false
+	v.attacking = true
+	v.phase = (now() - f._blow_at) / maxf(0.02, float(book.contact.get(f._blow, 0.2)))
+	v.limb = 1 if str(hit.feel[2]).begins_with("L") else 0
+	v.low = str(hit.feel[0]) == "body"
+	v.threat = bool(f.next_blow.get("red", false))
+
+
+# A blow that was taken goes through a solved body, and one that was given throws its arm back.
+func _feel_solved(blow: Dictionary, who: Fighter) -> void:
+	# A cross of the boxing book is 1. Estimated.
+	var force := clampf(float(blow.energy) / 32.0, 0.2, 2.0)
+	var way: Vector3 = blow.way
+	if who.solved and who.solver != null and who.solves > 0.0:
+		var s := who.solver
+		var high: bool = (blow.at as Vector3).y - who.global_position.y > 1.3 * s.scale
+		s.recoil(way, force, high, -signf(s.turned.x.dot(way)))
+	var by := blow.get("by") as Fighter
+	if by != null and by != who and by.solved and by.solver != null and by.solver.attacks():
+		by.solver.landed(way, force)
+
+
+## For fighting/freeflow.gd: seconds until a form lands, seconds until the next and metres apart, as this fighter's
+## solver plays it. x < 0 for a form or a fighter that is played from a clip.
+func solved_timing(who, whom, form: String) -> Vector3:
+	var f := who as Fighter
+	if f == null or not _may_solve(f): return Vector3(-1.0, 0.0, 0.0)
+	var how := book.solved(form)
+	if not how.has("lands"): return Vector3(-1.0, 0.0, 0.0)
+	var foe := whom as Fighter
+	return Vector3(how.lands, how.next, f.solver.spacing(how, foe.solver.view if foe != null and foe.solver != null else null))
+
+
+## For fighting/freeflow.gd: true when this fighter's blow is to land after both bodies were drawn.
+func defers(who, form: String) -> bool:
+	var f := who as Fighter
+	return f != null and f.solved and f.solver != null and f.solver.pending() and f.solver.action == form
+
+
+## For fighting/freeflow.gd: where the fist of a blow that landed on this tick is, or INF.
+func contact_point(who, _on, _form: String) -> Vector3:
+	var f := who as Fighter
+	if f == null or f.solver == null or f._struck_tick != _tick: return Vector3.INF
+	return f.solver.striker() if f.solver.owned else Vector3.INF
+
+
+## How the solved bodies of this fight did: blows that landed, blows whose fist was more than 3 cm from where it was
+## sent, blows sent to the body because the head was out of reach, blows that went on without the host, and shoes
+## that could not stay on their print.
+func solver_report() -> Dictionary:
+	var out := {"solved": 0, "landed": 0, "missed": 0, "downgraded": 0, "late": 0, "short": 0}
+	for f in _all_fighters():
+		if f.solver == null or not f.solved: continue
+		out.solved += 1
+		out.landed += f.solver.touched
+		out.missed += f.solver.misses
+		out.downgraded += f.solver.downgrades
+		out.late += f.solver.late
+		out.short += f.solver.reach.short
+	return out
+
+
 ## Helper for games to knock over a -Z person cleanly via reacting/body.gd.
 static func knock_over(parent: Node, figure: Node3D, at: Vector3, yaw := 0.0, push := Vector3.ZERO, clips: AnimationLibrary = null, custom_bears: Object = null) -> Dictionary:
 	var who := CharacterBody3D.new()
@@ -854,6 +1118,11 @@ func _release_fighter(f: Fighter) -> void:
 	if is_instance_valid(f.body):
 		f.body.detach()
 		f.body = null
+	if f.solver != null:
+		f.solver.other = null
+		f.solver.reader = null
+		f.solver = null
+	if _rival_due == f: _rival_due = null
 	if is_instance_valid(f.player):
 		f.player.stop()
 		if f.player.has_animation_library("fight"):
@@ -973,6 +1242,14 @@ func step(dt: float, input := {}) -> void:
 		f.tick_state(dt)
 	for f in all:
 		f.update_pose(dt, struck_by(f))
+	# One pose owner and one clock. Every base pose is there. Solved bodies are laid over them, all but those whose
+	# blow lands on this tick: they are worked out last, against the others as these are drawn, and only then does
+	# the blow do anything.
+	if _any_solved:
+		if is_instance_valid(_rival_due): _rival_due._lands = true
+		if is_instance_valid(player): player._lands = player._lands or fight.contact_waits()
+		for f in all:
+			if not f._lands: f.solve_pose(dt)
 	# Apply live two-hand contact IK for sustained grabs BEFORE wrist limits!
 	if grab.active():
 		var h_f := grab.holder as Fighter
@@ -980,7 +1257,21 @@ func step(dt: float, input := {}) -> void:
 		if is_instance_valid(h_f) and is_instance_valid(t_f) and h_f.footwork and t_f.footwork:
 			grab.apply_contacts(h_f.skeleton, h_f.footwork.wrists, t_f.skeleton, t_f.footwork.wrists)
 	for f in all:
+		if f._lands: continue
 		f.finish_pose()
+		_observe(f)
+	if _any_solved:
+		for f in all:
+			if not f._lands: continue
+			f._lands = false
+			f.solve_pose(dt, true)
+			f.finish_pose()
+			_observe(f)
+		fight.flush_contact()
+		if _rival_due != null:
+			var attacker := _rival_due
+			_rival_due = null
+			if is_instance_valid(attacker): _deliver_rival_hit(attacker, _rival_harm, _rival_red)
 	_step_trail(dt)
 
 
@@ -1120,7 +1411,7 @@ func _think(dt: float) -> void:
 			who._stall_time = 0.0
 	if turns.active == null and lead != null and player.state == Fighter.FIGHTS:
 		_start_rival_attack(crowd, centre)
-	_advance_rival_attack(crowd, centre)
+	_advance_rival_attack(crowd, centre, dt)
 
 
 func _start_rival_attack(crowd: Array, centre: Vector3) -> void:
@@ -1139,24 +1430,43 @@ func _start_rival_attack(crowd: Array, centre: Vector3) -> void:
 	fight.warn(who, clip, windup, red)
 
 
-func _advance_rival_attack(crowd: Array, centre: Vector3) -> void:
+func _advance_rival_attack(crowd: Array, centre: Vector3, dt := 0.0) -> void:
+	var before: Fighter = null
 	if turns.active != null:
 		var who: Fighter = turns.active.actor
+		before = who
 		if not who.next_blow.is_empty() and not bool(who.next_blow.played):
 			var clip := str(who.next_blow.clip)
-			if now() >= turns.due - float(book.contact.get(clip, 0.2)):
+			# One row says when it lands, for a clip and for a solved body alike.
+			if now() >= turns.due - book.timing(clip, _may_solve(who)).x:
 				who.next_blow.played = true
 				who.act(clip)
+		elif dt > 0.0 and who.solved and who.solver != null and who.solver.pending() and is_instance_valid(player):
+			# A solved blow is thrown from where its fist reaches: the attacker closes to that while it is on its way.
+			var line := (player.global_position - who.global_position) * FLAT
+			var left := maxf(turns.due - now(), dt)
+			if line.length() > 0.05:
+				walk(who, line.normalized() * clampf((line.length() - who._spacing) / left, -3.0, 6.0), dt)
 	var one = turns.advance(crowd, centre, self)
 	if turns.active == null:
 		prompt_changed.emit("clear", null)
-	if one == null: return
+	if one == null:
+		# A turn that was taken away: the blow goes on alone and meets nobody.
+		if before != null and turns.active == null and is_instance_valid(before) and before.solver != null and before.solver.pending():
+			before.solver.go_on()
+		return
 	var attacker: Fighter = one.actor
 	var rep := _repertoire_of(attacker)
 	one.reload = float(rep.get("rest", 1.45))
 	one["peel_until"] = now() + 0.85
 	var red := bool(attacker.next_blow.get("red", false))
 	var harm := float(rep.get("harm", 8.0)) * (1.5 if red else 1.0)
+	if _any_solved and attacker.solved and attacker.solver != null and attacker.solver.pending():
+		# It lands when both bodies are drawn, later on this tick.
+		_rival_due = attacker
+		_rival_harm = harm
+		_rival_red = red
+		return
 	_deliver_rival_hit(attacker, harm, red)
 
 
@@ -1176,11 +1486,18 @@ func _deliver_rival_hit(attacker: Fighter, harm: float, red: bool) -> void:
 	if blocked: tally.blocks += 1
 	player.wind = maxf(0.0, player.wind - harm * share)
 	var at := player.global_position + Vector3.UP * 1.35
+	var clip := str(attacker.next_blow.get("clip", "jab"))
+	var real := contact_point(attacker, player, clip)
+	if real.is_finite(): at = real
 	eye.jolt(0.25 if blocked else 0.85)
 	cue("guard" if blocked else "light", at)
-	var clip := str(attacker.next_blow.get("clip", "jab"))
 	if not blocked and book.hits.has(clip):
 		player.act(str(book.hits[clip].receive))
+	if _any_solved:
+		var line := (player.global_position - attacker.global_position) * FLAT
+		if blocked and player.solved and player.solver != null: player.solver.block_recoil()
+		elif line.length_squared() > 1e-6:
+			_feel_solved(Blow.of(at, line.normalized(), harm * 3.2, 14.0, "blunt", {"by": attacker, "on": player}), player)
 	if player.person:
 		player.person.mood("hurt", 0.7)
 	if player.wind > 0.0 or player.beaten: return
@@ -1607,6 +1924,7 @@ func landed(blow: Dictionary, form: String, on: Node3D) -> void:
 	tally.blows += 1
 	history.append({"form": form, "on": who, "by": blow.by, "at": now(), "kind": blow.kind, "energy": blow.energy})
 	blow_landed.emit(blow, form, who)
+	if _any_solved: _feel_solved(blow, who)
 	if who.person: who.person.mood("hurt", 0.7)
 	var hit: Dictionary = book.hits.get(form, {})
 	if turns.active != null and is_same(turns.active.actor, who) and (blow.energy >= SurrenderBears.STAGGER_J or bool(hit.get("interrupts", false))):
@@ -1763,7 +2081,13 @@ func _step_trail(dt: float) -> void:
 	if not is_instance_valid(streak) or not is_instance_valid(player) or not book.hits.has(fight.form):
 		return
 	var clip := "fight/" + fight.form
-	if is_instance_valid(player.player) and player.player.current_animation == clip and absf(player.player.current_animation_position - float(book.contact.get(fight.form, 0.0))) < 0.09:
+	var near := false
+	if player.solver != null and player.solves > 0.5 and player.solver.attacks() and player.solver.action == fight.form:
+		# The logical time of a solved blow, and not that of the clip under it.
+		near = absf(player.solver.phase() - 1.0) * player.solver.until_hit / player.solver.rate < 0.09
+	elif is_instance_valid(player.player) and player.player.current_animation == clip:
+		near = absf(player.player.current_animation_position - float(book.contact.get(fight.form, 0.0))) < 0.09
+	if near:
 		var ends := _strike_ends(player)
 		if ends.size() == 2:
 			streak.add(ends[0].lerp(ends[1], 0.6), ends[0].lerp(ends[1], 1.15))

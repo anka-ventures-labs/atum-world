@@ -346,6 +346,9 @@ func pose(flow, p, dt: float, phase_hit: float) -> void:
 		track_motion = ((world.origin - previous) * FLAT) * (.884 * (1. - p.locked))
 	if not previous.is_finite() or previous.distance_to(world.origin) > 1.2 or dt > .17:
 		forget()
+		# A body that is taken over from a clip keeps its shoes where that had them, and steps from there.
+		if flow.takes_over:
+			for i in 2: shoes[i] = flow.limb(Rig.leg(i, Rig.FOOT))
 	var armed: bool = flow.held != Haft.NONE
 	if handed != Vector3.ZERO:
 		# The guard takes what is carried from where it is seen.

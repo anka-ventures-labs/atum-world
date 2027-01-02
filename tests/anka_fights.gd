@@ -15,6 +15,8 @@ extends SceneTree
 ## Optional CLI flags after `--`:
 ##   --fault <id>   Inject a single fault to prove the test catches it (exits non-zero).
 ##   --bench        Run alternating-turn per-fighter step timing before/after.
+##   --solver       Every fighter whose skeleton can be is worked out by fighting/solver instead of played from clips
+##                  (host.settings.solver = "solved"). Without it nothing here touches the solver.
 
 const Host := preload("res://addons/anka_world/fighting/host.gd")
 const Book := preload("res://addons/anka_world/fighting/book.gd")
@@ -33,6 +35,7 @@ var failed_checks := 0
 var skipped_checks := 0
 var fault := ""
 var do_bench := false
+var solved := false
 
 
 func check(ok: bool, label: String) -> void:
@@ -49,6 +52,7 @@ func _initialize() -> void:
 	if fi >= 0 and fi + 1 < args.size():
 		fault = args[fi + 1]
 	do_bench = args.has("--bench")
+	solved = args.has("--solver")
 	run.call_deferred()
 
 
@@ -172,6 +176,7 @@ func _test_setting_alley_1v4_heights() -> void:
 	tall_ctrl.setup(tall_fig, tall_fig.player.get_animation_library(""), ground_fn)
 
 	var host := Host.new()
+	if solved: host.settings.solver = "solved"
 	host.bounds = Rect2(Vector2(-2.2, -6.8), Vector2(4.4, 13.6))
 	host.seats = [
 		Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-1.85, 0.0, -4.0)),
@@ -421,6 +426,7 @@ func _test_setting_yard_duel_props_grab_disarm() -> void:
 
 	var cast := StandIn.new({"second": {"height": 1.75, "top": "#785a3a"}})
 	var host := Host.new()
+	if solved: host.settings.solver = "solved"
 	host.ai = false
 	stage.add_child(host)
 
@@ -566,6 +572,7 @@ func _test_lesson_and_toggles_and_rates() -> void:
 	_make_box(stage, Vector3(20.0, 0.4, 20.0), Vector3(0.0, -0.2, 0.0), Host.SCENERY_LAYER)
 	var cast := StandIn.new({"a": {"height": 1.72}, "b": {"height": 1.76}})
 	var host := Host.new()
+	if solved: host.settings.solver = "solved"
 	host.use_ragdoll = false
 	stage.add_child(host)
 	var p := host.add_fighter({"id": "student", "person": cast.spawn({"like": "a"}), "side": 0, "at": Vector3(0, 0, 1.0), "yaw": 0.0})
@@ -712,6 +719,7 @@ func _benchmark() -> void:
 		_make_box(s1, Vector3(20, 0.4, 20), Vector3(0, -0.2, 0), 1)
 		var cast := StandIn.new({"a": {"height": 1.72}, "b": {"height": 1.62}})
 		var h1 := Host.new()
+		if solved: h1.settings.solver = "solved"
 		h1.use_ragdoll = false
 		s1.add_child(h1)
 		h1.add_fighter({"id": "p", "person": cast.spawn({"like": "a"}), "side": 0, "at": Vector3(0, 0, 0)})
@@ -729,6 +737,7 @@ func _benchmark() -> void:
 		root.add_child(s2)
 		_make_box(s2, Vector3(20, 0.4, 20), Vector3(0, -0.2, 0), 1)
 		var h2 := Host.new()
+		if solved: h2.settings.solver = "solved"
 		h2.use_ragdoll = false
 		h2.ai = false
 		s2.add_child(h2)

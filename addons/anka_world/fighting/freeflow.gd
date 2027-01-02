@@ -1,5 +1,14 @@
 extends RefCounted
 ## One driver per fighter. No input polling, scene ownership or global clock.
+##
+## A host whose fighters are worked out by fighting/solver may have three more methods, and then there is one clock
+## for the clip, the solved body and what a blow does:
+##   solved_timing(me, target, form) -> Vector3   seconds until it lands, seconds until the next, metres apart; x < 0
+##                                                for a form that is played from its clip
+##   defers(me, form) -> bool                     true when the blow is to land after both bodies are drawn this tick.
+##                                                The host then calls flush_contact() once they are.
+##   contact_point(me, on, form) -> Vector3       where the fist is at that moment, or INF
+## A host without them is asked nothing and gets every blow at once, as before.
 const Book := preload("book.gd")
 const Blow := preload("../blow.gd")
 const Knockback := preload("knockback.gd")
@@ -44,11 +53,15 @@ var _dash := Vector3.ZERO
 var _dodge_ready := -INF
 var _step := -INF
 var _travel := {}
+var _solves := false
+var _spacing := 1.0
+var _waits := false
 
 
 func _init(owner, forms = null):
 	host = owner
 	book = forms if forms != null else Book.new()
+	_solves = host != null and host.has_method("solved_timing") and host.has_method("defers") and host.has_method("contact_point")
 
 
 func record(who: Node3D) -> Dictionary:
@@ -86,6 +99,7 @@ func reset() -> void:
 	_dodge_ready = -INF
 	_step = -INF
 	_travel.clear()
+	_waits = false
 
 
 func cancel_threat() -> void:
@@ -114,6 +128,11 @@ func threat_active() -> bool:
 
 func aim_dir() -> Vector3:
 	return _aim
+
+
+## The blow that is on its way to the one played, or "" when there is none.
+func incoming() -> String:
+	return _incoming if threat_active() else ""
 
 
 ## Launches an arbitrary fighter along a Knockback lane (used by throws and shoves).
@@ -192,6 +211,7 @@ func _dodge(now: float, aim: Vector3) -> void:
 	_chain.clear()
 	_queued.clear()
 	_contact = INF
+	_waits = false
 	form = "dodge"
 	if timed:
 		var left: Vector3 = Vector3.UP.cross(host.facing(me))
@@ -253,11 +273,18 @@ func _begin(now: float) -> void:
 	form = _chain.pop_front()
 	var me: Node3D = host.me()
 	var distance := ((target.global_position - me.global_position) * FLAT).length()
-	var travel: float = (distance - book.hits[form].spacing) / (16.0 if flow >= 3 else 11.0)
+	# One row for the approach, the moment it lands and the moment the next may begin: the clip's or the solver's.
+	var row := Vector3(book.contact[form], book.hits[form].next, book.hits[form].spacing)
+	if _solves:
+		var solved: Vector3 = host.solved_timing(me, target, form)
+		if solved.x > 0.0: row = solved
+	_spacing = row.z
+	_waits = false
+	var travel: float = (distance - _spacing) / (16.0 if flow >= 3 else 11.0)
 	# Cross first on a long switch so the clip still reaches extension at contact.
-	_play_at = now + maxf(0.0, travel - book.contact[form])
-	_contact = _play_at + book.contact[form]
-	_ready = _play_at + book.hits[form].next
+	_play_at = now + maxf(0.0, travel - row.x)
+	_contact = _play_at + row.x
+	_ready = _play_at + row.y
 	if now >= _play_at: _play()
 
 
@@ -279,7 +306,7 @@ func _approach(dt: float, now: float) -> void:
 	var me: Node3D = host.me()
 	var delta := (target.global_position - me.global_position) * FLAT
 	var hit: Dictionary = book.hits[form]
-	var gap: float = delta.length() - float(hit.spacing)
+	var gap: float = delta.length() - _spacing
 	var span := dt if hit.get("settle", false) else maxf(dt, _contact - now + dt)
 	var speed := clampf(gap / span, -3.0, 16.0 if flow >= 3 else 11.0)
 	host.figure(me).look_at_point(target.global_position)
@@ -294,6 +321,10 @@ func _impact(who: Node3D, hit: Dictionary, main: bool) -> void:
 	var feel: Array = hit.feel
 	var weight: float = feel[1]
 	var at: Vector3 = who.global_position + Vector3.UP * float({"head": 1.58, "side": 1.50, "body": 1.12}[feel[0]]) - way * 0.16
+	if main and _solves:
+		# Where the fist is, on a body that was worked out.
+		var real: Vector3 = host.contact_point(me, who, form)
+		if real.is_finite(): at = real
 	var rise := 0.24
 	if form in ["rising", "wrist_palm", "knee", "catch_knee"]: rise = 1.1
 	if form in ["smash", "sweep_low"]: rise = -0.94
@@ -329,7 +360,7 @@ func _land(now: float) -> void:
 	_play_at = INF
 	var hit: Dictionary = book.hits[form]
 	var from: Vector3 = host.me().global_position
-	if not _live(target) or not _clear(target) or ((target.global_position - from) * FLAT).length() > hit.spacing + 0.19:
+	if not _live(target) or not _clear(target) or ((target.global_position - from) * FLAT).length() > _spacing + 0.19:
 		_chain.clear()
 		_keys = ""
 		_history.clear()
@@ -346,6 +377,18 @@ func _land(now: float) -> void:
 		for other: Node3D in host.around(from, hit.round):
 			if other != target and _live(other) and not _travel.has(other) and _clear(other):
 				_impact(other, hit, false)
+
+
+## True while a blow is due and waits for the host to have drawn both bodies.
+func contact_waits() -> bool:
+	return _waits and _contact < INF
+
+
+## The host has drawn both bodies of this tick: the blow that waited for that lands now.
+func flush_contact() -> void:
+	if not _waits: return
+	_waits = false
+	if _contact < INF: _land(host.now())
 
 
 func _advance_travel(dt: float) -> void:
@@ -390,7 +433,9 @@ func tick(dt: float, pressed := {}, held := {}) -> void:
 		return
 	if _contact < INF:
 		_approach(dt, now)
-		if now >= _contact: _land(now)
+		if now >= _contact:
+			if _solves and host.defers(host.me(), form): _waits = true
+			else: _land(now)
 	if now >= _ready and not _chain.is_empty():
 		if _live(target) and _clear(target) and aim.is_zero_approx(): _begin(now)
 		else: _chain.clear()
