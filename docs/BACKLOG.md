@@ -86,7 +86,7 @@ State: `open`, `building`, `here` (in `main`, no game switched yet), `done`.
 
 | # | What | State |
 | --- | --- | --- |
-| 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open. Nothing in the engine holds it up, `main` at 5766681f is the one to take. Veil finishes its films first |
+| 31 | Veil, 798 commits behind. Uses 9 modules. First an export list of what it uses, or the browser game swells from 185 engine files to 614. Then the engine in one step, with pictures before and after. Then its own copies go | open. Nothing in the engine holds it up, `main` at 0191d3ab is the one to take. Veil finishes its films first |
 | 32 | Mirasa | moved on a branch, 2 January 2027: on `main` at 5766681f, reviewed there, 72 pairs of pictures alike, memory and speed alike, 58 KB less for a first visit. Not published, what is live is untouched. It deleted 14 copies of its own |
 | 33 | Wanderlust's older `godot/malibu`, 342 behind. `places/bixby` is current | open |
 | 34 | Quality that follows the device is `display/ladder.gd`, off until a game asks, taken from Veil's `game/pace.gd`. Touch controls are `interface/touch.gd`, from Veil's `ui/touch.gd`, without its reading of Veil's game. Building: buttons that a player moves. Left: a hand on a real phone | here. Veil switches |
