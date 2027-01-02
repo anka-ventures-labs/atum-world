@@ -402,6 +402,11 @@ func _check_place(place_dir: String, label: String) -> void:
 	var loaded_heads: PackedVector3Array = fronts._solid.get_shader_parameter("anka_front_guest_heads")
 	check(loaded_heads.size() == 64 and is_equal_approx(loaded_heads[0].x, 0.2) and loaded_heads[1].z < 0.0, "%s: guest_heads table values mismatch" % label)
 	check(is_equal_approx(Vector3(fronts._solid.get_shader_parameter("anka_front_counter_head")).x, 0.51), "%s: counter_head mismatch" % label)
+	# Flat array format & {rows, counter} dictionary format
+	fronts._load_guest_heads([[[0.15, 0.42, 0.0], [0.65, 0.47, 1.0]]], 1)
+	check(int(fronts._solid.get_shader_parameter("anka_front_guest_head_rows")) == 1, "%s: flat array heads row count mismatch" % label)
+	fronts._load_guest_heads({"rows": [[[0.33, 0.46, 1.0]], [[0.72, 0.39, 0.0]]], "counter": [0.0, 0.0, -1.0]}, 1)
+	check(int(fronts._solid.get_shader_parameter("anka_front_guest_head_rows")) == 2 and Vector3(fronts._solid.get_shader_parameter("anka_front_counter_head")).z < 0.0, "%s: {rows, counter} format mismatch" % label)
 	# Standalone exterior light_strip.gdshader
 	var strip_shader: Shader = load("res://addons/anka_world/fronts/light_strip.gdshader")
 	check(strip_shader != null and _has_uniform(strip_shader, "near_cap") and _has_uniform(strip_shader, "segment_length") and _has_uniform(strip_shader, "strength_span"), "%s: light_strip.gdshader uniforms missing" % label)

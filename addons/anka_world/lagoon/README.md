@@ -30,6 +30,7 @@ lakes.light(rig, town_tone, window_glow, evening_wind, balance, city, city_way, 
 ```
 
 - `lakes.water_places()` extracts `[{"faces", "level", "look"}, ...]` for `environment/mirror.gd` `setup()`.
+- `lakes.light(rig, town_tone, window_glow, ...)` automatically reads `rig.balance`, `rig.city_glow`, `rig.city_way` and `rig.dusk_glow` when omitted, so places using `LightRig` grading do not need to pass them manually.
 - When `anka_mirror_on > 0.5`, water reflects the live planar mirror (`environment/mirror.gdshaderinc`). When the mirror is off or another surface holds it, water reflects 5 sky/cloud rays blended with the building horizon ring (`skyline.picture`) and draws directional lamp streaks (`skyline.lamps`) at night.
 - **Cost & limits.** With `reflections = true`, `still.gdshader` uses 8 samplers (bed, mirror, skyline, lamps, sky LUT, 3 cloud/overcast maps); with `detailed_shore = true`, `strand.gdshader` uses 3 samplers (scan + 2 sand relief maps). Both stay within Compatibility's 11-sampler limit and run in Forward+ and `gl_compatibility` (where the mirror SubViewport is LDR). When off, neither `#define` (`ANKA_LAGOON_REFLECT`, `ANKA_SHORE_BEACH`) is emitted.
 

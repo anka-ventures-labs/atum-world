@@ -187,15 +187,15 @@ def write_maps(
     lawns_rgba[:, :, 0] = lawns_r
     lawns_rgba[:, :, 3] = lawns_a
 
-    # lawn_blades.bin: R = metres inside lawn / 2.55, G = raised kerb flag (255), B = weeds (0)
+    # lawn_blades.bin: R = metres inside lawn / 2.55, G = raised kerb flag (0 = flush with flat test mesh), B = weeds (0)
     blades = np.zeros((H, W, 3), dtype=np.uint8)
     blades[:, :, 0] = np.clip(np.maximum(signed_lawn, 0.0) / 2.55 * 255.0, 0, 255).astype(np.uint8)
-    blades[:, :, 1] = np.where(signed_lawn > 0.0, 255, 0).astype(np.uint8)
+    blades[:, :, 1] = 0
 
     Image.fromarray(land, "RGB").save(folder / "land.bin", format="WEBP", lossless=True)
     Image.fromarray(near, "RGB").save(folder / "near.bin", format="WEBP", lossless=True)
     Image.fromarray(lies, "L").save(folder / "lies.bin", format="WEBP", lossless=True)
-    Image.fromarray(lawns_rgba, "RGBA").save(folder / "lawns.bin", format="WEBP", lossless=True)
+    Image.fromarray(lawns_rgba, "RGBA").save(folder / "lawns.bin", format="WEBP", lossless=True, exact=True)
     Image.fromarray(blades, "RGB").save(folder / "lawn_blades.bin", format="WEBP", lossless=True)
 
 
