@@ -228,6 +228,12 @@ func check(folder: String, remote: bool) -> void:
 	expect(await wait_for("a", road, queue, folder), "failed to start")
 	if failed: return
 	expect(road.start("a", Vector3.ZERO, 30.0), "first section")
+	var further := road.files_ahead("a", 1, 3)
+	var inside: String = road.folder
+	expect(further.slice(0, 2) == PackedStringArray([inside.path_join(road.row("b").file), inside.path_join(road.row("b").land)]), "not the next section's files first: %s" % [further])
+	expect(further.has(inside.path_join(road.row("c").land)) and not further.has(inside.path_join(road.row("a").file)) and not further.has(inside.path_join(road.row("d").file)), "other files than those of b and c")
+	expect(road.files_ahead("d", 1, 5) == road.files_ahead("d", 1, 1) and road.files_ahead("none").is_empty(), "files beyond the end")
+	expect(road.files_ahead("d", -1, 2)[-1].get_file() in [road.row("c").land, road.row("c").get("photo", "")], "the way back")
 	surf(road, remote)
 	var shifts := []
 	road.moved.connect(func(by: Vector3): shifts.append(by))

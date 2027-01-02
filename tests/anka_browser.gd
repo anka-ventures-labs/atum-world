@@ -36,6 +36,7 @@ func _init() -> void:
 	streamed_growth()
 	staged_floor_and_network()
 	courier_pack_chunks()
+	await kept_ahead()
 	await coming()
 	if failed == 0: print("ANKA BROWSER OK")
 	quit(1 if failed else 0)
@@ -457,6 +458,7 @@ func later_clear() -> void:
 	var road := Road.new()
 	road.incremental = true
 	expect(road.open(mroot.path_join("road.json"), mroot.path_join("stretches")), "Road.open failed with manifest.json")
+	expect(road.files_ahead("alpha", 1, 4).size() == road._files("alpha").size() + road._files("beta").size() and road.files_ahead("alpha")[0].begins_with(mroot.path_join("stretches/alpha")), "What lies ahead: %s" % [road.files_ahead("alpha")])
 	expect(road.list.size() == 2 and road.list[0].id == "alpha" and road.list[1].id == "beta", "Road.open did not filter manifest stretches: %s" % [road.list])
 	expect(not road.ready_stretch("alpha"), "Remote stretch reported ready before staging")
 	# A jump interrupts a download. Returning must get a new callback, even if the first request never replied.
@@ -991,6 +993,66 @@ func courier_pack_chunks() -> void:
 		expect(not FileAccess.file_exists(half_dst), "P3 h: half-written temp file stayed on disk after failure")
 	helper.free()
 	Later.clear_dir(tmp_dir)
+
+
+class AheadCourier extends RefCounted:
+	var asked := []
+	var codes := {}
+	var dropped := []
+	func ask(id: int, url: String, mode: String) -> void: asked.append([id, url, mode])
+	func code(id: int) -> int: return codes.get(id, -1)
+	func come(_id: int) -> int: return 0
+	func peek(_id: int) -> Variant: return null
+	func inflated(_id: int) -> bool: return false
+	func drop(id: int) -> void: dropped.append(id)
+
+
+## What lies further on travels into the browser's store: one at a time, after everything that somebody waits for, and again after the line was gone.
+func kept_ahead() -> void:
+	var later := Later.new()
+	var line := AheadCourier.new()
+	later._courier = line
+	later.from = "parts/"
+	root.add_child(later)
+	var here := "res://addons/anka_world/onward/later.gd"
+	var paths := PackedStringArray([here, "res://far/a.bin", "res://far/b.bin", "res://far/c.bin"])
+	later.keep_ahead(paths)
+	later.ask("res://near.bin", func(_bytes): return true)
+	later._process(0.0)
+	later._process(0.0)
+	expect(line.asked.size() == 1 and line.asked[0][1].ends_with("near.bin") and line.asked[0][2] == "", "What is wanted now does not go first: %s" % [line.asked])
+	later.cancel("res://near.bin")
+	later._process(0.0)
+	later._process(0.0)
+	expect(line.asked.size() == 2 and line.asked[1][1].ends_with("far/a.bin") and line.asked[1][2] == "keep", "Not one at a time, the nearest first: %s" % [line.asked])
+	expect(later.waiting() == 0, "Somebody would wait behind a curtain for what is only kept")
+	line.codes[line.asked[1][0]] = 200
+	later._process(0.0)
+	expect(later.kept(paths) == 1 and line.dropped.has(line.asked[1][0]) and line.asked.size() == 3, "The next does not follow")
+	# The line goes. Nothing is asked for at once, and then the same again.
+	line.codes[line.asked[2][0]] = 0
+	later._process(0.0)
+	expect(line.asked.size() == 3 and later.kept(paths) == 1 and later.silent() == 0.0, "It asks without a rest, or says that somebody waits")
+	later._keep_after = 0
+	later._process(0.0)
+	expect(line.asked.size() == 4 and line.asked[3][1].ends_with("far/b.bin"), "It is not asked for again")
+	# One that the server does not have holds nobody up.
+	line.codes[line.asked[3][0]] = 404
+	later._process(0.0)
+	expect(line.asked.size() == 5 and line.asked[4][1].ends_with("far/c.bin") and later.kept(paths) == 1, "A missing one holds up the rest")
+	line.codes[line.asked[4][0]] = 200
+	later._process(0.0)
+	later.keep_ahead(paths)
+	later._process(0.0)
+	expect(line.asked.size() == 5 and later.kept(paths) == 2, "What is there is fetched again")
+	# One that says nothing is given up.
+	later.patience = 0.0
+	later.keep_ahead(PackedStringArray(["res://far/d.bin"]))
+	later._process(0.0)
+	await create_timer(0.01).timeout
+	later._process(0.0)
+	expect(line.dropped.has(line.asked[-1][0]) and later._keeping.is_empty(), "A silent one is waited for without end")
+	later.free()
 
 
 func coming() -> void:
