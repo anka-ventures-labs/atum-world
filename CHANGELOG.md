@@ -10,7 +10,7 @@
 - `Screen.fit_points(window)` and `Screen.unfit(window)` for games that are drawn for one size and stretched.
 - On a small crowded screen the large button stays under the thumb, whatever the order of the table.
 
-All tested in `tests/anka_touch.gd` and `tests/anka_screens.gd`, each seen failing without its change. Only the lawn and the list were seen in a real browser, by *Novino*; nobody has tried the rest on a phone yet. Everything went into Atum World.
+All tested in `tests/anka_touch.gd` and `tests/anka_screens.gd`, each seen failing without its change. The lawn's fault was seen in Chrome by *Novino*. Nobody has tried any of it on a real phone yet. Everything went into Atum World.
 
 ## Far vehicles behind the eye are left out · 2 January 2027
 
