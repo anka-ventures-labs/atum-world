@@ -41,6 +41,8 @@ func _initialize() -> void:
 	check(plan_super.scale > 1.5 and plan_super.mode == Viewport.SCALING_3D_MODE_BILINEAR, "Supersampling uses bilinear, not spatial upscaler")
 	var plan_ret := Panel_.plan_budget(Vector2i(2560, 1600), 2.0, 1.6e6, true, true, 1.0)
 	check(plan_ret.scale > 0.6 and plan_ret.scale < 0.65 and plan_ret.mode == Viewport.SCALING_3D_MODE_METALFX_SPATIAL, "Retina sub-native budget picks MetalFX Spatial")
+	var plan_floor_off := Panel_.plan_budget(Vector2i(2560, 1600), 2.0, 1.0e6 * 0.65 * 0.65, true, true, 1.0, 0.25)
+	check(absf(plan_floor_off.scale - sqrt(1.0e6 * 0.65 * 0.65 / (2560.0 * 1600.0))) < 1e-4 and plan_floor_off.mode == Viewport.SCALING_3D_MODE_BILINEAR, "Explicit min_scale disables 1/density floor and falls back to bilinear below 0.5")
 	# A 13 inch MacBook Air, an ordinary monitor to its left, a small laptop.
 	var air := Rect2i(0, 74, 2560, 1500)
 	check(Panel_.frame(Vector2i(1280, 720), 2.0, air) == Rect2i(0, 104, 2560, 1440), "Window on a Retina panel")

@@ -249,6 +249,10 @@ func _viewport_size(vp: Viewport) -> Vector2i:
 	return Vector2i.ZERO
 
 
+func _floor_scale() -> float:
+	return -1.0 if density_floor else least_scale
+
+
 ## The actual 3D scale for the viewport, combining pixel budget, display density, `finest`, and rung `share`.
 func effective_viewport_scale(size := Vector2i.ZERO, density := -1.0) -> float:
 	if pixel_budget <= 0.0:
@@ -256,10 +260,7 @@ func effective_viewport_scale(size := Vector2i.ZERO, density := -1.0) -> float:
 	var sz := size if (size.x > 0 and size.y > 0) else _viewport_size(viewport)
 	var d := density if density > 0.0 else _viewport_density(viewport)
 	var limit := pixel_budget * _applied_share * _applied_share
-	var s := Panel_.share(float(sz.x) * float(sz.y), d, limit, finest)
-	if not density_floor:
-		s = maxf(s, least_scale)
-	return s
+	return Panel_.share(float(sz.x) * float(sz.y), d, limit, finest, _floor_scale())
 
 
 ## Applies the current scale and upscaler mode to the bound viewport (if any).
@@ -274,7 +275,7 @@ func apply_viewport() -> void:
 		var limit := pixel_budget * _applied_share * _applied_share if pixel_budget > 0.0 else 0.0
 		var mode := Viewport.SCALING_3D_MODE_BILINEAR
 		if pixel_budget > 0.0:
-			var how := Panel_.plan_budget(sz, d, limit, forward_plus, metal_fx, finest)
+			var how := Panel_.plan_budget(sz, d, limit, forward_plus, metal_fx, finest, _floor_scale())
 			eff = float(how.scale)
 			mode = int(how.mode)
 		elif eff < 0.999 and eff >= 0.5:

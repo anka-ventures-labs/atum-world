@@ -1,5 +1,15 @@
 # Change log
 
+## Turning off the display density floor on every path · 2 January 2027
+
+`addons/anka_world/display/ladder.gd` kept `1 / density` active even with `density_floor = false`, because `Panel.share()` and `Panel.plan_budget()` always clamped to `1 / density` and `effective_viewport_scale()` only post-clamped upward with `maxf(s, least_scale)`.
+
+- Added optional `min_scale := -1.0` to `Panel.share()` and `Panel.plan_budget()` in `addons/anka_world/display/panel.gd` (defaults to `1 / density` when negative, keeping existing callers unchanged).
+- Routed `ladder.gd` through `_floor_scale()` (`least_scale` when `density_floor` is false) in both `effective_viewport_scale()` and `apply_viewport()`, so `bind_viewport()`, `apply()`, `refine()`, deferred `_process()`, `current_state()` and `status_text()` all drop below `1 / density` (switching to bilinear below `0.5`).
+- New regression checks in `tests/anka_phone_display.gd` (10 assertions failed on the old code) and `tests/anka_display.gd` pass (`59` and `22` checks).
+
+Everything went into Atum World.
+
 ## Faster live reins and camera culling · 2 January 2027
 
 `addons/anka_world/horses/reins.gd` and `horse.gd` rebuilt the posed dorsal spine profile through per-step dictionary allocations, queried shared skeleton bones repeatedly, and re-emitted an `ImmediateMesh` point by point every step even when the rig was behind the camera or far away.
@@ -9,6 +19,9 @@
 - Added camera culling (`cull_distance = 50.0`, `cull_offscreen = true`, `far_distance = 22.0` half-rate throttle) and a regression check (`test_reins_camera_culling`) in `tests/anka_horses.gd`.
 - Cost on a shared Linux host (Godot 4.7.2, 4 alternating turns × 800 steps): riding reins `118.5–273.6` -> `35.4–43.0 µs/step` (`4.7×`, `21.2%`); pony cart `348.9–420.9` -> `149.7–175.0 µs/step` (`2.4×`, `42.0%`); ox carriage `259.8–293.0` -> `119.7–133.5 µs/step` (`2.2×`, `46.3%`); pair team `771.1–864.2` -> `295.6–308.3 µs/step` (`2.7×`, `37.5%`); pair behind camera `951.9` -> `10.4 µs/step` (`91×`) and beyond `50 m` `1006.4` -> `13.4 µs/step` (`75×`). Driving reins did not reach the `1/3` target without sacrificing exactness on hull-clamping transitions, so the simpler exact solver was kept.
 - Greatest Hausdorff strap distance against the previous rebuild over whole gaits of all five stock animals (1,070 frames, turns, low hands, high board): `4.01 mm` riding (`2.44–4.01 mm`) and `0.02–1.54 mm` driving. Six side-by-side OLD/NEW JPGs (`212.7 KiB`, horse/cart/pair from side and seat, mean abs pixel diff `0.09–0.46 / 255`) are on orphan branch `pictures/small-leftovers`. Checked with `tests/anka_horses.gd` (4,833 checks, 0 failures, 0 skips).
+
+Everything went into Atum World.
+
 ## Six faults that Mirasa found · 2 January 2027
 
 *Mirasa* moved to the fourth round and looked at it in Chrome and on a Mac. It brought a repair for each fault, and a test that fails without it.
