@@ -229,6 +229,10 @@ if part things; then
 cat "$log"
 grep -q "^ANKA FIGHTING OK" "$log"
 if grep -q "ERROR:" "$log"; then exit 1; fi
+"${GODOT:-godot}" --headless --fixed-fps 60 --path . --quit-after 3000 --script res://tests/anka_fights.gd >"$log" 2>&1 || { cat "$log"; exit 1; }
+cat "$log"
+grep -q "^ANKA FIGHTS OK" "$log"
+if grep -Ei 'ERROR:|leaked|RID.*in use' "$log"; then exit 1; fi
 if command -v node >/dev/null; then
   node tests/stream.mjs
   node tests/page.mjs

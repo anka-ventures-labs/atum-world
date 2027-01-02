@@ -421,6 +421,8 @@ func settle_puppet(dt: float) -> void:
 ## restoring `who`'s collision layer and metadata so a borrowed person can leave a fight.
 func detach() -> void:
 	if ragdoll:
+		if is_instance_valid(skeleton) and skeleton.skeleton_updated.is_connected(ragdoll._on_skeleton_updated):
+			skeleton.skeleton_updated.disconnect(ragdoll._on_skeleton_updated)
 		ragdoll.stop()
 	_stop_rising()
 	if is_instance_valid(flinch):

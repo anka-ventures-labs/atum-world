@@ -320,6 +320,10 @@ class Fighter extends CharacterBody3D:
 		guard = str(how.get("guard", STYLE_GUARDS.get(host.style_of(self), "fists")))
 		shell = str(how.get("block", "block"))
 		pose("fists")
+		if what and is_instance_valid(skeleton) and is_instance_valid(player):
+			var clip := String(player.current_animation).trim_prefix("fight/")
+			var hand_side := "Left" if host.book.mirrored else "Right"
+			_aim = Props.carry(what, skeleton, figure, clip, player.current_animation_position, host.book, footwork.leaned if footwork else 0.0, _aim, hand_side)
 
 	func _stand_clip() -> void:
 		if _pace < 0.25:
@@ -839,30 +843,26 @@ func _release_fighter(f: Fighter) -> void:
 	var rec := f._restore
 	if rec.get("kind") == "person" and is_instance_valid(rec.node):
 		var ctrl := rec.node as Controller
-		if ctrl.get_parent() == f: f.remove_child(ctrl)
 		if is_instance_valid(rec.parent):
+			if ctrl.get_parent() == f: f.remove_child(ctrl)
 			rec.parent.add_child(ctrl)
 			ctrl.global_transform = final_xform
-		else:
-			ctrl.transform = final_xform
-		if is_instance_valid(ctrl.figure):
-			ctrl.figure.rotation.y = PI
-			ctrl.figure.set_process(bool(rec.was_fig_proc))
-			var rigs := ctrl.figure.find_children("*", "Skeleton3D", true, false)
-			if not rigs.is_empty():
-				var c_mod := (rigs[0] as Skeleton3D).get_node_or_null("Contacts")
-				if c_mod != null and "active" in c_mod:
-					c_mod.active = bool(rec.was_contacts)
-		if bool(rec.had_setup):
-			ctrl.reset()
+			if is_instance_valid(ctrl.figure):
+				ctrl.figure.rotation.y = PI
+				ctrl.figure.set_process(bool(rec.was_fig_proc))
+				var rigs := ctrl.figure.find_children("*", "Skeleton3D", true, false)
+				if not rigs.is_empty():
+					var c_mod := (rigs[0] as Skeleton3D).get_node_or_null("Contacts")
+					if c_mod != null and "active" in c_mod:
+						c_mod.active = bool(rec.was_contacts)
+			if bool(rec.had_setup):
+				ctrl.reset()
 	elif rec.get("kind") == "figure" and is_instance_valid(rec.node):
 		var fig := rec.node as Node3D
-		if fig.get_parent() == f: f.remove_child(fig)
 		if is_instance_valid(rec.parent):
+			if fig.get_parent() == f: f.remove_child(fig)
 			rec.parent.add_child(fig)
 			fig.global_transform = final_xform * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
-		else:
-			fig.rotation = rec.rot
 	f.queue_free()
 
 
