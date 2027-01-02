@@ -1,0 +1,47 @@
+{
+  "about": "Stand-in cast definitions. Set library to a People library path such as res://people once real rigged characters are ready.",
+  "library": "",
+  "player": {
+    "id": "player",
+    "name": "cast.player",
+    "height": 1.72,
+    "eye": 1.62,
+    "body": "#d9b190",
+    "hair": "#2b231e",
+    "top": "#3d5a73",
+    "legs": "#272e38",
+    "shoes": "#1e1c1a"
+  },
+  "cast": {
+    "linh": {
+      "name": "cast.linh",
+      "note": "cast.linh.note",
+      "knows": [
+        "cast.linh.knows.post",
+        {"text": "cast.linh.knows.lanterns", "when": ["fact chose.lanterns"]},
+        {"text": "cast.linh.knows.mooring", "when": ["fact chose.mooring"]}
+      ],
+      "height": 1.66,
+      "eye": 1.56,
+      "body": "#dcb494",
+      "hair": "#231c18",
+      "top": "#b97732",
+      "legs": "#2d3b4d",
+      "shoes": "#261f1b"
+    },
+    "tuan": {
+      "name": "cast.tuan",
+      "note": "cast.tuan.note",
+      "knows": [
+        "cast.tuan.knows.bell"
+      ],
+      "height": 1.78,
+      "eye": 1.68,
+      "body": "#cfa280",
+      "hair": "#2e2a27",
+      "top": "#3c6652",
+      "legs": "#343638",
+      "shoes": "#211e1c"
+    }
+  }
+}

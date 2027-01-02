@@ -53,6 +53,16 @@ func test_queue_boundaries() -> void:
 	check(line.finish("scene:welcome") and line.has_fact("briefed"), "Opening results survive immediate progression")
 	line.tick(0.1)
 	check(line.is_stop_done("next"), "The ready step completes after the opening")
+	line.restore({"facts": {"earlier": true}})
+	check(not line.is_stop_done("first") and line.current_step_key() == "first/leave",
+		"An older slot without progress tables does not inherit completed stops or steps")
+	line.restore({"pending": [{"token": ""}, {"token": "scene:welcome"}]})
+	check(not line.has_fact("earlier"), "A partial save starts with clean facts")
+	check(line.finish("scene:welcome") and not line.blocked(), "Skip an unfinishable empty token")
+	line.restore({"later": [{"at": null, "then": ["fact lost"]}, {"at": 3, "then": ["fact due"]}],
+		"queue_seq": [], "pending": [{"token": "scene:next"}]})
+	check(line.pending_later().size() == 1 and line.finish("scene:next"),
+		"Bad saved times and counters cannot discard later actions or the waiting scene")
 
 	for token in ["", "wages"]:
 		var opts := {"once": false, "then": ["pay"], "token": token}
@@ -92,10 +102,34 @@ func test_removed_targets() -> void:
 	host.dispose()
 
 
+func test_kind_handlers() -> void:
+	var line := Line.new({"stops": [{
+		"id": "rounds",
+		"steps": [
+			{"id": "first", "kind": "use", "done": ["fact one"]},
+			{"id": "second", "kind": "use", "when": ["step rounds/first"], "done": ["fact two"]},
+		],
+	}]})
+	var seen := []
+	var host := StepHost.new(line)
+	host.register("kind:use", func(_run: int) -> void:
+		seen.append("kind:" + str(host.current_step().id)))
+	host.register("rounds/second", func(_run: int) -> void:
+		seen.append("exact:second"))
+	host.tick(0.1)
+	check(seen == ["kind:first"], "StepHost falls back to kind:<kind> when no exact handler is registered")
+	line.set_fact("one")
+	line.tick(0.1)
+	host.tick(0.1)
+	check(seen == ["kind:first", "exact:second"], "Explicit stop/step handler overrides kind:<kind>")
+	host.dispose()
+
+
 func _initialize() -> void:
 	await process_frame
 	test_removed_targets()
 	test_queue_boundaries()
+	test_kind_handlers()
 	test_night_watchman()
 	test_baker_week()
 	test_step_host_cancellation()

@@ -299,7 +299,7 @@ def cast_wheel(put, part, centre, poly, rise, flange, well, half):
     side_ = [(flange - .001, half + .0005), (flange - .0015, half + .0030), (flange - .0045, half + .0034), (flange - .0070, half + .0008), (flange - .0120, half - .0012), (flange - .0135, half - .0045), (well + .0040, half - .0065), (well, half - .0130)]
     inner = [(well + .0040, half - .0130), (flange - .0060, half - .0060)]
     prof = side_ + [(r_, -x_) for r_, x_ in side_[::-1]] + [(r_, -x_) for r_, x_ in inner] + inner[::-1]
-    m = turned(prof, 104)
+    m = turned(prof, 72)
     put(part, "rim", (m[0] + centre, m[1], m[2]))
 
 

@@ -1,12 +1,19 @@
-"""Start a new place on Atum World.
+"""Start a new place or story game on Atum World.
 
     git -C ENGINE fetch origin
     python3 ENGINE/starter/new.py "Name of the place" FOLDER [--finish PACK] [--branch BRANCH]
+    python3 ENGINE/starter/new.py FOLDER --story [--branch BRANCH]
+    python3 ENGINE/starter/new.py "Name of the game" FOLDER --story [--branch BRANCH]
 
-Writes a small game that already runs, walks, can be photographed and tested, and pins the
-engine's newest commit on main in it. FOLDER must be new or empty. --branch pins an open branch.
-PACK is how the streets look until you have measured them: tropical_city, dry_coast or temperate_brick. Without
-it all three come along and the latitude of the town chooses.
+Without --story, writes a small place that already runs, walks, drives when given a map, can be
+photographed and tested, and pins the engine's newest commit on main in it. PACK is how the streets
+look until you have measured them: tropical_city, dry_coast or temperate_brick. Without it all three
+come along and the latitude of the town chooses.
+
+With --story, writes a small, complete, playable story game (title menu, walking, talk, choice,
+marked spots, readable paper, mission cards, opening hours, pause, settings with changing keys,
+saves that load, English and Vietnamese) driven by JSON files under game/data/ and one short glue
+script. FOLDER must be new or empty. --branch pins an open branch.
 """
 import argparse
 import json
@@ -22,20 +29,28 @@ HERE = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name")
-    parser.add_argument("folder", type=Path)
+    parser.add_argument("folder", type=Path, nargs="?")
     parser.add_argument("--branch", default="main")
     parser.add_argument("--finish")
+    parser.add_argument("--story", action="store_true", help="Create a complete data-driven story game starter")
     args = parser.parse_args()
-    folder = args.folder.resolve()
+    if args.folder is None:
+        if not args.story: parser.error("the following arguments are required: folder")
+        folder = Path(args.name).resolve()
+        display_name = folder.name
+    else:
+        folder = args.folder.resolve()
+        display_name = args.name
+    if args.story and args.finish: parser.error("--finish applies to the place starter, not --story")
     if folder.exists() and any(folder.iterdir()): parser.error(f"{folder} is not empty")
-    if '"' in args.name or "\\" in args.name: parser.error("Leave quotes and backslashes out of the name")
-    plain = unicodedata.normalize("NFKD", args.name.replace("đ", "d").replace("Đ", "D")).encode("ascii", "ignore").decode()
+    if '"' in display_name or "\\" in display_name: parser.error("Leave quotes and backslashes out of the name")
+    plain = unicodedata.normalize("NFKD", display_name.replace("đ", "d").replace("Đ", "D")).encode("ascii", "ignore").decode()
     slug = re.sub("[^a-z0-9]+", "-", plain.lower()).strip("-")
     if not slug: parser.error("The name needs a Latin letter or a digit")
     def git(*words): return subprocess.run(["git", "-C", str(HERE.parent), *words], check=True, capture_output=True).stdout
     head = git("rev-parse", "refs/remotes/origin/" + args.branch).decode().strip()
     # Everything from the commit that is pinned. The clone may stand at another one.
-    top = "starter/place/"
+    top = "starter/story/" if args.story else "starter/place/"
     names = [n for n in git("ls-tree", "-rz", "--name-only", head, "--", top).decode().split("\0") if n]
     if not names: parser.error(f"{args.branch} has no starter")
     for name, to in [(n, n[len(top):]) for n in names] + [("tools/play/engine.py", "engine.py")]:
@@ -44,8 +59,11 @@ def main():
         to.write_bytes(git("cat-file", "blob", f"{head}:{name}"))
     for path in folder.rglob("*"):
         if path.is_file():
-            path.write_text(path.read_text().replace("__NAME__", args.name).replace("__SLUG__", slug))
+            path.write_text(path.read_text().replace("__NAME__", display_name).replace("__SLUG__", slug))
     subprocess.run([sys.executable, str(folder / "engine.py"), "candidate", str(HERE.parent), head, args.branch], check=True)
+    if args.story:
+        print(f"{folder}\nNext: read README.md there, run atum/tools/story/check.py game/data/manifest.json, then replace game/data/ with your own story.")
+        return
     # What a town is dressed in: scans, plants and cloud.
     packs = sorted({n.split("/")[2] for n in git("ls-tree", "-r", "--name-only", head, "--", "assets/finish/").decode().split()} - {"common"})
     if args.finish and args.finish not in packs: parser.error(f"No finish called {args.finish}. There are: {', '.join(packs)}")

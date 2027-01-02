@@ -73,6 +73,7 @@ with tempfile.TemporaryDirectory() as work:
     assert "world.atum.doi-gio-2" in (place / "game/export_presets.cfg").read_text()
     left = [p for p in place.rglob("*") if p.is_file() and "atum" not in p.parts and b"__NAME__" in p.read_bytes()]
     assert not left, left
+    assert (place / "atum/GAME_PLAYBOOK.md").is_file()
     assert first in run(sys.executable, place / "engine.py")
     run(sys.executable, place / "engine.py", "landed", engine)
 
@@ -242,6 +243,92 @@ with tempfile.TemporaryDirectory() as work:
     assert said.index("Where the map is from") < said.index("Whose it is") and (addon / "LICENSE").read_text().strip() in said, said
     assert "Not in the app" not in said
     print("PASS files that an app would lack, and its notices")
+
+    # Story starter: one-arg and two-arg forms, pin, static checker, headless open,
+    # lab/walker.gd on both branches + opening hours + save/load, EN/VI, keyboard + gamepad,
+    # and five hand-injected faults that must each fail.
+    run(sys.executable, engine / "starter/new.py", "my-game", "--story", cwd=work)
+    story = work / "my-game"
+    assert (story / "game/main.gd").is_file() and (story / "game/data/missions.json").is_file()
+    assert not (story / "game/assets/finish").exists()
+    left = [p for p in story.rglob("*") if p.is_file() and "atum" not in p.parts and b"__NAME__" in p.read_bytes()]
+    assert not left, left
+    assert first in run(sys.executable, story / "engine.py")
+    run(sys.executable, engine / "starter/new.py", "Đèn Bến", work / "named-story", "--story")
+    assert 'config/name="Đèn Bến"' in (work / "named-story/game/project.godot").read_text()
+    assert "world.atum.den-ben" in (work / "named-story/game/export_presets.cfg").read_text()
+    run(sys.executable, engine / "starter/new.py", "Bad", work / "bad-story", "--story", "--finish", "tropical_city", bad="--finish")
+
+    # 1. Static story checker passes strictly (0 errors, 0 warnings).
+    checker = story / "atum/tools/story/check.py"
+    manifest = story / "game/data/manifest.json"
+    said = run(sys.executable, checker, manifest, "--strict")
+    assert "0 errors, 0 warnings" in said, said
+
+    # 2. Opens headless without any error or leak line.
+    godot_bin = os.environ.get("GODOT", "godot")
+    boot = run(godot_bin, "--headless", "--path", story / "game", "--quit-after", "5")
+    assert not re.search(r"ERROR:|leaked|RID.*in use", boot, re.I), boot
+
+    # 3. Full story test (lab/walker.gd both branches + hours + save/restore, EN/VI, keyboard + gamepad).
+    story_out = run(godot_bin, "--headless", "--path", story / "game", "--quit-after", "600", "--script", story / "tests/story.gd")
+    assert "STORY OK" in story_out and not re.search(r"ERROR:|leaked|RID.*in use", story_out, re.I), story_out
+    assert "1 checks passed" in run(sys.executable, story / "atum/tools/play/check.py", story / "tests/checks.json")
+    print("PASS story starter: headless open, checker, walker both branches, EN/VI, keyboard and gamepad")
+
+    # 4. Five hand-injected faults must each be caught.
+    def fault_case(path: Path, mutate, expect_cmd, bad_text: str) -> None:
+        saved_text = path.read_text()
+        try:
+            path.write_text(mutate(saved_text))
+            run(*expect_cmd, bad=bad_text)
+        finally:
+            path.write_text(saved_text)
+
+    # Fault A: missing word in Vietnamese table.
+    def drop_vi_word(text: str) -> str:
+        d = json.loads(text)
+        del d["choice.task.ask"]
+        return json.dumps(d, indent=2, ensure_ascii=False)
+    fault_case(story / "game/data/words/vi.json", drop_vi_word,
+               [sys.executable, checker, manifest, "--strict"], "missing_language")
+
+    # Fault B: step that can never happen (unsatisfiable gate).
+    def impossible_step(text: str) -> str:
+        d = json.loads(text)
+        d["stops"][0]["steps"][2]["when"] = ["fact impossible_gate"]
+        return json.dumps(d, indent=2)
+    fault_case(story / "game/data/missions.json", impossible_step,
+               [sys.executable, checker, manifest, "--strict"], "impossible_gate")
+    fault_case(story / "game/data/missions.json", impossible_step,
+               [godot_bin, "--headless", "--path", story / "game", "--quit-after", "600", "--script", story / "tests/story.gd"], "STORY TEST FAIL")
+
+    # Fault C: spot nobody can reach (placed inside solid notice_post block).
+    def unreachable_spot(text: str) -> str:
+        d = json.loads(text)
+        d["places"]["notice_board"]["at"] = [5.6, 0.0, 1.2]
+        return json.dumps(d, indent=2)
+    fault_case(story / "game/data/place.json", unreachable_spot,
+               [godot_bin, "--headless", "--path", story / "game", "--quit-after", "600", "--script", story / "tests/story.gd"], "not inside a solid block")
+
+    # Fault D: save that forgets the choice.
+    def forget_choice(text: str) -> str:
+        old = '"line": line.snapshot(),'
+        new = '"line": (func() -> Dictionary:\n\t\t\tvar s := line.snapshot()\n\t\t\ts.facts.erase("chose.lanterns")\n\t\t\ts.facts.erase("chose.mooring")\n\t\t\treturn s).call(),'
+        assert old in text
+        return text.replace(old, new, 1)
+    fault_case(story / "game/addons/anka_world/story/story_game.gd", forget_choice,
+               [godot_bin, "--headless", "--path", story / "game", "--quit-after", "600", "--script", story / "tests/story.gd"], "STORY TEST FAIL")
+
+    # Fault E: mission that opens outside its hours (opening at 14:00 instead of 17:00).
+    def open_early(text: str) -> str:
+        d = json.loads(text)
+        d["stops"][1]["open"] = [14, 22]
+        return json.dumps(d, indent=2)
+    fault_case(story / "game/data/missions.json", open_early,
+               [godot_bin, "--headless", "--path", story / "game", "--quit-after", "600", "--script", story / "tests/story.gd"], "Mission 2 is closed before 17:00")
+
+    print("PASS story starter faults: missing word, impossible step, unreachable spot, forgotten choice, early opening hours")
 
     try:
         from PIL import Image

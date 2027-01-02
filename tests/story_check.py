@@ -657,6 +657,268 @@ def test_faults() -> int:
     expect_error("spoiler in secondary language", f, "spoiler")
     tested += 1
 
+    # 23. Schedule days, overnight spillover, mutually exclusive `when`, conditional priority, and `{days_per_cycle, people}` format
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"] = {
+        "days_per_cycle": 7,
+        "people": {
+            "elena": {
+                "schedule": [
+                    {"from": 8, "to": 14, "place": "conservatory"},
+                    {"from": 14, "to": 20, "place": "herbarium", "days": [1, 2, 4, 5, 7]},
+                    {"from": 14, "to": 20, "place": "cold_vault", "days": [3, 6]},
+                    {"from": 20, "to": 22, "place": "herbarium", "when": ["!fact vault_sealed"]},
+                    {"from": 20, "to": 22, "place": "cold_vault", "when": ["fact vault_sealed"]},
+                ]
+            },
+            "mateo": [
+                {"from": 22, "to": 4, "place": "loading_bay", "days": [1, 4]},
+                {"from": 22, "to": 4, "place": "cold_vault", "days": [2, 5]},
+            ],
+        },
+    }
+    rep_sched, _, _ = run_fixture(f)
+    assert rep_sched["ok"], f"Valid day/when schedule failed: {rep_sched}"
+    tested += 1
+
+    # Overnight spillover into the next day's early shift MUST be caught as bilocation!
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"] = {
+        "days_per_cycle": 7,
+        "people": {
+            "mateo": [
+                {"from": 22, "to": 4, "place": "loading_bay", "days": [1]},
+                {"from": 2, "to": 6, "place": "cold_vault", "days": [2]},
+            ],
+        },
+    }
+    expect_error("bilocation overnight spillover across days", f, "bilocation")
+    tested += 1
+
+    # Overlapping market-day slot with same day MUST fail unless conditional priority override
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"] = {
+        "days_per_cycle": 7,
+        "people": {
+            "elena": [
+                {"from": 14, "to": 18, "place": "herbarium", "days": [1, 3]},
+                {"from": 16, "to": 20, "place": "cold_vault", "days": [3, 6]},
+            ],
+        },
+    }
+    expect_error("bilocation overlapping same day in schedule", f, "bilocation")
+    tested += 1
+
+    # Higher-priority conditional override (market day over everyday default) is clean
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"] = {
+        "days_per_cycle": 7,
+        "people": {
+            "elena": [
+                {"from": 8, "to": 14, "place": "conservatory"},
+                {"from": 14, "to": 20, "place": "herbarium"},
+                {"from": 14, "to": 20, "place": "cold_vault", "days": [3, 6], "priority": 1},
+            ],
+        },
+    }
+    rep_pri, _, _ = run_fixture(f)
+    assert rep_pri["ok"], f"Conditional priority override failed: {rep_pri}"
+    tested += 1
+
+    # Invalid `days` in schedule and dangling fact in schedule `when`
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"]["mateo"] = [{"from": 22, "to": 4, "place": "loading_bay", "days": [0]}]
+    expect_error("invalid schedule days", f, "invalid_schedule")
+    tested += 1
+
+    f = copy.deepcopy(botanical_fixture())
+    f["schedules.json"]["mateo"] = [{"from": 22, "to": 4, "place": "loading_bay", "when": ["fact never_set_shift"]}]
+    expect_error("dangling fact in schedule when", f, "fact_never_set")
+    tested += 1
+
+    # 24. Dialogue mood & act validation (built-in and custom manifest moods/acts)
+    f = copy.deepcopy(alpine_fixture())
+    f["dialogues.json"]["scenes"]["dawn_radio"][0]["mood"] = "smile"
+    f["dialogues.json"]["scenes"]["dawn_radio"][0]["act"] = "wave"
+    rep_ma, _, _ = run_fixture(f)
+    assert rep_ma["ok"], f"Valid mood/act failed: {rep_ma}"
+    tested += 1
+
+    f = copy.deepcopy(alpine_fixture())
+    f["dialogues.json"]["scenes"]["dawn_radio"][0]["mood"] = "ecstatic"
+    expect_error("unknown dialogue mood", f, "unknown_mood")
+    tested += 1
+
+    f = copy.deepcopy(alpine_fixture())
+    f["dialogues.json"]["scenes"]["dawn_radio"][0]["act"] = "backflip"
+    expect_error("unknown dialogue act", f, "unknown_act")
+    tested += 1
+
+    f = copy.deepcopy(alpine_fixture())
+    f["manifest.json"]["moods"] = ["frosty"]
+    f["manifest.json"]["acts"] = ["salute"]
+    f["dialogues.json"]["scenes"]["dawn_radio"][0]["mood"] = "frosty"
+    f["dialogues.json"]["scenes"]["dawn_radio"][0]["act"] = "salute"
+    rep_cm, _, _ = run_fixture(f)
+    assert rep_cm["ok"], f"Custom manifest mood/act failed: {rep_cm}"
+    tested += 1
+
+    # 25. Dynamic card rows (standing & first), fact notices, place wait & map pins, choices, people & language_names
+    f = copy.deepcopy(alpine_fixture())
+    f["manifest.json"]["language_names"] = {"en": "English", "de": "Deutsch"}
+    f["manifest.json"]["files"].update({"place": "place.json", "choices": "choices.json", "people": "people.json", "regard": "regard.json"})
+    f["place.json"] = {
+        "places": {"base_hut": {"at": [0, 0, 0]}, "ridge_mast": {"at": [4, 0, 0]}, "cable_house": {"at": [0, 0, 4]}, "snow_cave": {"at": [-4, 0, 0]}},
+        "wait": {"place": "base_hut", "label": "hud.ready", "radius": 2.5},
+        "map": {"pins": [{"id": "ridge_check", "place": "ridge_mast", "says": "hud.ready"}]},
+    }
+    f["choices.json"] = {
+        "power_pick": {
+            "ask": "hud.ready",
+            "options": [
+                {"id": "sol", "text": "hud.ready", "then": ["fact solar_ok"]},
+                {"id": "wnd", "text": "hud.ready", "then": ["fact wind_ok"]},
+            ],
+        }
+    }
+    f["people.json"] = {
+        "cast": {"katrin": {"name": "hud.ready", "knows": [{"text": "hud.ready", "when": ["fact mast.checked"]}]}}
+    }
+    f["regard.json"] = {"katrin": {"min": -2, "max": 5, "steps": [{"id": "known", "from": 0}]}}
+    f["stops.json"]["notices"] = [{"fact": "ice.logged", "text": "hud.ready"}]
+    f["stops.json"]["stops"][1]["steps"][0]["choice"] = "power_pick"
+    f["stops.json"]["stops"][1]["beats"].append({
+        "at": "end", "kind": "card", "id": "audit_card",
+        "data": {"title": "hud.ready", "rows": [
+            ["hud.ready", {"standing": "katrin"}],
+            ["hud.ready", {"first": [[["fact solar_ok"], "hud.ready"], [["fact wind_ok"], "hud.ready"]], "else": "hud.ready"}],
+        ]},
+    })
+    rep_full, _, _ = run_fixture(f)
+    assert rep_full["ok"], f"Full story-host data fixture failed: {rep_full}"
+    tested += 1
+
+    # Faults on every new data kind
+    bad = copy.deepcopy(f)
+    bad["stops.json"]["stops"][1]["beats"][-1]["data"]["rows"][0][1] = {"standing": "ghost_person"}
+    expect_error("card standing dangling cast", bad, "dangling_cast")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["stops.json"]["stops"][1]["beats"][-1]["data"]["rows"][0][1] = {"standing": "lukas"}
+    expect_error("card standing missing from regard", bad, "dangling_regard")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["stops.json"]["stops"][1]["beats"][-1]["data"]["rows"][1][1]["first"][0][0] = ["fact ghost_fact"]
+    expect_error("card first never-set fact", bad, "fact_never_set")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["stops.json"]["stops"][1]["beats"][-1]["data"]["rows"][1][1] = {"bogus": 1}
+    expect_error("invalid card row expr", bad, "invalid_card_row")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["stops.json"]["notices"] = [{"fact": "no_such_notice_fact", "text": "hud.ready"}]
+    expect_error("notice never-set fact", bad, "fact_never_set")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["stops.json"]["notices"] = [{"fact": "ice.logged", "text": "hud.missing_key"}]
+    expect_error("notice missing text key", bad, "missing_text_key")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["place.json"]["wait"]["place"] = "missing_hut"
+    expect_error("place wait dangling place", bad, "dangling_place")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["place.json"]["map"]["pins"][0]["place"] = "missing_pin_spot"
+    expect_error("map pin dangling place", bad, "dangling_place")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["stops.json"]["stops"][1]["steps"][0]["choice"] = "missing_choice"
+    expect_error("step dangling choice", bad, "dangling_choice")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["choices.json"]["power_pick"]["options"] = [{"id": "only_one", "text": "hud.ready"}]
+    expect_error("choice too few options", bad, "invalid_choice")
+    tested += 1
+
+    for fields, closed in [
+        ({"seconds": 5}, ()),
+        ({"seconds": 5, "otherwise": "sol"}, ("sol",)),
+        ({"first": "sol"}, ("sol",)),
+        ({"leave": "sol"}, ("sol",)),
+        ({}, ("sol", "wnd")),
+        ({"seconds": "5", "otherwise": "sol"}, ()),
+        ({"way_out": "hud.ready", "leave": "sol"}, ()),
+    ]:
+        bad = copy.deepcopy(f)
+        pick = bad["choices.json"]["power_pick"]
+        pick.update(fields)
+        for option in pick["options"]:
+            if option["id"] in closed:
+                option["shut"] = True
+        expect_error(f"unplayable choice {fields} {closed}", bad, "invalid_choice")
+        tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["choices.json"]["power_pick"]["options"][0]["id"] = "way_out"
+    expect_error("an answer with the id of the way out", bad, "invalid_choice")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["choices.json"]["power_pick"]["way_out"] = "no.such.words"
+    expect_error("a way out without words", bad, "missing_text_key")
+    tested += 1
+
+    for fields in [{"way_out": {"text": "hud.ready", "then": ["nonsense"]}}, {"late": ["nonsense"]}]:
+        bad = copy.deepcopy(f)
+        bad["choices.json"]["power_pick"].update(fields)
+        expect_error(f"results that nobody knows {fields}", bad, "unknown_result")
+        tested += 1
+
+    # Six answers and a row that is none of them, a limit that gives no answer, and nothing open but the way out.
+    for fields in [{"way_out": {"text": "hud.ready", "then": []}}, {"way_out": "hud.ready", "seconds": 5, "otherwise": "", "late": []}, {"seconds": 5, "otherwise": ""}]:
+        good = copy.deepcopy(f)
+        pick = good["choices.json"]["power_pick"]
+        pick.update(fields)
+        pick["options"] += [{"id": f"more{i}", "text": "hud.ready"} for i in range(4)]
+        report, _, _ = run_fixture(good)
+        assert report["ok"], report
+        tested += 1
+    alone = copy.deepcopy(f)
+    pick = alone["choices.json"]["power_pick"]
+    pick.update(way_out="hud.ready", options=pick["options"][:1])
+    pick["options"][0]["shut"] = True
+    report, _, _ = run_fixture(alone)
+    assert not [e for e in report["errors"] if "invalid_choice" in str(e)], report
+    tested += 1
+
+    timed = copy.deepcopy(f)
+    pick = timed["choices.json"]["power_pick"]
+    pick.update(seconds=5, otherwise="sol")
+    pick["options"][0]["shut"] = False
+    pick["options"][1]["shut"] = "hud.ready"
+    report, _, _ = run_fixture(timed)
+    assert report["ok"], report
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    bad["manifest.json"]["language_names"]["fr"] = "Français"
+    expect_error("language_names undeclared language", bad, "unknown_language")
+    tested += 1
+
+    bad = copy.deepcopy(f)
+    del bad["manifest.json"]["language_names"]["de"]
+    expect_error("language_names missing declared language", bad, "missing_language")
+    tested += 1
+
     return tested
 
 

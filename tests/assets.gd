@@ -9,7 +9,7 @@ const Scanned := preload("res://addons/anka_world/environment/scanned.gd")
 const Shelf := preload("res://addons/anka_world/vegetation/shelf.gd")
 const Stand := preload("res://addons/anka_world/vegetation/stand.gd")
 const Relief := preload("res://addons/anka_world/shore/sand_relief.gd")
-const KINDS := ["bikes", "cars", "finish", "forecourt", "goods", "people", "plants", "sand", "sounds", "skies", "stones", "walkers", "walls"]
+const KINDS := ["bikes", "cars", "finish", "forecourt", "goods", "horses", "people", "plants", "sand", "sounds", "skies", "stones", "walkers", "walls"]
 const Fixture := preload("res://addons/anka_world/props/fixture.gd")
 const Crowd := preload("res://addons/anka_world/people/crowd.gd")
 const Grove := preload("res://addons/anka_world/planting/grove.gd")
@@ -22,16 +22,6 @@ const Standing := preload("res://addons/anka_world/people/standing.gd")
 # What a light copy may differ from its body: see `calm`. A scooter has far more edges for its size than a car.
 const MAY := {"car": {"mid.glb.bin": [0.9, 15.0, 0.08, 0.01], "far.glb.bin": [2.0, 18.0, 0.12, 0.01]}, "bike": {"mid.glb.bin": [4.5, 27.0, 0.08, 0.01], "far.glb.bin": [7.5, 32.0, 0.12, 0.02]}}
 
-# Existing close bodies retain their fitted panels and running gear until lighter exports are ready.
-# No allowance follows a model into another file. See assets/README.md.
-const BIKE_LIMITS := {
-	"res://assets/bikes/honda_vision/body.glb.bin": 113098,
-	"res://assets/bikes/honda_wave_alpha/body.glb.bin": 104670,
-	"res://assets/bikes/vinfast_evo_grand/body.glb.bin": 90125,
-	"res://assets/bikes/vinfast_klara_s/body.glb.bin": 100776,
-	"res://assets/bikes/vinfast_theon_s/body.glb.bin": 100208,
-	"res://assets/bikes/vinfast_vento_s/body.glb.bin": 97211,
-}
 # Flared stems, scar rings and the young crown, measured in assets/plants/street/README.md.
 const PLANT_LIMITS := {
 	"res://assets/plants/street/coconut_0.glb.bin": Vector2i(14404, 1546),
@@ -42,8 +32,8 @@ const PLANT_LIMITS := {
 var failed := false
 
 
-func bike_fits(file: String, faces: int) -> bool:
-	return faces <= BIKE_LIMITS.get(file, 90000)
+func bike_fits(faces: int) -> bool:
+	return faces <= 90000
 
 
 func plant_fits(file: String, near: int, mid: int) -> bool:
@@ -62,10 +52,10 @@ func _initialize() -> void:
 
 
 func run() -> void:
-	check(not bike_fits("res://assets/bikes/honda_vision/body.glb.bin", 113099) and not bike_fits("res://assets/bikes/new/body.glb.bin", 90001), "A bike can grow past its limit")
+	check(bike_fits(90000) and not bike_fits(90001), "A bike can grow past its limit")
 	check(not plant_fits("res://assets/plants/street/coconut_0.glb.bin", 14405, 1546) and not plant_fits("res://assets/plants/street/coconut_0.glb.bin", 14404, 1547), "A palm can grow past its limit")
 	check(not plant_fits("res://assets/plants/new/coconut_0.glb.bin", 13000, 1) and not plant_fits("res://assets/plants/new/coconut_0.glb.bin", 1, 1500), "Another grove inherited a palm allowance")
-	check(DirAccess.get_directories_at("res://assets") == PackedStringArray(["bikes", "cars", "finish", "forecourt", "goods", "hands", "people", "plants", "sand", "skies", "sounds", "stones", "walkers", "walls"]), "Test the new kind of asset here")
+	check(DirAccess.get_directories_at("res://assets") == PackedStringArray(["bikes", "cars", "finish", "forecourt", "goods", "hands", "horses", "people", "plants", "sand", "skies", "sounds", "stones", "walkers", "walls"]), "Test the new kind of asset here")
 	for kind in KINDS:
 		for name in DirAccess.get_directories_at("res://assets/" + kind):
 			var at := "res://assets/%s/%s" % [kind, name]
@@ -75,6 +65,7 @@ func run() -> void:
 	for name in DirAccess.get_directories_at("res://assets/cars"): car("res://assets/cars/%s/" % name)
 	for name in DirAccess.get_directories_at("res://assets/bikes"): bike("res://assets/bikes/%s/" % name)
 	for name in DirAccess.get_directories_at("res://assets/forecourt"): fixture("res://assets/forecourt/%s" % name)
+	for name in DirAccess.get_directories_at("res://assets/horses"): horses("res://assets/horses/%s/" % name)
 	for name in DirAccess.get_directories_at("res://assets/people"): people("res://assets/people/%s/" % name)
 	arms()
 	for name in DirAccess.get_directories_at("res://assets/sounds"): sounds("res://assets/sounds/%s/" % name)
@@ -401,7 +392,7 @@ func bike(at: String) -> void:
 	calm(at, sheet, {"mid.glb.bin": 6000, "far.glb.bin": 1500})
 	var faces := 0
 	for node: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false): faces += node.mesh.surface_get_array_index_len(0) / 3
-	check(bike_fits(at + "body.glb.bin", faces), "%sbody.glb.bin has %d triangles" % [at, faces])
+	check(bike_fits(faces), "%sbody.glb.bin has %d triangles" % [at, faces])
 	print("%s %.3f x %.3f x %.3f m" % [at.get_base_dir().get_file(), size.size.x, size.size.y, size.size.z])
 	body.free()
 
@@ -659,6 +650,30 @@ func sand(at: String) -> void:
 		check(float(edge) / across < 1.5 * inside / across / (across - 1), "%s of %s shows its edge" % [square, at])
 	var less := Relief.scanned(at, PackedVector2Array([Vector2.ZERO, Vector2.UP]), 512)
 	check(less.tread_size == 512 and less.ripple_size == 256, at + " has no light copy")
+
+
+# Horses, mule and ox by tools/horses/build.py: rigged to 39 bones, facing -Z, CC BY 4.0 credits.
+func horses(at: String) -> void:
+	var credits := FileAccess.get_file_as_string(at + "CREDITS.md")
+	for needed in ["DinoReplicas", "felipepresenza", "creativecommons.org/licenses/by/4.0/", "Changed for Atum World"]:
+		check(credits.contains(needed), "%s CREDITS.md lacks %s" % [at, needed])
+	var strands := Image.new()
+	check(strands.load_png_from_buffer(FileAccess.get_file_as_bytes(at + "strands.png.bin")) == OK and strands.get_size() == Vector2i(512, 512), at + " has no strands.png.bin")
+	for kind in ["pony", "courier", "war", "mule", "ox"]:
+		var info = JSON.parse_string(FileAccess.get_file_as_string(at + kind + ".json"))
+		check(info is Dictionary and info.withers > 1.1 and info.length > 1.8 and info.nose < -0.8, "%s %s.json is broken" % [at, kind])
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		var bytes := FileAccess.get_file_as_bytes(at + kind + ".glb.bin")
+		check(not bytes.is_empty() and doc.append_from_buffer(bytes, "", state) == OK, "%s %s.glb.bin cannot be read" % [at, kind])
+		var scene := doc.generate_scene(state)
+		var skels := scene.find_children("*", "Skeleton3D", true, false)
+		check(skels.size() == 1 and (skels[0] as Skeleton3D).get_bone_count() == 39, "%s %s skeleton" % [at, kind])
+		var tris := 0
+		for m: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			for s in m.mesh.get_surface_count(): tris += m.mesh.surface_get_array_index_len(s) / 3
+		check(tris > 5000 and tris < 40000, "%s %s has %d triangles" % [at, kind, tris])
+		scene.free()
 
 
 # A folder as tools/polyhaven.py leaves it, with pictures that Godot has not imported.

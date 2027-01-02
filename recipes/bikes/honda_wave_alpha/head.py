@@ -283,9 +283,9 @@ def hub(put, part, place, half, disc=.0755, drum=.0700, right=True):
             put(part, "metal", place(bolt([s_ * (half - .0040), .0690 * np.cos(a_), .0690 * np.sin(a_)], [s_, 0, 0], .0024, .0020, 5)))
 
 
-H.put("wheel-f", "rim", wheel_at(turned(rim_section(.0215))))
+H.put("wheel-f", "rim", wheel_at(turned(rim_section(.0215), 80)))
 hub(H.put, "wheel-f", wheel_at, .0460)
-wires, ends = laced(.0690, RIM_R - .0200, .0400, 36, 2)
+wires, ends = laced(.0690, RIM_R - .0200, .0400, 36, 2, sides=4)
 H.put("wheel-f", "spoke", wheel_at(wires))
 H.put("wheel-f", "spoke", wheel_at(ends))
 H.put("wheel-f", "rubber", wheel_at(tyre(70, 90, 17, .043, OD=2 * RF, around=108)))

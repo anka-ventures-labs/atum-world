@@ -42,6 +42,13 @@ class Company:
 		return Player.new()
 
 
+class NewCompany extends Company:
+	func spawn(look: Dictionary) -> People.Controller:
+		var figure := person(look)
+		figure.walks = false
+		return People.Controller.new(figure)
+
+
 func check(ok: bool, what: String) -> void:
 	if ok: return
 	failed = true
@@ -141,6 +148,23 @@ func run() -> void:
 	company.ready.emit()
 	set_.set_down(rows, SHELF, floor)
 	check(company.forgotten == start + 1, "Replacing visitors kept the old wardrobe")
+	var fresh := NewCompany.new()
+	set_.set_down(rows, SHELF, floor, fresh)
+	one = set_.people[1]
+	set_.step(0.2, eye)
+	fresh.ready.emit()
+	set_.step(0.2, eye)
+	var person := one.get_child(0) as People.Controller
+	check(person != null, "A library with spawn still took the old path")
+	if person:
+		var figure: Player = person.figure
+		check(person.global_transform.is_equal_approx(one.global_transform), "Visitor turned the new root")
+		check(figure.group == "talk" and figure.base == "Listen" and figure.snaps == 1, "Figure did not join the conversation")
+		check(is_equal_approx(figure.floor_at.call(figure.global_position), 7.5), "Figure lost its floor")
+		set_.step(0.1, eye + Vector3.RIGHT * 40)
+		check(not figure.is_visible_in_tree() and not figure.can_process(), "Hidden figure still active")
+		set_.step(0.1, eye)
+		check(figure.is_visible_in_tree() and figure.can_process() and figure.snaps == 2, "Figure did not resume")
 	room.free()
 	check(floor.blocks.is_empty(), "Block left after departure")
 	if not failed: print("ANKA CAST OK: pending, close and far, one block, directions, floor, departure and cancellation")

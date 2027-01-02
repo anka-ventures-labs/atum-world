@@ -46,6 +46,7 @@ A car whose `sheet.json` names a `base`, such as a taxi, brings that folder alon
 | [goods/shops/rooms](goods/shops/rooms) | Whole rooms behind panes: café, restaurant, hairdresser and doctor, each as a wall and two rows of furniture and guests, and what is over the shelves of all shops. Poly Haven, CC0, and people of Microsoft Rocketbox, MIT. Made by [recipes/goods/rooms.py](../recipes/goods/rooms.py) |
 | [goods/shops](goods/shops) | What nine kinds of shop have on their shelves and at their front, and nine trays of fruit and bread, as pictures of scanned things. CC0. Made by [recipes/goods](../recipes/goods) | 2 MB | `fronts/fronts.gd` `goods()`, `finish/` |
 | [hands](hands) | Two arms that hold and work a weapon, in olive, in denim and with fingerless gloves, from Microsoft Rocketbox. **MIT: its notice must come with the game.** Built by [tools/weapons/hands.py](../tools/weapons/hands.py) | 1.1 to 1.3 MB each | `weapons/hands.gd` |
+| [horses/stock](horses/stock) | Five rigged, tacked animals (`pony`, `courier`, `war`, `mule`, `ox`) and hair strand sheet, from openly licensed scans. **CC BY 4.0: the game must show their credits.** Built by [tools/horses](../tools/horses/README.md) | 7.1 MB | `horses/horse.gd` |
 | [people/rocketbox](people/rocketbox) | Ten people at a steering wheel, for the cars of the traffic, from Microsoft Rocketbox. **MIT: its notice must come with the game.** Built by [recipes/people/rocketbox](../recipes/people/rocketbox) | 3 MB | `people/seated.gd`, `streets/fleet.gd` |
 | [people/lookout](people/lookout) | Ten people who look round, talk or take pictures, with recorded motions, from Microsoft Rocketbox. **MIT: its notice must come with the game.** Built by [recipes/people/lookout](../recipes/people/lookout) | 13 MB | `people/visitors.gd`, `people/standing.gd` |
 | [people/chairs](people/chairs) | Six people who sit on a chair or a bench, rest, look round and talk, with recorded motions, from Microsoft Rocketbox. **MIT: its notice must come with the game.** Built by [recipes/people/chairs](../recipes/people/chairs) | 10 MB | `people/visitors.gd`, `people/gathering.gd` |
@@ -81,16 +82,7 @@ hash, and `environment/scanned.gd` makes the material.
 
 A new bike body can have at most 90,000 triangles. A new plant needs fewer than 13,000 near and fewer than 1,500 in the middle distance. The audit counts triangles in the loaded meshes and checks the plant counts against the book assembled from the base and border recipes.
 
-These shipped files have individual ceilings. A new file, even one with the same name in another folder, gets the general limits. The six close bike bodies still need lighter exports that preserve their fitted panels and running gear. The traffic copies have separate checks.
-
-| Bike body under `assets/bikes/` | Ceiling |
-| --- | ---: |
-| `honda_vision/body.glb.bin` | 113,098 |
-| `honda_wave_alpha/body.glb.bin` | 104,670 |
-| `vinfast_evo_grand/body.glb.bin` | 90,125 |
-| `vinfast_klara_s/body.glb.bin` | 100,776 |
-| `vinfast_theon_s/body.glb.bin` | 100,208 |
-| `vinfast_vento_s/body.glb.bin` | 97,211 |
+The palms in the table below have ceilings of their own. A new file, even one with the same name in another folder, gets the general limits. The traffic copies of bikes have separate checks.
 
 The [street grove](plants/street/README.md) records the cost of the flared stems, scar rings and young palm. Keep those measured details and the existing crowns when reducing the meshes.
 

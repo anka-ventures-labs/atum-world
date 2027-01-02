@@ -45,7 +45,7 @@ func clean() -> void:
 	check(root.get_camera_3d() == view and controls.process_mode == Node.PROCESS_MODE_ALWAYS, "camera and input restored")
 	check(not cinema.playing() and cinema.cast.is_empty() and cinema.get_child_count() == 0, "cast and stage removed")
 	check(not cinema.camera and not cinema.rig and not cinema.curtain and not cinema.asks(), "no live scene state")
-	check(cinema.words == "" and cinema.caption == "" and cinema.speaker == "", "subtitles cleared")
+	check(cinema.words == "" and cinema.caption == "" and cinema.speaker == "" and cinema.speaker_tag == "", "subtitles cleared")
 
 
 func run() -> void:
@@ -78,19 +78,22 @@ func run() -> void:
 	for tag in ["a", "b", "c", "d", "e"]:
 		row.cast[tag] = {"name": tag.to_upper()}
 		row.shots[0].put.append([tag, [row.cast.size() - 3, 0], 0])
+	var line_events := []
+	cinema.line_changed.connect(func(s: int, l: int, tag: String) -> void: line_events.append([s, l, tag]))
 	check(cinema.play(row, make, frame, resolve, controls), "night lineup")
 	var actor: Node3D = cinema.cast.c
 	check(cinema.cast.size() == 5 and actor.global_position.is_equal_approx(hall.origin), "indoor frame")
 	check(controls.process_mode == Node.PROCESS_MODE_DISABLED and root.get_camera_3d() == cinema.camera, "controls held")
 	check(cinema.rig.get_child_count() == 3 and cinema.rig.rim.light_cull_mask == 8 and cinema.rig.key.light_energy > cinema.rig.fill.light_energy, "portrait lamps")
 	cinema.tick(1.2)
-	check(cinema.speaker == "C" and cinema.words == "Seven" and cinema.camera.fov == 23, "insert during dialogue")
+	check(cinema.speaker == "C" and cinema.speaker_tag == "c" and cinema.words == "Seven" and cinema.camera.fov == 23, "insert during dialogue")
 	check(cinema.camera.global_position.is_equal_approx(hall * Vector3(0, 3, 0)) and cinema.camera.global_basis.z.is_equal_approx(Vector3.UP), "overhead insert")
 	language = 1
 	cinema.refresh()
 	check(cinema.words == "Sept", "live translation")
 	cinema.tick(0.9)
-	check(cinema.words == "Dix", "no clock restart")
+	check(cinema.words == "Dix" and cinema.speaker_tag == "a", "no clock restart")
+	check([0, 0, "c"] in line_events and [0, 1, "a"] in line_events, "line_changed reported speakers")
 	cinema.skip()
 	cinema.skip()
 	clean()

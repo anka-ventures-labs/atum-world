@@ -1,0 +1,48 @@
+{
+  "about": "Metres, Y up, north is -Z. Invented neutral courtyard for the story starter. Replace with your own measured place.",
+  "latitude": {"value": 21.0, "from": "stand-in"},
+  "declination": {"value": 10.0, "from": "stand-in"},
+  "aerosol_depth": {"value": 0.14, "from": "stand-in"},
+  "hour": 15.5,
+  "acoustics": false,
+  "start": {"at": [0.0, 0.0, 6.5], "yaw": 0.0},
+  "wait": {"place": "clock_bench", "label": "spot.wait_bench", "radius": 2.5},
+  "floors": [
+    {"min_x": -14.0, "max_x": 14.0, "min_z": -12.0, "max_z": 12.0, "y": 0.0, "color": "#8b8579", "from": "stand-in"}
+  ],
+  "blocks": {
+    "north_wall_west": {"at": [-9.5, 1.5, -10.5], "size": [9.0, 3.0, 0.8], "color": "#b9aa92", "from": "stand-in"},
+    "north_wall_east": {"at": [9.5, 1.5, -10.5], "size": [9.0, 3.0, 0.8], "color": "#b9aa92", "from": "stand-in"},
+    "north_pillar_west": {"at": [-3.4, 2.0, -10.5], "size": [0.9, 4.0, 1.1], "color": "#9f9079", "from": "stand-in"},
+    "north_pillar_east": {"at": [3.4, 2.0, -10.5], "size": [0.9, 4.0, 1.1], "color": "#9f9079", "from": "stand-in"},
+    "west_house": {"at": [-12.2, 2.4, -1.0], "size": [3.2, 4.8, 12.0], "color": "#cbb898", "from": "stand-in"},
+    "east_shed_body": {"at": [11.8, 2.0, -3.0], "size": [3.6, 4.0, 8.0], "color": "#7c5e45", "from": "stand-in"},
+    "south_wall": {"at": [0.0, 0.8, 10.8], "size": [26.0, 1.6, 0.6], "color": "#a89c88", "from": "stand-in"},
+    "notice_post": {"at": [5.6, 1.15, 1.2], "size": [1.4, 2.3, 0.3], "color": "#6d5139", "from": "stand-in"},
+    "bell_frame": {"at": [0.0, 1.6, -7.2], "size": [1.6, 3.2, 0.5], "color": "#5f4936", "from": "stand-in"},
+    "lantern_pillar": {"at": [-5.6, 1.35, -7.0], "size": [0.6, 2.7, 0.6], "color": "#6e6559", "from": "stand-in"},
+    "mooring_bollard": {"at": [8.6, 0.45, -4.5], "size": [0.6, 0.9, 0.6], "color": "#595c60", "from": "stand-in"},
+    "bench_seat": {"at": [-6.9, 0.3, 4.5], "size": [0.8, 0.6, 2.2], "color": "#7a5b3e", "from": "stand-in"}
+  },
+  "places": {
+    "square_start": {"at": [0.0, 0.0, 6.5], "yaw": 0.0},
+    "keeper_post": {"at": [-2.2, 0.0, 1.5], "yaw": 0.4},
+    "notice_board": {"at": [4.2, 0.0, 1.2], "yaw": -1.57},
+    "north_gate": {"at": [-4.4, 0.0, -6.2], "yaw": 0.6},
+    "east_shed": {"at": [7.0, 0.0, -4.5], "yaw": -1.57},
+    "bell_post": {"at": [0.0, 0.0, -5.4], "yaw": 0.0},
+    "clock_bench": {"at": [-5.4, 0.0, 4.5], "yaw": 1.57}
+  },
+  "map": {
+    "credit": "map.credit",
+    "zoom": 14.0,
+    "pins": [
+      {"id": "first_rounds", "place": "keeper_post", "letter": "L", "says": "map.pin.keeper", "note": "map.pin.keeper_note", "colour": "#b97732"},
+      {"id": "notice_board", "place": "notice_board", "letter": "N", "says": "map.pin.board", "colour": "#6d5139"},
+      {"id": "evening_duty", "place": "north_gate", "letter": "G", "says": "map.pin.gate", "colour": "#3d5a73"},
+      {"id": "east_shed", "place": "east_shed", "letter": "S", "says": "map.pin.shed", "colour": "#7c5e45"},
+      {"id": "bell_post", "place": "bell_post", "letter": "B", "says": "map.pin.bell", "colour": "#3c6652"},
+      {"id": "clock_bench", "place": "clock_bench", "letter": "W", "says": "map.pin.bench", "colour": "#7a5b3e"}
+    ]
+  }
+}

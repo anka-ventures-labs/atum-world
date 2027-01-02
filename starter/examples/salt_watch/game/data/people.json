@@ -1,0 +1,62 @@
+{
+  "about": "Stand-in cast for Salt Watch. Set library to a People pack when real rigged characters are ready.",
+  "library": "",
+  "player": {
+    "id": "player",
+    "name": "cast.player",
+    "height": 1.74,
+    "eye": 1.64,
+    "body": "#d9b79a",
+    "hair": "#362b23",
+    "top": "#255966",
+    "legs": "#232b34",
+    "shoes": "#1b1d20"
+  },
+  "cast": {
+    "claire": {
+      "name": "cast.claire",
+      "note": "cast.claire.note",
+      "knows": [
+        "cast.claire.knows.watch",
+        {"text": "cast.claire.knows.tower", "when": ["fact chose.tower"]},
+        {"text": "cast.claire.knows.sluice", "when": ["fact chose.sluice"]}
+      ],
+      "height": 1.67,
+      "eye": 1.57,
+      "body": "#dfb99c",
+      "hair": "#4d3627",
+      "top": "#c48532",
+      "legs": "#283542",
+      "shoes": "#221e1b"
+    },
+    "henri": {
+      "name": "cast.henri",
+      "note": "cast.henri.note",
+      "knows": [
+        "cast.henri.knows.jetty"
+      ],
+      "height": 1.80,
+      "eye": 1.70,
+      "body": "#cfa789",
+      "hair": "#555a60",
+      "top": "#2c425c",
+      "legs": "#292f36",
+      "shoes": "#1d1e20"
+    },
+    "nadia": {
+      "name": "cast.nadia",
+      "note": "cast.nadia.note",
+      "known_at_start": true,
+      "knows": [
+        "cast.nadia.knows.tides"
+      ],
+      "height": 1.65,
+      "eye": 1.55,
+      "body": "#d5ad8d",
+      "hair": "#201a18",
+      "top": "#7d3845",
+      "legs": "#2e3238",
+      "shoes": "#1f1c1a"
+    }
+  }
+}

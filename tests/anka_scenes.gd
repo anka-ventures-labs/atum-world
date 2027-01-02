@@ -236,6 +236,45 @@ func _hill_scene() -> Dictionary:
 	return scene
 
 
+# The same two talks in six shapes of window, from a wide television to a phone that stands and a window of 195 by 422 points. Whoever speaks is in the picture at every moment, between the bars
+# if there are any, and a shot of several people shows all of them unless it was framed again to show the one who speaks alone. At 16 by 9 nothing is framed again.
+func _test_shapes() -> void:
+	var was := root.size
+	for shape: Vector2i in [Vector2i(1280, 720), Vector2i(2560, 1080), Vector2i(844, 390), Vector2i(390, 844), Vector2i(768, 1024), Vector2i(195, 422)]:
+		if capture_vp: capture_vp.size = shape
+		else: root.size = shape
+		var aspect := float(shape.x) / shape.y
+		for which in ["kitchen", "hill"]:
+			var scene := _kitchen_scene() if which == "kitchen" else _hill_scene()
+			# A cutaway to the table shows nobody, as it should.
+			for shot in scene.shots: shot.erase("insert")
+			language = 1
+			cinema.clear = PlaneSight.new(KITCHEN_FRAME, WALL_X) if which == "kitchen" else null
+			var label := "%s %dx%d" % [which, shape.x, shape.y]
+			check(cinema.play(scene, make_actor, frame_of, resolve, controls), label + ": plays")
+			var seen := 0
+			var alone := 0
+			while cinema.playing():
+				cinema.tick(0.1)
+				if not cinema.playing() or cinema.speaker_tag == "": continue
+				seen += 1
+				if aspect >= Cinema.FRAMED: check(cinema._fitted.get("how", "") == "", label + ": a wide picture is framed as it was made")
+				var bar := Cinema.BAR if aspect >= Cinema.FRAMED else 0.0
+				var faces: Array = [cinema.speaker_tag]
+				if cinema._fitted.get("how", "") != "alone": faces = cinema._shot.cam.get("faces", faces)
+				else: alone += 1
+				for tag in faces:
+					var p := project(cinema.camera, cinema._face(tag), aspect)
+					var top := project(cinema.camera, cinema._face(tag) + Vector3.UP * 0.14, aspect)
+					check(p.z > 0.15 and p.x > 0.02 and p.x < 0.98 and top.y > bar and p.y < 1.0 - bar, "%s, shot %d: %s is out of the picture at %s" % [label, cinema._index, tag, p])
+			check(seen > 5, label + ": every line was looked at")
+			if aspect < 0.6: check(alone > 0, label + ": a phone that stands shows one speaker at a time")
+	if capture_vp: capture_vp.size = Vector2i(640, 360)
+	else: root.size = was
+	cinema.clear = null
+	language = 0
+
+
 func _check_framing(tag: String, cam: Camera3D, eye_world: Vector3, label: String) -> void:
 	var p := project(cam, eye_world)
 	var top := project(cam, eye_world + Vector3.UP * 0.14)
@@ -630,6 +669,7 @@ func run() -> void:
 
 	await _test_setting_a()
 	await _test_setting_b()
+	_test_shapes()
 
 	# Clean up all nodes so Godot exits with zero leaked instances or RIDs.
 	cinema.abort()
