@@ -198,7 +198,8 @@ func own_lists(which: String) -> void:
 	one.show_section("papers", "n3")
 	await frames(3)
 	var before := seen.size()
-	one.part("read").grab_focus() if one.part("read") else null
+	check(one.part("read") != null, of + ": nothing to read it again with")
+	if one.part("read"): one.part("read").grab_focus()
 	await key(KEY_ENTER)
 	await frames(3)
 	check(one.paper.is_open() and one.paper.text.contains("Second line") and not one.paper.coming(), of + ": a chat is not there whole when it is read again")

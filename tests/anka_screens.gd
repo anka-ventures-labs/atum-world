@@ -778,7 +778,7 @@ func passing(game) -> void:
 			"wheel": mouse(one._reader.get_global_rect().get_center(), true, MOUSE_BUTTON_WHEEL_DOWN)
 		await frames(3)
 		one._tick(100.0)
-		check(one.is_open() and one.left() == INF and one.part("hold") == null and one.focused() == "go_on", "%s: not held by %s, %.1f at %s" % [of, how, one.left(), one.focused()])
+		check(one.showing().get("title") == "done.title" and one.left() == INF and one.part("hold") == null and one.focused() == "go_on", "%s: not held by %s, %.1f at %s" % [of, how, one.left(), one.focused()])
 		lit(one, of + " held by " + how)
 		one.drop()
 	await key(KEY_W)
@@ -887,6 +887,22 @@ func own_queue(game) -> void:
 	story.came.emit("something", 4)
 	await frames(4)
 	check(rows.is_empty() and not card.busy() and not paused, of + ": trapped behind an empty card")
+	# The same token waits again after a save was read. What the screen of before tells then is about the old one.
+	var held_done := []
+	var third_rows := [{"kind": "card", "id": "again", "token": "again"}]
+	var paid := []
+	var third := Presenting.new({"next": func() -> Dictionary: return third_rows[0] if third_rows else {}, "finish": func(token: String) -> void:
+		paid.append(token)
+		third_rows.pop_front()}, {"card": func(_entry: Dictionary, done: Callable) -> void: held_done.append(done)}, {"told": [story.came]})
+	await frames()
+	third.go_on(true)
+	check(held_done.size() == 2, of + ": not shown again after a save, %d" % held_done.size())
+	held_done[0].call()
+	check(paid.is_empty() and third.showing().id == "again", of + ": the screen of before ended the new one")
+	for i in 2: held_done[1].call()
+	check(paid == ["again"], of + ": paid %s" % [paid])
+	held_done.clear()
+	third.dispose()
 	presenting.dispose()
 	second.dispose()
 	var held: WeakRef = weakref(presenting)
@@ -1098,7 +1114,26 @@ func sheets(game) -> void:
 	await frames()
 	var written := leaf.find_children("*", "Label", true, false).map(func(label): return label.text)
 	check(game.loc.t("f1.v") in written and game.loc.t("form.stamp") in written and absf(leaf.size.x - 600.0) < 1.0, of + ": the sheet alone, %s" % leaf.size)
+	# However narrow the sheet is, an amount stays in one line, and everything is on it.
+	var right_ones: Array = given.pages[2].table.rows.map(func(row): return game.loc.t((row.cells if row is Dictionary else row)[1]))
+	for across in range(160, 760, 30):
+		leaf.across = across
+		leaf.write(given.pages[2])
+		await frames()
+		var found := 0
+		for label in leaf.find_children("*", "Label", true, false):
+			if label.text.replace("\u00a0", " ") not in right_ones.map(func(words): return words.replace("\u00a0", " ")): continue
+			found += 1
+			check(label.get_line_count() == 1, "%s: “%s” is broken in a sheet of %d" % [of, label.text, across])
+		check(found == right_ones.size(), "%s: %d amounts in a sheet of %d" % [of, found, across])
 	leaf.queue_free()
+	# The smallest window still shows some of the chat above its tools.
+	root.size = Vector2i(195, 422)
+	one.hold(game.sheets(image))
+	await frames(4)
+	check(one._reader.size.y > 190.0, "%s: %.0f points of 422 are left for the chat" % [of, one._reader.size.y])
+	one.shut()
+	root.size = Vector2i(1280, 720)
 	one.queue_free()
 	await frames()
 
@@ -1602,7 +1637,8 @@ func everywhere(game, keep, only := PackedStringArray()) -> void:
 				opens.append([StoryCard, func(one) -> void: one.show_card(game.prize(image))])
 				for page in 5: opens.append([Paper, func(one) -> void:
 					one.hold(game.sheets(image))
-					one.show_all() if page else one._arrive()
+					if page: one.show_all()
+					else: one._arrive()
 					one.turn(page)])
 				opens.append([Paper, func(one) -> void:
 					one.hold(game.sheets(image))

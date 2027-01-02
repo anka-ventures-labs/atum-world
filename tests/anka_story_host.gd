@@ -936,7 +936,7 @@ func _test_question_left_and_late(data_dir: String, saves_path: String) -> void:
 	root.push_input(_touch_ev(0, Vector2(100, 100), false))
 	await process_frame
 	scene.step_world(0.05)
-	check(keyed != "" and scene.lesson_card.text != "" and scene.lesson_card.text != keyed, "A tip for fingers: “%s” and “%s”" % [keyed, scene.lesson_card.text])
+	check(keyed.begins_with("Conduis") and scene.lesson_card.text.begins_with("Appuie"), "A tip for fingers: “%s” and “%s”" % [keyed, scene.lesson_card.text])
 	scene._unhandled_input(_key(KEY_E, true))
 	scene.choices["freq_pick"].merge({"way_out": {"text": "pick.freq.low", "then": ["drain 1"]}, "seconds": 30.0, "otherwise": "", "late": ["drain 7"]})
 	scene.line.set_fact("astrid.briefed")

@@ -420,13 +420,13 @@ func _table(of: Dictionary) -> Control:
 		least.append((all if i in right else words) + 2.0 * pad)
 		whole.append(all + 2.0 * pad)
 	var narrowest: float = least.reduce(func(a, b): return a + b, 0.0)
-	if narrowest > _inner: return _told_rows(columns, given)
+	if narrowest > _inner: return _told_rows(columns, given, right)
 	var widest: float = whole.reduce(func(a, b): return a + b, 0.0)
 	var share := clampf((_inner - narrowest) / maxf(1.0, widest - narrowest), 0.0, 1.0)
 	var wide := []
 	for i in many: wide.append(lerpf(least[i], whole[i], share))
 	# Words of three lines and more in a narrow column are harder to read than no columns.
-	for i in many: if whole[i] - 2.0 * pad > 1.9 * (wide[i] - 2.0 * pad): return _told_rows(columns, given)
+	for i in many: if whole[i] - 2.0 * pad > 1.9 * (wide[i] - 2.0 * pad): return _told_rows(columns, given, right)
 	var used: float = wide.reduce(func(a, b): return a + b, 0.0)
 	# What is left over goes to the first, whose words are the names of the rows.
 	if many: wide[0] += maxf(0.0, _inner - used)
@@ -457,7 +457,7 @@ func _table(of: Dictionary) -> Control:
 
 
 # The same table where there is no room for columns: each row on a plate, every cell after the name of its column.
-func _told_rows(columns: Array, given: Array) -> Control:
+func _told_rows(columns: Array, given: Array, right: Array) -> Control:
 	var out := Look.stack(u(8))
 	for row in given:
 		var marked: bool = row.get("mark", false)
@@ -473,6 +473,7 @@ func _told_rows(columns: Array, given: Array) -> Control:
 			if i == 0: lines.add_child(line(row.cells[0], 18, Look.inter(700), Look.legible(_ink, ground), room))
 			else:
 				if i < columns.size(): lines.add_child(line(columns[i], 14, Look.inter(500), Look.legible(ground.lerp(_ink, 0.6), ground), room))
-				lines.add_child(line(row.cells[i], 17, Look.inter(600), Look.legible(_ink, ground), room))
+				# An amount gets smaller letters before it breaks.
+				lines.add_child(line(_words(row.cells[i]).replace(" ", "\u00a0") if i in right else row.cells[i], 17, Look.inter(600), Look.legible(_ink, ground), room))
 		out.add_child(plate)
 	return out
