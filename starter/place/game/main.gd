@@ -41,7 +41,7 @@ var place: Dictionary
 var yaw := 0.0
 var pitch := 0.0
 var rain := 0.0
-var rig := Rig.new()
+var rig: Rig
 var clock: Clock
 var drops := Rain.new()
 var wet := Wet.new()
@@ -81,6 +81,7 @@ func _ready() -> void:
 	if mounted_id.is_empty():
 		facts()
 		clock = Clock.new(place.latitude.value, place.declination.value, place.hour)
+		rig = Rig.new()
 		add_child(rig)
 		rig.setup({"distance": 1.0, "even_sky": true, "atmosphere": {"aerosol_depth": place.aerosol_depth.value}})
 		rig.sun.shadow_enabled = true
@@ -128,7 +129,7 @@ func _exit_tree() -> void:
 func build_mounted(mounted_id: String) -> void:
 	mounted = Mounted.new()
 	add_child(mounted)
-	var opts := {"camera": camera, "wet": wet, "quality": "auto", "immediate": true}
+	var opts := {"camera": camera, "wet": wet, "quality": "auto", "immediate": not OS.get_cmdline_user_args().has("--capture")}
 	var extra_opts: Variant = place.get("mounted", {})
 	if extra_opts is Dictionary: opts.merge(extra_opts, true)
 	var over_facts: Variant = place.get("facts", {})

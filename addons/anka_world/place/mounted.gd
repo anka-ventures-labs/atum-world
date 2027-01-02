@@ -582,8 +582,8 @@ func _setup_water_and_ground() -> void:
 					if finish != null: mirror.street(finish.paving.materials())
 					_parts["mirror"] = mirror
 				elif skyline != null and finish != null:
-					skyline.streets = true
-					finish.paving.street_lamps(skyline.over_streets, Vector3.ZERO, 1.0)
+					skyline.streets = wet != null and wet.amount > 0.01
+					finish.paving.street_lamps(skyline.over_streets, Vector3.ZERO, 1.0 if skyline.streets else 0.0)
 	_setup_crossings_and_parking_floors()
 
 
@@ -1100,6 +1100,7 @@ func step(dt: float, eye: Vector3) -> void:
 	if far_country != null:
 		far_country.follow(local_eye)
 	if skyline != null:
+		if mirror == null: skyline.streets = wet != null and wet.amount > 0.01
 		skyline.step(local_eye)
 	if corridor != null:
 		corridor.step(dt, local_eye, camera)
@@ -1126,6 +1127,7 @@ func fill(eye: Vector3) -> void:
 	if far_country != null:
 		far_country.follow(local_eye)
 	if skyline != null:
+		if mirror == null: skyline.streets = wet != null and wet.amount > 0.01
 		skyline.step(local_eye, true)
 	if corridor != null:
 		corridor.fill(local_eye, camera)
@@ -1165,8 +1167,9 @@ func light(redraw_sky := false, force_hour := -1.0) -> void:
 			if finish.how.get("night") is Dictionary and finish.how.night.has("show"):
 				show_share = Finish.between(finish.how.night.show, cur_hour)
 			if mirror == null and skyline != null and furniture != null and _part_enabled("lamps"):
-				var lamp_col := Color(str(furniture.lamps.profile.get("tone", "ffd9a8"))).srgb_to_linear() * night_share
-				finish.paving.street_lamps(skyline.over_streets, Vector3(lamp_col.r, lamp_col.g, lamp_col.b), 1.0)
+				var wet_share := smoothstep(0.01, 0.12, wet_amt)
+				var lamp_col := Color(str(furniture.lamps.profile.get("tone", "ffd9a8"))).srgb_to_linear() * night_share * wet_share
+				finish.paving.street_lamps(skyline.over_streets, Vector3(lamp_col.r, lamp_col.g, lamp_col.b), 1.0 if wet_amt > 0.01 else 0.0)
 		if tufts != null:
 			tufts.set_lamplit(night_share)
 		if furniture != null:

@@ -247,6 +247,7 @@ func build_place() -> void:
 	var decl := float(_num_field(place.get("declination", 0.0), 0.0))
 	var start_hour := float(place.get("hour", 12.0))
 	clock = Clock.new(lat, decl, start_hour)
+	if rig == null: rig = Rig.new()
 	add_child(rig)
 	var aero := float(_num_field(place.get("aerosol_depth", 0.14), 0.14))
 	rig.setup({"distance": 1.0, "even_sky": true, "atmosphere": {"aerosol_depth": aero}})
