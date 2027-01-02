@@ -1,7 +1,7 @@
 extends "res://tests/anka_screens.gd"
 # The journal of a story game in two invented games, by synthetic keys, mouse, fingers and gamepad.
 #   godot --headless --path . --script tests/anka_journal.gd                       checks. Add the name of a game or a part, such as `desert many`, for only that
-#   godot --path . --script tests/anka_journal.gd -- --pictures FOLDER [--only desert-people]   every section in both looks at five sizes, to be looked at
+#   godot --path . --script tests/anka_journal.gd -- --pictures FOLDER [--only desert-people] [--at phone]   every section in both looks at five sizes, to be looked at
 
 const Books := preload("res://tests/anka_journal_games.gd")
 const Journal := preload("res://addons/anka_world/interface/journal.gd")
@@ -15,7 +15,7 @@ var cut := Vector4.ZERO
 
 func run(args: PackedStringArray) -> void:
 	if "--pictures" in args:
-		await pictures(args[args.find("--pictures") + 1], args[args.find("--only") + 1] if "--only" in args else "")
+		await pictures(args[args.find("--pictures") + 1], args[args.find("--only") + 1] if "--only" in args else "", args[args.find("--at") + 1] if "--at" in args else "")
 		print("%d pictures drawn, %d of them bad" % [did, failed])
 		quit(mini(failed, 1))
 		return
@@ -23,7 +23,7 @@ func run(args: PackedStringArray) -> void:
 	var loose := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
 	for which in Books.LANGUAGE:
 		if which not in args and Books.LANGUAGE.keys().any(func(one): return one in args): continue
-		var parts := {"spoilers": spoilers, "marks": marks, "hands": hands, "chart": chart, "many": many, "all_sizes": all_sizes, "costs": costs}
+		var parts := {"own_lists": own_lists, "spoilers": spoilers, "marks": marks, "hands": hands, "chart": chart, "many": many, "all_sizes": all_sizes, "costs": costs}
 		for part in parts:
 			if part not in args and parts.keys().any(func(one): return one in args): continue
 			stage = Control.new()
@@ -146,7 +146,7 @@ func spoilers(which: String) -> void:
 	check(not one.text.contains("SECRET") and one.part("tab.missions") == null, which + ": without a line every condition holds")
 	one.shut()
 	# A book with nothing in it says so once.
-	for section in ["people", "papers", "lessons"]: one.set(section, [])
+	for section in ["people", "papers", "moves", "lessons"]: one.set(section, [])
 	one.map = {}
 	one.open("people")
 	await frames()
@@ -157,6 +157,75 @@ func spoilers(which: String) -> void:
 	one.queue_free()
 
 
+# A game without a line: its own lists of papers and moves, its own conditions, its own memory of what was looked at.
+func own_lists(which: String) -> void:
+	var of := which + " own lists"
+	var game := Books.new(which)
+	var known := {"b": 4, "a": true, "c": false}
+	var all := [{"id": "a", "name": "Alpha", "how": "Alpha how", "school": "North", "actions": ["use", "Then left"]}, {"id": "b", "name": "Beta", "how": "Beta how", "school": "South"}, {"id": "c", "name": "Gamma", "how": "Gamma how", "school": "North"}]
+	var named := {"title": "name", "text": "how", "group": "school"}
+	# In the order in which they were got, with what they had, and the lists of the game as they were.
+	var rows := Journal.taken(all, known, named)
+	check(rows.map(func(row): return row.id) == ["b", "a"] and rows[1].title == "Alpha" and rows[1].actions.size() == 2 and not all[0].has("title"), of + ": taken %s" % [rows])
+	check(Journal.taken(all, ["c", "missing"], {"title": func(row): return row.name + "!"}).map(func(row): return row.title) == ["Gamma!"], of + ": from a list of ids, made by a function")
+	var with_all := Journal.taken(all, known, named, "Later")
+	check(with_all.map(func(row): return [row.id, row.get("shut", "")]) == [["b", ""], ["a", ""], ["c", "Later"]], of + ": also those not had yet %s" % [with_all])
+	var one := Journal.new()
+	one.loc = game.loc
+	one.keys = game.keys
+	stage.add_child(one)
+	var truths := ["yes"]
+	var looked := {}
+	var seen := []
+	one.asks = func(when: Array) -> bool: return when.all(func(what): return what in truths)
+	one.papers = func() -> Array: return [{"id": "n1", "title": "One", "when": "yes", "pages": [{"fields": [{"label": "Who", "value": "Nobody"}], "text": "First words"}], "new": not looked.has("n1")},
+		{"id": "n2", "title": "Two", "when": ["yes", "no"], "pages": [{"text": "SECRET"}]}, {"id": "n3", "title": "Three", "pages": [{"chat": [{"who": "X", "text": "Chat words"}, {"who": "Y", "text": "Second line"}]}], "new": not looked.has("n3")}]
+	one.moves = func() -> Array: return Journal.taken(all, known, named, "Later")
+	one.seen.connect(func(section: String, id: String) -> void: seen.append([section, id]))
+	check(one.news() >= 4, of + ": %d new before it is opened" % one.news())
+	one.open("papers", "n1")
+	await frames(4)
+	check(one._has("papers") and one._has("moves") and not one._has("missions"), of + ": the sections of a game without a line")
+	check(one.text.contains("One") and not one.text.contains("SECRET") and not one.text.contains("Two"), of + ": the conditions of the game are not asked")
+	check(one.text.contains("Nobody") and one.text.contains("First words"), of + ": a paper of fields says nothing in the book")
+	one.show_section("moves", "a")
+	await frames(4)
+	for words in ["Alpha", "Alpha how", "North", "South", "Gamma", "Later", "Then left"]: check(one.text.containsn(words), "%s: “%s” is not under moves" % [of, words])
+	check(one.text.contains(game.keys.cap("use")), of + ": a move without the key for it")
+	check(one.text.findn("South") < one.text.findn("North") and one.text.findn("Gamma") > one.text.findn("Beta"), of + ": those of one school are not together")
+	check(seen.has(["moves", "a"]) and not seen.has(["moves", "c"]), of + ": the game is not told what was seen %s" % [seen])
+	# A paper is told as looked at when it has been held up. Then the game says so itself, and it stays so.
+	one.show_section("papers", "n3")
+	await frames(3)
+	var before := seen.size()
+	one.part("read").grab_focus() if one.part("read") else null
+	await key(KEY_ENTER)
+	await frames(3)
+	check(one.paper.is_open() and one.paper.text.contains("Second line") and not one.paper.coming(), of + ": a chat is not there whole when it is read again")
+	one.paper.shut()
+	await frames(3)
+	check(seen.size() > before and seen.has(["papers", "n3"]), of + ": %s" % [seen])
+	for pair in seen: if pair[0] == "papers": looked[pair[1]] = true
+	one.shut()
+	one.open("papers")
+	await frames(3)
+	check(not one._shows_new(one._all.papers.filter(func(row): return row.id == "n3")[0], "papers"), of + ": what the game knows to be seen is new")
+	one.shut()
+	# A tip for hands that hold no keys.
+	one.lessons = [{"id": "w", "title": "Walk", "text": "Push the keys", "fingers": "Drag the stick"}]
+	one.open("lessons", "w")
+	await frames(4)
+	check(one.text.contains("Push the keys") and not one.text.contains("Drag the stick"), of + ": a tip for a finger under the keys")
+	finger(one.size * 0.5, true)
+	await process_frame
+	finger(one.size * 0.5, false)
+	await frames(4)
+	check(one.text.contains("Drag the stick") and not one.text.contains("Push the keys"), of + ": a tip for keys under a finger")
+	one.shut()
+	one.queue_free()
+	await frames()
+
+
 # --- what is new
 
 func marks(which: String) -> void:
@@ -165,7 +234,7 @@ func marks(which: String) -> void:
 	else: game.line.tick(0.1)
 	var one := book(game)
 	var count: int = one.news()
-	var whole_: int = {"harbour": 1 + 2 + 2 + 3, "desert": 301 + 300 + 300 + 300 + 40}[which]
+	var whole_: int = {"harbour": 1 + 2 + 2 + 3 + 3, "desert": 301 + 300 + 300 + 300 + 300 + 40}[which]
 	check(count == whole_, "%s: %d are new in a new book, and not %d" % [which, count, whole_])
 	one.open()
 	await frames()
@@ -712,19 +781,20 @@ func costs(which: String) -> void:
 
 # --- pictures
 
-func pictures(folder: String, only: String) -> void:
+func pictures(folder: String, only: String, at := "") -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	print("Drawn by ", RenderingServer.get_video_adapter_name(), " with ", RenderingServer.get_current_rendering_method())
 	for which in Books.LANGUAGE:
 		var photo := await photo_of(which == "harbour")
 		for screen in SCREENS:
 			for scale in [1.0, 1.5]:
+				if at and screen != at: continue
 				if scale != Books.SCALE[which] and screen not in ["phone", "upright"]: continue
 				var on := view(SCREENS[screen][0], which == "harbour")
 				await frames(2)
 				var bare := small(shown(on))
 				Screen.insets = SCREENS[screen][1]
-				for section in Journal.SECTIONS + ["missions-one", "people-one", "papers-one", "lessons-one"]:
+				for section in Journal.SECTIONS + ["missions-one", "people-one", "papers-one", "lessons-one", "moves-one"]:
 					var of := "%s-%s-%s-%d" % [which, section, screen, scale * 100]
 					if only and not of.contains(only): continue
 					var narrow: bool = screen == "upright" or screen == "phone" and scale > 1.0

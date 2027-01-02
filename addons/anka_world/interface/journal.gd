@@ -1086,7 +1086,13 @@ func _move(rows: Control, one: Dictionary) -> void:
 		caps.add_child(cap(key if key else say(action)))
 	if caps.get_child_count(): rows.add_child(caps)
 	else: caps.free()
-	if raw.get("picture") != null: rows.add_child(Look.picture(raw.picture, Vector2(minf(_inner * (1.0 if _narrow else 0.55) - u(40), u(320)), u(120 if low() else 180)), true))
+	if raw.get("picture") != null:
+		var room := Vector2(minf(_inner * (1.0 if _narrow else 0.55) - u(40), u(320)), u(120 if low() else 180))
+		# As wide as it is, so that it begins where the words do.
+		if raw.picture is Texture2D: room = raw.picture.get_size() * minf(room.x / raw.picture.get_width(), room.y / raw.picture.get_height())
+		var image := Look.picture(raw.picture, room, true)
+		image.size_flags_horizontal = SIZE_SHRINK_BEGIN
+		rows.add_child(image)
 	if raw.get("text"):
 		var text_ := Look.label(_say(raw, raw.text))
 		text_.add_theme_font_size_override("font_size", Look.points(20, unit()))
