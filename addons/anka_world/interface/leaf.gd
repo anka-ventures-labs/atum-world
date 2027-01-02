@@ -56,15 +56,13 @@ class Dots extends Control:
 		for i in 3: draw_circle(Vector2(size.x * (0.2 + 0.3 * i), size.y * 0.5), size.y * 0.2, Color(colour, 0.9 if Look.calm else 0.45 + 0.45 * sin(age * 5.0 - i * 0.9)), true, -1.0, true)
 
 
-# Lines to write on.
+# Lines under the writing. They hang in the label, so that each stands where its words do.
 class Lines extends Control:
 	var colour := Color.BLACK
-	var step := 30.0
 	func _draw() -> void:
-		var y := step
-		while y < size.y:
-			draw_rect(Rect2(0, y, size.x, maxf(1.0, step * 0.04)), colour)
-			y += step
+		var words: Label = get_parent()
+		var step := words.get_line_height() + words.get_theme_constant("line_spacing")
+		for i in words.get_line_count(): draw_rect(Rect2(0, words.get_line_height() + i * step, size.x, maxf(1.0, step * 0.04)), colour)
 
 
 func write(page: Dictionary, vars := {}) -> void:
@@ -94,12 +92,6 @@ func write(page: Dictionary, vars := {}) -> void:
 		box.border_width_top = maxi(2, roundi(u(6)))
 	add_theme_stylebox_override("panel", box)
 	_inner = wide - box.get_minimum_size().x
-	if page.get("ruled", false):
-		var lines := Lines.new()
-		lines.colour = Color(_ink, 0.13)
-		lines.step = _step(18)
-		lines.mouse_filter = MOUSE_FILTER_IGNORE
-		add_child(lines)
 	var rows := Look.stack(u(12) * sqrt(near))
 	add_child(rows)
 	if page.get("hole", false): rows.add_child(_hole())
@@ -118,6 +110,13 @@ func write(page: Dictionary, vars := {}) -> void:
 		var words := line(page.text, 18, face)
 		if page.get("middle", false): words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rows.add_child(words)
+		if page.get("ruled", false):
+			var lines := Lines.new()
+			lines.colour = Color(_ink, 0.22)
+			lines.mouse_filter = MOUSE_FILTER_IGNORE
+			words.add_child(lines)
+			lines.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+			words.resized.connect(lines.queue_redraw)
 	if page.get("sign"):
 		var signed := line(page.sign, 20, face)
 		signed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if page.get("middle", false) else HORIZONTAL_ALIGNMENT_RIGHT
@@ -242,9 +241,6 @@ func _words(what) -> String: return say.call(what, _vars) if say.is_valid() else
 
 # Pixels of letters of so many points.
 func _size(points: float) -> int: return maxi(1, roundi(points * unit * letters * near))
-
-
-func _step(points: float) -> float: return Look.inter(480).get_height(_size(points)) + roundi(u(6) * near)
 
 
 func _wide(said: String, points: float, face: Font) -> float:
@@ -409,7 +405,7 @@ func _table(of: Dictionary) -> Control:
 	var pad := u(8)
 	var plain := Look.inter(500)
 	var bold := Look.inter(700)
-	# A column is at least as wide as its longest word, and gets its share of the rest by how much stands in it.
+	# A column is at least as wide as its longest word, and gets its share of the rest by how much stands in it. An amount at the right never breaks.
 	var least := []
 	var whole := []
 	for i in many:
@@ -421,7 +417,7 @@ func _table(of: Dictionary) -> Control:
 			var face := bold if row.get("head", false) else plain
 			all = maxf(all, _wide(said, 16, face))
 			for word in said.split(" ", false): words = maxf(words, _wide(word, 16, face))
-		least.append(words + 2.0 * pad)
+		least.append((all if i in right else words) + 2.0 * pad)
 		whole.append(all + 2.0 * pad)
 	var narrowest: float = least.reduce(func(a, b): return a + b, 0.0)
 	if narrowest > _inner: return _told_rows(columns, given)
@@ -429,6 +425,8 @@ func _table(of: Dictionary) -> Control:
 	var share := clampf((_inner - narrowest) / maxf(1.0, widest - narrowest), 0.0, 1.0)
 	var wide := []
 	for i in many: wide.append(lerpf(least[i], whole[i], share))
+	# Words of three lines and more in a narrow column are harder to read than no columns.
+	for i in many: if whole[i] - 2.0 * pad > 1.9 * (wide[i] - 2.0 * pad): return _told_rows(columns, given)
 	var used: float = wide.reduce(func(a, b): return a + b, 0.0)
 	# What is left over goes to the first, whose words are the names of the rows.
 	if many: wide[0] += maxf(0.0, _inner - used)

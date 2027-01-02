@@ -526,10 +526,16 @@ func _renew() -> void:
 	_stale = false
 	var down := {}
 	for roll_ in find_children("*", "ScrollContainer", true, false): down[str(roll_.get_meta("id", ""))] = Vector2i(roll_.scroll_horizontal, roll_.scroll_vertical)
+	var on_line := get_viewport().gui_get_focus_owner() as LineEdit
+	var caret := on_line.caret_column if on_line and is_ancestor_of(on_line) and on_line.is_editing() else -1
 	_clear()
 	theme = Look.theme(unit(), tight())
 	_build()
 	_focus_again()
+	on_line = get_viewport().gui_get_focus_owner() as LineEdit
+	if caret >= 0 and on_line and is_ancestor_of(on_line):
+		on_line.edit()
+		on_line.caret_column = caret
 	# Where it stood can be said only once it is as long as it was. The focus came before anything had its place, and may have pushed a new list away from its beginning.
 	# Lines that break make rows higher a picture later, so it is said twice.
 	_times += 1
@@ -593,10 +599,13 @@ func _focus_again() -> void:
 		var there := part(id) if id else null
 		if there and there.focus_mode != FOCUS_NONE and there.is_visible_in_tree():
 			there.grab_focus()
+			# A line is not written in before somebody begins to: a phone would put its keyboard over the page.
+			if there is LineEdit: there.unedit()
 			return
 	for node in find_children("*", "Control", true, false):
 		if node.focus_mode == FOCUS_ALL and node.is_visible_in_tree():
 			node.grab_focus()
+			if node is LineEdit: node.unedit()
 			return
 
 

@@ -45,6 +45,8 @@ var _fingers := {}
 var _pulled := {}
 # What the tools take from the width where they stand at the side.
 var _beside := 0.0
+# The words on the tools had no room beside each other.
+var _brief := false
 # Height of the title and the tools.
 var _above := 0.0
 
@@ -222,8 +224,15 @@ func _build() -> void:
 	var picture: Texture2D = of.get("picture")
 	var room := safe(16.0 if low() or narrow() else 28.0).size
 	var side := has_words and picture and not low() and room.x / unit() > 1100.0 * Look.text_scale
+	_brief = false
 	var tools := _tools(has_words and not side)
 	all.add_child(tools)
+	if not _icons() and tools.get_combined_minimum_size().x > room.x:
+		_brief = true
+		all.remove_child(tools)
+		tools.free()
+		tools = _tools(has_words and not side)
+		all.add_child(tools)
 	_beside = tools.get_combined_minimum_size().x + u(14) if low() else 0.0
 	var desk := Look.stack(u(10))
 	desk.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -366,12 +375,11 @@ func _leaf(of: Dictionary) -> Control:
 	return all
 
 
-# Only icons where the words would not fit beside each other: on a phone either way, or with large letters in a window of middling width.
-func _icons() -> bool: return low() or narrow() or safe(edge()).size.x / (unit() * Look.text_scale) < 760.0
+# Only icons where the words would not fit beside each other: on a phone either way, or where they turned out to be too long.
+func _icons() -> bool: return low() or narrow() or _brief
 
 
 func _tools(can_read: bool) -> Control:
-	# Only icons where the words would not fit beside each other: on a phone either way, or with large letters in a window of middling width.
 	var upright := _icons()
 	# In the smallest window a closer look waits until the chat is there. Keys, a wheel and two fingers still have it.
 	var nearer := not _plain and not (tight() and coming())
@@ -387,8 +395,8 @@ func _tools(can_read: bool) -> Control:
 		var button := maxf(maxf(u(48), least()), u(20) * Look.text_scale + 2.0 * u(8.0 if tight() else 16.0))
 		# Two beside each other at the side of a phone that lies, where seven would not fit below each other. Below, as many in a row as the width has room for.
 		row.columns = 2 if low() else clampi(floori((safe(16.0).size.x - u(16) + u(4)) / (button + u(4))), 1, many)
-		# Full rows, where that is possible, and not one button alone below the others.
-		if not low(): while row.columns > 1 and row.columns < many and many % row.columns == 1: row.columns -= 1
+		# As many rows as it takes, and about as many buttons in each, not one alone below the others.
+		if not low(): row.columns = ceili(many / ceilf(many / float(row.columns)))
 		row.add_theme_constant_override("h_separation", roundi(u(4)))
 		row.add_theme_constant_override("v_separation", roundi(u(4)))
 	plate.add_child(row)

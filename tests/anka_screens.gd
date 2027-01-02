@@ -1,7 +1,7 @@
 extends SceneTree
 # The screens of a story game in two invented games, by synthetic keys, mouse, fingers and gamepad.
 #   godot --headless --path . --script tests/anka_screens.gd -- FOLDER            checks, with saves in FOLDER
-#   godot --path . --script tests/anka_screens.gd -- --pictures FOLDER            every screen in both looks at the sizes of PICTURES, to be looked at. --only choice, --at 1280x720
+#   godot --path . --script tests/anka_screens.gd -- --pictures FOLDER            every screen in both looks at the sizes of PICTURES, to be looked at. --only choice,card-passes, --at 1280x720
 
 const Games := preload("res://tests/anka_screens_games.gd")
 const Look := preload("res://addons/anka_world/interface/look.gd")
@@ -234,7 +234,9 @@ func pictures(folder: String, only: String, at := "") -> void:
 					one.open("title")
 					one.go("new")
 					one._written.name.line.text = "Inès" if not night else "Sáu"
-					one.put("name", one._written.name.line.text),
+					one.put("name", one._written.name.line.text)
+					one._written.name.line.edit()
+					one._written.name.line.caret_column = 4,
 				"menu-train": func(one) -> void:
 					one.pages.merge(game.own_pages(Figure.new(), photo), true)
 					one.open("title")
@@ -249,7 +251,7 @@ func pictures(folder: String, only: String, at := "") -> void:
 					one._hear("use", "key:0"),
 			}
 			for shot in shots:
-				if only and not shot.begins_with(only) and not (which + "-" + shot).begins_with(only): continue
+				if only and not Array(only.split(",")).any(func(one): return shot.begins_with(one) or (which + "-" + shot).begins_with(one)): continue
 				var one: Control = {"choice": Choice, "card": StoryCard, "paper": Paper, "menu": Menu, "settings": SettingsScreen}[shot.get_slice("-", 0)].new()
 				on.add_child(one)
 				one.loc = game.loc
@@ -1133,6 +1135,14 @@ func making(game, keep) -> void:
 	check(one.focused() == "name" and figure.is_inside_tree() and figure.size.y > 200.0 and one.figure_room().has_area(), of + ": the page of the figure, at " + one.focused())
 	lit(one, of)
 	var line_: LineEdit = one.part("name")
+	# A phone would put its keyboard over a page that nobody has written on yet. Built anew while one writes, it is still being written.
+	check(not line_.is_editing(), of + ": the page opens with a keyboard")
+	line_.edit()
+	line_.caret_column = 2
+	one.refresh()
+	await frames(3)
+	line_ = one.part("name")
+	check(line_.is_editing() and line_.caret_column == 2, of + ": another size took the line away in the middle of a name")
 	# A letter begins to write at once, and a letter with its marks is one.
 	line_.unedit()
 	var letter := key_event(KEY_B, true)
@@ -1668,6 +1678,7 @@ func whole(one: Control, what: String, quick := false) -> float:
 			var words: int = node.text.replace("\n", " ").split(" ", false).size() + node.text.count("\n") + node.text.count("-")
 			check(node.get_line_count() <= words, "%s: “%s” is broken inside its words, %d lines" % [what, node.text.left(20), node.get_line_count()])
 			check(node.get_theme_font_size("font_size") >= roundi(Screen.SMALLEST * point), "%s: “%s” has letters of %.1f points" % [what, node.text.left(20), node.get_theme_font_size("font_size") / point])
+			check(not node.text.to_lower().begins_with("ui."), "%s: nobody has words for “%s”" % [what, node.text])
 			var ink: Color = node.get_theme_color("font_color")
 			var value := Look.contrast(ink, _ground(node, one))
 			if value < 4.5: print("  %s: “%s” %.2f" % [what, node.text.left(20), value])

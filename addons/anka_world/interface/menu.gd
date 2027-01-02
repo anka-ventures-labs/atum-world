@@ -275,6 +275,7 @@ func _write(into: Control, row: Dictionary) -> void:
 	line_.set_meta("id", row.id)
 	line_.set_meta("row", row.id)
 	line_.text = str(_value(row))
+	line_.caret_column = line_.text.length()
 	line_.custom_minimum_size = Vector2(u(80), maxf(u(48), least()))
 	line_.size_flags_horizontal = SIZE_EXPAND_FILL
 	line_.add_theme_font_override("font", Look.inter(600))
@@ -298,6 +299,7 @@ func _write(into: Control, row: Dictionary) -> void:
 		var offers: Array = row.offers
 		var to: String = offers[(offers.find(values[row.id]) + 1) % offers.size()]
 		line_.text = to
+		line_.caret_column = to.length()
 		put(row.id, to)))
 	var under := Look.stack(u(6), true)
 	all.add_child(under)
@@ -310,6 +312,10 @@ func _write(into: Control, row: Dictionary) -> void:
 
 
 func _pick_row(into: Control, row: Dictionary, room: float) -> void:
+	if into.get_child_count() and not low():
+		var apart := Control.new()
+		apart.custom_minimum_size.y = u(4)
+		into.add_child(apart)
 	if row.get("says"): into.add_child(Look.label(say(row.says), "Quiet"))
 	var tiles := HFlowContainer.new()
 	tiles.mouse_filter = MOUSE_FILTER_IGNORE
@@ -440,7 +446,9 @@ func _column(page: String) -> void:
 	wide = minf(wide, room.size.x)
 	# Where the column takes most of the width there are no sides.
 	var side: String = how.get("side", "left") if room.size.x > wide * 1.25 else "left"
-	_ground(side, wide, room, clampf(float(how.get("ground", 1.0)), 0.0, 1.0))
+	# And there its picture is behind all of the words.
+	var much := clampf(float(how.get("ground", 1.0)), 0.0 if room.size.x > wide * 1.25 else 0.88, 1.0)
+	_ground(side, wide, room, much)
 	var ground: Control = get_child(-1)
 	var around := frame(margin)
 	var all := Look.stack(u(6 if low() else 10))
@@ -453,7 +461,7 @@ func _column(page: String) -> void:
 		var made := Look.label(say(what), kind)
 		made.add_theme_font_size_override("font_size", Look.points(points, unit()))
 		if side == "middle": made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if float(how.get("ground", 1.0)) < 0.85:
+		if much < 0.85:
 			made.add_theme_color_override("font_outline_color", Look.sheet())
 			made.add_theme_constant_override("outline_size", roundi(u(clampf(points * 0.16, 5.0, 9.0))))
 		all.add_child(made)
@@ -476,6 +484,7 @@ func _column(page: String) -> void:
 			if how.has("size"): whole_words(large, wide)
 		if line: words.call(line, "Kicker", 16)
 		if how.get("note"): words.call(how.note, "Quiet", 15.5)
+		if how: _spare(all, wide, room.size.y * (0.42 if low() or narrow() else 0.55))
 	else: words.call(_name_of(page), "Title", 40)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = u(2 if low() else 14)
@@ -490,6 +499,28 @@ func _column(page: String) -> void:
 	fit(all, [long], safe(margin).size.y)
 	appear(around)
 	appear(ground)
+
+
+# The rows are what the page is for. Where the words above them would take more than their part of the height, the quiet ones go, then the name gets smaller.
+func _spare(all: Control, wide: float, most: float) -> void:
+	var told: Array = all.get_children().filter(func(one): return one is Label)
+	var high := func() -> float:
+		var out := 0.0
+		for one in all.get_children():
+			if one.is_queued_for_deletion(): continue
+			# The combined size is still that of a label one letter wide.
+			if one is Label: one.size.x = wide
+			out += (one.get_minimum_size() if one is Label else one.get_combined_minimum_size()).y + all.get_theme_constant("separation")
+		return out
+	var name_: Label = null
+	for one in told: if one.theme_type_variation == &"Title": name_ = one
+	# The last words first: a note, the line, and what stands over the name.
+	told.reverse()
+	for one in told:
+		if one == name_ or high.call() <= most: continue
+		all.remove_child(one)
+		one.queue_free()
+	while name_ and high.call() > most and name_.get_theme_font_size("font_size") > Look.points(22, unit()): name_.add_theme_font_size_override("font_size", floori(name_.get_theme_font_size("font_size") * 0.9))
 
 
 # What the column stands on: dark under it, and nothing any more where the picture begins.
@@ -537,7 +568,10 @@ func _page_sheet(page: String) -> void:
 	var inside := Look.stack(u(8))
 	if what.has("make"): inside.add_child(what.make.call(self))
 	if what.has("slots"): _slots(inside, what)
-	if what.has("rows"): _rows(inside, what.rows, "Option", plate.custom_minimum_size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x - u(20))
+	# What ends the page stays in sight below a list that scrolls, where there is height for it.
+	var rows: Array = what.get("rows", [])
+	var last := rows.filter(func(row): return row is Dictionary and row.get("main", false)) if not low() and not tight() else []
+	if what.has("rows"): _rows(inside, rows.filter(func(row): return not row in last), "Option", plate.custom_minimum_size.x - theme.get_stylebox("panel", "Sheet").get_minimum_size().x - u(20))
 	if what.has("parts"): _parts(inside, what.parts)
 	# A bar beside them needs its own room.
 	var clear := MarginContainer.new()
@@ -549,6 +583,13 @@ func _page_sheet(page: String) -> void:
 	all.add_child(long)
 	_reader = long
 	_only_reader = what.has("parts")
+	if last:
+		var foot := MarginContainer.new()
+		foot.add_theme_constant_override("margin_right", roundi(u(12)))
+		var its := Look.stack(u(8))
+		foot.add_child(its)
+		_rows(its, last, "Option")
+		all.add_child(foot)
 	if not low(): all.add_child(hints(([] if what.has("parts") else [["ui_accept", "ui.choose"]]) + [["ui_cancel", "ui.back"]]))
 	fit(plate, [long], room.y)
 	# Somebody who comes to read or to choose does not begin on the way out.

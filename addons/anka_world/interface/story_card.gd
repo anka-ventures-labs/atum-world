@@ -223,13 +223,21 @@ func _build() -> void:
 	elif grand: plate.add_theme_stylebox_override("panel", Look.padded(Color.TRANSPARENT, 0, 0, 0))
 	var middle := Look.stack(u(16 if short or tight() else 24), true)
 	middle.size_flags_horizontal = SIZE_FILL if short else SIZE_SHRINK_CENTER
-	var pictured: bool = not short and card.get("picture") != null
+	# On a phone that lies, large letters need the width that a picture would take.
+	var pictured: bool = not short and card.get("picture") != null and not (low() and Look.text_scale > 1.25)
 	# Beside the words, or above them where they need the width.
 	var above := pictured and not low() and room.x / (unit() * Look.text_scale) < 760.0
 	if not short and not low(): middle.custom_minimum_size.x = minf(safe(edge() if narrow() else 24.0).size.x, u(1060 if pictured and not above else 860) * lerpf(1.0, Look.text_scale, 0.5))
+	# What is left for the words where the buttons stand beside them.
+	var words_wide := room.x - u(60) - (u(250) * lerpf(1.0, Look.text_scale, 0.8) if low() else 0.0)
+	# What stands left of the words, and so left of the buttons under them.
+	var before := 0.0
 	if pictured and not above:
 		var image := Look.picture(card.picture, Vector2(3, 2) * u((56 if cramped() else 76) if low() else 112))
-		image.size_flags_vertical = SIZE_SHRINK_CENTER
+		words_wide -= image.custom_minimum_size.x
+		before = image.custom_minimum_size.x + middle.get_theme_constant("separation")
+		# Where the words scroll it stands beside their beginning.
+		image.size_flags_vertical = SIZE_SHRINK_BEGIN if low() else SIZE_SHRINK_CENTER
 		middle.add_child(image)
 	var line := ColorRect.new()
 	line.color = Look.legible(colour, ground, 3.0)
@@ -263,7 +271,7 @@ func _build() -> void:
 		var got := HFlowContainer.new()
 		got.mouse_filter = MOUSE_FILTER_IGNORE
 		for gap in ["h_separation", "v_separation"]: got.add_theme_constant_override(gap, roundi(u(8)))
-		for one in card.gains: got.add_child(chip(say(one.get("says", ""), vars.merged(one.get("vars", {}), true)), one.get("icon", ""), one.get("picture"), minf(u(420), room.x - u(60))))
+		for one in card.gains: got.add_child(chip(say(one.get("says", ""), vars.merged(one.get("vars", {}), true)), one.get("icon", ""), one.get("picture"), clampf(words_wide, u(120), u(420))))
 		rows.add_child(got)
 	if short: plate.add_child(middle)
 	else:
@@ -296,7 +304,7 @@ func _build() -> void:
 		if low(): foot.size_flags_vertical = SIZE_SHRINK_END
 		else: foot.custom_minimum_size.x = middle.custom_minimum_size.x
 		var indent := MarginContainer.new()
-		indent.add_theme_constant_override("margin_left", roundi(u(4 if low() else 29)))
+		indent.add_theme_constant_override("margin_left", roundi(u(4) if low() else u(29) + before))
 		indent.add_theme_constant_override("margin_right", roundi(u(4)))
 		indent.add_theme_constant_override("margin_top", roundi(u(4)))
 		indent.add_theme_constant_override("margin_bottom", roundi(u(4)))

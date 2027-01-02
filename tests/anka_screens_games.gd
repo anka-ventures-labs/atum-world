@@ -157,7 +157,7 @@ func sheets(photo: Texture2D) -> Dictionary:
 func own_pages(figure, photo: Texture2D) -> Dictionary:
 	var taken: String = "Inès" if name == "beach" else "Sáu"
 	return {
-		"title": {"rows": ["continue", "new", "train", "settings", "quit"], "compose": {"side": "right", "stand": "bottom", "size": 76, "over": "over", "note": "under", "plates": true, "ground": 0.7} if name == "beach" else
+		"title": {"rows": ["continue", "new", {"id": "train", "says": "train"}, "settings", "quit"], "compose": {"side": "right", "stand": "bottom", "size": 76, "over": "over", "note": "under", "plates": true, "ground": 0.7} if name == "beach" else
 			{"side": "middle", "stand": "middle", "size": 64, "note": "under", "ground": 0.5, "shade": 0.3}},
 		"new": {"says": "hero", "figure": figure, "figure_says": "first", "turns": true, "rows": [
 			{"id": "name", "write": true, "says": "hero.name", "value": "Ada" if name == "beach" else "Hạnh", "most": 12, "check": func(said: String) -> String: return "hero.taken" if said == taken else "", "offers": ["Ada", "Billie", "Noor"] if name == "beach" else ["Hạnh", "Quỳnh", "Bảo"]},
