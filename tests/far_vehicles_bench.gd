@@ -84,7 +84,7 @@ func run(args: PackedStringArray) -> void:
 	var soft := "llvmpipe" in dev.to_lower() or "lavapipe" in dev.to_lower() or "softpipe" in dev.to_lower() or "swiftshader" in dev.to_lower()
 	print("DEVICE: %s | stretch=%s | standing=%d moving=%d folders=%d%s" % [dev, str(far.get("stretch") if "stretch" in far else "none"), STANDING, MOVING, FOLDERS.size(), " (software Vulkan: count primitives, not GPU ms)" if soft else ""])
 	if pic_dir != "": await _capture(pic_dir, cam, sun, env, lamps, far, plates); quit(0); return
-	var views := [["along", Vector3(0, 2.2, -12), Vector3(0, 1.8, -80)], ["away", Vector3(0, 2.2, -12), Vector3(0, 1.8, 60)], ["middle", Vector3(0, 2.2, -300), Vector3(0, 1.8, -360)], ["above", Vector3(0, 140, -300), Vector3(0, 0, -300.5)]]
+	var views := [["along", Vector3(0, 2.2, -55), Vector3(0, 1.8, -120)], ["away", Vector3(0, 2.2, -55), Vector3(0, 1.8, 20)], ["middle", Vector3(0, 2.2, -300), Vector3(0, 1.8, -360)], ["above", Vector3(0, 140, -300), Vector3(0, 0, -300.5)]]
 	var vp := root.get_viewport_rid(); var empty := {}
 	if not headless:
 		far.visible = false

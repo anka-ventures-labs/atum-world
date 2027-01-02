@@ -1,5 +1,15 @@
 # Change log
 
+## Far vehicles behind the eye culled by stretch · 2 January 2027
+
+`vehicles/distant.gd` drew all far copies and shadows of one folder as a single `MultiMesh` with one bounding box spanning the whole street, so vehicles standing behind the camera or outside the view were still worked through by the graphics card.
+
+- `addons/anka_world/vehicles/distant.gd`: splits `rows`, `mids`, `thrown` and `hulls` into `stretch`-metre spatial cells on X and Z (default `80.0`, centred on the origin; `0.0` restores one batch per folder), each with its own `MultiMeshInstance3D` and `custom_aabb` so Godot's frustum and shadow-cascade culling drops stretches behind the eye without hand-culling or turn-in pop. Moving vehicles write directly into their stretch's slots; crossing a stretch writes only that vehicle. Plates and `lighting/foot.gd` stay one bounded batch each (two-triangle quads, saving ~8 draw calls while keeping <0.05 % of triangles). Callers (`streets/fleet.gd`, `streets/lot_cars.gd`, games) are unchanged.
+- `tests/far_vehicles_bench.gd` (119 lines) benchmarks 200 standing + 60 moving vehicles across 5 folders in 4 views (`along`, `away`, `middle`, `above`) with `--stretch`. Over 4 alternating rounds under Lavapipe (software Vulkan; GPU ms left to measure on M2): visible vehicle primitives fell `15 %` along, `41 %` away (55 m inside the street), `40 %` middle, `60 %` above; shadow primitives fell `29 %` along, `19 %` away, `39 %` middle, `37 %` above; `written` stayed unchanged (`192`); visible vehicle draw calls went from `12` to `45` along (`12` to `29` middle, `12` to `17` above); script time stayed within noise (`414–440 µs` old vs `449–466 µs` headless / `428–670 µs` old vs `480–654 µs` windowed). Six side-by-side comparison views on `pictures/vehicles-in-view` match pixel-for-pixel (`max_diff = 0`).
+- `tests/anka_far_vehicles.gd` adds checks for >= 80 % primitive reduction looking away, out-of-view shadow casting under a low sun behind the eye (including rendered luminance drop), moving across 6 stretches drawn once per frame with `written <= 3`, `hold`/`let`/`done` across stretches, and reflection probe layers; all 6 hand-injected faults failed as expected.
+
+Everything went into Atum World.
+
 ## Whoever gets up does so from where they lie · 2 January 2027
 
 Found and mended by *Novino*'s review. Somebody who had been knocked down stood bolt upright beside that place for one picture, up to 1.7 m away, lay there again and then got up.

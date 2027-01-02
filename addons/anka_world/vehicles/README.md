@@ -116,7 +116,7 @@ By night a cabin gets the town's light from the rig, and the street lamps' if th
 | --- | --- |
 | `car.gd` | All of the below for one folder |
 | `folder.gd` | What a folder holds, and what it takes from another car's |
-| `distant.gd` | Any number of vehicles some way off at one draw a folder, each with its own paint, lamps and number, from the light copies that `tools/vehicles/far.py` makes |
+| `distant.gd` | Vehicles some way off split into 80 m spatial stretches (one MultiMesh per active folder and stretch), each with its own paint, lamps and number, from the light copies that `tools/vehicles/far.py` makes |
 | `../streets/fleet.gd` | Such cars for everything that `streets/traffic.gd` moves |
 | `../dressing/` | Finishes by name, from the sheet: paint, trim, glass, lamps, seats. `bodywork.gd` here only leads there |
 | `cabin.gd` | The light that comes in through the glass, seats, steering wheel, screen |
@@ -389,3 +389,28 @@ in the distant traffic protocol.
 Compatibility uses four float channels for the finish instead of four bytes and a white instance
 colour. This costs twelve more bytes per vertex and one colour per instance. The paint is converted
 to display space on that renderer. Mobile keeps the packed surface and linear instance paint.
+
+### Spatial stretches in `distant.gd`
+
+`distant.gd` splits far copies (`rows`), richer copies (`mids`), shadows (`thrown`) and hull shadows
+(`hulls`) into spatial stretches of `stretch` metres on X and Z (default `80.0`, centred on the origin;
+`0.0` puts everything back into one batch per folder). Each stretch has its own `MultiMeshInstance3D`
+and `custom_aabb`, so Godot's frustum and shadow-cascade culling drops stretches behind the camera
+automatically without popping on fast turns and without losing shadows cast into view by a low sun
+behind the eye.
+
+- **Plates and ground shadows (`lighting/foot.gd`)** stay one bounded batch each: each instance is a
+  two-triangle quad (and plates only exist within 60 m), so leaving them unsplit saves ~8 draw calls
+  while keeping under 0.05 % of vehicle triangles.
+- **Cost (600 m invented street, 200 standing + 60 moving vehicles across 5 folders, `tests/far_vehicles_bench.gd`):**
+  on this Linux host (4 alternating rounds, software Vulkan Lavapipe, so GPU milliseconds are not
+  measured), script time stayed within noise (`414–440 µs` old vs `449–466 µs` / `480–544 µs` new
+  depending on load), `written` stayed unchanged (`192` moving writes/frame; crossing a stretch writes
+  only the crossing vehicle), visible vehicle draw calls rose from `12` to `45` looking down all 600 m
+  (`12` to `29` in the middle, `12` to `17` from above), while visible vehicle primitives fell by
+  `40 %` in the middle, `60 %` from above, `41 %` looking away from 55 m inside the street, and
+  `> 95 %` looking away from a street of far vehicles behind the eye (`tests/anka_far_vehicles.gd`).
+- **Limits:** while moving vehicles occupy a stretch, its bounding box uses the fixed `stretch` × `stretch`
+  square (plus tracked Y and model length) to avoid per-frame BVH rebuilds, shrinking back to tight
+  standing bounds when empty of movers. A caller changing `stretch` rebuilds held batches in place.
+  GPU milliseconds on Apple Silicon must be measured separately with `tests/far_vehicles_bench.gd`.
