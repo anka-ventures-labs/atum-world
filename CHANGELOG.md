@@ -1,5 +1,11 @@
 # Change log
 
+## Keep shared assets where the game uses them · 2 January 2027
+
+If a place needs an engine folder that the game has pinned somewhere else, taking the place now stops before moving that folder or replacing the mount. The game accepts a null shared list as empty, just like the package tool, and reports malformed entries before building the scene.
+
+Everything went into Atum World with tests for a custom asset path and both kinds of manifest.
+
 ## The story clock runs with the lights off · 2 January 2027
 
 A mounted place with its lighting rig turned off can still open buildings and advance timed missions. Its rooms no longer ask a missing sun for light. A place sharing another host's rig still leaves time to that host.
@@ -15,6 +21,16 @@ Everything went into Atum World with a mounted story that opens an office and ch
 - The game and exporter follow the files named in the story manifest, including lists of mechanics. The story checker reports malformed fight and stealth lists without crashing.
 
 Everything went into Atum World with regression tests on invented trips.
+
+## A place names the shared folders it draws with · 2 January 2027
+
+Ocean Park stood in a fresh game without its plants and sand: they are Atum World's folders, the game had not pinned them, and nothing said so.
+
+- `place.package.json` takes an optional list `shared`. `tools/play/place.py take --engine` brings what the game lacks, `check` and `place/mounted.gd` refuse with the command that brings it.
+- `engine.py add` with several folders put them under `game/` also in a game whose project lies at the root. It now follows the addon's place.
+- `tests/place.py` and `tests/mounted_place.py` hold both, with an invented fen.
+
+Everything went into Atum World. The list of Ocean Park itself lies in its own package.
 
 ## Whoever gets up does so from where they lie · 2 January 2027
 

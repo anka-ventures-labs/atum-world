@@ -180,6 +180,18 @@ func stand(place_id: String, opts: Dictionary = {}) -> bool:
 	if opts.has("offset") and opts.offset is Vector3:
 		position = opts.offset
 
+	var shared: Variant = pkg.get("shared")
+	if shared == null: shared = []
+	if not shared is Array or not shared.all(func(at): return at is String and at.begins_with("assets/")):
+		push_error("mounted.gd: invalid shared folders in '%s'" % id)
+		teardown()
+		return false
+	var lacks: Array = shared.filter(
+			func(at: String) -> bool: return not DirAccess.dir_exists_absolute(_assets.path_join(at.trim_prefix("assets/"))))
+	if not lacks.is_empty():
+		push_error("mounted.gd: '%s' draws with folders of Atum World that this game lacks: python3 engine.py add ENGINE %s" % [id, " ".join(lacks)])
+		teardown()
+		return false
 	_setup_env(opts)
 	_stages_done = 1
 

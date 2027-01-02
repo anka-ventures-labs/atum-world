@@ -324,10 +324,67 @@ def test_export_template_discovery(work):
     print("PASS Godot export template discovery (XDG_DATA_HOME, ~/.local/share, macOS) and export summary")
 
 
+def test_shared_folders(work):
+    """A place names the folders of Atum World that it draws with; a game that lacks them is told, and given them."""
+    world = work / "shared-world"
+    run("git", "init", "-q", world)
+    git(world, "remote", "add", "origin", engine.REPOSITORY)
+    for at, said in {"assets/plants/reed/leaf.txt": "reed", "assets/sand/grey/grain.txt": "grey", "addons/anka_world/mark.gd": "extends RefCounted",
+            "tools/play/engine.py": Path(engine.__file__).read_text()}.items():
+        (world / at).parent.mkdir(parents=True, exist_ok=True)
+        (world / at).write_text(said + "\n")
+    sha = commit_all(world, "world", branch="main")
+    fen = work / "place-reed-fen"
+    run("git", "init", "-q", fen)
+    (fen / "data").mkdir()
+    (fen / "data/place.json").write_text("{}\n")
+    (fen / "CREDITS.md").write_text("Invented.\n")
+    said = {"format": 1, "id": "reed_fen", "holds": ["data"], "engine": sha, "credits": "CREDITS.md"}
+    wrong = []
+    for shared, why in (("assets/sand", "'shared' must be"), (["addons/anka_world"], "'shared' must be"), (["assets/../tools"], "no path below")):
+        (fen / "place.package.json").write_text(json.dumps({**said, "shared": shared}))
+        wrong.append((commit_all(fen, "wrong", branch="main"), why))
+    (fen / "place.package.json").write_text(json.dumps({**said, "shared": ["assets/plants/reed", "assets/sand/grey"]}))
+    right = commit_all(fen, "right", branch="main")
+    for front in ("game/", ""):
+        game = work / ("shared-game" if front else "shared-root")
+        (game / front).mkdir(parents=True)
+        (game / front / "project.godot").write_text("config_version=5\n")
+        write_atum_lock(game, sha)
+        if not front:
+            lock = game / "atum.lock.json"
+            lock.write_text(lock.read_text().replace("game/addons", "addons"))
+        shutil.copy(engine.__file__, game / "engine.py")
+        for one, why in wrong:
+            refused_place(why, "take", fen, one, "--root", game)
+        _, out = say_place("take", fen, right, "--root", game)
+        assert "engine.py add ENGINE assets/plants/reed assets/sand/grey" in out, out
+        refused_place("engine.py add ENGINE assets/plants/reed assets/sand/grey", "check", "--root", game)
+        # Already up to date, and brought all the same.
+        _, out = say_place("take", fen, right, "--engine", world, "--root", game)
+        assert "already up to date" in out and "Brought from Atum World" in out, out
+        assert (game / front / "assets/sand/grey/grain.txt").read_text() == "grey\n"
+        say_place("check", "--root", game)
+        _, out = say_place("take", fen, right, "--engine", world, "--root", game)
+        assert "Brought" not in out, out
+    custom = work / "custom-game"
+    (custom / "game").mkdir(parents=True)
+    (custom / "game/project.godot").write_text("config_version=5\n")
+    write_atum_lock(custom, sha)
+    shutil.copy(engine.__file__, custom / "engine.py")
+    run(sys.executable, custom / "engine.py", "add", world, "assets/plants/reed", "game/local/reeds")
+    original = custom / "game/local/reeds/leaf.txt"
+    assert original.read_text() == "reed\n"
+    refused_place("game/local/reeds", "take", fen, right, "--engine", world, "--root", custom)
+    assert original.read_text() == "reed\n" and not (custom / "game/places/reed_fen").exists()
+    print("PASS a place's shared folders: named, checked and brought, with the project in game/ and at the root")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="atum-place-test-") as tmp:
         work = Path(tmp).resolve()
         test_export_template_discovery(work)
+        test_shared_folders(work)
 
         # --- Synthetic Atum World history: eng_v1 -> eng_v2, plus unrelated eng_other ---
         eng_repo = work / "atum-world"

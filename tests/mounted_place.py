@@ -165,6 +165,7 @@ def build_fixture(proj: Path) -> None:
     write_json(b / "place.package.json", {
         "format": 1,
         "id": "hill_cedar",
+        "shared": None,
         "holds": ["data"],
         "engine": "0" * 40,
         "credits": "CREDITS.md",
@@ -186,6 +187,9 @@ def build_fixture(proj: Path) -> None:
 
     bad_id = proj / "places" / "bad_id"
     write_json(bad_id / "place.package.json", {"format": 1, "id": "wrong_name", "holds": ["data"]})
+
+    write_json(proj / "places/needs_more/place.package.json", {"format": 1, "id": "needs_more", "holds": ["data"], "shared": ["assets/sand/grey"]})
+    write_json(proj / "places/bad_shared/place.package.json", {"format": 1, "id": "bad_shared", "holds": ["data"], "shared": [42]})
 
     bad_json = proj / "places" / "bad_json"
     write_json(bad_json / "place.package.json", {"format": 1, "id": "bad_json", "holds": ["data"]})
@@ -246,10 +250,12 @@ def main() -> int:
             "invalid place.package.json",
             "does not match folder",
             "malformed data/place.json",
+            "engine.py add ENGINE assets/sand/grey",
+            "invalid shared",
             "unknown part",
             "unknown quality",
         ]
-        if bad.returncode != 0 or "ANKA MOUNTED BAD DATA OK" not in bad_out:
+        if bad.returncode != 0 or "ANKA MOUNTED BAD DATA OK" not in bad_out or "SCRIPT ERROR:" in bad_out:
             print(bad_out, file=sys.stderr)
             return 1
         for msg in expected_msgs:
