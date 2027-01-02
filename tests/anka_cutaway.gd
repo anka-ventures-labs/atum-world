@@ -79,9 +79,9 @@ func _test_math_and_shaders() -> void:
 	check(baked_sliced.contains('#include "res://addons/anka_world/roomlight/roomlight.gdshaderinc"'), "relative #include resolved to res://")
 	check(baked_sliced.contains("ambient_light_disabled, cull_disabled"), "render_mode merges cull_disabled with existing modes")
 	check(baked_sliced.contains("IN_SHADOW_PASS") and baked_sliced.contains("!FRONT_FACING"), "sliced shader discards outside shadow pass and paints backface ink")
-	# PLAIN shader stays well under Compatibility's 11-sampler cap (4 samplers).
+	# PLAIN shader stays well under Compatibility's 11-sampler cap (5 samplers, including emission map).
 	var plain_samplers := sampler_re.search_all(Cutaway.PLAIN).size()
-	check(plain_samplers <= 4, "PLAIN stand-in shader stays <= 4 samplers", plain_samplers)
+	check(plain_samplers <= 5, "PLAIN stand-in shader stays <= 5 samplers", plain_samplers)
 	# Verify compiled shaders instantiate with valid uniform lists.
 	for code in [baked_sliced, Cutaway.sliced_code(Cutaway.PLAIN, "", true, Cutaway.OWN_PLAIN, false), Cutaway.TABLE, Cutaway.CAP_SHADER]:
 		var sh := Shader.new()
@@ -120,9 +120,48 @@ func _test_flat_building() -> void:
 	var pendant: MeshInstance3D = b.pendant
 	var yard: MeshInstance3D = b.outside_yard
 
+	# Emissive screens (multiply and add operators) keep their emission texture on stand-in surfaces.
+	var screen_img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	screen_img.fill(Color(0.2, 0.5, 0.8))
+	var screen_tex := ImageTexture.create_from_image(screen_img)
+	var screen_mul := StandardMaterial3D.new()
+	screen_mul.emission_enabled = true
+	screen_mul.emission = Color.WHITE
+	screen_mul.emission_energy_multiplier = 1.4
+	screen_mul.emission_texture = screen_tex
+	screen_mul.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	var screen_add := StandardMaterial3D.new()
+	screen_add.emission_enabled = true
+	screen_add.emission = Color(0.1, 0.1, 0.1)
+	screen_add.emission_energy_multiplier = 1.25
+	screen_add.emission_texture = screen_tex
+	screen_add.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+	var screen_mesh := BoxMesh.new()
+	screen_mesh.size = Vector3(1.2, 2.8, 0.08)
+	var screen_node_mul := MeshInstance3D.new()
+	screen_node_mul.mesh = screen_mesh
+	screen_node_mul.position = Vector3(2.0, 1.4, 1.0)
+	screen_node_mul.set_surface_override_material(0, screen_mul)
+	var screen_node_add := MeshInstance3D.new()
+	screen_node_add.mesh = screen_mesh
+	screen_node_add.position = Vector3(3.4, 1.4, 1.0)
+	screen_node_add.set_surface_override_material(0, screen_add)
+	b.building.add_child(screen_node_mul)
+	b.building.add_child(screen_node_add)
+
 	# Open, step to full cutaway.
 	cut.lift()
 	check(cut.up and cut.rising, "lift() opens flat cutaway")
+	var sm_mul := screen_node_mul.get_surface_override_material(0) as ShaderMaterial
+	var sm_add := screen_node_add.get_surface_override_material(0) as ShaderMaterial
+	check(sm_mul != null and sm_mul.get_shader_parameter("anka_glow_map") == screen_tex
+		and is_equal_approx(float(sm_mul.get_shader_parameter("anka_glow_times")), 1.0)
+		and is_equal_approx(float(sm_mul.get_shader_parameter("anka_glow_add")), 0.0),
+		"multiply emissive screen keeps emission texture on stand-in")
+	check(sm_add != null and sm_add.get_shader_parameter("anka_glow_map") == screen_tex
+		and is_equal_approx(float(sm_add.get_shader_parameter("anka_glow_times")), 0.0)
+		and is_equal_approx(float(sm_add.get_shader_parameter("anka_glow_add")), 1.25),
+		"additive emissive screen keeps emission texture on stand-in")
 	check(refine_calls == [1.6], "on_refine called with 1.6 on open", refine_calls)
 	check(baked_wall.shader != orig_baked_shader, "ShaderMaterial swapped to sliced variant while open")
 	for _i in 150:
