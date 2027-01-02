@@ -55,7 +55,7 @@ func _initialize():
 			var shader: Shader = load(DIR + file)
 			check(shader != null and not shader.get_shader_uniform_list().is_empty(), file + " does not parse")
 			shaders += 1
-	check(shaders == 6, "expected six shaders, found %d" % shaders)
+	check(shaders == 7, "expected seven shaders, found %d" % shaders)
 	# A ground shader of another game can include the sand by itself.
 	var ground := Shader.new()
 	ground.code = "shader_type spatial;\n#include \"%ssand.gdshaderinc\"\nvoid fragment(){ AnkaSand s = anka_sand(vec2(0.0), 1.0, 1.0, vec2(1.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), 1.0); ALBEDO = vec3(s.shade * anka_sand_patch(vec2(0.0), 1.0) + anka_sand_ruts(0.0, 0.0, 1.6, 1.0, 0.01).x); }" % DIR

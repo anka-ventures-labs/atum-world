@@ -114,7 +114,8 @@ void fragment() {
 		EMISSION = lamp * lit;
 	} else {
 		ALBEDO = colour;
-		ROUGHNESS = rough;
+		ROUGHNESS = clamp(a + 0.15 * low, 0.2, 1.0);
+		if (worn > 0.0 || wet > 0.0) ROUGHNESS = rough;
 		METALLIC = a < 0.3 ? 0.85 : 0.0;
 		EMISSION = colour * anka_lamplight(at, CAMERA_POSITION_WORLD);
 	}
