@@ -6,6 +6,7 @@ extends SceneTree
 const Mounted := preload("res://addons/anka_world/place/mounted.gd")
 const Rig := preload("res://addons/anka_world/lighting/light_rig.gd")
 const Walker := preload("res://addons/anka_world/walking/walker.gd")
+const StoryGame := preload("res://addons/anka_world/story/story_game.gd")
 
 var failed := 0
 
@@ -34,6 +35,20 @@ func _run() -> void:
 	await _test_side_by_side()
 	await _test_teardown_and_restand_no_leaks()
 	await _test_walker_ground_and_landmark_solid()
+	var story := StoryGame.new()
+	story.data_dir = "res://data"
+	story.defer_start = true
+	root.add_child(story)
+	expect(story.rig == null, "mounted story should respect the disabled rig")
+	story.step_world(0.05)
+	expect(story.mounted != null and story.buildings.has("office"), "mounted story lost its building")
+	expect(story.place_point("office/desk").is_finite(), "mounted story lost its mission anchor")
+	story.start_new()
+	var now := story.clock.total_hours()
+	story.step_world(0.05)
+	expect(story.clock.total_hours() > now, "disabling the lighting rig froze the story clock")
+	story.free()
+	await process_frame
 
 	if failed == 0: print("ANKA MOUNTED PLACE OK")
 	quit(1 if failed else 0)
@@ -216,6 +231,7 @@ func _test_bad_data() -> void:
 	expect(not world.stand("bad_format"), "invalid manifest format should be refused")
 	expect(not world.stand("bad_id"), "manifest id mismatch should be refused")
 	expect(not world.stand("needs_more"), "a place whose shared folders are missing should be refused")
+	expect(not world.stand("bad_shared"), "a malformed shared folder should be refused")
 	expect(not world.stand("bad_json"), "malformed place.json should be refused")
 	expect(not world.stand("harbor_slate", {"parts": {"bogus_part": false}}), "unknown part name should be refused")
 	expect(not world.stand("harbor_slate", {"quality": "ultra"}), "unknown quality should be refused")

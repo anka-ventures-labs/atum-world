@@ -338,7 +338,7 @@ func step(dt: float) -> void:
 	if safe_dt <= 0.0: return
 	if _active_id != "":
 		if not _horses.has(_active_id) or not is_instance_valid(_horses[_active_id].mount):
-			_active_id = ""
+			game.release_player("gone", _last_pos, _last_yaw)
 			return
 		var h: Dictionary = _horses[_active_id]
 		var st := input_state()
@@ -465,7 +465,7 @@ func let_go(reason: String) -> void:
 		var h: Dictionary = _horses[_active_id]
 		var in_tree: bool = is_instance_valid(h.mount) and h.mount.is_inside_tree()
 		if h.rider != null and h.rider.active():
-			if in_tree and game != null and game.player != null and game.player.is_inside_tree():
+			if game != null and is_instance_valid(game.player) and game.player.is_inside_tree():
 				h.rider.dismount_now()
 			else:
 				h.rider.state = Rider.IDLE

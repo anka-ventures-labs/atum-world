@@ -369,6 +369,16 @@ def test_shared_folders(work):
         say_place("check", "--root", game)
         _, out = say_place("take", fen, right, "--engine", world, "--root", game)
         assert "Brought" not in out, out
+    custom = work / "custom-game"
+    (custom / "game").mkdir(parents=True)
+    (custom / "game/project.godot").write_text("config_version=5\n")
+    write_atum_lock(custom, sha)
+    shutil.copy(engine.__file__, custom / "engine.py")
+    run(sys.executable, custom / "engine.py", "add", world, "assets/plants/reed", "game/local/reeds")
+    original = custom / "game/local/reeds/leaf.txt"
+    assert original.read_text() == "reed\n"
+    refused_place("game/local/reeds", "take", fen, right, "--engine", world, "--root", custom)
+    assert original.read_text() == "reed\n" and not (custom / "game/places/reed_fen").exists()
     print("PASS a place's shared folders: named, checked and brought, with the project in game/ and at the root")
 
 

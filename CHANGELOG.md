@@ -11,6 +11,27 @@ Ocean Park, stood from its package, took 35 ms in a street on an M2 (1280×720, 
 - `tests/anka_walls_and_water.gd` looks at a lake from behind a house, between two, over the roof and from the shore.
 
 Everything went into Atum World.
+## Keep shared assets where the game uses them · 2 January 2027
+
+If a place needs an engine folder that the game has pinned somewhere else, taking the place now stops before moving that folder or replacing the mount. The game accepts a null shared list as empty, just like the package tool, and reports malformed entries before building the scene.
+
+Everything went into Atum World with tests for a custom asset path and both kinds of manifest.
+
+## The story clock runs with the lights off · 2 January 2027
+
+A mounted place with its lighting rig turned off can still open buildings and advance timed missions. Its rooms no longer ask a missing sun for light. A place sharing another host's rig still leaves time to that host.
+
+Everything went into Atum World with a mounted story that opens an office and checks the clock.
+
+## Keep old trips safe and give the player back control · 2 January 2027
+
+- Listing a save that cannot be upgraded protects it from autosaves. A missing upgrade step owner stops the upgrade. Old settings no longer run the game's save upgrades. Imports choose the newest matching trip and refuse newer formats.
+- Stairs take precedence over the ground beneath them. Automatic doors stay open while someone is in the way. A mounted story keeps its buildings, and visiting again no longer adds copies of the same floor.
+- Removing a building clears its obstacles and room sound. Leaving the game restores outdoor sound. Turning back or failing to load the next road releases the scene that was set aside.
+- Losing a horse or scooter releases the rider. Getting caught outside a mission no longer prevents later saves. A new game starts with the original doors, lessons, disguise and cruise controls.
+- The game and exporter follow the files named in the story manifest, including lists of mechanics. The story checker reports malformed fight and stealth lists without crashing.
+
+Everything went into Atum World with regression tests on invented trips.
 
 ## A place names the shared folders it draws with · 2 January 2027
 
@@ -228,6 +249,13 @@ Found by mounting Ocean Park in a game fresh from the starter. The package keeps
 
 Everything went into Atum World.
 
+## Under the lintel · 2 January 2027
+
+Somebody walked into Wanderlust's café, and the camera behind them went through the wall over the door: only what stops a walker stopped the eye, and a door is open to a walker.
+
+- `ground.overheads` [holds what hangs above a head](addons/anka_world/walking/README.md#costs-and-limits), in the form of `blocks`. It stops the eye and nobody who walks. Checked in `tests/anka_craft.gd`, on a door that somebody goes through with the camera behind them.
+
+Stays in Wanderlust: where its doors are.
 ## Fourth round review · 2 January 2027
 
 - Place updates verify a changed engine requirement again. A stale mount in the lock cannot redirect an update or removal into game data.
@@ -1168,6 +1196,15 @@ Places can now live in their own lightweight Git repositories (text data in Git,
 Checked in `tests/place.py` (wired into `tests/run.sh` `light` beside `store.py` and `starter.py`) across two unlike invented places (one with `store.py` packs + scene/texture/data, one text-only) in two unlike invented games at two different commits, plus real Godot 4.7.2 `--import`, `place.gd` overlays, real Mac `.app` export (`package_mac.py`), real Web export (`tools/play/web/{pack,publish}.mjs`), and four hand-injected faults (changed file, broken download, path with `..`, wrong engine) each confirmed failing.
 
 Stays in each game: its `places.lock.json`, game-specific overlay JSON files, and story/mission/cast content.
+
+## The road goes on without a line · 2 January 2027
+
+Somebody drove Wanderlust's coast until the computer that serves it stopped, and stood before bare ground 5 km on: a road that comes in pieces was fetched only 3 km ahead.
+
+- `later.keep_ahead(paths)` [fetches what lies further on](addons/anka_world/onward/README.md#files-that-come-later) into the browser's store while nobody waits for anything, and `road.files_ahead(id, step, count)` names it. It takes none of the game's memory, never goes before what is wanted now and rests ten seconds when there is no line. In `tests/anka_browser.gd` and `tests/anka_profile_drive.gd`.
+- `chart.show_place()` takes the time of day for the map's lower right corner. In `tests/anka_panels.gd`.
+
+Stays in Wanderlust: how far ahead, which road follows at the end of one, and the words for somebody who waits.
 
 ## Two stops in a browser · 2 January 2027
 

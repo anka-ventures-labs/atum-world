@@ -39,6 +39,10 @@ def build_fixture(proj: Path) -> None:
     (proj / "addons").mkdir(exist_ok=True)
     os.symlink(ROOT / "addons" / "anka_world", proj / "addons" / "anka_world")
     shutil.copy(ROOT / "tests" / "anka_mounted_place.gd", proj / "anka_mounted_place.gd")
+    shutil.copytree(ROOT / "starter/story/game/data", proj / "data")
+    write_json(proj / "data/place.json", {"place": "hill_cedar", "mounted": {"rig": False}, "buildings": [
+        {"id": "office", "anchors": {"desk": [1, 0, 2]}}
+    ]})
 
     # Place A: harbor_slate (invented high-latitude basalt quay; unlike Ocean Park & California).
     a = proj / "places" / "harbor_slate"
@@ -161,6 +165,7 @@ def build_fixture(proj: Path) -> None:
     write_json(b / "place.package.json", {
         "format": 1,
         "id": "hill_cedar",
+        "shared": None,
         "holds": ["data"],
         "engine": "0" * 40,
         "credits": "CREDITS.md",
@@ -184,6 +189,7 @@ def build_fixture(proj: Path) -> None:
     write_json(bad_id / "place.package.json", {"format": 1, "id": "wrong_name", "holds": ["data"]})
 
     write_json(proj / "places/needs_more/place.package.json", {"format": 1, "id": "needs_more", "holds": ["data"], "shared": ["assets/sand/grey"]})
+    write_json(proj / "places/bad_shared/place.package.json", {"format": 1, "id": "bad_shared", "holds": ["data"], "shared": [42]})
 
     bad_json = proj / "places" / "bad_json"
     write_json(bad_json / "place.package.json", {"format": 1, "id": "bad_json", "holds": ["data"]})
@@ -211,6 +217,17 @@ def carried(tmp: Path) -> None:
     write_json(row, {**json.loads(row.read_text()), "place": "harbor_slate"})
     placed = engine.trace_modules(game, game / "addons/anka_world")
     assert "place/mounted.gd" in placed["used_files"], "a game with a place does not carry place/mounted.gd"
+    manifest = row.with_name("manifest.json")
+    doc = json.loads(manifest.read_text())
+    doc["files"].update(place="quay.json", mechanics="actions.json")
+    write_json(manifest, doc)
+    row.unlink()
+    write_json(row.with_name("quay.json"), {"place": "harbor_slate", "buildings": [{"id": "pier"}],
+                                           "mechanics": {"climb": True, "drive": False}})
+    write_json(row.with_name("actions.json"), {"drive": True})
+    used = engine.trace_modules(game, game / "addons/anka_world")["used_files"]
+    missing = {"place/mounted.gd", "interior/rooms.gd", "story/mechanics/drive.gd", "story/mechanics/climb.gd"} - set(used)
+    assert not missing, f"export dropped scripts from manifest.files: {missing}"
     print("engine files that a story game carries:", plain["kept_addon_files"], "and with a mounted place", placed["kept_addon_files"])
 
 
@@ -234,10 +251,11 @@ def main() -> int:
             "does not match folder",
             "malformed data/place.json",
             "engine.py add ENGINE assets/sand/grey",
+            "invalid shared",
             "unknown part",
             "unknown quality",
         ]
-        if bad.returncode != 0 or "ANKA MOUNTED BAD DATA OK" not in bad_out:
+        if bad.returncode != 0 or "ANKA MOUNTED BAD DATA OK" not in bad_out or "SCRIPT ERROR:" in bad_out:
             print(bad_out, file=sys.stderr)
             return 1
         for msg in expected_msgs:

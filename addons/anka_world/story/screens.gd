@@ -129,7 +129,8 @@ func build(owner_node: Node3D, cfg: Dictionary) -> void:
 	var extra_s: Array = cfg.get("extra_settings", [])
 	for row in extra_s: set_rows.append(row)
 	settings = Settings.new(set_rows, keys)
-	if keep: settings.restore(keep.read("settings"))
+	var settings_keep = cfg.get("settings_keep", keep)
+	if settings_keep: settings.restore(settings_keep.read("settings"))
 
 	hud_layer.layer = 1
 	touch_layer.layer = 2

@@ -1615,6 +1615,13 @@ class StoryChecker:
                     elif not self._valid_vec3(row.get("at")):
                         self.err("invalid_horse", f"{hat}.at", "Horse row requires 'place' or finite 3-element 'at'")
 
+        def rows(spec, field, path):
+            items = spec.get(field, [])
+            if not isinstance(items, list):
+                self.err("invalid_place", f"{path}.{field}", f"{field} must be a list")
+                return []
+            return items
+
         # fights
         fights = self.place_doc.get("fights")
         if fights is not None:
@@ -1629,14 +1636,14 @@ class StoryChecker:
                         continue
                     if isinstance(fspec.get("place"), str) and fspec["place"]:
                         self._check_place_ref(fspec["place"], f"{fat}.place")
-                    for ridx, rival in enumerate(fspec.get("rivals", [])):
+                    for ridx, rival in enumerate(rows(fspec, "rivals", fat)):
                         if isinstance(rival, dict) and isinstance(rival.get("who"), str):
                             self._check_cast_ref(rival["who"], f"{fat}.rivals[{ridx}].who")
 
         # stealth (guards, hides, outfits)
         stealth_doc = self.place_doc.get("stealth")
         if isinstance(stealth_doc, dict):
-            for i, g in enumerate(stealth_doc.get("guards", [])):
+            for i, g in enumerate(rows(stealth_doc, "guards", "place.stealth")):
                 if isinstance(g, dict):
                     gid = str(g.get("id", f"guard_{i}"))
                     self.known_guards.add(gid)
@@ -1644,13 +1651,13 @@ class StoryChecker:
                         self._check_cast_ref(g["who"], f"place.stealth.guards[{i}].who")
                     if isinstance(g.get("place"), str):
                         self._check_place_ref(g["place"], f"place.stealth.guards[{i}].place")
-            for i, h in enumerate(stealth_doc.get("hides", [])):
+            for i, h in enumerate(rows(stealth_doc, "hides", "place.stealth")):
                 if isinstance(h, dict):
                     hid = str(h.get("id", f"hide_{i}"))
                     self.known_hides.add(hid)
                     if isinstance(h.get("place"), str):
                         self._check_place_ref(h["place"], f"place.stealth.hides[{i}].place")
-            for i, o in enumerate(stealth_doc.get("outfits", [])):
+            for i, o in enumerate(rows(stealth_doc, "outfits", "place.stealth")):
                 if isinstance(o, dict):
                     oid = str(o.get("id", o.get("outfit", f"outfit_{i}")))
                     self.known_outfits.add(oid)

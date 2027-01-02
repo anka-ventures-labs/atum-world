@@ -395,12 +395,22 @@ def _check_shared(raw):
     return [_safe_rel(p, "shared entry") for p in raw]
 
 
+def _missing_shared(root, proj, shared, atum):
+    # Godot's side files stay behind when a folder goes, and are no folder.
+    def there(at): return any(f.is_file() and f.suffix not in (".import", ".uid") for f in at.rglob("*"))
+    lacks = [p for p in shared if not there(root / proj / p)]
+    # The engine pin maps each source to one destination. Adding it again would move it.
+    for source in lacks:
+        pinned = atum.get("trees", {}).get(source)
+        if pinned and root / pinned != root / proj / source:
+            raise PlaceError(f"{source} is already pinned at {pinned}. Refusing to move the game's files.")
+    return lacks
+
+
 def _lacks(root, proj, mount_rel):
     """Atum World's own folders that a mounted place draws with and the game has not got."""
     said = json.loads((root / mount_rel / MANIFEST).read_text())
-    # Godot's side files stay behind when a folder goes, and are no folder.
-    def there(at): return any(f.is_file() and f.suffix not in (".import", ".uid") for f in at.rglob("*"))
-    return [p for p in _check_shared(said.get("shared")) if not there(root / proj / p)]
+    return _missing_shared(root, proj, _check_shared(said.get("shared")), _read_atum_lock(root))
 
 
 def bring_shared(root, proj, entry, engine_repo):
@@ -462,7 +472,7 @@ def _read_manifest(git, commit):
         if not isinstance(optional_raw, list) or not all(isinstance(p, str) and p for p in optional_raw):
             raise PlaceError(f"{MANIFEST}: 'optional_packs' must be a list of pack names")
         optional_packs = sorted(set(optional_raw))
-    _check_shared(said.get("shared"))
+    shared = _check_shared(said.get("shared"))
     pictures = _check_pictures(said.get("pictures"))
     if not holds and not store_path:
         raise PlaceError(f"{MANIFEST}: place must hold at least one path in 'holds' or a 'store' list")
@@ -475,6 +485,7 @@ def _read_manifest(git, commit):
         "store": store_path,
         "store_strip": store_strip,
         "optional_packs": optional_packs,
+        "shared": shared,
         "pictures": pictures,
         "raw": rows[0][2],
         "mode": rows[0][1],
@@ -706,6 +717,7 @@ def take(
         raise PlaceError(str(err)) from err
 
     manifest = _read_manifest(git, commit)
+    _missing_shared(root, proj, manifest["shared"], atum)
     place_id = manifest["id"]
     selected_packs = sorted(set(packs)) if packs else None
     if selected_packs is not None and not manifest["store"]:
