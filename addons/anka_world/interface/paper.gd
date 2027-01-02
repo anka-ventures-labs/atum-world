@@ -373,6 +373,8 @@ func _icons() -> bool: return low() or narrow() or safe(edge()).size.x / (unit()
 func _tools(can_read: bool) -> Control:
 	# Only icons where the words would not fit beside each other: on a phone either way, or with large letters in a window of middling width.
 	var upright := _icons()
+	# In the smallest window a closer look waits until the chat is there. Keys, a wheel and two fingers still have it.
+	var nearer := not _plain and not (tight() and coming())
 	var plate := PanelContainer.new()
 	plate.add_theme_stylebox_override("panel", Look.padded(Look.sheet(), u(Look.corner), u(8), u(8), Look.edge, maxf(1.0, u(1))))
 	plate.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -381,7 +383,7 @@ func _tools(can_read: bool) -> Control:
 	if not upright: row = Look.stack(u(8), true)
 	else:
 		row = GridContainer.new()
-		var many := (1 if coming() and not _plain else 0) + (2 if _pages().size() > 1 else 0) + (0 if _plain else 2) + (1 if can_read or _plain else 0) + 1
+		var many := (1 if coming() and not _plain else 0) + (2 if _pages().size() > 1 else 0) + (2 if nearer else 0) + (1 if can_read or _plain else 0) + 1
 		var button := maxf(maxf(u(48), least()), u(20) * Look.text_scale + 2.0 * u(8.0 if tight() else 16.0))
 		# Two beside each other at the side of a phone that lies, where seven would not fit below each other. Below, as many in a row as the width has room for.
 		row.columns = 2 if low() else clampi(floori((safe(16.0).size.x - u(16) + u(4)) / (button + u(4))), 1, many)
@@ -402,7 +404,7 @@ func _tools(can_read: bool) -> Control:
 			row.add_child(count)
 		row.add_child(on)
 	if coming() and not _plain: row.add_child(press_icon("all", "chat", "ui.paper.all", show_all) if upright else press("all", "ui.paper.all", show_all, "", "chat"))
-	if not _plain:
+	if nearer:
 		row.add_child(press_icon("further", "less", "ui.paper.further", func() -> void: zoom(_zoom / 1.5)))
 		row.add_child(press_icon("closer", "more", "ui.paper.closer", func() -> void: zoom(_zoom * 1.5)))
 	if can_read or _plain:

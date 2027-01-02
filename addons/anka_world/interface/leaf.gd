@@ -271,7 +271,9 @@ func _head(into: Control) -> void:
 	var stamp: Control = _stamp(_words(_of.stamp)) if _of.get("stamp") else null
 	var heading: Label = line(_of.heading, 24, Look.TITLE) if _of.get("heading") else null
 	if heading and _of.get("middle", false): heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if heading and stamp and stamp.custom_minimum_size.x < _inner * 0.45:
+	var left := _inner - (stamp.custom_minimum_size.x + u(16) if stamp else 0.0)
+	# Beside each other only where the longest word of the heading still has its line.
+	if heading and stamp and stamp.custom_minimum_size.x < _inner * 0.45 and Array(heading.text.split(" ", false)).all(func(word): return _wide(word, 24, Look.TITLE) <= left):
 		var both := Look.stack(u(16), true)
 		both.add_child(heading)
 		both.add_child(stamp)
@@ -288,10 +290,10 @@ func _head(into: Control) -> void:
 # A container straightens whatever it holds, so a crooked stamp hangs in a box of its own that is as large as it is.
 func _stamp(said: String) -> Control:
 	const LEAN := -0.06
-	var colour := Look.legible(_accent, _ground)
+	var colour := Look.legible(_accent, _ground.lerp(_accent, 0.05), 5.0)
 	var plate := PanelContainer.new()
 	plate.mouse_filter = MOUSE_FILTER_IGNORE
-	var box := Look.padded(Color(colour, 0.07), u(5), u(10), u(4), colour, maxf(1.0, u(2.5)))
+	var box := Look.padded(_ground.lerp(colour, 0.05), u(5), u(10), u(4), colour, maxf(1.0, u(2.5)))
 	plate.add_theme_stylebox_override("panel", box)
 	var room := _inner * 0.9 - box.get_minimum_size().x
 	var label := _line(said, 16, Look.TITLE, colour, room)

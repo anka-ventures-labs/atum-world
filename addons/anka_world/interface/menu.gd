@@ -459,7 +459,7 @@ func _column(page: String) -> void:
 		all.add_child(made)
 		return made
 	if page == "title":
-		if how.get("over"): words.call(how.over, "Kicker", 15)
+		if how.get("over"): words.call(say(how.over).to_upper(), "Kicker", 15)
 		if how.get("head") is Callable:
 			all.add_child(how.head.call(wide))
 		elif logo:

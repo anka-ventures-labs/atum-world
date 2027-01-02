@@ -108,6 +108,11 @@ func drop() -> void:
 
 
 func _add(card: Dictionary, done: Callable) -> void:
+	# A queue that gives no words would hold the game behind a dark screen with nothing on it to press.
+	if card.is_empty():
+		push_warning("A card without anything on it is over at once")
+		if done.is_valid(): done.call_deferred()
+		return
 	_waiting.append({"card": card, "done": done})
 	if _waiting.size() == 1: _enter()
 

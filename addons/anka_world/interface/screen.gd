@@ -200,6 +200,8 @@ func press(id: String, what, does: Callable, kind := "", icon := "") -> Button:
 	made.mouse_filter = MOUSE_FILTER_PASS
 	if icon: made.icon = Look.icon(icon, u(20) * Look.text_scale)
 	if icon: made.add_theme_constant_override("icon_max_width", roundi(u(20) * Look.text_scale))
+	made.button_down.connect(made.set_meta.bind("held", true))
+	made.button_up.connect(made.remove_meta.bind("held"))
 	made.pressed.connect(func() -> void: if _age >= guard: does.call())
 	return attend(made)
 
@@ -506,10 +508,10 @@ func _notification(what: int) -> void:
 func refresh() -> void: _stale = true
 
 
-# A button acts when it is let go. The first press of a gamepad changes the caps, and would be lost if that built the button anew.
+# A button acts when it is let go. One that stays down when it is chosen says so by `is_pressed` all the time, so that alone does not tell. The first press of a gamepad changes the caps, and would be lost if that built the button anew.
 func _in_hand() -> bool:
 	var on := get_viewport().gui_get_focus_owner()
-	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or on is BaseButton and is_ancestor_of(on) and on.is_pressed()
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or on is BaseButton and is_ancestor_of(on) and (on.has_meta("held") or not on.toggle_mode and on.is_pressed())
 
 
 func _clear() -> void:

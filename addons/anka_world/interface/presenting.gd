@@ -84,7 +84,8 @@ func _look() -> void:
 	if _goes.is_valid():
 		if _goes.call(): return
 		_done(_token, _run)
-	elif _token == "": go_on()
+	# Also while something is shown: a game that shows a kind itself tells only its own queue.
+	else: go_on()
 
 
 ## `anew` after a save has been read, even when the same token is waiting again.
