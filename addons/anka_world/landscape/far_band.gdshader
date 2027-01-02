@@ -35,16 +35,10 @@ void fragment() {
 		float r2 = sin(pos.x * 0.27 - pos.y * 0.53 + anka_cloud_clock * 0.85);
 		vec2 rip = vec2(r1 * 0.025 + r2 * 0.018, r2 * 0.025 - r1 * 0.016) * ripple_fade;
 		n_world = normalize(vec3(rip.x, 1.0, rip.y));
-		vec3 view_dir = normalize(CAMERA_POSITION_WORLD - pos3);
-		float ndv = clamp(dot(n_world, view_dir), 0.0, 1.0);
-		float fresnel = 0.03 + 0.92 * pow(1.0 - ndv, 4.0);
-		vec3 refl = reflect(-view_dir, n_world);
-		vec3 sky_col = anka_graded_haze(vec3(refl.x, max(refl.y, 0.02), refl.z));
 		float murk = mix(0.88, 1.12, anka_patch(pos, 55.0, 31u));
-		col = col * murk * (1.0 - fresnel * 0.72);
-		emit = sky_col * fresnel * 0.65;
-		rough = mix(0.16, 0.09, wet);
-		spec = 0.72;
+		col = col * murk;
+		rough = mix(0.32, 0.24, wet);
+		spec = 0.42;
 	} else {
 		float var_m = mix(0.86, 1.14, anka_patch(pos, 32.0, 29u));
 		float grain = mix(0.92, 1.08, anka_patch(pos, 6.0, 37u)) * (1.0 - smoothstep(1.5, 6.0, px_m));

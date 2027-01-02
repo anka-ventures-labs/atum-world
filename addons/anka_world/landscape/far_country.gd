@@ -12,6 +12,7 @@ extends Node3D
 ##   country.sync_light(rig)       # or country.set_night(1.0 - rig.day)
 
 const Paving := preload("../paving/paving.gd")
+const Simple := preload("../display/simple.gd")
 const HERE := "res://addons/anka_world/landscape/"
 const FIELDS_SHADER := preload("fields.gdshader")
 const VILLAGES_SHADER := preload("villages.gdshader")
@@ -289,7 +290,7 @@ func follow(eye: Vector3) -> void:
 		return
 	var drop := 12.0 if _use_air else 0.0
 	var base := ground_y - drop
-	var top := maxf(eye.y, ground_y + 0.1) + (4.0 if _use_air else 0.0)
+	var top := maxf(eye.y, ground_y + 0.1)
 	var above := maxf(top - base, 0.1)
 	rim_node.position = Vector3(eye.x, base + above * 0.5, eye.z)
 	rim_node.scale.y = above
@@ -527,7 +528,7 @@ static func _variant_shader(filename: String, base: Shader, defines: PackedStrin
 	for d in defines:
 		header += "\n#define " + d
 	var sh := Shader.new()
-	sh.code = FileAccess.get_file_as_string(HERE + filename).replace("shader_type spatial;", header)
+	sh.code = Simple.adapt(FileAccess.get_file_as_string(HERE + filename).replace("shader_type spatial;", header))
 	_shader_cache[key] = sh
 	return sh
 
@@ -889,7 +890,7 @@ func _build_dykes(cfg: Dictionary) -> int:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 	dykes_material = ShaderMaterial.new()
-	dykes_material.shader = BAND_SHADER
+	dykes_material.shader = _variant_shader("far_band.gdshader", BAND_SHADER, PackedStringArray(["ANKA_FC_AIR"]) if Simple.needed() else PackedStringArray())
 	_bind(dykes_material)
 
 	dykes_node = MeshInstance3D.new()
@@ -975,7 +976,7 @@ func _build_canals(cfg: Dictionary) -> int:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 	canals_material = ShaderMaterial.new()
-	canals_material.shader = BAND_SHADER
+	canals_material.shader = _variant_shader("far_band.gdshader", BAND_SHADER, PackedStringArray(["ANKA_FC_AIR"]) if Simple.needed() else PackedStringArray())
 	_bind(canals_material)
 
 	canals_node = MeshInstance3D.new()
@@ -1504,19 +1505,23 @@ func _build_trees(cfg: Dictionary, fields_cfg: Dictionary) -> int:
 			var dist := a.distance_to(b)
 			var steps := maxi(int(dist / spacing), 1)
 			for s in range(steps + 1):
-				if _use_rich_trees and dice.randf() < 0.14:
-					continue
-				var jit := 2.4 if _use_rich_trees else 1.5
-				var p := a.lerp(b, float(s) / float(steps)) + Vector2(dice.randf_range(-jit, jit), dice.randf_range(-jit, jit))
+				var base_p := a.lerp(b, float(s) / float(steps))
+				if _use_rich_trees:
+					# Organic copses and natural clearings instead of uniform soldier rows.
+					var clump_n := _anka_patch(base_p, 110.0, 71)
+					if clump_n < 0.34 or dice.randf() < 0.16:
+						continue
+				var jit := 3.6 if _use_rich_trees else 1.5
+				var p := base_p + Vector2(dice.randf_range(-jit, jit), dice.randf_range(-jit, jit))
 				if is_excluded(p):
 					continue
-				var th := dice.randf_range(h_range.x, h_range.y)
-				var tr := dice.randf_range(r_range.x, r_range.y)
+				var th := dice.randf_range(h_range.x, h_range.y) * (dice.randf_range(0.75, 1.25) if _use_rich_trees else 1.0)
+				var tr := dice.randf_range(r_range.x, r_range.y) * (dice.randf_range(0.80, 1.25) if _use_rich_trees else 1.0)
 				add_tree.call(p, th, tr, tones[dice.randi() % tones.size()])
-				if _use_rich_trees and dice.randf() < 0.45:
-					var p2 := p + Vector2(dice.randf_range(-tr * 1.1, tr * 1.1), dice.randf_range(-tr * 1.1, tr * 1.1))
+				if _use_rich_trees and dice.randf() < 0.58:
+					var p2 := p + Vector2(dice.randf_range(-tr * 1.25, tr * 1.25), dice.randf_range(-tr * 1.25, tr * 1.25))
 					if not is_excluded(p2):
-						add_tree.call(p2, th * dice.randf_range(0.52, 0.82), tr * dice.randf_range(0.68, 0.95), tones[dice.randi() % tones.size()], 2.0)
+						add_tree.call(p2, th * dice.randf_range(0.45, 0.78), tr * dice.randf_range(0.65, 1.05), tones[dice.randi() % tones.size()], 2.0)
 
 	# C. Groves ringing and weaving around village edges.
 	if bool(cfg.get("village_rim", true)):

@@ -113,8 +113,8 @@ void fragment() {
 					discard;
 				}
 				town_col = anka_fld_water_col;
-				town_rough = 0.16;
-				town_spec = 0.68;
+				town_rough = 0.42;
+				town_spec = 0.36;
 				town_water = 1.0;
 				town_w = 1.0;
 #else
@@ -204,13 +204,17 @@ void fragment() {
 #ifdef ANKA_FC_DETAIL
 			float bank_m = 1.0 - smoothstep(anka_fld_widths.z, anka_fld_widths.z + 2.2 + px_m, edge_min);
 			col = mix(col, anka_fld_bank_col, bank_m * 0.75);
-#endif
+			float water_m = 1.0 - smoothstep(max(anka_fld_widths.z - 1.0, 0.0), anka_fld_widths.z + px_m, edge_min);
+			col = mix(col, anka_fld_water_col, water_m);
+			// Narrow field ditches sit between crop banks and stay dark at grazing dusk angles.
+			rough = mix(rough, 0.72, water_m);
+			spec = mix(spec, 0.24, water_m);
+			water_share = max(water_share, water_m);
+#else
 			float water_m = 1.0 - smoothstep(max(anka_fld_widths.z - 1.0, 0.0), anka_fld_widths.z + px_m, edge_min);
 			col = mix(col, anka_fld_water_col, water_m);
 			rough = mix(rough, 0.20, water_m);
 			spec = mix(spec, 0.65, water_m);
-#ifdef ANKA_FC_DETAIL
-			water_share = max(water_share, water_m);
 #endif
 		}
 #ifdef ANKA_FC_DETAIL
@@ -224,8 +228,8 @@ void fragment() {
 			col = mix(col, anka_fld_bank_col, cb_m * 0.85);
 			float cw_m = 1.0 - smoothstep(max(anka_fld_canal.z - 1.5, 0.0), anka_fld_canal.z + px_m, c_dist);
 			col = mix(col, anka_fld_water_col, cw_m);
-			rough = mix(rough, 0.15, cw_m);
-			spec = mix(spec, 0.72, cw_m);
+			rough = mix(rough, 0.48, cw_m);
+			spec = mix(spec, 0.34, cw_m);
 			water_share = max(water_share, cw_m);
 		}
 #endif
@@ -256,14 +260,8 @@ void fragment() {
 #endif
 #ifdef ANKA_FC_DETAIL
 	if (water_share > 0.01) {
-		vec3 w_view = normalize(CAMERA_POSITION_WORLD - pos3);
-		vec3 w_n = normalize(anka_fld_nrm);
-		float w_ndv = clamp(dot(w_n, w_view), 0.0, 1.0);
-		float w_fres = 0.03 + 0.90 * pow(1.0 - w_ndv, 4.0);
-		vec3 w_refl = reflect(-w_view, w_n);
-		vec3 w_sky = anka_graded_haze(vec3(w_refl.x, max(w_refl.y, 0.02), w_refl.z));
-		col *= 1.0 - water_share * w_fres * 0.65;
-		emit += w_sky * water_share * w_fres * 0.58;
+		// Let Godot's sky radiance cubemap provide natural water reflection without double-counting into bright dusk stripes.
+		col *= 1.0 - water_share * 0.18;
 	}
 #endif
 	ALBEDO = col;
