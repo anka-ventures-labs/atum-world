@@ -1,5 +1,15 @@
 # Change log
 
+## A finish whose lines to walk along lie beside it · 2 January 2027
+
+Found by mounting Ocean Park in a game fresh from the starter. The package keeps its own `paths.json` beside the finish, and `finish.life()` ended in a script error.
+
+- `finish/finish.gd`: `life()` takes `paths.json` of the finish, or the one beside it. Without either the streets come alive with nobody on foot, and a warning says so.
+- The error about missing plants names the folder that the place asks for. It named the finish of the pack, also where a place brings `plants.folder`.
+- `tests/anka_finish.gd` fails on the old code, and passes on an M2.
+
+Everything went into Atum World.
+
 ## Fourth round review · 2 January 2027
 
 - Place updates verify a changed engine requirement again. A stale mount in the lock cannot redirect an update or removal into game data.

@@ -267,7 +267,7 @@ func _plant(rule: Dictionary) -> void:
 	var from: String = "res://" + how.plants.folder if how.plants.has("folder") else "%s/%s/plants" % [_assets, book.pack]
 	if book.plants_at.is_empty(): return
 	if not grove.open(from, {"near": rule.near, "mid": rule.mid, "shade": rule.shade_trees}):
-		push_error("No plants for this pack. Run: python3 engine.py add ENGINE assets/finish/" + book.pack)
+		push_error("No plants in %s. Run: python3 engine.py add ENGINE %s" % [from, how.plants.folder if how.plants.has("folder") else "assets/finish/" + book.pack])
 		return
 	for name in ["bark_smooth", "bark_rough"]: grove.bark(name, Paving.picture("%s/common/%s.scan.bin" % [_assets, name]))
 	var barks: Dictionary = how.plants.get("barks", {})
@@ -512,6 +512,14 @@ func furnish(footing: RefCounted) -> void:
 		lawn.setup(Paving.map(_folder.path_join("lawn.bin")), Vector4(at[0], at[1], at[2], at[3]), {"ground": footing.kerb, "low": colour(row.low), "high": colour(row.high), "drift": Paving.drift_of(row)}.merged(drifting()))
 
 
+## The lines to walk along: of this finish, or beside it, where a place that draws its own keeps them. Without either nobody is on foot.
+func _paths() -> Dictionary:
+	for at in [_folder, _folder.get_base_dir()]:
+		if FileAccess.file_exists(at.path_join("paths.json")): return JSON.parse_string(FileAccess.get_file_as_string(at.path_join("paths.json")))
+	push_warning("No paths.json in %s or beside it: nobody is on foot" % _folder)
+	return {"lines": []}
+
+
 ## Who is in the streets, for streets/life.gd: what the pack says of it, with the cars, bikes and people that lie in the place's assets. `without`: a car
 ## that is somebody's own.
 func life(camera: Camera3D, assets := "res://assets", without := "") -> Dictionary:
@@ -520,7 +528,7 @@ func life(camera: Camera3D, assets := "res://assets", without := "") -> Dictiona
 	if cheap: said.merge({"company": 32.0, "guests": 18}, true)
 	if cheap: said.merge({"whole": minf(8.0, how.life.get("whole", 18.0) * 0.6), "most": 1, "stands": 45.0, "vehicles": how.life.vehicles / 2, "walkers": how.life.walkers / 2}, true)
 	var out := {"how": said, "camera": camera, "people": assets.path_join("people").path_join(how.life.get("people", "walkers")), "drivers": assets + "/people", "cars": [], "bikes": [],
-		"paths": JSON.parse_string(FileAccess.get_file_as_string(_folder.path_join("paths.json"))), "stands": _things.get("scooter", []), "cars_at": _things.get("car", []), "clear": [], "mirror": mirror, "still": still}
+		"paths": _paths(), "stands": _things.get("scooter", []), "cars_at": _things.get("car", []), "clear": [], "mirror": mirror, "still": still}
 	# Nobody parks before the eye of a fixed view, or its picture shows a door handle.
 	var fixed := _folder.get_base_dir().path_join("views.json")
 	for view in JSON.parse_string(FileAccess.get_file_as_string(fixed)) if FileAccess.file_exists(fixed) else []:
