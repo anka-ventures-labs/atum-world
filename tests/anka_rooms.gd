@@ -247,6 +247,52 @@ func _test_wall_over_a_door() -> void:
 	check(inside[0] > 0 and inside[1] == 0, "the eye goes through the wall over a door in %d frames, and with it told in %d" % inside)
 
 
+func _test_shell_scene() -> void:
+	# A building that is a scene: its walls over the doors count, and coming near `gently` it is not paid for in one call.
+	var scene := Node3D.new()
+	for row in [["Floors", "floor", Vector3(0, -0.1, 0), Vector3(8, 0.2, 8)], ["Solids", "gate", Vector3(0, 1, 0), Vector3(1, 2, 0.2)], ["Overheads", "lintel", Vector3(0, 2.4, 0), Vector3(8, 0.6, 0.2)]]:
+		var group := Node3D.new()
+		group.name = row[0]
+		scene.add_child(group)
+		group.owner = scene
+		var box := MeshInstance3D.new()
+		box.name = row[1]
+		box.mesh = BoxMesh.new()
+		box.mesh.size = row[3]
+		box.position = row[2]
+		if row[1] == "gate":
+			box.set_meta(&"door", true)
+			box.set_meta(&"anchor", "stoop")
+		group.add_child(box)
+		box.owner = scene
+	var dir := "user://anka_shell_%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var packed := PackedScene.new()
+	packed.pack(scene)
+	scene.free()
+	ResourceSaver.save(packed, dir + "/mill.tscn")
+	var around := GDScript.new()
+	around.source_code = "extends Node3D\n"
+	ResourceSaver.save(around, dir + "/around.gd")
+	var mill := Rooms.new()
+	root.add_child(mill)
+	check(mill.open({"id": "mill", "shell": dir + "/mill.tscn", "outside": dir + "/around.gd", "reach": 50.0}), "the mill opens")
+	check(mill.overheads.size() == 1 and mill.overheads["mill:lintel"].at.is_equal_approx(Vector3(0, 2.4, 0)), "the mill's wall over its door is told: %s" % mill.overheads)
+	check(mill.doors.gate.anchor == "stoop", "the mill's door says where one stands before it")
+	var came := [0]
+	mill.came.connect(func(): came[0] += 1)
+	mill.near(Vector3(0, 0, 200), true)
+	var steps := []
+	for i in 4: steps.append([mill.near(Vector3(0, 0, 20), true), mill.drawn(), is_instance_valid(mill.outside), came[0]])
+	check(steps == [[false, false, false, 0], [true, true, false, 0], [true, true, true, 1], [false, true, true, 1]], "gently it comes a piece at a time: %s" % [steps])
+	mill.near(Vector3(0, 0, 200))
+	check(not mill.drawn() and mill.outside == null, "far away it goes")
+	check(mill.near(Vector3(0, 0, 20)) and mill.drawn() and mill.outside != null and came[0] == 2, "and at once it comes whole")
+	mill.free()
+	for file in ["/mill.tscn", "/around.gd"]: DirAccess.remove_absolute(dir + file)
+	DirAccess.remove_absolute(dir)
+
+
 func _test_ferry_quay_and_story() -> void:
 	# Standalone Ferry Quay checks (locked door, negative open checks).
 	var bad := Rooms.new()
@@ -409,6 +455,7 @@ static func _remove_dir(path: String) -> void:
 func _run() -> void:
 	_test_mountain_inn()
 	_test_wall_over_a_door()
+	_test_shell_scene()
 	await _test_ferry_quay_and_story()
 	if _failed == 0:
 		print("ANKA ROOMS OK, %d checks" % _checks)

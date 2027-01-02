@@ -19,6 +19,18 @@ Four views were compared with the ones before: equal, but for 4 pixels by one st
 What else the street is made of there, each part hidden in turns: house fronts 7.0 ms (they fill the picture), the sun's shadows 3.0, plants 2.6, smoothed edges 2.5, mirrored surroundings 1.2, shade in corners 1.2, far country 0.6, furniture 0.4.
 
 Everything went into Atum World. Games that use `"turf"` have it with the next pin.
+## What the Californian coast found in the sixth round · 2 January 2027
+
+*Wanderlust* compared its own code with the newest engine, one system at a time, before giving its own up. Six things were worse here, and would have been heard or seen.
+
+- A fast car, or one that stopped just behind the circle of an exit, stayed on a road that had ended. `onward/corridor.gd` now counts it as crossing up to `past_end` metres behind, 90 to begin with, or an exit's own `"beyond"`.
+- `place_sound.gd` forgot the closed windows of a car as soon as a place had rooms. `sync(dt, ear, loss, glass)` takes them off everything outside.
+- With rooms registered, a wall was taken off twice: once by the list of a place and once by the acoustics. The street was almost silent from a bed by the window. It is now taken off once, and `voices.play(…, {"inside": true})` says that a sound is in the same room.
+- After the car had driven itself to its goal with a speed held, it went on by itself. `streets/driver.gd` lets go of the speed on arrival.
+- `interior/rooms.gd` built a whole house in one frame, even when asked to do it gently. It now takes the scene file, the building and the outside in turn, and gives the file back when the house is far away.
+- The wall over a door could only be told in numbers. A shell made as a scene now has a group `Overheads`, so the eye stays below it, and a door knows its anchor.
+
+Tested with invented places in `tests/anka_corridor.gd`, `tests/anka_room_sound.gd`, `tests/anka_pullout.gd` and `tests/anka_rooms.gd`, each seen failing without its change. Not yet heard or seen in a browser. Everything went into Atum World.
 
 ## Sixth round review · 2 January 2027
 
