@@ -1,5 +1,14 @@
 # Change log
 
+## Roadside stop register, aprons, bays and ways in/out (`streets/wayside.gd`) · 2 January 2027
+
+Added a shared data-driven register of roadside stops (fuel, chargers, viewpoints, cafes, restrooms, lodging) with apron/bay construction and entry/exit/walkway planning, replacing the reusable parts of Wanderlust's `game/journey.gd` stop selection, `through.gd` apron posts and `game/story/wayside.gd` while keeping prices and energy rules in the game.
+
+- `addons/anka_world/streets/wayside.gd`: reads stop arrays and `registration.json`-style `{services, aprons}` files (`open`, `open_data`, `add_stops`, `add_aprons`); queries `nearest()` and multi-stretch `ahead()` with caller-supplied `safe_range_m`, `prefer_service` and `filter` callables; plans `plan_stop()` entry/bay/exit poses and pedestrian `walk_target` (falling back from blocked authored bays to derived kerb turnouts); builds `build_apron()` paving, stall paint and solid fixture posts (or `synthesize_apron()` where no apron exists); shifts everything cleanly on `carry_over(by)`.
+- `tests/anka_wayside.gd` (wired into `tests/run.sh`): 23 checks across a left-hand mountain pass and a right-hand ferry quay highway covering file loading, caller budget filters, `safe_range_m` selection, multi-stretch look-ahead, authored aprons with solid posts, blocked-bay fallback, synthesized aprons, live `Driver` pull-in/rejoin and floating-origin `carry_over`; seen failing on a hand-injected blocked-bay fallback fault.
+
+Everything went into Atum World.
+
 ## Pulling out, stopping by the way, nudged cruise and `stop_at` story steps · 2 January 2027
 
 Extended `streets/parking.gd`, `streets/driver.gd`, `streets/ride.gd` and `story/mechanics/drive.gd` so road stories share progressive roadside pull-ins, blocked-bay rerouting, continuous-traffic gap recovery, player-nudged cruise and data-driven `stop_at` / `pulled_over` story hooks, replacing Wanderlust's `game/story/approach.gd`, cruise helpers in `story.gd`, and pull-out orchestration in `pilot.gd`.
