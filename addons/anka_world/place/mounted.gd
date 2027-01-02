@@ -1077,7 +1077,7 @@ func _load_places_catalog() -> void:
 func step(dt: float, eye: Vector3) -> void:
 	if not _stood: return
 	var local_eye := to_local(eye)
-	if clock != null and _owns_rig:
+	if clock != null and (_owns_rig or rig == null):
 		clock.step(dt)
 	if rig != null and _owns_rig:
 		rig.time += dt

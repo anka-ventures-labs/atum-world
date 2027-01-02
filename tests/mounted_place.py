@@ -40,7 +40,7 @@ def build_fixture(proj: Path) -> None:
     os.symlink(ROOT / "addons" / "anka_world", proj / "addons" / "anka_world")
     shutil.copy(ROOT / "tests" / "anka_mounted_place.gd", proj / "anka_mounted_place.gd")
     shutil.copytree(ROOT / "starter/story/game/data", proj / "data")
-    write_json(proj / "data/place.json", {"place": "hill_cedar", "buildings": [
+    write_json(proj / "data/place.json", {"place": "hill_cedar", "mounted": {"rig": False}, "buildings": [
         {"id": "office", "anchors": {"desk": [1, 0, 2]}}
     ]})
 

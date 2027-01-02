@@ -328,7 +328,7 @@ func _setup_buildings() -> void:
 			place.places["%s/%s" % [bid, str(aname)]] = rec
 			if not place.places.has(str(aname)):
 				place.places[str(aname)] = rec
-		b.sync_light(rig.sun_direction.y, rig.sun.visible)
+		if rig != null: b.sync_light(rig.sun_direction.y, rig.sun.visible)
 
 
 func _toggle_building_door(bid: String, did: String) -> void:
@@ -1246,6 +1246,7 @@ func step_world(dt: float) -> void:
 func sync_light(sky: bool) -> void:
 	if mounted != null:
 		mounted.light(sky)
+		if rig == null: return
 	else:
 		if not rig.is_inside_tree() or clock == null: return
 		rig.sun_direction = clock.sun()

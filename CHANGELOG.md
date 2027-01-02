@@ -1,5 +1,11 @@
 # Change log
 
+## The story clock runs with the lights off · 2 January 2027
+
+A mounted place with its lighting rig turned off can still open buildings and advance timed missions. Its rooms no longer ask a missing sun for light. A place sharing another host's rig still leaves time to that host.
+
+Everything went into Atum World with a mounted story that opens an office and checks the clock.
+
 ## Keep old trips safe and give the player back control · 2 January 2027
 
 - Listing a save that cannot be upgraded protects it from autosaves. A missing upgrade step owner stops the upgrade. Old settings no longer run the game's save upgrades. Imports choose the newest matching trip and refuse newer formats.

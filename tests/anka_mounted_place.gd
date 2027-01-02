@@ -39,8 +39,14 @@ func _run() -> void:
 	story.data_dir = "res://data"
 	story.defer_start = true
 	root.add_child(story)
+	expect(story.rig == null, "mounted story should respect the disabled rig")
+	story.step_world(0.05)
 	expect(story.mounted != null and story.buildings.has("office"), "mounted story lost its building")
 	expect(story.place_point("office/desk").is_finite(), "mounted story lost its mission anchor")
+	story.start_new()
+	var now := story.clock.total_hours()
+	story.step_world(0.05)
+	expect(story.clock.total_hours() > now, "disabling the lighting rig froze the story clock")
 	story.free()
 	await process_frame
 
