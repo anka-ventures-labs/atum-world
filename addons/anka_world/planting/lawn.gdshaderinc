@@ -117,7 +117,13 @@ void vertex() {
 		if (uneven) {
 			// A bank turned from the sun is darker, and blades that are not stand out on it like straw.
 			vec2 one = 1.0 / vec2(textureSize(heights, 0));
-			vec2 fall = vec2(textureLod(heights, spot - vec2(one.x, 0.0), 0.0).r - textureLod(heights, spot + vec2(one.x, 0.0), 0.0).r, textureLod(heights, spot - vec2(0.0, one.y), 0.0).r - textureLod(heights, spot + vec2(0.0, one.y), 0.0).r) / (2.0 * one * town.zw);
+			// The sampler stops at the first and last texel centres. Count only the distance it travelled.
+			// With a single row or column the difference is zero and needs a nonzero divisor.
+			vec2 sampled_span = min(one, spot - 0.5 * one) + min(one, 1.0 - 0.5 * one - spot);
+			vec2 fall = vec2(
+				textureLod(heights, spot - vec2(one.x, 0.0), 0.0).r - textureLod(heights, spot + vec2(one.x, 0.0), 0.0).r,
+				textureLod(heights, spot - vec2(0.0, one.y), 0.0).r - textureLod(heights, spot + vec2(0.0, one.y), 0.0).r
+			) / (max(sampled_span, 0.5 * one) * town.zw);
 			NORMAL = normalize(NORMAL + vec3(fall.x, 0.0, fall.y));
 		}
 		colour = mix(low, high, clamp(blade.y * 0.75 + 0.35 * (k.y - 0.5) + 0.25 * (anka_patch(root, 7.0, 21u) - 0.5), 0.0, 1.0));

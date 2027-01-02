@@ -8,6 +8,8 @@
 - Grass on a hill is lit with its slope. Lit as on a level, it stood out like straw on a bank turned from the sun.
 - From the brow of a hill more than 7.3 m over the middle of its square there was no grass at the feet. `lawn.update()` counts from the highest ground now.
 - Where the square that goes with the eye ends, its last metre was carried on for ever, which a fast car could outrun. Nothing grows past it.
+- At the last row or column, lighting uses the distance between the samples the height map can supply. A plane rising along Z now receives the same light with two rows as with eight. A missing height map gives level ground. Invalid map dimensions hide the lawn, and a negative height limit no longer inverts the culling box.
+- `turf.gd` used to look for grass every two metres and could miss a whole 80 cm verge. It now checks every red pixel, eight at a time. On an M2, six runs of 100 checks on a 224 × 224 map without grass took 0.133–0.136 ms per check (previously 0.039 ms), once per new square. With grass throughout, the check took 0.020–0.021 ms (previously 0.014–0.015 ms).
 
 `tests/anka_sloped_lawn.gd` draws blades and turf from the side, in Forward+ and Compatibility, and holds every pixel against the ground: 0.8 cm under it to 11 cm over it. The old code fails it, and so does each of seven faults put in by hand. Level lawns are the same to the pixel in 24 views of both renderers. Full lawns alone at 1280×720 on an M2 (Vulkan, six turns each) took 3.6 to 3.8 ms on a level and 3.8 to 3.9 on a hill for blades, 3.8 to 4.3 and 3.9 to 4.4 for scanned turf: about 0.1 ms, hardly more than noise. Not seen in a browser or in Santa Monica from here.
 

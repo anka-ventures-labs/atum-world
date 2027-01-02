@@ -32,11 +32,14 @@ func expect(ok: bool, what: String) -> void:
 func _initialize() -> void:
 	knows()
 	from_the_brow()
+	relaying()
+	narrow_verge()
 	if DisplayServer.get_name() == "headless":
 		print("not drawn: headless")
 	else:
 		await process_frame
 		_stage()
+		await short_bank()
 		for kind: String in KINDS:
 			await on_a_hill(kind)
 			await on_the_level(kind)
@@ -57,6 +60,47 @@ func knows() -> void:
 		for key: String in NEEDS: expect(key in has, "The shader of %s knows no `%s`" % [kind, key])
 		expect(("lamplit" in has) == kind.ends_with("lush"), "%s wears the wrong look" % kind)
 		lawn.free()
+
+
+func narrow_verge() -> void:
+	# A strip 80 cm wide between the points of the old two-metre survey.
+	var yard_map := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	for x in 256:
+		var inside := 0.4 - absf((x + 0.5) / 4.0 - 28.0)
+		yard_map.fill_rect(Rect2i(x, 0, 1, 256), Color(maxf(0.0, 0.5 + inside / 2.0), 0, 0))
+	var turf := Turf.new()
+	root.add_child(turf)
+	turf.setup(func(_id): return yard_map, 64.0, 1.0, hill)
+	var eye := Vector3(28, hill(28, 28) + 1.7, 28)
+	turf.fill(eye)
+	expect(turf.lawn.visible, "The survey missed a narrow verge")
+	yard_map.fill(Color.CYAN)
+	turf.fill(eye)
+	expect(not turf.lawn.visible, "A yard with only beds and paving still asks for heights")
+	turf.free()
+
+
+func relaying() -> void:
+	var lawn := Lawn.new()
+	root.add_child(lawn)
+	var town := Vector4(-8, -8, 16, 16)
+	lawn.setup(null, town)
+	var heights := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RH))
+	lawn.lay(null, town, heights, 10.0, -12.0)
+	lawn.update(Vector3(0, 23.7, 0))
+	expect(lawn.visible, "A downward height limit hid the whole bank")
+	var box: AABB = lawn.get_child(0).custom_aabb
+	expect(box.position.y <= -2.0 and box.end.y >= 22.0, "The bank lies outside the culling box")
+	for width in [0.0, -1.0, 0.00000001]:
+		lawn.lay(null, Vector4(0, 0, width, 16), null, 0.0, 0.0)
+		lawn.update(Vector3.ZERO)
+		expect(not lawn.visible, "A square of unusable width %s was drawn" % width)
+	lawn.lay(null, town, null, -7.0, 0.0)
+	lawn.update(Vector3(0, -5.3, 0))
+	box = lawn.get_child(0).custom_aabb
+	expect(lawn.visible and box.position.y == -7.0 and box.size.y < 1.0, "The previous bank's bounds survived lay()")
+	expect(lawn.material.get_shader_parameter("heights") == null, "A new level kept the previous heights")
+	lawn.free()
 
 
 # At the edge of a cliff the middle of the square is far below, and the grass is at the feet all the same.
@@ -191,14 +235,14 @@ func on_a_hill(kind: String) -> void:
 	turf.free()
 
 
-# The ground falls towards -x here. Grass that faces the sun with it is lighter than grass that is turned away, and not equally bright as on a level.
-func _shaded(kind: String) -> void:
+# The ground rises along the given axis. The grass is brighter when the sun faces the bank.
+func _shaded(kind: String, axis := Vector3.RIGHT) -> float:
 	var sun := DirectionalLight3D.new()
 	view.add_child(sun)
 	air.ambient_light_energy = 0.0
 	var light := []
 	for side in [-1.0, 1.0]:
-		sun.look_at_from_position(Vector3(side, 1.0, 0.0), Vector3.ZERO)
+		sun.look_at_from_position(axis * side + Vector3.UP, Vector3.ZERO)
 		var image: Image = await _shot()
 		var sum := 0.0
 		for x in range(0, SIDE.x, 2):
@@ -208,6 +252,32 @@ func _shaded(kind: String) -> void:
 	sun.free()
 	print("%s on a hill: %.2f times as bright towards the sun as away from it" % [kind, light[0] / maxf(light[1], 0.001)])
 	expect(light[0] > light[1] * 1.08, "%s on a hill: lit as if it stood on a level" % kind)
+	return light[0] / maxf(light[1], 0.001)
+
+
+# The same plane rising along +Z. On the two-row map both neighbours clamp to
+# the outermost samples. They are one step apart, while the inner pair is two.
+func short_bank() -> void:
+	var lawn := Lawn.new()
+	view.add_child(lawn)
+	var town := Vector4(-8, -8, 16, 16)
+	var map := Image.create(1, 1, false, Image.FORMAT_RGB8)
+	map.fill(Color.RED)
+	var cover := ImageTexture.create_from_image(map)
+	lawn.setup(cover, town, {"radius": 3.5, "low": Color.RED, "high": Color.RED})
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 4.0
+	camera.look_at_from_position(Vector3(-10, 0, 0), Vector3.ZERO)
+	var reference := 0.0
+	for rows in [8, 2]:
+		var heights := Image.create(1, rows, false, Image.FORMAT_RH)
+		for z in rows: heights.set_pixel(0, z, Color(((z + 0.5) * 16.0 / rows - 8.0) * 0.5, 0, 0))
+		lawn.lay(cover, town, ImageTexture.create_from_image(heights), 0.0, 4.0)
+		lawn.update(Vector3(0, 1.7, 0))
+		var ratio := await _shaded("%d rows" % rows, Vector3.BACK)
+		if rows == 8: reference = ratio
+		else: expect(absf(ratio - reference) < 0.03, "Clamping the neighbours changed the light on the same bank")
+	lawn.free()
 
 
 func _red() -> int:
@@ -236,18 +306,22 @@ func past_the_square(kind: String) -> void:
 	lawn.setup(null, Vector4(0, 0, 1, 1), {"low": Color.RED, "high": Color.RED}.merged(KINDS[kind]))
 	var map := Image.create(8, 8, false, Image.FORMAT_RGB8)
 	map.fill(Color.WHITE)
-	var flat := Image.create(8, 8, false, Image.FORMAT_RH)
-	lawn.lay(ImageTexture.create_from_image(map), Vector4(-3, -8, 6, 16), ImageTexture.create_from_image(flat), 14.0, 0.0)
+	# With no height map the shader's black default must put the feet exactly at level.
+	lawn.lay(ImageTexture.create_from_image(map), Vector4(-3, -8, 6, 16), null, 14.0, 0.0)
 	lawn.material.set_shader_parameter("weedy", 0.0)
 	lawn.update(Vector3(0, 15.7, 0))
 	var rows := await _measured(func(_x, _z): return 14.0)
 	var inside := 0
 	var outside := 0
+	var lowest := INF
 	for k in rows.size():
 		var x := absf((k + 0.5) / 10.0 - SIDE.x / FINE / 2.0)
-		if x < 3.0: inside += rows[k][2]
+		if x < 3.0:
+			inside += rows[k][2]
+			lowest = minf(lowest, rows[k][0])
 		elif x > 3.3: outside += rows[k][2]
 	expect(inside > 500 and outside == 0, "%s: %d pixels of grass in the square and %d where nothing is known" % [kind, inside, outside])
+	expect(absf(lowest) < 0.02, "%s: missing height map moved the lawn by %.3f m" % [kind, lowest])
 	lawn.free()
 
 
