@@ -183,6 +183,8 @@ def build_fixture(proj: Path) -> None:
     bad_id = proj / "places" / "bad_id"
     write_json(bad_id / "place.package.json", {"format": 1, "id": "wrong_name", "holds": ["data"]})
 
+    write_json(proj / "places/needs_more/place.package.json", {"format": 1, "id": "needs_more", "holds": ["data"], "shared": ["assets/sand/grey"]})
+
     bad_json = proj / "places" / "bad_json"
     write_json(bad_json / "place.package.json", {"format": 1, "id": "bad_json", "holds": ["data"]})
     (bad_json / "data").mkdir(parents=True, exist_ok=True)
@@ -231,6 +233,7 @@ def main() -> int:
             "invalid place.package.json",
             "does not match folder",
             "malformed data/place.json",
+            "engine.py add ENGINE assets/sand/grey",
             "unknown part",
             "unknown quality",
         ]

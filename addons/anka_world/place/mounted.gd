@@ -181,6 +181,12 @@ func stand(place_id: String, opts: Dictionary = {}) -> bool:
 		position = opts.offset
 
 	_setup_env(opts)
+	var lacks: Array = pkg.get("shared", []).filter(
+			func(at: String) -> bool: return not DirAccess.dir_exists_absolute(_assets.path_join(at.trim_prefix("assets/"))))
+	if not lacks.is_empty():
+		push_error("mounted.gd: '%s' draws with folders of Atum World that this game lacks: python3 engine.py add ENGINE %s" % [id, " ".join(lacks)])
+		teardown()
+		return false
 	_stages_done = 1
 
 	_stage_label = "finish"

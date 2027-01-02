@@ -215,6 +215,7 @@ func _test_bad_data() -> void:
 	expect(not world.stand("no_such_place"), "missing place should be refused")
 	expect(not world.stand("bad_format"), "invalid manifest format should be refused")
 	expect(not world.stand("bad_id"), "manifest id mismatch should be refused")
+	expect(not world.stand("needs_more"), "a place whose shared folders are missing should be refused")
 	expect(not world.stand("bad_json"), "malformed place.json should be refused")
 	expect(not world.stand("harbor_slate", {"parts": {"bogus_part": false}}), "unknown part name should be refused")
 	expect(not world.stand("harbor_slate", {"quality": "ultra"}), "unknown quality should be refused")

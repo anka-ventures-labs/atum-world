@@ -875,7 +875,8 @@ def main(args):
     elif args[:1] == ["add"] and len(args) == 4 and not args[3].startswith("assets/"):
         add(args[1], [(args[2], args[3].strip("/"))])
     elif args[:1] == ["add"] and len(args) > 2:
-        add(args[1], [(a, "game/" + a.strip("/")) for a in args[2:]])
+        front = verify()["trees"].get("addons/anka_world", "game/addons/anka_world").removesuffix("addons/anka_world")
+        add(args[1], [(a, front + a.strip("/")) for a in args[2:]])
     elif args[:1] == ["fill"] and len(args) == 2:
         fill(args[1])
     elif args[:1] == ["drop"] and len(args) == 2:

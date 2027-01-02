@@ -1,5 +1,15 @@
 # Change log
 
+## A place names the shared folders it draws with · 2 January 2027
+
+Ocean Park stood in a fresh game without its plants and sand: they are Atum World's folders, the game had not pinned them, and nothing said so.
+
+- `place.package.json` takes an optional list `shared`. `tools/play/place.py take --engine` brings what the game lacks, `check` and `place/mounted.gd` refuse with the command that brings it.
+- `engine.py add` with several folders put them under `game/` also in a game whose project lies at the root. It now follows the addon's place.
+- `tests/place.py` and `tests/mounted_place.py` hold both, with an invented fen.
+
+Everything went into Atum World. The list of Ocean Park itself lies in its own package.
+
 ## Whoever gets up does so from where they lie · 2 January 2027
 
 Found and mended by *Novino*'s review. Somebody who had been knocked down stood bolt upright beside that place for one picture, up to 1.7 m away, lay there again and then got up.
