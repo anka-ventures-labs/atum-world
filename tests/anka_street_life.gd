@@ -643,9 +643,16 @@ class Card extends "res://addons/anka_world/vehicles/distant.gd":
 		# More room empties it.
 		if lies.get(many, [0])[0] != many.instance_count: lies[many] = [many.instance_count, {}]
 		lies[many][1][i] = row
-	func right(node: MultiMeshInstance3D, wanted: Array) -> bool:
-		if node.multimesh.visible_instance_count != wanted.size(): return false
-		return range(wanted.size()).all(func(i): return is_same(lies[node.multimesh][1].get(i), wanted[i]))
+	# Each stretch has its own on the card, and all of them together are those that were put.
+	func right(model: Dictionary, list: String) -> bool:
+		var all := 0
+		for part in model.parts[list].values():
+			var wanted: Array = part.kept + part.rows
+			var many: MultiMesh = part.node.multimesh
+			if many.visible_instance_count != wanted.size(): return false
+			if not range(wanted.size()).all(func(i): return is_same(lies[many][1].get(i), wanted[i])): return false
+			all += wanted.size()
+		return all == model.kept[list].size() + model[list].size()
 
 
 # Whoever stands is written once, whatever comes and goes round him.
@@ -681,8 +688,7 @@ func _card(folder: String) -> void:
 		for k in dice.randi() % 6: card.put(folder, Transform3D(Basis(), Vector3(-k, 0, i)), Color.BLUE, 1)
 		card.finish()
 		written += card.written
-		for pair in [["node", "rows"], ["shade", "thrown"], ["plain", "hulls"]]:
-			if not card.right(model[pair[0]], model.kept[pair[1]] + model[pair[1]]): wrong += 1
+		for list in card.LISTS: if not card.right(model, list): wrong += 1
 	check(wrong == 0, "%d times something else lies on the card than was put" % wrong)
 	check(card._held.size() > 10 and written < 400 * 20, "%d written a frame, %d stand" % [written / 400, card._held.size()])
 	card.free()
@@ -967,10 +973,14 @@ func crowded(town: Town, work: String) -> void:
 	check(worst == 0, "each is drawn once, whole or far, %d too many or too few" % worst)
 	check(floats == 0, "%d vehicles float, or throw two shadows" % floats)
 	check(flips < 60, "none flickers between the two, %d changes in half a minute" % flips)
-	var draws := fleet.find_children("*", "MultiMeshInstance3D", true, false)
+	# What is drawn is one for each shape in each stretch of street, one for its richer copy, its shadow and that of its hull there, and one for all plates and one for the dark under all of them.
+	var draws := fleet.find_children("*", "MultiMeshInstance3D", true, false).filter(func(node): return node.visible)
+	var parts := []
+	for model in fleet.distant.models.values(): for list in fleet.distant.LISTS: parts.append_array(model.parts[list].values().map(func(part): return part.node))
+	check(parts.all(func(node): return node in draws) and draws.size() == parts.size() + 2, "%d draws for %d stretches" % [draws.size(), parts.size()])
 	var thrown := draws.filter(func(node): return node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
-	var richer: int = fleet.distant.models.values().filter(func(model): return model.mid != null).size()
-	check(draws.size() == 8 + richer and thrown.size() == 4 and draws.filter(func(node): return node.layers & 0xFFFFF).size() == 8 + richer, "one draw for each shape and one for its richer copy, one for its shadow, one for that of its hull, one for the plates and one for the dark under all of them")
+	check(thrown.size() == fleet.distant.models.values().reduce(func(sum, model): return sum + model.parts.thrown.size() + model.parts.hulls.size(), 0), "%d draws throw a shadow" % thrown.size())
+	check(draws.all(func(node): return node.layers & 0xFFFFF), "a draw that no camera sees")
 	check(lean > 0.02 and lean < 0.61, "riders lean into bends, %.2f" % lean)
 	var riding := traffic.vehicles.filter(func(v): return v.kind.model == 2 and not v.away)
 	check(fleet.riders.size() >= riding.size() and fleet.riders.size() < riding.size() * 2, "%d people on %d scooters, and nobody on the one at the kerb" % [fleet.riders.size(), riding.size()])

@@ -466,7 +466,26 @@ func choices(game) -> void:
 	await key(KEY_ENTER)
 	await key(KEY_1)
 	check(heard.is_empty() and one.is_open(), of + ": answered by the key before it")
+	# A thumb that still strikes needs longer, in real time: here at the end of a fight in slow motion.
+	Engine.time_scale = 0.1
+	check(one.settles > one.guard, of + ": a finger has no more time than a key")
+	one.settles = 30.0
+	one._age = one.guard + 0.01
+	await tap(one.part("a"))
+	check(heard.is_empty() and one.is_open(), of + ": answered by the finger of the fight before it")
+	var strikes := one.part("a").get_global_rect().get_center()
+	finger(strikes, true)
+	one._age = one.settles + 0.01
+	finger(strikes, false)
+	check(heard.is_empty() and one.is_open(), of + ": a tap that began too early answered on release")
+	one.settles = one._age + 0.3
+	await wait(0.35)
+	check(not one.early(), of + ": slow motion holds it up")
+	Engine.time_scale = 1.0
+	await mouse(Vector2(2, 2), true)
+	await mouse(Vector2(2, 2), false)
 	one.guard = 0.0
+	one.settles = 0.0
 	for id in ["ask", "a", "b", "b.shut", "c", "d"]: check(one.text.contains(game.loc.t(id)), "%s: %s is not to be read" % [of, id])
 	# Keys alone. The second is shut, can be read, and cannot be chosen.
 	check(one.focused() == "a", of + ": begins at " + one.focused())
@@ -618,6 +637,7 @@ func cards(game) -> void:
 	await key(KEY_ENTER)
 	check(gone.is_empty(), of + ": gone by the key before it")
 	one.guard = 0.0
+	one.settles = 0.0
 	lit(one, of)
 	await key(KEY_ENTER)
 	check(gone == ["done.title"] and one.text.contains(game.loc.t("act.title")), of + ": the second comes after the first %s" % [gone])
@@ -652,6 +672,7 @@ func orders(game) -> void:
 	var of: String = game.name + " order"
 	var one: Choice = put(Choice.new(), game)
 	one.guard = 0.0
+	one.settles = 0.0
 	var told := []
 	var heard := []
 	var seconds := []
@@ -764,6 +785,7 @@ func passing(game) -> void:
 	# Held by an arrow, by the button, by a tap on the words. A key of the game behind it holds nothing.
 	for how in ["key", "button", "tap", "wheel"]:
 		one.guard = 0.0
+		one.settles = 0.0
 		one.show_card(game.prize(photo))
 		await frames(3)
 		await key(KEY_W)
@@ -824,6 +846,7 @@ func own_queue(game) -> void:
 	var story := Story.new()
 	var card: StoryCard = put(StoryCard.new(), game)
 	card.guard = 0.0
+	card.settles = 0.0
 	var film := [false]
 	var orbit := [0.0]
 	var busy := [true]
@@ -933,7 +956,9 @@ func queue(game) -> void:
 	var card: StoryCard = put(StoryCard.new(), game)
 	var paper: Paper = put(Paper.new(), game)
 	card.guard = 0.0
+	card.settles = 0.0
 	paper.guard = 0.0
+	paper.settles = 0.0
 	var scenes := []
 	var presenting := Presenting.new(line, {"card": card.present, "paper": paper.present, "scene": func(entry: Dictionary, done: Callable) -> void: scenes.append([entry.id, done])})
 	var finished := []
@@ -976,6 +1001,7 @@ func papers(game) -> void:
 	var image := Image.create(600, 200, false, Image.FORMAT_RGB8)
 	var one: Paper = put(Paper.new(), game)
 	one.guard = 0.0
+	one.settles = 0.0
 	var away := []
 	var seen := []
 	one.put_away.connect(func(id: String) -> void: away.append(id))
@@ -1047,6 +1073,7 @@ func sheets(game) -> void:
 	var image := ImageTexture.create_from_image(Image.create(60, 72, false, Image.FORMAT_RGB8))
 	var one: Paper = put(Paper.new(), game)
 	one.guard = 0.0
+	one.settles = 0.0
 	var opened := []
 	var arrived := []
 	one.opened.connect(func(id: String) -> void: opened.append(id))
@@ -1323,11 +1350,13 @@ func menus(game, keep) -> void:
 	await key(KEY_ENTER)
 	check(one.asking.is_open() and picked.is_empty() and one.asking.focused() == "no", of + ": lost without a question")
 	one.asking.guard = 0.0
+	one.asking.settles = 0.0
 	await key(KEY_ENTER)
 	await frames()
 	check(picked.is_empty() and one.focused() == "to_title", of + ": lost after a no")
 	await pad(JOY_BUTTON_A)
 	one.asking.guard = 0.0
+	one.asking.settles = 0.0
 	await pad(JOY_BUTTON_DPAD_DOWN)
 	await pad(JOY_BUTTON_A)
 	check(picked == [["pause", "to_title"]], of + ": after a yes %s" % [picked])
@@ -1342,6 +1371,7 @@ func menus(game, keep) -> void:
 	await key(KEY_ENTER)
 	check(picked.is_empty() and one.asking.is_open(), of + ": saved over without a question")
 	one.asking.guard = 0.0
+	one.asking.settles = 0.0
 	await key(KEY_2)
 	check(picked == [["save", "1"]], of + ": save over %s" % [picked])
 	await frames()
@@ -1499,6 +1529,7 @@ func settings_page(game) -> void:
 	check(set_.of("odd_screen") == false and one.focused() == "odd_screen", of + ": a risky change stays")
 	await key(KEY_ENTER)
 	one.asking.guard = 0.0
+	one.asking.settles = 0.0
 	await key(KEY_2)
 	await frames()
 	check(set_.of("odd_screen") == true, of + ": a good change is undone")
@@ -1506,6 +1537,7 @@ func settings_page(game) -> void:
 	# A page back to its first values, after a question.
 	one._ask_reset()
 	one.asking.guard = 0.0
+	one.asking.settles = 0.0
 	await key(KEY_2)
 	await frames()
 	check(set_.of("crowd") == 1 and set_.of("odd_screen") == false, of + ": the page is not reset")
@@ -1572,6 +1604,7 @@ func bindings(game) -> void:
 	await key(KEY_M)
 	check(one.asking.is_open() and one.asking.focused() == "leave" and its.cap("map", "key") == "M", of + ": taken without a question")
 	one.asking.guard = 0.0
+	one.asking.settles = 0.0
 	await key(KEY_2)
 	await frames()
 	check(its.cap("bell", "key") == "M" and its.cap("map", "key") == "H", of + ": swapped %s %s" % [its.cap("bell", "key"), its.cap("map", "key")])
@@ -1580,6 +1613,7 @@ func bindings(game) -> void:
 	await key(KEY_ENTER)
 	await key(KEY_W)
 	one.asking.guard = 0.0
+	one.asking.settles = 0.0
 	await key(KEY_3)
 	await frames()
 	check(its.cap("walk", "key") == "WASD" and one.text.contains(game.loc.t("k.walk")) and one._notice != null, of + ": somebody cannot walk any more")
@@ -1608,6 +1642,7 @@ func bindings(game) -> void:
 	lit(one, of + " reset")
 	one._ask_reset()
 	one.asking.guard = 0.0
+	one.asking.settles = 0.0
 	await key(KEY_2)
 	check(not its.is_changed(), of + ": not all are reset")
 	await key(KEY_ESCAPE)

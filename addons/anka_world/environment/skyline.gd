@@ -162,6 +162,25 @@ func hidden(eye: Vector3, at: Vector3) -> bool:
 	return _hidden(_hides, eye, at, round_size, step_distance) or _behind(eye, at)
 
 
+## Metres from `eye` along `way` (x, z; length 1) to the first house of the land-cover map, at most `far`.
+## An eye inside a house looks out of it. From above `low_height` the houses are taken not to hide anything.
+func sight(eye: Vector3, way: Vector2, far: float) -> float:
+	if _lies.is_empty() or _across <= 0 or eye.y > low_height:
+		return far
+	var from := Vector2(eye.x, eye.z) - _corner
+	var down_rows := _lies.size() / _across
+	var out := false
+	var s := 0.0
+	while s < far:
+		var p := from + way * s
+		if p.x < 0.0 or p.y < 0.0 or p.x >= _across or p.y >= down_rows or _lies[int(p.y) * _across + int(p.x)] != house_code:
+			out = true
+		elif out:
+			return s
+		s += 1.5
+	return far
+
+
 func _behind(eye: Vector3, at: Vector3) -> bool:
 	if _lies.is_empty() or _across <= 0:
 		return false

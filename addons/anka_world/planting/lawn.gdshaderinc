@@ -2,6 +2,7 @@
 // under it holds, so a cell keeps its tuft whenever the eye comes back. lawn.gd fills in the numbers.
 #include "sway.gdshaderinc"
 #include "../environment/field.gdshaderinc"
+#include "../smaller.gdshaderinc"
 
 // Red: metres into the lawn over 2.55. Green: whether it lies raised by `ground`. Blue: whether it is
 // weeds and long grass. And what the picture covers: corner and size.
@@ -116,7 +117,7 @@ void fragment() {
 #else
 	vec3 green = colour * tips * got.rgb / max(mean, vec3(0.01));
 #endif
-	ALPHA = clamp(got.a * (1.0 + 0.25 * max(textureQueryLod(turf, place).x, 0.0)), 0.0, 1.0);
+	ALPHA = clamp(got.a * (1.0 + 0.25 * max(ANKA_SMALLER(turf, place), 0.0)), 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 #else
 	vec3 green = colour;

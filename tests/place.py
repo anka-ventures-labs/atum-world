@@ -359,6 +359,8 @@ def test_shared_folders(work):
             refused_place(why, "take", fen, one, "--root", game)
         _, out = say_place("take", fen, right, "--root", game)
         assert "engine.py add ENGINE assets/plants/reed assets/sand/grey" in out, out
+        (game / front / "assets/plants/reed").mkdir(parents=True)
+        (game / front / "assets/plants/reed/leaf.txt.import").write_text("left behind by Godot")
         refused_place("engine.py add ENGINE assets/plants/reed assets/sand/grey", "check", "--root", game)
         # Already up to date, and brought all the same.
         _, out = say_place("take", fen, right, "--engine", world, "--root", game)

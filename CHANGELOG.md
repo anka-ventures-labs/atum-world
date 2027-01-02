@@ -1,5 +1,53 @@
 # Change log
 
+## Sixth round review · 2 January 2027
+
+- A tap on a question no longer moves a slider behind it. Letting go over a slider releases the button where the pull began. A new touch with the same number starts afresh if a browser lost the last release.
+- A tap begun while a question settles cannot answer it on release. A mark and a button absent on the first frame of a new state also wait. Each fitted window keeps its own point size, so closing it leaves the others alone.
+- Giving a fleet the richer copy of a model again replaces it in standing and spare draws without leaving another node behind.
+- The windowed vehicle test now measures the body and shadow separately from the ground shade and plates. On the M2 those added 12 triangles in Forward+ and 14 in Compatibility. The latter keeps paint in half precision, which the test now checks.
+
+Reproduced in Godot 4.7.2 with synthetic fingers in `tests/anka_touch.gd` and `tests/anka_screens.gd`, and with two stretches in `tests/anka_far_vehicles.gd`. Everything went into Atum World.
+
+## What a browser version of *Novino* found wrong in the engine · 2 January 2027
+
+*Novino* keeps a list of wishes (`docs/engine-wishes` there). The first five are here, two of them with its own patches.
+
+- A finger that pulls the settings no longer changes the slider that it landed on: `interface/pulled.gd`, which `Screen.roll()` gives from now on.
+- `planting/lawn.gdshaderinc` asked `textureQueryLod`, which no browser has, so a lawn with a picture did not compile there. `tests/shader_names.py` now reads every shader for that question.
+- `touch.show_state(to, {"settles": 0.6})`, and `settles` of every screen: a card, a question or a scene that comes up under a thumb that still strikes does not take its next tap. The wait of a screen now counts real seconds, also in slow motion.
+- `Screen.fit_points(window)` and `Screen.unfit(window)` for games that are drawn for one size and stretched.
+- On a small crowded screen the large button stays under the thumb, whatever the order of the table.
+
+All tested in `tests/anka_touch.gd` and `tests/anka_screens.gd`, each seen failing without its change. The lawn's fault was seen in Chrome by *Novino*. Nobody has tried any of it on a real phone yet. Everything went into Atum World.
+
+## Far vehicles behind the eye are left out · 2 January 2027
+
+All light copies of a vehicle were one draw as long as the street, so those behind the eye were worked through as well. `vehicles/distant.gd` now has one for every 80 m (`stretch`), and the engine leaves out those it does not see. Nobody who uses it changes anything.
+
+- On an M2 a third to 60 % fewer triangles than one draw. With 260 vehicles at most a millisecond, mostly hidden by the screen's rate; with 1,560 of them 20 to 34 ms became 12 to 17 looking out of the street. The script takes 0.27 ms more for 60 that move, about 1 ms for 360. Numbers, limits and the way back: [vehicles](addons/anka_world/vehicles/README.md#stretches-of-street-in-distantgd).
+- `tests/anka_far_vehicles.gd` looks for triangles behind the eye, shadows from behind it, whoever crosses stretches, whoever comes and goes, and nodes left behind on a long drive. Seen failing with one draw, without giving nodes back, without shadows and with a box too small. `tests/far_vehicles_bench.gd` measures and takes the pictures.
+- Not measured: a slow processor, a GTX 1650 and a phone.
+
+Everything went into Atum World. *Novino* found it and can take it with the next pin.
+
+## A building's wall over its door keeps the eye out · 2 January 2027
+
+*Novino*'s `ground.overheads` is now in reach of a building from data: a row of `solids` with `"overhead": true` is drawn like any other, stops nobody who walks, and the eye behind them stays under it. `interior/rooms.gd`, tested in `tests/anka_rooms.gd` with a barn.
+
+Everything went into Atum World.
+
+## Water behind houses draws no mirror · 2 January 2027
+
+Ocean Park, stood from its package, took 35 ms in a street on an M2 (1280×720, full quality). Leaving out one part at a time showed that 10 of them went into the mirror of a lake that the row of shops hides: the mirror asked whether water lies in the frustum, not whether it can be seen.
+
+- `environment/mirror.gd` takes a `sight`, `environment/skyline.gd` answers it from its map of houses, `place/mounted.gd` joins them. The same street now takes 24.7 ms, 1,159 draw calls instead of 2,255, with the same picture; by evening 31 became 24. Where the lake is in view it still costs 6 to 7 ms. A wet street gets the mirror that hidden water leaves.
+- `place/mounted.gd` gives the skyline its map of houses also where no lamps stand.
+- `finish/finish.gd`: leaving out the plants no longer breaks off at the potted shrubs of the shops. Seen in Ocean Park, no test of its own.
+- `tools/play/place.py` no longer takes a folder for present where only Godot's side files of a dropped one are left. Found by taking Ocean Park into a game by its new list.
+- `tests/anka_walls_and_water.gd` looks at a lake from behind a house, between two, over the roof and from the shore.
+
+Everything went into Atum World.
 ## The browser test finds the starter's end again · 2 January 2027
 
 `tests/stream.mjs` adds a line to the starter's `_exit_tree()` and looked for it in one line; with a mounted place it has three. Only the test changed.

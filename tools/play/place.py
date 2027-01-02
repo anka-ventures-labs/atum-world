@@ -396,7 +396,9 @@ def _check_shared(raw):
 
 
 def _missing_shared(root, proj, shared, atum):
-    lacks = [p for p in shared if not (root / proj / p).is_dir()]
+    # Godot's side files stay behind when a folder goes, and are no folder.
+    def there(at): return any(f.is_file() and f.suffix not in (".import", ".uid") for f in at.rglob("*"))
+    lacks = [p for p in shared if not there(root / proj / p)]
     # The engine pin maps each source to one destination. Adding it again would move it.
     for source in lacks:
         pinned = atum.get("trees", {}).get(source)

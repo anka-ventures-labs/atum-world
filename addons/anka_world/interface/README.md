@@ -121,6 +121,8 @@ with a table, and `touch.faults(true)` which words do not fit on their button in
 - **Nothing stays held.** Each finger belongs to what it touched first. A touch that the system cancels, a lost focus, a page that is hidden, a turned or resized window, a screen of `screen.gd`, `show_state("")`, a hidden layer, a key, a
   gamepad and a layer that is removed let go of everything. The end reaches the game as an event too, after the pause if the tree stands still, and `Keys.lost(event)` is true for it. Ask for more with `touch.let_go()`.
 - **Another state under the fingers.** The thumb on the stick goes on with the stick of the new state, a button that is still there stays held, and one that is gone lets go.
+- **A screen that has just come up.** Whoever fights with a thumb taps five times a second, and the next tap would dismiss a card before anybody saw it. `show_state("card", {"settles": 0.6})` lets taps, holds and the buttons that
+  this state brings answer only after so many real seconds. The stick, the view and whatever stood there before go on. `choice.gd` (0.35 s) and `story_card.gd` (0.6 s) do the same for a finger by themselves, see `settles`.
 - **The mouse that Godot makes out of the first finger** is no mouse while the node is there: `Input` holds its left button, and without this the thumb on the stick would fire. Screens still get it. Give the rectangles of your own panels
   to `touch.taken`, or their buttons are not reached, and the plates of marks to `touch.prompts = [[rect, "use"]]`. `touch.places()` is what the controls cover, for `marks.taken`.
 - **It shows** once a finger is used and goes with the next key, mouse or gamepad. The first finger presses no button, as nobody had seen one yet.
@@ -131,7 +133,7 @@ with a table, and `touch.faults(true)` which words do not fit on their button in
   anything that would lie outside or over another moves to the nearest free place. The stick then waits at its place. `touch.arrange(done)` opens `touch_arrange.gd` over the screen on top: drag
   with a finger or the mouse, or choose with the keys or a gamepad, press to pick up, move with the arrows or the cross, press again. Minus and plus, the wheel or the shoulders make it smaller or
   larger, Reset goes back to the first arrangement, and Done, Escape and B keep it. `Settings.standard({"touch": touch})` has the button for it and the row `touch_layout` that saves it, as plain
-  data through JSON. The temporary screen frees itself on close. Read the saved layout from `touch.layout` or the callback. `Touch.fits_layout(value)` cleans what a save brings. A window so small that the usual places touch is settled the same way.
+  data through JSON. The temporary screen frees itself on close. Read the saved layout from `touch.layout` or the callback. `Touch.fits_layout(value)` cleans what a save brings. A window so small that the usual places touch is settled the same way: the stick and the large button stay, then `near`, `far`, `side` and `top`, whatever the order of the table.
 - **Look.** Plates, ink and accent come from `look.gd`. However much the player lets through, the words keep a contrast of 4.5 on white and on black, as `Touch.least_solid` works it out from the colours. Targets are 46 points or more, letters 12, and
   18 at 150 %. A word that is too long does without its icon, then takes two lines, then shrinks to no less than 11.
 
@@ -220,6 +222,9 @@ menu.pages.settings = {"screen": settings_page}
 - **Back as it was.** Screens lie on a pile. The top one hears the keys and only its clock runs. When the last closes, focus, mouse mode and `SceneTree.paused` are what they were, also if it is freed or closes out of turn.
 - **The world.** An open screen pauses the tree. Set `holds = false` for a question in the middle of a chase. Then the game asks `Screen.any_open()` before it moves somebody: keys that were pressed do not reach `_unhandled_input`, but a game that polls sees them. Shader time is not stopped.
 - **Words.** A word is a key of the loc table, a pair such as `{"en": ..., "fr": ...}`, plain text or a `func() -> String`. Everything is said anew when the language changes.
+- **Lists under a finger.** `roll()` gives a list that a finger pulls (`pulled.gd`): its first nine points decide whether it pulls the list or moves the slider under it. Mouse, wheel, keys and gamepad do what they did.
+- **A game that is drawn for one size and stretched** shows letters of 9 points between black bars on a phone. `Screen.fit_points(window)` makes one unit one point and fills the glass until `Screen.unfit(window)`, and follows the window
+  meanwhile. Call the first when `keys.device` becomes `"touch"` and the second when it is something else.
 - **Size.** Sizes are points, and `Screen.point(control, room)` is the one answer for everything that lies over a game: at least the pixels that the screen has for a point (2 on a Mac with a Retina screen,
   3 on many phones, 1 on Linux), and more in a large window, as 1280 by 720 points fill it. `Screen.density` overrides what the screen says: a test or a capture sets 2 or 3 and gets the layout of such
   a screen on any machine (`starter/story` takes `-- --scale 2`). A screen's `unit()` is that point, and less in a window under 360 by 320 points, where type and room shrink together

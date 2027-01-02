@@ -39,7 +39,7 @@ independently of the lamps, including after the player gets out and leaves the h
 `Fleet.plates(folder)` reads the number plates that `tools/vehicles/plates.py` drew for your country. `ride.gd` takes the folder as `plates`.
 
 A street with more than some thirty of them: `fleet.near = 34.0` before `setup`. Then the `most` that are largest in the picture, eight if you do not say, are whole cars (none behind the eye, see `eyes` for mirrors, and `waits` for whoever takes a picture), and all others of a
-folder that has a `far.glb.bin` are **one draw**, with paint, lamps, blinkers and number. Richer light copies (`mid.glb.bin`) are read first on another thread and come all together, then the bodies one after the other, those nearest to the eye first. `fleet.waits` is above 0 until the last one is there and nobody waits for a turn. `fleet.prepare()` waits for them, for a picture. `fleet.standing` are
+folder that has a `far.glb.bin` are **one draw for every 80 m of street**, with paint, lamps, blinkers and number. Richer light copies (`mid.glb.bin`) are read first on another thread and come all together, then the bodies one after the other, those nearest to the eye first. `fleet.waits` is above 0 until the last one is there and nobody waits for a turn. `fleet.prepare()` waits for them, for a picture. `fleet.standing` are
 rows for cars at the kerb. A model may borrow another's shape at its own `size`, and one whose sheet has a `rider` leans into bends and is ridden:
 `crowd.show_people(eye, strollers.people + fleet.riders)`. A folder may even have a far copy and no body.
 
@@ -379,7 +379,7 @@ standing.sync(eye)                                              # every drawn fr
 
 `open` is `read` and `draw`. A game that simulates before it draws, or in tests without a picture, needs only `read`. `height(x, z)` is the ground there and NAN beside it. `walks` and `drives` tell whether a circle lies on ground for people or for cars, `stand` tilts a car as its four wheels stand. Hand its `materials` to
 `weather/wet.gd` with `adopt` and to the sky's shade as you do with the ground. `lot_cars.gd` stands the cars there: whole ones within 26 m of the eye, ten at the most and one more a frame, and beyond them light copies by `vehicles/distant.gd` at one draw a
-model. Up close such a copy looks crumpled. `blocked` keeps walkers and other cars out of them, and `hits` does the same for any box that stands in the way. `Lot.place(thing)` puts a lamp, a bin or a
+model and 80 m. Up close such a copy looks crumpled. `blocked` keeps walkers and other cars out of them, and `hits` does the same for any box that stands in the way. `Lot.place(thing)` puts a lamp, a bin or a
 bench of the plan where it belongs: `props/street_lamp.gd` and `props/bench.gd` build two of them.
 
 Hundreds of cars along a road are the same: `place(rows, models)` makes them solid without a picture, `draw(plates)` shows them. With `reach` those further off are not drawn, and beyond `plain` (90 m) a car has no number.
