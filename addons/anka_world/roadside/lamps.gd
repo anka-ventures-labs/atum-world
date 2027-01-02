@@ -33,7 +33,11 @@ var night := 0.0:
 			for node in _halos:
 				node.visible = show_halo
 		var tone := Color(profile.get("tone", "ffffff")).srgb_to_linear()
-		for mat in _reached: mat.set_shader_parameter("anka_lamp_tone", Vector3(tone.r, tone.g, tone.b) * night * float(profile.get("spill", 0.0)))
+		var spill := Vector3(tone.r, tone.g, tone.b) * night * float(profile.get("spill", 0.0))
+		for id in _reached.keys():
+			var mat: ShaderMaterial = _reached[id].get_ref()
+			if mat: mat.set_shader_parameter("anka_lamp_tone", spill)
+			else: _reached.erase(id)
 		visible = night > 0.001
 		# Whoever turns the light on after the eye has come to rest still gets the nearest lamps.
 		update(_eye)
@@ -58,10 +62,11 @@ var _look := ShaderMaterial.new()
 var _star := ShaderMaterial.new()
 var _halo := ShaderMaterial.new()
 var _halos: Array[MultiMeshInstance3D] = []
+var _blocks: Array[MultiMeshInstance3D] = []
 var _near_grid := {}
 var _opens := 1.0
 var _stood := Vector3.INF
-var _reached: Array[ShaderMaterial] = []
+var _reached: Dictionary[int, WeakRef] = {}
 var _map: ImageTexture
 var _box := Vector4(0, 0, 1, 1)
 var _sorted := Vector3.INF
@@ -121,6 +126,19 @@ func halo_draw_calls() -> int:
 
 
 func setup(rows: Array, more := {}) -> void:
+	for light in _lights: light.free()
+	for block in _blocks: block.free()
+	_lights.clear()
+	_blocks.clear()
+	for ref in _reached.values():
+		var mat: ShaderMaterial = ref.get_ref()
+		if mat:
+			mat.set_shader_parameter("anka_lamp_tone", Vector3.ZERO)
+			mat.set_shader_parameter("anka_lamp_map", null)
+	_reached.clear()
+	_map = null
+	_sorted = Vector3.INF
+	_stood = Vector3.INF
 	profile = DEFAULTS.merged(more, true)
 	_heads.clear()
 	_high.clear()
@@ -142,7 +160,7 @@ func setup(rows: Array, more := {}) -> void:
 		light.spot_attenuation = 1.1
 		light.rotation.x = -PI / 2
 		light.shadow_enabled = false
-		light.light_specular = 0.6
+		light.light_specular = lerpf(0.6, float(profile.wet_specular), wet)
 		add_child(light)
 		_lights.append(light)
 	_look.shader = _pool_shader(bool(profile.cull_pools))
@@ -178,6 +196,7 @@ func setup(rows: Array, more := {}) -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end = profile.far
 		add_child(node)
+		_blocks.append(node)
 		var points := MultiMesh.new()
 		points.transform_format = MultiMesh.TRANSFORM_3D
 		points.mesh = dot
@@ -189,6 +208,7 @@ func setup(rows: Array, more := {}) -> void:
 		stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		stars.extra_cull_margin = 2.0
 		add_child(stars)
+		_blocks.append(stars)
 		if make_halos:
 			var glow_mesh := MultiMesh.new()
 			glow_mesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -205,6 +225,7 @@ func setup(rows: Array, more := {}) -> void:
 			halos.layers = Surroundings.SMALL
 			halos.visible = false
 			add_child(halos)
+			_blocks.append(halos)
 			_halos.append(halos)
 	night = 0.0
 
@@ -243,7 +264,7 @@ func reach(materials: Array) -> void:
 	for mat in materials:
 		mat.set_shader_parameter("anka_lamp_map", _map)
 		mat.set_shader_parameter("anka_lamp_box", _box)
-		_reached.append(mat)
+		_reached[mat.get_instance_id()] = weakref(mat)
 	night = night
 
 

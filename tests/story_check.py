@@ -849,6 +849,32 @@ def test_faults() -> int:
     expect_error("choice too few options", bad, "invalid_choice")
     tested += 1
 
+    for fields, closed in [
+        ({"seconds": 5}, ()),
+        ({"seconds": 5, "otherwise": "sol"}, ("sol",)),
+        ({"first": "sol"}, ("sol",)),
+        ({"leave": "sol"}, ("sol",)),
+        ({}, ("sol", "wnd")),
+        ({"seconds": "5", "otherwise": "sol"}, ()),
+    ]:
+        bad = copy.deepcopy(f)
+        pick = bad["choices.json"]["power_pick"]
+        pick.update(fields)
+        for option in pick["options"]:
+            if option["id"] in closed:
+                option["shut"] = True
+        expect_error(f"unplayable choice {fields} {closed}", bad, "invalid_choice")
+        tested += 1
+
+    timed = copy.deepcopy(f)
+    pick = timed["choices.json"]["power_pick"]
+    pick.update(seconds=5, otherwise="sol")
+    pick["options"][0]["shut"] = False
+    pick["options"][1]["shut"] = "hud.ready"
+    report, _, _ = run_fixture(timed)
+    assert report["ok"], report
+    tested += 1
+
     bad = copy.deepcopy(f)
     bad["manifest.json"]["language_names"]["fr"] = "Français"
     expect_error("language_names undeclared language", bad, "unknown_language")

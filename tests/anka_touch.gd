@@ -826,9 +826,11 @@ func arranging(settings) -> void:
 		await frames(2)
 	check(screen.layout.main.y > was.y and screen.layout.main.size > was.size and screen.is_open(), "a gamepad moves and enlarges it, and B only puts it down", [was, screen.layout.main])
 	# Done keeps it, in the game and in the settings.
+	var chosen: Dictionary = screen.layout.duplicate(true)
 	screen.part("done").pressed.emit()
 	await frames(3)
-	check(not screen.is_open() and touch.layout == screen.layout and settings.of("touch_layout") == touch.layout, "done keeps the layout in the settings", touch.layout)
+	check(not Screen.any_open() and touch.layout == chosen and settings.of("touch_layout") == touch.layout, "done keeps the layout in the settings", touch.layout)
+	check(not is_instance_valid(screen), "closing the arrangement releases its temporary screen")
 	now(states()[0])
 	stands_well("after arranging")
 	settings.reset("controls")

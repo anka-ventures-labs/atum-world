@@ -75,7 +75,9 @@ func front_board() -> Dictionary:
 
 ## Hitches one Mount between the shafts, or a team of two abreast (`mount` on the left, `mate` on the right).
 func hitch(mount: Node3D, mate: Node3D = null) -> void:
-	unhitch(mount)
+	unhitch()
+	for m in [mount, mate]:
+		if is_instance_valid(m) and is_instance_valid(m.cart): m.cart.unhitch()
 	mount.cart = self
 	mounts = [mount]
 	if is_instance_valid(mate) and mate != mount:
@@ -87,6 +89,7 @@ func hitch(mount: Node3D, mate: Node3D = null) -> void:
 		_place_mate(mount, mate, 0.0)
 	var is_pair := mounts.size() >= 2
 	for m in mounts:
+		m.tree_exiting.connect(unhitch)
 		if is_instance_valid(m) and is_instance_valid(m.get("body")) and m.body.has_method("set_harness"):
 			m.body.set_harness(true, {}, is_pair)
 	_sync_rigging()
@@ -100,18 +103,22 @@ func hitch(mount: Node3D, mate: Node3D = null) -> void:
 func unhitch(mount: Node3D = null) -> void:
 	for m in mounts:
 		if is_instance_valid(m):
-			if is_instance_valid(m.get("body")) and m.body.has_method("set_harness"):
-				m.body.set_harness(false)
+			if m.tree_exiting.is_connected(unhitch): m.tree_exiting.disconnect(unhitch)
 			if m.cart == self:
+				if is_instance_valid(m.get("body")) and m.body.has_method("set_harness"):
+					m.body.set_harness(false)
 				m.cart = null
-	if is_instance_valid(mount):
+	if is_instance_valid(mount) and mount.cart == self:
 		if is_instance_valid(mount.get("body")) and mount.body.has_method("set_harness"):
 			mount.body.set_harness(false)
-		if mount.cart == self:
-			mount.cart = null
+		mount.cart = null
 	mounts.clear()
 	_sync_rigging()
 	_update_harness_links()
+
+
+func _exit_tree() -> void:
+	if not mounts.is_empty(): unhitch()
 
 
 func _sync_rigging() -> void:

@@ -278,6 +278,14 @@ func _check_part_b(place_dir: String, label: String) -> void:
 	mirror.step(0.85, true)
 	check(mirror.active() and is_equal_approx(mirror.active_level(), 0.0), "%s: wet street should claim mirror away from lake" % label)
 	check(float(mat.get_shader_parameter("anka_mirror_on")) == 1.0 and float(water_mat.get_shader_parameter("anka_mirror_on")) == 0.0, "%s: mirror_on flags wrong on wet street" % label)
+	var added := mat.duplicate() as ShaderMaterial
+	mirror.street([mat, added])
+	mirror.step(0.85)
+	check(mat.get_shader_parameter("anka_mirror_on") == 1.0 and added.get_shader_parameter("anka_mirror_on") == 1.0,
+		"%s: streamed and existing streets must both reflect while wet" % label)
+	var evicted: WeakRef = weakref(added)
+	added = null
+	check(evicted.get_ref() == null, "%s: mirror retained an evicted street material" % label)
 
 	# Dry street facing away from lake -> mirror inactive
 	cam.look_at_from_position(Vector3(0.0, 1.7, 4.0), Vector3(0.0, 1.7, -20.0))
@@ -290,10 +298,25 @@ func _check_part_b(place_dir: String, label: String) -> void:
 	mirror.step(0.85, true)
 	check(not mirror.active() and float(water_mat.get_shader_parameter("anka_mirror_on")) == 0.0, "%s: mirror.on=false did not disable mirror" % label)
 
+	mirror.on = true
+	mirror.step(0.85, true)
+	mirror.setup(cam, null, [])
+	mirror.step(0.85)
+	check(not mirror.active() and water_mat.get_shader_parameter("anka_mirror_on") == 0.0 and mat.get_shader_parameter("anka_mirror_on") == 0.0,
+		"%s: a new place without water or paving inherited the previous mirror" % label)
+	skyline.open([])
+	skyline.step(Vector3(0.0, 2.0, 14.0), true)
+	check(skyline.lamps_image() == null and skyline.streets_image() == null and not skyline.hidden(Vector3(0, 2, 14), Vector3(0, 4, -25)),
+		"%s: an empty place inherited the last town's lamps or land cover" % label)
+	mirror.street([mat])
+	mirror.step(0.85)
+	check(mirror.active(), "%s: replacement street should reflect" % label)
+	cam.free()
+	mirror.step(0.85)
+	check(not mirror.active() and mat.get_shader_parameter("anka_mirror_on") == 0.0, "%s: lost camera left the mirror rendering" % label)
 	skyline.close()
 	mirror.free()
 	lakes.free()
-	cam.free()
 	rig.free()
 
 

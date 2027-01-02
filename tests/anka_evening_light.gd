@@ -362,6 +362,9 @@ func _check_place(place_dir: String, label: String) -> void:
 	check(far_from_lawn < over_lawn, "%s: tufts should cull street tiles without lawn (%d vs %d)" % [label, far_from_lawn, over_lawn])
 	tufts.update(Vector3(0.0, 20.0, 14.0))
 	check(not tufts.visible, "%s: tufts should hide above max_eye_height" % label)
+	var tiles := tufts.get_child_count()
+	check(tufts.setup(lawn.material) and tufts.get_child_count() == tiles and tufts.looks.size() == 3,
+		"%s: reopening a lawn must replace the old rings" % label)
 
 	# 7. Grove rich_foliage + foliage_bunches + round_crowns + temporal_dither shader compilation
 	var grove := Grove.new()
@@ -427,6 +430,15 @@ func _check_place(place_dir: String, label: String) -> void:
 	var fl := FaceLight.new()
 	root.add_child(fl)
 	fl.use_street([crowd_root], true)
+	for i in 12:
+		var group := Node3D.new()
+		root.add_child(group)
+		fl.add_crowd(group)
+		group.free()
+	fl.add_crowd(crowd_root)
+	check(fl._crowds.size() == 1, "%s: freed crowd roots must not accumulate in the mesh watcher" % label)
+	root.remove_child(fl)
+	root.add_child(fl)
 	fl.enabled = true
 	# Spawn a late crowd member after start_watching() to verify node_added auto-marking
 	var late_mesh := MeshInstance3D.new()
@@ -451,6 +463,18 @@ func _check_place(place_dir: String, label: String) -> void:
 	# Daytime switches it off
 	fl.update_street(cam_xf, 0.0, 1.0, 0.0, true)
 	check(not fl.lamp.visible and not fl.rim.visible, "%s: daytime must switch off key and rim" % label)
+
+	var spare := spray.look.duplicate() as ShaderMaterial
+	var unloaded: WeakRef = weakref(spare)
+	lamps.reach([spare, spray.look])
+	spare = null
+	check(unloaded.get_ref() == null, "%s: lamp updates kept an unloaded material alive" % label)
+	lamps.setup([], {"lights": 1})
+	lamps.night = 1.0
+	check(lamps.get_child_count() == 1 and not lamps._lights[0].visible and lamps._map == null,
+		"%s: place without lamps inherited old lights, pools or halos" % label)
+	check(spray.look.get_shader_parameter("anka_lamp_tone") == Vector3.ZERO,
+		"%s: previous place still receives lamplight" % label)
 
 	fl.free()
 	wall_mesh.free()

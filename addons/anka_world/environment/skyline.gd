@@ -73,6 +73,15 @@ func open(buildings) -> void:
 	close()
 	_walls.clear()
 	_stood = Vector3.INF
+	_rim = PackedFloat32Array()
+	_hides = PackedFloat32Array()
+	_out = []
+	_heads = PackedVector3Array()
+	_all = PackedVector3Array()
+	_lies = PackedByteArray()
+	_seen = [null, null]
+	_lamps_image = null
+	_streets_image = null
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(buildings)) if buildings is String else buildings
 	for house: Dictionary in rows:
 		if float(house.top) < 3.0:

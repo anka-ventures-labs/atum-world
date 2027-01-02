@@ -46,11 +46,12 @@ var _stood := Vector3.INF
 var _faced := Vector3.ZERO
 var _found := {}
 var _least := 60.0
-var _streets: Array = []
+var _streets: Array[WeakRef] = []
 var _view := SubViewport.new()
 var _eye := Camera3D.new()
 var _air: Environment
-var _using: Array = []
+var _water: ShaderMaterial
+var _wet := false
 var _active_level := 0.0
 var _ready_done := false
 
@@ -58,6 +59,12 @@ var _ready_done := false
 ## Prepare the mirror viewport for `camera_node` (Camera3D or any Node3D in its viewport), `env` (scene Environment)
 ## and `places` ([{"faces": PackedVector3Array, "level": float, "look": ShaderMaterial}, ...]).
 func setup(camera_node: Node3D, env: Environment, places: Array = []) -> void:
+	_stop()
+	_streets.clear()
+	_found = {}
+	_turn = 0
+	_air = null
+	_eye.environment = null
 	_watched = camera_node
 	_source_env = env
 	_places = places
@@ -102,47 +109,64 @@ func bind(mat: ShaderMaterial) -> void:
 
 ## Register wet street materials (e.g. from paving.materials() with paving.mirror = true) to receive the street mirror.
 func street(materials: Array) -> void:
+	var live := _live_streets()
 	for mat in materials:
-		if not mat is ShaderMaterial:
+		if not mat is ShaderMaterial or mat in live:
 			continue
 		bind(mat)
-		if not _streets.has(mat):
-			_streets.append(mat)
+		if _wet: mat.set_shader_parameter("anka_mirror_on", 1.0)
+		_streets.append(weakref(mat))
+		live.append(mat)
+
+
+func _live_streets() -> Array[ShaderMaterial]:
+	var live: Array[ShaderMaterial] = []
+	for ref in _streets:
+		var mat: ShaderMaterial = ref.get_ref()
+		if mat == null: continue
+		_streets[live.size()] = ref
+		live.append(mat)
+	_streets.resize(live.size())
+	return live
+
+
+func _select(water: ShaderMaterial, roads: bool) -> void:
+	if _water != water:
+		if _water: _water.set_shader_parameter("anka_mirror_on", 0.0)
+		_water = water
+		if _water: _water.set_shader_parameter("anka_mirror_on", 1.0)
+	if roads != _wet:
+		_wet = roads
+		for mat in _live_streets(): mat.set_shader_parameter("anka_mirror_on", float(roads))
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active() else SubViewport.UPDATE_DISABLED
+
+
+func _stop() -> void:
+	_select(null, false)
+	_active_level = 0.0
 
 
 ## Update mirror camera and active materials for the current frame. Pass `now = true` after a camera cut or for captures.
 func step(wet := 0.0, now := false) -> void:
-	if _watched == null or not _watched.is_inside_tree():
+	if not on or not is_instance_valid(_watched) or not _watched.is_inside_tree():
+		_stop()
 		return
 	var seen: Camera3D = _watched as Camera3D if _watched is Camera3D else _watched.get_viewport().get_camera_3d()
 	if seen == null:
+		_stop()
 		return
 	var at := seen.global_position
 	if now or _turn % maxi(check_every, 1) == 0 or at.distance_to(_stood) > 2.0 or _faced.dot(seen.global_basis.z) < 0.97:
+		if not _streets.is_empty(): _live_streets()
 		_look(seen, at)
 		_stood = at
 		_faced = seen.global_basis.z
 	_turn += 1
-	var best := _found
-	var least := _least
-	var level := 0.0
-	var use: Array = []
-	if wet > wet_threshold and least > water_priority and at.y < max_street_height and not _streets.is_empty():
-		use = _streets
-	elif not best.is_empty():
-		level = float(best.level)
-		use = [best.look]
-	if not on:
-		use = []
-	if use != _using:
-		for mat in _using:
-			mat.set_shader_parameter("anka_mirror_on", 0.0)
-		for mat in use:
-			mat.set_shader_parameter("anka_mirror_on", 1.0)
-		_using = use
+	var roads := wet > wet_threshold and _least > water_priority and at.y < max_street_height and not _streets.is_empty()
+	_select(null if roads else _found.get("look"), roads)
+	var level := float(_found.level) if _water else 0.0
 	_active_level = level
-	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if not use.is_empty() else SubViewport.UPDATE_DISABLED
-	if use.is_empty():
+	if not active():
 		return
 	var port := seen.get_viewport()
 	var base_size: Vector2 = Vector2(port.get_visible_rect().size) if port is SubViewport else Vector2((port as Window).size)
@@ -171,7 +195,7 @@ func texture() -> Texture2D:
 
 ## True when the mirror viewport is actively rendering for water or wet streets.
 func active() -> bool:
-	return not _using.is_empty()
+	return _wet or _water != null
 
 
 ## World Y height of the currently active mirror plane.
@@ -199,10 +223,7 @@ static func surface_faces(mesh: Mesh, surface: int) -> PackedVector3Array:
 
 
 func _exit_tree() -> void:
-	for mat in _using:
-		if mat:
-			mat.set_shader_parameter("anka_mirror_on", 0.0)
-	_using.clear()
+	_stop()
 
 
 func _look(seen: Camera3D, at: Vector3) -> void:

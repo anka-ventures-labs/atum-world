@@ -41,6 +41,11 @@ func setup(like: ShaderMaterial, rings := DEFAULT_RINGS) -> bool:
 	_green = lawn_tex.get_image()
 	if _green == null:
 		return false
+	for tiles in _tiles:
+		for tile in tiles: tile.free()
+	_tiles.clear()
+	_asked.clear()
+	looks.clear()
 	if _green.is_compressed():
 		_green.decompress()
 	for _i in 2:

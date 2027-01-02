@@ -71,6 +71,8 @@ face_light.enabled = true
 face_light.update_street(camera.global_transform, night, lamps.unlit_share(eye), dt, not in_cinema)
 ```
 
+The light resumes watching on tree re-entry unless you call `stop_watching()`. Registering a crowd drops references to freed roots.
+
 ## Existing `boom.gd`, `shoulder.gd` and `sight.gd`
 
 ```gdscript

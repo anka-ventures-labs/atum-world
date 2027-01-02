@@ -42,7 +42,8 @@ static func template(default_hour: float, default_player: Dictionary, default_st
 		"clock": {"day": 0, "hour": float(default_hour)},
 		"clock_text": "",
 		"stop_name": default_stop,
-		"player": default_player.duplicate(true),
+		# Keep.read fills missing and mistyped fields. Only yaw is optional.
+		"player": {"yaw": default_player.get("yaw", 0.0)},
 		"moved": false,
 		"finished": false,
 		"met": [],
