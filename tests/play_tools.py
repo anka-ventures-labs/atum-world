@@ -670,6 +670,12 @@ def test_files_and_resume(work):
         {"name": "isolated", "cmd": [sys.executable, str(helper), "{project}"]}]}))
     run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir)
     assert data_file.read_text() == "v2"
+    # A cmd row that prints a Godot script/shader error and exits 0 must fail and never be cached as passed.
+    helper.write_text("print('SCRIPT ERROR: broken')\nprint('STEP errcmd OK')\n")
+    checks_json.write_text(json.dumps({"project": "../game", "tests": [
+        {"name": "errcmd", "cmd": [sys.executable, str(helper)], "promises": ["^STEP errcmd OK$"]}]}))
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, bad="printed an error")
+    run(sys.executable, ROOT / "tools/play/check.py", checks_json, "--resume", ev_dir, bad="printed an error")
     print("PASS check.py --resume: skips unchanged passes, retries failures, invalidates on missing leaf/input edit/--again")
 
 
