@@ -121,6 +121,9 @@ var _began := {}
 # Nobody hears that a key was let go while the tree stands still, so they hear it afterwards.
 var _owed := PackedStringArray()
 var _last := {"id": "", "at": -9999}
+# Until when a new state settles, and which buttons it brought.
+var _waits := 0
+var _moved_in := []
 var _cut := Vector4.ZERO
 var _asked := 0.0
 var _since := 0.0
@@ -196,8 +199,16 @@ func _notification(what: int) -> void:
 ##   calls    ids that something waits for. They get a ring of light
 ##   away     ids that can do nothing now. Their place stays empty, so that no other button moves under a thumb
 ##   shows    {"use": {"short": "Talk", "icon": "talk"}}: another word or picture for the moment
+##   settles  so many seconds after a new state has begun, a finger that lands on the free picture, a mark or a button that did not stand there before does nothing. For a card or a scene that comes
+##            up while a thumb still strikes. The stick, turning the view and whatever is held go on. Real seconds, also in slow motion
 func show_state(to: String, now := {}) -> void:
 	if to == state and now == _now: return
+	var were := buttons.map(func(b): return [b.id, b.slot])
+	var new := to != state
+	if new:
+		_waits = Time.get_ticks_msec() + roundi(float(now.get("settles", 0.0)) * 1000.0)
+		# Nor does the end of a tap that was meant for what went before.
+		if now.get("settles", 0.0) > 0.0: for finger in _fingers.values(): if finger.kind == "free" and not finger.id: finger.done = true
 	var same: bool = to == state and now.get("away", []) == _now.get("away", []) and now.get("shows", {}) == _now.get("shows", {})
 	state = to
 	_now = now.duplicate(true)
@@ -205,6 +216,8 @@ func show_state(to: String, now := {}) -> void:
 		_face.queue_redraw()
 		return
 	_arrange()
+	# One that is somewhere else now is under another thumb.
+	if new: _moved_in = buttons.filter(func(b): return [b.id, b.slot] not in were).map(func(b): return b.id)
 	_keep_or_drop()
 	if is_inside_tree(): _see()
 
@@ -361,6 +374,11 @@ func _lands_on(index: int, at: Vector2, seen: bool) -> void:
 	var finger := {"kind": "free", "on": "", "id": "", "from": at, "at": at, "since": Time.get_ticks_msec(), "far": false, "done": not seen, "edge": false}
 	_fingers[index] = finger
 	var on := _hit(at) if seen else ""
+	if finger.since < _waits:
+		if on and (on in _moved_in or not buttons.any(func(b): return b.id == on)):
+			finger.kind = "spent"
+			return
+		if not on: finger.done = true
 	if on:
 		finger.kind = "button"
 		finger.on = on
@@ -371,7 +389,7 @@ func _lands_on(index: int, at: Vector2, seen: bool) -> void:
 		_steer(finger)
 		return
 	else: tapped = at
-	if seen and _twice_for.has(finger.on) and _last.id == finger.on and finger.since - _last.at < TWICE and (on or _last.where.distance_to(at) < LEAST * _unit):
+	if not finger.done and _twice_for.has(finger.on) and _last.id == finger.on and finger.since - _last.at < TWICE and (on or _last.where.distance_to(at) < LEAST * _unit):
 		finger.done = true
 		# A third tap is a first one again.
 		_last.at = -9999
@@ -660,11 +678,11 @@ func _stand_again() -> void:
 
 
 # What the player moved goes where the player put it, then the rest where it always stands, each inside what the notch leaves and clear of all that came before it. Without a layout of the
-# player's this changes nothing, unless a window is so small that the places where things always stand touch each other.
+# player's this changes nothing, unless a window is so small that the places where things always stand touch each other. Then what a thumb needs most stays, whatever the order of the table.
 func _settle(stick: bool) -> void:
 	var items := []
 	if stick: items.append({"slot": "move", "rect": Rect2(_home, Vector2.ZERO).grow(RING * _px)})
-	items.append_array(buttons)
+	for seat in MOST: items.append_array(buttons.filter(func(b): return b.slot.get_slice(".", 0) == seat))
 	var gap := GAP * 0.5 * _unit
 	if _plan.is_empty():
 		var crowded := false

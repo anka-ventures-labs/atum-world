@@ -4,6 +4,8 @@
 Measured in 4.7.2 on 2 January 2027: in Forward+ a uniform declared after the function is read in place of the local, and nothing is said.
 Compatibility reads the local. A parameter keeps its own value in both. A uniform declared before the function is an error that Godot tells itself.
 
+A browser draws with WebGL 2, which cannot ask `textureQueryLod`: Godot refuses such a shader there, and only there. `smaller.gdshaderinc` answers the same on both.
+
 And two things that GLSL leaves open, so that one card draws them and the next does not: `pow` of a number below nought, and `smoothstep` from a higher edge to a lower one.
 """
 import re
@@ -109,7 +111,22 @@ def open_maths(text):
     return out
 
 
+def not_in_a_browser(text):
+    """Lines that ask textureQueryLod where the simple renderer would read them too."""
+    out, spared = [], []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith('#if'): spared.append(bool(re.search(r'CURRENT_RENDERER\s*!=\s*RENDERER_COMPATIBILITY', line)) or None if 'CURRENT_RENDERER == RENDERER_COMPATIBILITY' not in line else False)
+        elif line.startswith('#else') and spared and spared[-1] is not None: spared[-1] = not spared[-1]
+        elif line.startswith('#endif') and spared: spared.pop()
+        elif 'textureQueryLod' in line and True not in spared: out.append(line)
+    return out
+
+
 def main():
+    assert not_in_a_browser('#if CURRENT_RENDERER == RENDERER_COMPATIBILITY\na = 1.0;\n#else\na = textureQueryLod(m, q).x;\n#endif') == []
+    assert not_in_a_browser('#ifdef PICTURED\na = textureQueryLod(m, q).x;\n#else\nb = textureQueryLod(m, q).x;\n#endif') == ['a = textureQueryLod(m, q).x;', 'b = textureQueryLod(m, q).x;']
+    assert not_in_a_browser('#if CURRENT_RENDERER == RENDERER_COMPATIBILITY\na = textureQueryLod(m, q).x;\n#endif') == ['a = textureQueryLod(m, q).x;']
     assert open_maths('a = pow((off-.80)/.30, 2.); b = smoothstep(1.05, .55, x*.6);') == ['pow((off-.80)/.30, 2.)', 'smoothstep(1.05, .55, x*.6)'][::-1]
     assert not open_maths('a = pow(abs(off-.8), 2.) + pow(1.0 - n, 4.0) + pow(off/.24, 2.); b = 1.-smoothstep(.55, 1.05, g(x, 2.));')
     assert inner('float f(vec2 way, float b) { vec2 a = way, c = way; return a.x; }') == {'a', 'c'}
@@ -127,6 +144,7 @@ def main():
         name = str(one.relative_to(ROOT))
         found = [f for f in open_maths(text_of(one)) if not (f.startswith('smoothstep') and name in BACKWARDS)]
         wrong += [f'{name}: GLSL does not say what {f} is' for f in found]
+        wrong += [f'{name}: no browser draws `{line}`, take ANKA_SMALLER of smaller.gdshaderinc' for line in not_in_a_browser(text_of(one))]
         if name in BACKWARDS and not any(f.startswith('smoothstep') for f in open_maths(text_of(one))): wrong.append(f'{name} runs forwards now: take it off BACKWARDS')
     if wrong:
         sys.exit('\n'.join(wrong))

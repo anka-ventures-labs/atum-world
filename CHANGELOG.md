@@ -1,5 +1,17 @@
 # Change log
 
+## What a browser version of *Novino* found wrong in the engine · 2 January 2027
+
+*Novino* keeps a list of wishes (`docs/engine-wishes` there). The first five are here, two of them with its own patches.
+
+- A finger that pulls the settings no longer changes the slider that it landed on: `interface/pulled.gd`, which `Screen.roll()` gives from now on.
+- `planting/lawn.gdshaderinc` asked `textureQueryLod`, which no browser has, so a lawn with a picture did not compile there. `tests/shader_names.py` now reads every shader for that question.
+- `touch.show_state(to, {"settles": 0.6})`, and `settles` of every screen: a card, a question or a scene that comes up under a thumb that still strikes does not take its next tap. The wait of a screen now counts real seconds, also in slow motion.
+- `Screen.fit_points(window)` and `Screen.unfit(window)` for games that are drawn for one size and stretched.
+- On a small crowded screen the large button stays under the thumb, whatever the order of the table.
+
+All tested in `tests/anka_touch.gd` and `tests/anka_screens.gd`, each seen failing without its change. Only the lawn and the list were seen in a real browser, by *Novino*; nobody has tried the rest on a phone yet. Everything went into Atum World.
+
 ## Far vehicles behind the eye are left out · 2 January 2027
 
 All light copies of a vehicle were one draw as long as the street, so those behind the eye were worked through as well. `vehicles/distant.gd` now has one for every 80 m (`stretch`), and the engine leaves out those it does not see. Nobody who uses it changes anything.

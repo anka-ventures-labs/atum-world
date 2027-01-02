@@ -158,7 +158,7 @@ func run(args: PackedStringArray) -> void:
 		quit(mini(failed, 1))
 		return
 	for which in ["shore", "night"]:
-		for part in ["table", "first", "every", "stick", "gestures", "lost", "places", "arranged", "others", "cost"]:
+		for part in ["table", "first", "every", "stick", "gestures", "lost", "places", "arranged", "others", "pulled", "settles", "crowded", "points_", "cost"]:
 			if args and part not in args: continue
 			begin(which)
 			of = which + ", " + part
@@ -871,6 +871,144 @@ static func apart(a: Rect2, b: Rect2) -> float:
 	var rb := b.size.y * 0.5
 	var dx := maxf(0.0, maxf(a.position.x + ra, b.position.x + rb) - minf(a.end.x - ra, b.end.x - rb))
 	return Vector2(dx, a.get_center().y - b.get_center().y).length() - ra - rb
+
+
+# A list of sliders on a phone that is pulled by a finger which lands on one of them. Without `interface/pulled.gd` the slider jumps and the list stays.
+func pulled() -> void:
+	now("")
+	var rows := VBoxContainer.new()
+	var sliders := []
+	for i in 12:
+		var one := HSlider.new()
+		one.custom_minimum_size = Vector2(300, 48)
+		one.mouse_filter = Control.MOUSE_FILTER_PASS
+		one.value = 20.0
+		rows.add_child(one)
+		sliders.append(one)
+	var list: ScrollContainer = page.roll(rows)
+	list.position = Vector2(300, 20)
+	list.size = Vector2(320, 200)
+	page.add_child(list)
+	page.visible = true
+	await frames(3)
+	var at: Vector2 = list.global_position + Vector2(200, 130)
+	finger(0, at)
+	for i in 10:
+		drag(0, at - Vector2(0, 10 * (i + 1)), Vector2(0, -10))
+		await frames(1)
+	finger(0, at - Vector2(0, 100), false)
+	await frames(2)
+	check(sliders.all(func(one): return one.value == 20.0), "pulling a list moved a slider under the finger", sliders.map(func(one): return one.value))
+	check(list.scroll_vertical >= 80, "a finger does not pull a list", list.scroll_vertical)
+	list.scroll_vertical = 0
+	await frames(30)
+	list.scroll_vertical = 0
+	await frames(1)
+	at = sliders[1].get_global_rect().get_center()
+	finger(0, at)
+	for i in 5: drag(0, at + Vector2(15 * (i + 1), 0), Vector2(15, 0))
+	finger(0, at + Vector2(75, 0), false)
+	await frames(2)
+	check(sliders[1].value > 35.0 and sliders[0].value == 20.0 and list.scroll_vertical == 0, "a finger across a slider does not move it", sliders[1].value)
+
+
+# A card or a scene comes up under a thumb that still strikes.
+func settles() -> void:
+	await wake()
+	var from: String = "foot" if loc == null else "fight"
+	var to: String = "talk" if loc == null else "foot"
+	now(from)
+	await frames(2)
+	var were := touch.buttons.map(func(b): return [b.id, b.slot])
+	# A tap that was meant for what went before ends in the new state, and a second one begins there.
+	finger(1, air())
+	now(to, {"settles": 0.3})
+	game.clean()
+	finger(1, air(), false)
+	for b in touch.buttons.duplicate():
+		if [b.id, b.slot] in were: continue
+		finger(2, b.rect.get_center())
+		finger(2, b.rect.get_center(), false)
+	finger(2, air())
+	finger(2, air(), false)
+	await frames(2)
+	check(game.heard.is_empty(), "a tap that was meant for the fight", game.heard)
+	# What stood there before answers, and the stick runs.
+	finger(2, middle("pause"))
+	finger(2, middle("pause"), false)
+	await frames(1)
+	check(game.heard == ["+pause", "-pause"], "a button that was there before waits too", game.heard)
+	if touch._does.has("move"):
+		finger(3, thumb())
+		drag(3, thumb() + Vector2(points(50), 0))
+		check(keys.way(touch._does.move, to).x > 0.5, "the stick waits too")
+		finger(3, thumb(), false)
+	# Real time, however slow the fight ends.
+	Engine.time_scale = 0.05
+	await create_timer(0.35, true, false, true).timeout
+	Engine.time_scale = 1.0
+	game.clean()
+	var main: Dictionary = touch.buttons.filter(func(b): return b.slot == "main")[0]
+	finger(2, main.rect.get_center())
+	finger(2, main.rect.get_center(), false)
+	await frames(1)
+	check(game.heard.has("+" + main.id), "nothing answers after it has settled", game.heard)
+	now(from)
+	game.clean()
+	main = touch.buttons.filter(func(b): return b.slot == "main")[0]
+	finger(2, main.rect.get_center())
+	finger(2, main.rect.get_center(), false)
+	check(game.heard.has("+" + main.id), "a state without `settles` waits", game.heard)
+
+
+# On a small screen with more than it has room for, the large button stays where the thumb is, also if it comes last in the table.
+func crowded() -> void:
+	var table := [{"id": "look", "keys": [], "stick": "right", "says": "Look", "touch": "look"}]
+	for i in 5: table.append({"id": "top%d" % i, "keys": [KEY_F1 + i], "says": "T%d" % i, "touch": "top"})
+	for i in 5: table.append({"id": "far%d" % i, "keys": [KEY_1 + i], "says": "F%d" % i, "touch": "far"})
+	for i in 3: table.append({"id": "near%d" % i, "keys": [KEY_7 + i], "says": "N%d" % i, "touch": "near"})
+	table.append({"id": "gas", "keys": [KEY_W], "says": "Gas", "touch": "main"})
+	table.append({"id": "steer", "keys": [], "stick": "left", "says": "Steer", "touch": "move"})
+	touch.keys = Keys.new(table)
+	touch.large = 1.3
+	for where in ["old phone", "small phone"]:
+		place(where)
+		touch.show_state("car")
+		touch.refresh()
+		var main: Dictionary = touch.buttons.filter(func(b): return b.slot == "main")[0]
+		var stands: Vector2 = touch._corner(false, Vector2.ONE * (Touch.MAIN + 2.0) * touch._px)
+		check(main.rect.get_center().distance_to(stands) < 1.0, where + ": the gas went from under the thumb", main.rect.get_center() - stands)
+
+
+# A game that is drawn for 1280 by 720 and stretched, in the hands of somebody with a phone.
+func points_() -> void:
+	for row in [[Vector2(844, 390), Vector3(844, 390, 1)], [Vector2(568, 320), Vector3(639, 360, 1.125)], [Vector2(1133, 744), Vector3(1280, 840.53, 1.12975)], [Vector2(390, 844), Vector3(390, 844, 1)], [Vector2(1920, 1080), Vector3(1920, 1080, 1)], [Vector2(0, 0), Vector3.ZERO]]:
+		check(Screen.units(row[0]).is_equal_approx(row[1]) or Screen.units(row[0]).distance_to(row[1]) < 0.01, "units of a glass of %s points" % row[0], Screen.units(row[0]))
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	root.content_scale_size = Vector2i(1280, 720)
+	Screen.density = 0.0
+	Screen.insets = null
+	root.size = Vector2i(2532, 1170)
+	Screen.fit_points(root, 1280.0, 360.0, 3.0)
+	await frames(2)
+	check(touch.size.is_equal_approx(Vector2(844, 390)) and Screen.point(touch, touch.size) == 1.0, "one unit is one point of a phone with three pixels for each", [touch.size, Screen.point(touch, touch.size)])
+	# It is turned, and then it is somebody else's small one. Asking twice is asking once.
+	Screen.fit_points(root, 1280.0, 360.0, 3.0)
+	root.size = Vector2i(1170, 2532)
+	await frames(2)
+	check(touch.size.is_equal_approx(Vector2(390, 844)), "it does not follow the window", touch.size)
+	root.size = Vector2i(1704, 960)
+	await frames(2)
+	check(absf(touch.size.y - 360.0) < 1.0 and Screen.point(touch, touch.size) > 1.1, "a small one gets everything a little smaller", [touch.size, Screen.point(touch, touch.size)])
+	Screen.unfit(root)
+	Screen.unfit(root)
+	check(root.content_scale_size == Vector2i(1280, 720) and root.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_KEEP and Screen.density == 0.0, "the window is not as it was", root.content_scale_size)
+	root.size = Vector2i(1280, 720)
+	await frames(2)
+	check(root.content_scale_size == Vector2i(1280, 720), "it goes on after it was put back")
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	root.content_scale_size = Vector2i.ZERO
 
 
 # Panels of the game's own, and what else can be pressed.
